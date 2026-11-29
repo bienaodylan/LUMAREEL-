@@ -16,7 +16,6 @@ import {
   ChevronRight,
   Clock,
   Lock,
-  Receipt,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { formatDateLong } from '../utils/dateUtils';
