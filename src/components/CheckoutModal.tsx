@@ -93,6 +93,7 @@ const PAYMENT_OPERATORS: Array<{
   labelEn: string;
   sub: string;
   logo: string | null;
+  disabled?: boolean;
 }> = [
   {
     id: 'wave',
@@ -128,6 +129,14 @@ const PAYMENT_OPERATORS: Array<{
     labelEn: 'Djamo',
     sub: 'Mobile Money',
     logo: null,
+  },
+  {
+    id: 'card',
+    labelFr: 'Carte bancaire',
+    labelEn: 'Bank card',
+    sub: 'Visa · Mastercard',
+    logo: null,
+    disabled: true,
   },
 ];
 
@@ -1037,11 +1046,16 @@ export const CheckoutModal: React.FC = () => {
                       <button
                         key={op.id}
                         type="button"
-                        onClick={() => setPaymentMethod(op.id)}
-                        className={`relative p-3 rounded-[10px] border text-left transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#111111] border-[#FFFFFF] text-white'
-                            : 'bg-[#0E0E0E] border-white/[0.12] text-[#9A9A9A] hover:border-white/25 hover:text-white'
+                        disabled={Boolean(op.disabled)}
+                        onClick={() => {
+                          if (!op.disabled) setPaymentMethod(op.id);
+                        }}
+                        className={`relative p-3 rounded-[10px] border text-left transition-colors ${
+                          op.disabled
+                            ? 'bg-[#0E0E0E] border-white/[0.08] text-[#777] cursor-not-allowed opacity-70'
+                            : isSelected
+                            ? 'bg-[#111111] border-[#FFFFFF] text-white cursor-pointer'
+                            : 'bg-[#0E0E0E] border-white/[0.12] text-[#9A9A9A] hover:border-white/25 hover:text-white cursor-pointer'
                         }`}
                       >
                         {isSelected && (
@@ -1056,6 +1070,13 @@ export const CheckoutModal: React.FC = () => {
                               <path d="M5.5 17.2c3.2-4.1 6.2-4.1 9.4 0s6.2 4.1 9.4 0 4.3-3.4 5.2-2.1" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
                               <path d="M7.2 22c2.6-2.7 5.1-2.7 7.7 0s5.1 2.7 7.7 0 3.5-2.3 4.4-1.5" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
                             </svg>
+                          ) : op.id === 'card' ? (
+                            <svg viewBox="0 0 92 28" role="img" aria-label="Visa et Mastercard" className="h-7 w-[92px] shrink-0">
+                              <rect x="0.5" y="1" width="91" height="26" rx="4" fill="#fff" />
+                              <text x="7" y="18.5" fontSize="13" fontWeight="800" fontStyle="italic" fill="#1434CB">VISA</text>
+                              <circle cx="65" cy="14" r="8" fill="#EB001B" />
+                              <circle cx="75" cy="14" r="8" fill="#F79E1B" fillOpacity="0.95" />
+                            </svg>
                           ) : null}
                           <span className="font-agrandir-extrabold text-sm tracking-tight text-white">
                             {op.labelFr}
@@ -1065,6 +1086,11 @@ export const CheckoutModal: React.FC = () => {
                           {isEn ? op.labelEn : op.labelFr}
                         </div>
                         <div className="text-[10px] text-[#9A9A9A] truncate">{op.sub}</div>
+                        {op.disabled && (
+                          <div className="mt-1 text-[9px] font-mono uppercase tracking-wide text-[#777]">
+                            {isEn ? 'Awaiting provider activation' : 'Activation à confirmer par Jèko'}
+                          </div>
+                        )}
                       </button>
                     );
                   })}
