@@ -99,7 +99,7 @@ class JekoPayService {
   }
 
   private get supabaseUrl(): string {
-    return (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\\/$/, '');
+    return (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
   }
 
   private get supabaseServiceKey(): string {

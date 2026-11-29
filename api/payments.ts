@@ -425,6 +425,66 @@ async function isAdminAuthorized(req: VercelRequest): Promise<boolean> {
   return roleCheck.ok;
 }
 
+async function fetchJekoPaymentStatus(
+  apiBase: string,
+  apiKeyId: string,
+  apiKeySecret: string,
+  paymentRequestId: string
+): Promise<{ status: 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'PENDING'; raw: any } | null> {
+  if (!paymentRequestId || !apiKeyId || !apiKeySecret) return null;
+  try {
+    const statusRes = await fetch(
+      `${apiBase}/partner_api/payment_requests/${encodeURIComponent(paymentRequestId)}`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json', 'X-API-KEY-ID': apiKeyId, 'X-API-KEY': apiKeySecret },
+      }
+    );
+    if (!statusRes.ok) return null;
+    const raw = await statusRes.json().catch(() => ({}));
+    return {
+      status: normalizeJekoPayStatus(raw?.status ?? raw?.transaction?.status ?? raw?.data?.status),
+      raw,
+    };
+  } catch (err) {
+    console.warn('[jekopay] status lookup failed:', err);
+    return null;
+  }
+}
+
+/**
+ * Passe une commande de billets en « completed » une seule fois et envoie l'e-mail de confirmation.
+ * Idempotent : un webhook rejoué ou une vérification au retour n'envoient pas de doublon.
+ */
+async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTxId: string): Promise<void> {
+  const { data: updated } = await db
+    .from('orders')
+    .update({ payment_status: 'completed', payment_ref: providerTxId, paid_at: new Date().toISOString() })
+    .eq('id', orderRow.id)
+    .neq('payment_status', 'completed')
+    .select('id');
+  if (!updated || updated.length === 0) return;
+
+  const { data: tickets } = await db
+    .from('tickets')
+    .select('serial_number, holder_name')
+    .eq('order_id', orderRow.id);
+
+  await sendTicketConfirmationEmail({
+    to: orderRow.contact_email || orderRow.customer_email,
+    customerName: orderRow.customer_name,
+    orderReference: orderRow.reference,
+    eventTitle: orderRow.event_title,
+    eventDate: orderRow.event_date,
+    eventVenue: orderRow.event_venue,
+    categoryName: orderRow.category_name,
+    totalAmount: Number(orderRow.total_amount),
+    currency: orderRow.currency || 'FCFA',
+    tickets: (tickets || []).map((t: any) => ({ serialNumber: t.serial_number, holderName: t.holder_name })),
+    db,
+  });
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   applyCors(req, res, 'GET, POST, OPTIONS');
 
@@ -784,7 +844,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ success: false, error: 'Nom complet et e-mail valide requis.' });
       }
 
-      const amount = kind === 'membership_card' ? 50000 : Number(body.amount || 0);
+      // Commande de billets : montant et référence lus en base (jamais depuis le navigateur)
+      let ticketOrderRow: any = null;
+      if (kind !== 'membership_card' && db && orderId) {
+        const { data: found } = await db
+          .from('orders')
+          .select('id, reference, total_amount, payment_status')
+          .eq('id', String(orderId))
+          .maybeSingle();
+        if (!found) {
+          return res.status(404).json({ success: false, error: 'Commande introuvable. Recommence le paiement.' });
+        }
+        if (found.payment_status === 'completed') {
+          return res.status(409).json({ success: false, error: 'Cette commande est déjà payée.' });
+        }
+        ticketOrderRow = found;
+      }
+
+      const amount =
+        kind === 'membership_card'
+          ? 50000
+          : ticketOrderRow
+            ? Number(ticketOrderRow.total_amount || 0)
+            : Number(body.amount || 0);
       if (!Number.isFinite(amount) || amount <= 0) {
         return res.status(400).json({ success: false, error: 'Montant de paiement invalide.' });
       }
@@ -792,7 +874,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const reference =
         kind === 'membership_card'
           ? `JEKO-CARD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
-          : `JEKO-${String(orderId || crypto.randomBytes(4).toString('hex')).toUpperCase()}`;
+          : ticketOrderRow
+            ? `JEKO-${String(ticketOrderRow.reference)}`
+            : `JEKO-${String(orderId || crypto.randomBytes(4).toString('hex')).toUpperCase()}`;
 
       let jekoPaymentRequestId = reference;
       let paymentUrl: string | undefined;
@@ -847,6 +931,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (initData?.id) {
           jekoPaymentRequestId = String(initData.id);
         }
+      }
+
+      // Billets : mémoriser l'identifiant JekoPay pour la vérification au retour
+      if (db && ticketOrderRow) {
+        await db
+          .from('orders')
+          .update({ payment_ref: jekoPaymentRequestId, payment_provider: safeChannel })
+          .eq('id', ticketOrderRow.id);
       }
 
       // Persister la commande en attente dans Supabase avant redirection JekoPay
@@ -934,8 +1026,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ''
     );
 
+    // Le corps peut avoir été re-sérialisé par la plateforme : si la signature ne correspond pas,
+    // on ne fait confiance qu'au statut relu directement auprès de l'API JekoPay.
+    let confirmedByApi: 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'PENDING' | null = null;
     if (!verifyJekoPaySignature(raw, sigHeader, envName)) {
-      return res.status(401).json({ success: false, error: 'Signature webhook JekoPay invalide.' });
+      const candidateId = String(payload?.id || payload?.paymentRequestId || payload?.data?.id || '').trim();
+      const lookup = isLiveConfigured && candidateId
+        ? await fetchJekoPaymentStatus(apiBase, apiKeyId, apiKeySecret, candidateId)
+        : null;
+      const lookupRef = String(lookup?.raw?.reference || lookup?.raw?.data?.reference || '').trim();
+      const payloadRef = String(payload?.reference || payload?.merchantReference || payload?.data?.reference || '').trim();
+      if (!lookup || (lookupRef && lookupRef !== payloadRef)) {
+        console.warn('[webhook] Signature JekoPay invalide et statut non confirmable via l’API.');
+        return res.status(401).json({ success: false, error: 'Signature webhook JekoPay invalide.' });
+      }
+      confirmedByApi = lookup.status;
     }
 
     const reference = String(
@@ -945,9 +1050,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ success: false, error: 'Référence de transaction invalide.' });
     }
 
-    const status = normalizeJekoPayStatus(
-      payload?.status ?? payload?.transaction?.status ?? payload?.data?.status ?? req.headers['jeko-event']
-    );
+    const status =
+      confirmedByApi ??
+      normalizeJekoPayStatus(
+        payload?.status ?? payload?.transaction?.status ?? payload?.data?.status ?? req.headers['jeko-event']
+      );
     const providerTxId = String(payload?.transaction?.id || payload?.id || reference);
 
     if (!db) {
@@ -991,7 +1098,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               shippingAddress: meta.shippingAddress,
             });
 
-            if (card) {
+            if (card && orderRow?.payment_status !== 'completed') {
               await sendBlackCardActivationEmail({
                 to: card.cardholderEmail,
                 cardholderName: card.cardholderName,
@@ -1022,38 +1129,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (orderRow) {
         if (status === 'SUCCESS') {
+          await completeTicketOrder(db, orderRow, providerTxId);
+        } else if (status === 'FAILED' || status === 'CANCELLED') {
           await db
             .from('orders')
-            .update({
-              payment_status: 'completed',
-              payment_ref: providerTxId,
-              paid_at: new Date().toISOString(),
-            })
-            .eq('id', orderRow.id);
-
-          const { data: tickets } = await db
-            .from('tickets')
-            .select('serial_number, holder_name')
-            .eq('order_id', orderRow.id);
-
-          await sendTicketConfirmationEmail({
-            to: orderRow.customer_email,
-            customerName: orderRow.customer_name,
-            orderReference: orderRow.reference,
-            eventTitle: orderRow.event_title,
-            eventDate: orderRow.event_date,
-            eventVenue: orderRow.event_venue,
-            categoryName: orderRow.category_name,
-            totalAmount: Number(orderRow.total_amount),
-            currency: orderRow.currency || 'FCFA',
-            tickets: (tickets || []).map((t: any) => ({
-              serialNumber: t.serial_number,
-              holderName: t.holder_name,
-            })),
-            db,
-          });
-        } else if (status === 'FAILED' || status === 'CANCELLED') {
-          await db.from('orders').update({ payment_status: 'failed' }).eq('id', orderRow.id);
+            .update({ payment_status: 'failed' })
+            .eq('id', orderRow.id)
+            .neq('payment_status', 'completed');
         }
       }
 
@@ -1080,6 +1162,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       refParam.toUpperCase().startsWith('JEKO-CARD-') ||
       refParam.toUpperCase().startsWith('PMT-CARD-');
     let jekoLookupId = refParam;
+    let ticketOrderForVerify: any = null;
 
     if (db) {
       if (isCard) {
@@ -1120,6 +1203,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .or(`payment_ref.eq.${refParam},reference.eq.${refParam},reference.eq.${strippedRef}`)
           .maybeSingle();
 
+        ticketOrderForVerify = orderRow;
         if (orderRow?.payment_ref && !orderRow.payment_ref.startsWith('JEKO-')) {
           jekoLookupId = String(orderRow.payment_ref);
         }
@@ -1157,6 +1241,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           statusData?.status ?? statusData?.transaction?.status ?? statusData?.data?.status
         );
 
+        if (normalized === 'SUCCESS' && db && !isCard && ticketOrderForVerify) {
+          await completeTicketOrder(
+            db,
+            ticketOrderForVerify,
+            String(statusData?.transaction?.id || statusData?.id || jekoLookupId)
+          );
+          return res.status(200).json({
+            success: true,
+            transaction: { reference: refParam, status: 'SUCCESS', paidAt: new Date().toISOString() },
+            fulfillment: { kind: 'ticket_order', orderId: ticketOrderForVerify.id },
+          });
+        }
+
         if (normalized === 'SUCCESS' && db && isCard) {
           const { data: orderRow } = await db
             .from('membership_orders')
@@ -1177,6 +1274,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 shippingAddress: meta.shippingAddress,
               })
             : null;
+
+          if (card && orderRow?.payment_status !== 'completed') {
+            await sendBlackCardActivationEmail({
+              to: card.cardholderEmail,
+              cardholderName: card.cardholderName,
+              cardNumber: card.cardNumber,
+              expiresAt: card.expiresAt,
+              orderReference: refParam,
+              db,
+            });
+          }
 
           return res.status(200).json({
             success: true,
@@ -1310,6 +1418,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             customer_id: auth?.user?.id || order.customerId || 'guest',
             customer_name: order.customerName || 'Client',
             customer_email: verifiedEmail,
+            contact_email: String(order.customerEmail).trim().toLowerCase(),
             customer_phone: order.customerPhone || null,
             event_id: order.eventId,
             event_title: order.eventTitle || 'Concert LUMARÉEL',
@@ -1356,7 +1465,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let emailResult = { sent: false, provider: 'none' as const } as any;
       if (safePaymentStatus === 'completed') {
         emailResult = await sendTicketConfirmationEmail({
-          to: verifiedEmail,
+          to: verifiedEmail.endsWith('@membres.lumareel.co')
+            ? String(order.customerEmail).trim().toLowerCase()
+            : verifiedEmail,
           customerName: order.customerName || 'Client',
           orderReference: order.reference,
           eventTitle: order.eventTitle || 'Concert LUMARÉEL',

@@ -76,6 +76,12 @@ export async function sendResendEmail(params: {
   if (!EMAIL_REGEX.test(recipient)) {
     return { sent: false, provider: 'none', reason: 'Adresse e-mail destinataire invalide.' };
   }
+  // Identifiant interne des comptes « nom d'utilisateur » : aucune boîte de réception derrière.
+  if (recipient.endsWith('@membres.lumareel.co')) {
+    const reason = 'Adresse interne de compte membre (pas de boîte e-mail réelle).';
+    console.warn(`[email] ${params.type} ignoré pour ${recipient} : ${reason}`);
+    return { sent: false, provider: 'none', reason };
+  }
 
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   if (!apiKey) {

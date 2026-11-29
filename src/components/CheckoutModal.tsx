@@ -167,7 +167,9 @@ export const CheckoutModal: React.FC = () => {
   // Étape 2 : Récapitulatif & Compte à rebours de sécurité (20 min)
   const [lockSeconds, setLockSeconds] = useState<number>(20 * 60);
   const [customerName, setCustomerName] = useState<string>(currentUser?.name || '');
-  const [customerEmail, setCustomerEmail] = useState<string>(currentUser?.email || '');
+  const [customerEmail, setCustomerEmail] = useState<string>(
+    currentUser?.email && !currentUser.email.endsWith('@membres.lumareel.co') ? currentUser.email : ''
+  );
   const [customerDialCode, setCustomerDialCode] = useState<string>('+225');
   const [customerPhoneNumber, setCustomerPhoneNumber] = useState<string>('');
 
@@ -240,7 +242,9 @@ export const CheckoutModal: React.FC = () => {
   useEffect(() => {
     if (currentUser) {
       if (!customerName) setCustomerName(currentUser.name || '');
-      if (!customerEmail) setCustomerEmail(currentUser.email || '');
+      if (!customerEmail && currentUser.email && !currentUser.email.endsWith('@membres.lumareel.co')) {
+        setCustomerEmail(currentUser.email);
+      }
     }
   }, [currentUser]);
 
