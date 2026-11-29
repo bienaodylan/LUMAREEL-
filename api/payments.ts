@@ -515,12 +515,15 @@ async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTx
       .eq('status', 'valid'),
     orderRow.event_id
       ? db.from('events')
-          .select('description, official_poster, banner_image, cover_image, time, doors_open, address, infoline')
+          .select('description, official_poster, banner_image, cover_image, time, doors_open, address, infoline, artist, categories')
           .eq('id', orderRow.event_id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
   const recipient = orderRow.contact_email || orderRow.customer_email;
+  const eventCategories = Array.isArray(eventRow?.categories) ? eventRow.categories : [];
+  const orderCategory = eventCategories.find((category: any) => String(category?.id) === String(orderRow.category_id));
+  const ticketDesignUrl = String(orderCategory?.ticketImageUrl || '').trim();
   const ticketItems = (tickets || []).map((t: any) => ({
     serialNumber: t.serial_number, holderName: t.holder_name, token: t.token,
   }));
@@ -551,6 +554,9 @@ async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTx
   const deliveryResult = await sendTicketDeliveryEmail({
     ...emailContext,
     tickets: ticketItems,
+    ticketDesignUrl: /^https?:\\/\\//i.test(ticketDesignUrl) ? ticketDesignUrl : undefined,
+    artistName: eventRow?.artist || orderRow.event_title,
+    categoryPrice: Number.isFinite(Number(orderCategory?.price)) ? Number(orderCategory.price) : undefined,
   }).catch((error: any) => {
     console.error('[email] ticket PDF delivery failed:', error?.message || error);
     return { sent: false, provider: 'none' as const, reason: error?.message || 'Erreur de livraison PDF.' };
