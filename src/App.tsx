@@ -33,6 +33,7 @@ const MainApp: React.FC = () => {
   const { currentPage, setCurrentPage, checkoutEvent, setCheckoutEvent, toast, showToast, refreshCustomerOrders, refreshEvents, language } = useApp();
   const { isStandalone } = usePWAInstall();
   const [showSplash, setShowSplash] = useState(true);
+  const [paymentSuccessNotice, setPaymentSuccessNotice] = useState(false);
 
   // Vérification automatique au retour de la page de paiement JekoPay (?payment_status=...&ref=JEKO-...)
   useEffect(() => {
@@ -95,7 +96,9 @@ const MainApp: React.FC = () => {
               : (language === 'en' ? 'Payment confirmed! Your tickets are available.' : 'Paiement confirmé ! Tes billets sont dispos.'),
             'success'
           );
-          setCurrentPage(isCard ? 'member_card' : isTvPass ? 'backstage' : 'client_space');
+          if (isCard) setCurrentPage('member_card');
+          else if (isTvPass) setCurrentPage('backstage');
+          else setPaymentSuccessNotice(true);
         } else if (
           data?.transaction?.status === 'FAILED' ||
           data?.transaction?.status === 'CANCELLED' ||
@@ -235,6 +238,26 @@ const MainApp: React.FC = () => {
 
       {/* Barre de Navigation Flottante Mobile (uniquement en mode application installée / standalone) */}
       {!isAdminOrScanner && <FloatingAppNavbar />}
+
+      {paymentSuccessNotice && (
+        <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/75 backdrop-blur-sm px-5 py-8">
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#111111] p-7 text-center text-white shadow-2xl">
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-emerald-400/40 bg-emerald-400/10 text-emerald-300">
+              <span className="text-2xl">✓</span>
+            </div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">LUMARÉEL</p>
+            <h2 className="mt-3 text-xl font-agrandir-extrabold">{language === 'en' ? 'Payment confirmed' : 'Paiement confirmé'}</h2>
+            <p className="mt-2 text-sm leading-6 text-white/65">{language === 'en' ? 'Your payment has been confirmed. Your tickets are ready in your account.' : 'Ton paiement a bien été confirmé. Tes billets sont disponibles dans ton compte.'}</p>
+            <button
+              type="button"
+              onClick={() => { setPaymentSuccessNotice(false); setCurrentPage('client_space'); }}
+              className="mt-6 min-h-[48px] w-full rounded-lg bg-white px-5 text-xs font-agrandir-extrabold uppercase tracking-wider text-black transition-colors hover:bg-neutral-200"
+            >
+              {language === 'en' ? 'View my tickets' : 'Voir mes billets'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Active Modals */}
       <CheckoutModal />
