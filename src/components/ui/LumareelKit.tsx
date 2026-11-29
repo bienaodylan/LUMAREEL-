@@ -446,7 +446,6 @@ export interface QRTicketProps {
   holderName: string;
   venue: string;
   doorsLine: string;
-  directionsUrl: string;
   isEn?: boolean;
   onOpenQrFullscreen?: () => void;
   onTransfer?: () => void;
@@ -462,7 +461,6 @@ export const QRTicket: React.FC<QRTicketProps> = ({
   holderName,
   venue,
   doorsLine,
-  directionsUrl,
   isEn = false,
   onOpenQrFullscreen,
   onTransfer,
@@ -572,7 +570,7 @@ export const QRTicket: React.FC<QRTicketProps> = ({
       </div>
 
       {/* Actions scindées Transférer | Itinéraire */}
-      <div className="grid grid-cols-2 border-t border-black/[0.08] dark:border-white/[0.12] divide-x divide-black/[0.08] dark:divide-white/[0.12] bg-[#F5F5F7] dark:bg-[#0B0B0B]">
+      <div className="border-t border-black/[0.08] dark:border-white/[0.12] bg-[#F5F5F7] dark:bg-[#0B0B0B]">
         <button
           type="button"
           disabled={!isValid}
@@ -583,15 +581,7 @@ export const QRTicket: React.FC<QRTicketProps> = ({
           <span>{isEn ? 'Transfer' : 'Transférer'}</span>
         </button>
 
-        <a
-          href={directionsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="min-h-[52px] px-4 flex items-center justify-center gap-2 text-xs sm:text-sm font-agrandir-extrabold text-[#111111] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors lum-press"
-        >
-          <MapPin className="w-4 h-4 text-black/60 dark:text-[#C8C8C8]" strokeWidth={1.6} />
-          <span>{isEn ? 'Directions' : 'Itinéraire'}</span>
-        </a>
+>
       </div>
     </article>
   );
