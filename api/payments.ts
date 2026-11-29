@@ -885,10 +885,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const cleanPhone = String(customerPhone || '').trim();
       const safeChannel = String(channel || 'wave');
 
-      if (!['wave', 'orange_money'].includes(safeChannel)) {
+      if (!['wave', 'orange_money', 'mtn_momo', 'moov_money', 'djamo'].includes(safeChannel)) {
         return res.status(400).json({
           success: false,
-          error: 'Pour le moment, seuls Wave et Orange Money sont disponibles en paiement direct sur LUMARÉEL.',
+          error: 'Moyen de paiement non pris en charge par Jèko.',
         });
       }
       const payerPhone = normalizeIvoryCoastPhone(cleanPhone);
@@ -995,8 +995,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (
           !initRes.ok ||
           !redirectHost ||
-          redirectHost === 'jeko.africa' ||
-          redirectHost.endsWith('.jeko.africa')
+          ((redirectHost === 'jeko.africa' || redirectHost.endsWith('.jeko.africa')) &&
+            !['mtn_momo', 'moov_money'].includes(safeChannel))
         ) {
           return res.status(502).json({
             success: false,
