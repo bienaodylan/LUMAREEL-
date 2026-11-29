@@ -406,12 +406,24 @@ export async function sendTicketDeliveryEmail(params: {
   ].filter(([,value]) => String(value || '').trim());
   const rows = summaryRows.map(([label,value]) => `<tr><td style="padding:9px 0;color:#777;font-size:12px;width:38%;border-bottom:1px solid #eceae6;">${label}</td><td style="padding:9px 0;color:#222;font-size:12px;font-weight:600;border-bottom:1px solid #eceae6;">${escapeHtml(value)}</td></tr>`).join('');
   const firstName = String(params.customerName || '').trim().split(/\\s+/)[0] || 'Bonjour';
+  const onlineTicketCards = validTickets.map((ticket, index) => {
+    const ticketUrl = `https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`;
+    return `<div style="border:1px solid #e5e1d8;background:#fff;padding:14px 16px;margin:10px 0;">
+      <div style="font-size:10px;letter-spacing:.12em;color:#8b7545;font-weight:700;">BILLET ${index + 1}</div>
+      <div style="font-size:14px;font-weight:700;color:#222;margin:5px 0;">${escapeHtml(params.eventTitle)}</div>
+      <div style="font-size:12px;color:#777;">${escapeHtml(ticket.holderName || params.customerName)} · ${escapeHtml(ticket.serialNumber)}</div>
+      <a href="${ticketUrl}" style="display:inline-block;margin-top:12px;padding:12px 18px;background:#171717;color:#fff;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:.08em;">OUVRIR MON BILLET</a>
+    </div>`;
+  }).join('');
   const bodyHtml = `
     <div style="font-size:10px;letter-spacing:.16em;color:#8b7545;font-weight:700;margin-bottom:12px;">BILLETTERIE OFFICIELLE</div>
     <h1 style="font-size:25px;line-height:1.2;letter-spacing:-.03em;color:#171717;margin:0 0 18px;font-weight:700;">Vos billets sont prêts.</h1>
     <p style="margin:0 0 12px;">Bonjour <strong>${escapeHtml(firstName)}</strong>,</p>
     <p style="margin:0 0 22px;color:#555;">Votre commande est confirmée et vos billets officiels sont joints à cet e-mail. Chaque fichier PDF contient le billet et son code d’accès individuel.</p>
     <div style="border-top:1px solid #222;border-bottom:1px solid #eceae6;padding:4px 0;margin:20px 0 24px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rows}</table></div>
+    <div style="margin:22px 0 10px;font-size:11px;letter-spacing:.12em;color:#8b7545;font-weight:700;">VOS BILLETS — ACCÈS EN LIGNE</div>
+    <p style="font-size:12px;color:#777;margin:0 0 10px;">Ouvrez chaque billet en ligne ou utilisez le PDF correspondant en pièce jointe.</p>
+    ${onlineTicketCards}
     <div style="padding:17px 18px;border:1px solid #e5e1d8;background:#faf9f6;margin:22px 0;">
       <div style="font-size:11px;letter-spacing:.12em;color:#8b7545;font-weight:700;margin-bottom:6px;">VOS BILLETS OFFICIELS</div>
       <div style="font-size:14px;font-weight:700;color:#222;">${attachments.length} fichier${attachments.length>1?'s':''} PDF en pièce jointe</div>
