@@ -5,7 +5,7 @@ import {
   Ticket, 
   ShoppingBag, 
   Film, 
-  Mail, 
+  Mail,\n  Inbox, 
   ExternalLink, 
   ArrowLeft,
   ChevronRight,
