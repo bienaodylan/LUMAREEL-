@@ -90,9 +90,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     claimedOrderId = order.id;
 
     const { data: tickets, error: ticketError } = await db.from('tickets').select('*')
-      .eq('order_id', order.id).eq('status', 'valid').eq('holder_email', recipient);
+      .eq('order_id', order.id).eq('status', 'valid');
     if (ticketError) throw ticketError;
-    if (!tickets?.length) {
+    const originalActiveTickets = (tickets || []).filter((t: any) => !String(t.serial_number || '').includes('-TRF-'));
+    if (!originalActiveTickets.length) {
       await db.rpc('finish_lumareel_ticket_delivery', {
         p_order_id: order.id, p_status: 'failed', p_provider_message_id: null,
         p_error: 'Aucun billet actif détenu par le destinataire de la commande.',
@@ -110,7 +111,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       eventVenue: order.event_venue,
       categoryName: order.category_name,
       eventTime: tickets[0]?.event_time || '',
-      tickets: tickets.map((t: any) => ({
+      tickets: originalActiveTickets.map((t: any) => ({
         serialNumber: t.serial_number, holderName: t.holder_name, token: t.token,
       })),
       db,
@@ -123,7 +124,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       claimedOrderId = '';
       return res.status(200).json({
         success: true, deliveryStatus: 'sent', recipient,
-        sentAt: new Date().toISOString(), ticketCount: tickets.length,
+        sentAt: new Date().toISOString(), ticketCount: originalActiveTickets.length,
         message: 'Billets envoyés avec succès.',
       });
     }
