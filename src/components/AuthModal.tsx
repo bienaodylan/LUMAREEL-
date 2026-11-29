@@ -105,6 +105,37 @@ export const AuthModal: React.FC = () => {
     return lockBodyScroll();
   }, [isAuthModalOpen]);
 
+  const isValidUsername = (value: string) =>
+    /^[a-z0-9][a-z0-9_]{2,19}$/.test(value) &&
+    !['admin', 'administrator', 'lumareel', 'support', 'help', 'security', 'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined'].includes(value);
+
+  useEffect(() => {
+    if (!isAuthModalOpen || mode !== 'register') {
+      setUsernameAvailability('idle');
+      return;
+    }
+    const candidate = name.trim().toLowerCase();
+    if (!candidate) {
+      setUsernameAvailability('idle');
+      return;
+    }
+    if (!isValidUsername(candidate)) {
+      setUsernameAvailability('invalid');
+      return;
+    }
+    setUsernameAvailability('checking');
+    const timeout = window.setTimeout(async () => {
+      try {
+        const { data, error } = await supabase.rpc('is_lumareel_username_available', { p_username: candidate });
+        if (error) throw error;
+        setUsernameAvailability(data ? 'available' : 'taken');
+      } catch {
+        setUsernameAvailability('idle');
+      }
+    }, 350);
+    return () => window.clearTimeout(timeout);
+  }, [name, mode, isAuthModalOpen]);
+
   if (!isAuthModalOpen) return null;
 
   const isEn = language === 'en';
@@ -231,37 +262,6 @@ export const AuthModal: React.FC = () => {
       setIsResettingPassword(false);
     }
   };
-
-  const isValidUsername = (value: string) =>
-    /^[a-z0-9][a-z0-9_]{2,19}$/.test(value) &&
-    !['admin', 'administrator', 'lumareel', 'support', 'help', 'security', 'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined'].includes(value);
-
-  useEffect(() => {
-    if (!isAuthModalOpen || mode !== 'register') {
-      setUsernameAvailability('idle');
-      return;
-    }
-    const candidate = name.trim().toLowerCase();
-    if (!candidate) {
-      setUsernameAvailability('idle');
-      return;
-    }
-    if (!isValidUsername(candidate)) {
-      setUsernameAvailability('invalid');
-      return;
-    }
-    setUsernameAvailability('checking');
-    const timeout = window.setTimeout(async () => {
-      try {
-        const { data, error } = await supabase.rpc('is_lumareel_username_available', { p_username: candidate });
-        if (error) throw error;
-        setUsernameAvailability(data ? 'available' : 'taken');
-      } catch {
-        setUsernameAvailability('idle');
-      }
-    }, 350);
-    return () => window.clearTimeout(timeout);
-  }, [name, mode, isAuthModalOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
