@@ -1718,6 +1718,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         eventVenue: ticket.event_venue,
         categoryName: ticket.category_name,
         serialNumber: newSerial,
+        ticketToken: newToken,
         db,
       });
 
