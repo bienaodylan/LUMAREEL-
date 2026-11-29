@@ -1776,6 +1776,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ success: false, error: 'Tu ne peux pas transférer un billet vers ton propre compte.' });
       }
 
+      if (!(await isDeliverableEmailAddress(cleanRecipientEmail))) {
+        return res.status(400).json({
+          success: false,
+          error: 'Adresse e-mail invalide ou domaine sans serveur de réception vérifiable. Vérifie chaque caractère avant de confirmer le transfert.',
+        });
+      }
+
       const cleanRecipientName = String(recipientName).trim();
       const newTicketId = `tkt_${crypto.randomBytes(6).toString('hex')}`;
       const newToken = `LMR-TKT-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
@@ -1803,31 +1810,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const createdTicket = transferResult.ticket;
 
-      await sendTicketTransferEmail({
-        to: cleanRecipientEmail,
-        recipientName: cleanRecipientName,
-        senderName: ticket.holder_name || resolvedSenderEmail,
-        eventTitle: ticket.event_title,
-        eventDate: ticket.event_date,
-        eventVenue: ticket.event_venue,
-        categoryName: ticket.category_name,
-        serialNumber: newSerial,
-        ticketToken: newToken,
-        db,
-      });
-
+      // L'émission du nouveau billet est déjà validée en base : une panne e-mail
+      // ne doit jamais faire croire que le transfert a échoué ni provoquer un second transfert.
+      let recipientEmailResult: any = null;
+      let senderEmailResult: any = null;
+      try {
+        recipientEmailResult = await sendTicketTransferEmail({
+          to: cleanRecipientEmail,
+          recipientName: cleanRecipientName,
+          senderName: ticket.holder_name || resolvedSenderEmail,
+          eventTitle: ticket.event_title,
+          eventDate: ticket.event_date,
+          eventVenue: ticket.event_venue,
+          categoryName: ticket.category_name,
+          serialNumber: newSerial,
+          ticketToken: newToken,
+          db,
+        });
+      } catch (emailError: any) {
+        console.error('[ticket-transfer] recipient email failed after transfer:', emailError?.message || emailError);
+      }
 
       const senderEmail = String(ticket.holder_email || resolvedSenderEmail || '').trim().toLowerCase();
       if (senderEmail && senderEmail !== cleanRecipientEmail) {
-        await sendTicketTransferSenderNoticeEmail({
-          to: senderEmail,
-          senderName: ticket.holder_name || resolvedSenderEmail,
-          recipientName: cleanRecipientName,
-          recipientEmail: cleanRecipientEmail,
-          eventTitle: ticket.event_title,
-          serialNumber: ticket.serial_number,
-          db,
-        });
+        try {
+          senderEmailResult = await sendTicketTransferSenderNoticeEmail({
+            to: senderEmail,
+            senderName: ticket.holder_name || resolvedSenderEmail,
+            recipientName: cleanRecipientName,
+            recipientEmail: cleanRecipientEmail,
+            eventTitle: ticket.event_title,
+            serialNumber: ticket.serial_number,
+            db,
+          });
+        } catch (emailError: any) {
+          console.error('[ticket-transfer] sender notice failed after transfer:', emailError?.message || emailError);
+        }
       }
 
       return res.status(200).json({
