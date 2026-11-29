@@ -328,5 +328,6 @@
   .ticket-detail-overlay > div:first-child { display: none !important; }
   .ticket-detail-overlay > div:nth-child(2) { overflow: visible !important; }
   .ticket-detail-overlay .fixed { display: none !important; }
+  .ticket-detail-overlay article > div:last-child { display: none !important; }
   @page { margin: 12mm; }
 }
