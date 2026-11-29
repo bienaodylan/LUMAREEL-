@@ -9,7 +9,7 @@ AS $function$
 DECLARE
   v_username text := lower(btrim(coalesce(p_username, '')));
 BEGIN
-  IF v_username !~ '^[a-z0-9][a-z0-9._]{1,22}[a-z0-9_]$'
+  IF v_username !~ '^[a-z0-9][a-z0-9._]{1,18}[a-z0-9_]$'
      OR position('..' in v_username) > 0
      OR v_username = ANY (ARRAY[
        'admin','administrator','lumareel','support','help','security',
@@ -51,18 +51,18 @@ BEGIN
           coalesce(NEW.raw_user_meta_data->>'name', split_part(coalesce(NEW.email, ''), '@', 1)),
           '[^a-zA-Z0-9._]+', '.', 'g'
         ))),
-        24
+        20
       )
     );
   END IF;
 
-  IF v_username !~ '^[a-z0-9][a-z0-9._]{1,22}[a-z0-9_]$'
+  IF v_username !~ '^[a-z0-9][a-z0-9._]{1,18}[a-z0-9_]$'
      OR position('..' in v_username) > 0
      OR v_username = ANY (ARRAY[
        'admin','administrator','lumareel','support','help','security',
        'official','staff','moderator','root','system','null','undefined'
      ]) THEN
-    RAISE EXCEPTION 'Nom d’utilisateur invalide. Choisissez 3 à 24 caractères lisibles.'
+    RAISE EXCEPTION 'Nom d’utilisateur invalide. Choisissez 3 à 20 caractères lisibles.'
       USING ERRCODE = '22023';
   END IF;
 
