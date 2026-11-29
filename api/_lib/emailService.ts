@@ -482,25 +482,6 @@ export async function sendTicketTransferEmail(params: {
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const subject = `${params.senderName} vous a transféré un billet — ${params.eventTitle}`;
-  const qrDataUrl = await QRCode.toDataURL(params.ticketToken, { errorCorrectionLevel: 'H', margin: 2, width: 720 });
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a6', compress: true });
-  const pageWidth = pdf.internal.pageSize.getWidth();
-  const pageHeight = pdf.internal.pageSize.getHeight();
-  pdf.setFillColor(7, 7, 7); pdf.rect(0, 0, pageWidth, pageHeight, 'F');
-  pdf.setDrawColor(212, 175, 55); pdf.setLineWidth(0.6); pdf.roundedRect(4, 4, pageWidth - 8, pageHeight - 8, 2, 2, 'S');
-  const logoBuffer = await loadOfficialLogo();
-  pdf.addImage(logoBuffer, 'PNG', 10, 8, 34, 5.46);
-  pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.setFontSize(7); pdf.text('BILLET OFFICIEL · ACCÈS UNIQUE',10,20);
-  pdf.setTextColor(255,255,255); pdf.setFontSize(12); pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMARÉEL',80),10,29);
-  pdf.setTextColor(205,205,205); pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
-  pdf.text(`Date : ${params.eventDate || 'À confirmer'}`,10,44); pdf.text(`Lieu : ${params.eventVenue || 'À confirmer'}`,10,51);
-  pdf.text(`Catégorie : ${params.categoryName || 'Standard'}`,10,58); pdf.text(`Titulaire : ${params.recipientName}`,10,65);
-  pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.text(`N° ${params.serialNumber}`,10,75);
-  pdf.addImage(qrDataUrl,'PNG',pageWidth-53,28,43,43);
-  pdf.setTextColor(180,180,180); pdf.setFont('helvetica','normal'); pdf.setFontSize(6);
-  pdf.text('Présentez ce QR code à l’entrée. Chaque code ne peut être utilisé qu’une seule fois.',10,pageHeight-11);
-  const pdfBase64 = Buffer.from(pdf.output('arraybuffer')).toString('base64');
-
   const bodyHtml = `
     <div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#9a7b36;font-weight:700;margin:0 0 10px;">Billetterie officielle</div>
     <h1 style="font-size:25px;line-height:1.2;letter-spacing:-.03em;color:#171717;margin:0 0 18px;font-weight:700;">Vous avez reçu un billet.</h1>
@@ -512,10 +493,10 @@ export async function sendTicketTransferEmail(params: {
       <div style="font-size:11px;letter-spacing:.04em;color:#8a6d2f;margin-top:13px;">RÉFÉRENCE DU BILLET · ${escapeHtml(params.serialNumber)}</div>
     </div>
     <div style="padding:17px 18px;border-left:3px solid #b18d45;background:#f7f6f2;margin:22px 0;">
-      <div style="font-weight:700;color:#202020;margin-bottom:5px;">Votre billet officiel est joint à cet e-mail.</div>
-      <div style="font-size:13px;color:#55534f;">Téléchargez le PDF, conservez-le sur votre téléphone et présentez son QR code à l’entrée de l’événement. Le QR code contenu dans ce PDF est votre justificatif d’accès.</div>
+      <div style="font-weight:700;color:#202020;margin-bottom:5px;">Votre billet officiel est disponible dans votre espace sécurisé.</div>
+      <div style="font-size:13px;color:#55534f;">Consultez votre billet en ligne et ouvrez son PDF personnalisé depuis le bouton dédié. Présentez son QR code à l’entrée de l’événement.</div>
     </div>
-    <p style="margin:20px 0 0;font-size:12px;color:#77736c;">Besoin d’aide ? Contactez l’équipe LUMARÉEL CO. au +225 01 53 508 210.</p>
+    <div style="margin:22px 0;"><a href="https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(params.ticketToken)}" style="display:inline-block;padding:13px 18px;background:#171717;color:#fff;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:.08em;">VOIR MON BILLET</a></div>\n    <p style="margin:20px 0 0;font-size:12px;color:#77736c;">Besoin d’aide ? Contactez l’équipe LUMARÉEL CO. au +225 01 53 508 210.</p>
     <p style="margin:24px 0 0;color:#333;font-weight:600;">À très bientôt,<br/>L’équipe LUMARÉEL CO.</p>
   `;
   const text = [
@@ -523,7 +504,7 @@ export async function sendTicketTransferEmail(params: {
     `${params.senderName} vous a transféré un billet LUMARÉEL pour ${params.eventTitle}.`,
     `Date : ${params.eventDate}`, `Lieu : ${params.eventVenue}`, `Catégorie : ${params.categoryName}`,
     `Référence du billet : ${params.serialNumber}`, ``,
-    `Votre billet officiel est joint au format PDF. Téléchargez-le et présentez son QR code à l’entrée.`,
+    `Votre billet est accessible en ligne : https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(params.ticketToken)}`,
     `Le billet précédent a été désactivé.`, `Assistance : +225 01 53 508 210`, `L’équipe LUMARÉEL CO.`,
   ].join('\n');
   return sendResendEmail({
