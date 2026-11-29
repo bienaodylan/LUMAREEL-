@@ -275,73 +275,43 @@ function wrapTicketDeliveryEmailLayout(title: string, bodyHtml: string): string 
 </table></td></tr></table></body></html>`;
 }
 
-async function createOfficialTicketPdf(params: {
+export async function createOfficialTicketPdf(params: {
   eventTitle: string; eventDate: string; eventTime?: string; eventVenue: string;
   categoryName: string; holderName: string; serialNumber: string; ticketToken: string;
-  ticketDesignUrl?: string; artistName?: string; categoryPrice?: number;
+  artistName?: string; categoryPrice?: number;
 }): Promise<string> {
-  const qrDataUrl = await QRCode.toDataURL(params.ticketToken, { errorCorrectionLevel: 'H', margin: 2, width: 720 });
-  const ticketWidth = 153.6;
-  const ticketHeight = 54.8;
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [ticketWidth, ticketHeight], compress: true });
-  const logoBuffer = await loadOfficialLogo();
-
-  // RECTO : même format et même visuel de catégorie que le Ticket Designer.
-  let designData: string | null = null;
-  let designFormat: 'PNG' | 'JPEG' | 'WEBP' = 'PNG';
-  if (params.ticketDesignUrl && /^https:\/\//i.test(params.ticketDesignUrl)) {
-    try {
-      const response = await fetch(params.ticketDesignUrl);
-      if (response.ok) {
-        const mime = (response.headers.get('content-type') || '').toLowerCase();
-        if (mime.includes('png')) designFormat = 'PNG';
-        else if (mime.includes('webp')) designFormat = 'WEBP';
-        else if (mime.includes('jpeg') || mime.includes('jpg')) designFormat = 'JPEG';
-        else throw new Error('Format du visuel de billet non pris en charge.');
-        const bytes = Buffer.from(await response.arrayBuffer());
-        if (bytes.length > 8 * 1024 * 1024) throw new Error('Visuel du billet trop volumineux.');
-        designData = `data:${mime.split(';')[0]};base64,${bytes.toString('base64')}`;
-      }
-    } catch (error: any) {
-      console.warn('[ticket-pdf] Could not load category artwork:', error?.message || error);
-    }
+  const qrDataUrl = await QRCode.toDataURL(params.ticketToken, { errorCorrectionLevel: 'H', margin: 2, width: 900 });
+  const w = 180, h = 90;
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [w, h], compress: true });
+  const logo = await loadOfficialLogo();
+  // Recto : identité LUMARÉEL CO. indépendante des visuels de catégorie.
+  pdf.setFillColor(12,12,12); pdf.rect(0,0,w,h,'F');
+  pdf.setDrawColor(190,157,83); pdf.setLineWidth(0.55); pdf.rect(3,3,w-6,h-6,'S');
+  pdf.addImage(logo,'PNG',9,9,43,7);
+  pdf.setTextColor(190,157,83); pdf.setFont('helvetica','bold'); pdf.setFontSize(7);
+  pdf.text('BILLET OFFICIEL / ACCÈS ÉVÉNEMENT',9,25);
+  pdf.setTextColor(255,255,255); pdf.setFontSize(19);
+  pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMARÉEL',105).slice(0,2),9,39);
+  pdf.setTextColor(220,220,220); pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
+  pdf.text([params.eventDate || '',params.eventTime || '',params.eventVenue || ''].filter(Boolean).join(' · ').slice(0,90),9,61);
+  pdf.setDrawColor(190,157,83); pdf.line(9,68,w-9,68);
+  pdf.setTextColor(190,157,83); pdf.setFont('helvetica','bold'); pdf.setFontSize(6.5); pdf.text('TITULAIRE',9,77);
+  pdf.setTextColor(255,255,255); pdf.setFontSize(9); pdf.text(pdf.splitTextToSize(params.holderName || 'INVITÉ',85).slice(0,1),9,83);
+  pdf.setTextColor(220,220,220); pdf.setFont('courier','bold'); pdf.setFontSize(7); pdf.text(params.serialNumber,w-9,83,{align:'right'});
+  // Verso : informations et QR officiel.
+  pdf.addPage([w,h],'landscape'); pdf.setFillColor(250,249,246); pdf.rect(0,0,w,h,'F');
+  pdf.setDrawColor(190,157,83); pdf.setLineWidth(0.45); pdf.rect(3,3,w-6,h-6,'S');
+  pdf.setTextColor(20,20,20); pdf.setFont('helvetica','bold'); pdf.setFontSize(9); pdf.text('LUMARÉEL CO. · CONTRÔLE D’ACCÈS',9,13);
+  pdf.setDrawColor(210,205,195); pdf.line(9,18,w-9,18);
+  const rows: Array<[string,string]> = [['ÉVÉNEMENT',params.eventTitle],['ARTISTE',params.artistName || ''],['CATÉGORIE',params.categoryName],['PRIX',Number.isFinite(params.categoryPrice) ? Math.round(params.categoryPrice!).toLocaleString('fr-FR')+' FCFA' : ''],['DATE & HEURE',[params.eventDate,params.eventTime].filter(Boolean).join(' · ')],['LIEU',params.eventVenue],['TITULAIRE',params.holderName],['N° DE BILLET',params.serialNumber]];
+  let y=27;
+  for (const [label,value] of rows.filter(([,v])=>String(v||'').trim())) {
+    pdf.setTextColor(135,130,120); pdf.setFont('helvetica','bold'); pdf.setFontSize(5.8); pdf.text(label,9,y);
+    pdf.setTextColor(25,25,25); pdf.setFont('helvetica','normal'); pdf.setFontSize(7.2); pdf.text(pdf.splitTextToSize(String(value),98).slice(0,1),9,y+4.2); y += 9;
   }
-  if (designData) {
-    const props = pdf.getImageProperties(designData);
-    const ratio = props.width / props.height;
-    const cover = Math.abs(ratio / (ticketWidth / ticketHeight) - 1) <= 0.04;
-    const scale = cover ? Math.max(ticketWidth / props.width, ticketHeight / props.height)
-      : Math.min(ticketWidth / props.width, ticketHeight / props.height);
-    const width = props.width * scale;
-    const height = props.height * scale;
-    pdf.setFillColor(255,255,255);
-    pdf.rect(0,0,ticketWidth,ticketHeight,'F');
-    // Les dimensions conservent le ratio original ; le bord perdu est coupé par la page PDF.
-    pdf.addImage(designData, designFormat, (ticketWidth-width)/2, (ticketHeight-height)/2, width, height);
-  } else {
-    pdf.setFillColor(7,7,7); pdf.rect(0,0,ticketWidth,ticketHeight,'F');
-    pdf.setDrawColor(212,175,55); pdf.setLineWidth(0.5); pdf.rect(2,2,ticketWidth-4,ticketHeight-4,'S');
-    pdf.addImage(logoBuffer,'PNG',7,6,34,5.46);
-    pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.setFontSize(7);
-    pdf.text('BILLET OFFICIEL · ACCÈS UNIQUE',7,19);
-    pdf.setTextColor(255,255,255); pdf.setFontSize(15);
-    pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMARÉEL',95),7,31);
-  }
-
-  // VERSO : QR, numéro de série et informations, selon la logique du billet imprimé.
-  pdf.addPage([ticketWidth,ticketHeight],'landscape');
-  pdf.setFillColor(255,255,255); pdf.rect(0,0,ticketWidth,ticketHeight,'F');
-  pdf.setDrawColor(160,160,160); pdf.setLineWidth(0.2); pdf.rect(0.2,0.2,ticketWidth-0.4,ticketHeight-0.4,'S');
-  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','bold'); pdf.setFontSize(8.5);
-  pdf.text(`${params.artistName || params.eventTitle} EN CONCERT`.toUpperCase().slice(0,58),5,7);
-  pdf.setFont('helvetica','normal'); pdf.setFontSize(6.5);
-  pdf.text(`CATÉGORIE : ${params.categoryName || 'Standard'}${Number.isFinite(params.categoryPrice) ? ' — ' + Math.round(params.categoryPrice!) .toLocaleString('fr-FR') + ' FCFA' : ''}`,5,12);
-  pdf.text(`LIEU : ${params.eventVenue || 'À confirmer'} · ${params.eventDate || ''} ${params.eventTime || ''}`.slice(0,86),5,17);
-  pdf.setFont('courier','bold'); pdf.setFontSize(6.5); pdf.text(`SÉRIE : ${params.serialNumber}`,5,51);
-  pdf.addImage(qrDataUrl,'PNG',ticketWidth-34,4,30,30);
-  pdf.setFont('helvetica','normal'); pdf.setFontSize(5.5);
-  pdf.text('Billet individuel strict. L’entrée aux portes invalide le jeton.',5,42);
-  pdf.text('Contrôle d’accès officiel et régie : LUMARÉEL CO.',5,46);
+  pdf.addImage(qrDataUrl,'PNG',w-48,25,38,38);
+  pdf.setTextColor(95,85,65); pdf.setFont('helvetica','bold'); pdf.setFontSize(6); pdf.text('PRÉSENTEZ CE QR CODE À L’ENTRÉE',w-29,68,{align:'center',maxWidth:42});
+  pdf.setTextColor(110,110,110); pdf.setFont('helvetica','normal'); pdf.setFontSize(5.5); pdf.text('Billet individuel. Toute validation rend le QR code inutilisable.',9,84);
   return Buffer.from(pdf.output('arraybuffer')).toString('base64');
 }
 
