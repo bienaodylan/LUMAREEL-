@@ -11,7 +11,7 @@ import { publicDb, serviceDb, methodNotAllowed } from '../_lib/supabase.js';
  * - username-available : vérification de disponibilité.
  */
 
-const USERNAME_REGEX = /^[a-z0-9][a-z0-9_]{2,19}$/;
+const USERNAME_REGEX = /^(?=.{3,24}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9_])?$/;
 const RESERVED_USERNAMES = new Set([
   'admin', 'administrator', 'lumareel', 'support', 'help', 'security',
   'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined',
@@ -25,7 +25,7 @@ function cleanUsername(value: unknown): string {
 }
 
 function isValidUsername(value: string): boolean {
-  return USERNAME_REGEX.test(value) && !RESERVED_USERNAMES.has(value);
+  return USERNAME_REGEX.test(value) && !value.includes('..') && !RESERVED_USERNAMES.has(value);
 }
 
 function isStrongPassword(value: string): boolean {
@@ -84,7 +84,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!isValidUsername(username)) {
       return res.status(400).json({
         success: false,
-        error: 'Nom d’utilisateur invalide : 3 à 20 caractères, lettres minuscules, chiffres ou tirets bas.',
+        error: 'Nom d’utilisateur invalide : 3 à 24 caractères, lettres, chiffres, points ou tirets bas. Pas de point au début, à la fin ou doublé.',
       });
     }
     if (!isStrongPassword(password)) {
