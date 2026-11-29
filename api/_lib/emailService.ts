@@ -410,7 +410,7 @@ export async function sendTicketDeliveryEmail(params: {
   const rows = summaryRows.map(([label,value]) => `<tr><td style="padding:9px 0;color:#777;font-size:12px;width:38%;border-bottom:1px solid #eceae6;">${label}</td><td style="padding:9px 0;color:#222;font-size:12px;font-weight:600;border-bottom:1px solid #eceae6;">${escapeHtml(value)}</td></tr>`).join('');
   const firstName = String(params.customerName || '').trim().split(/\\s+/)[0] || 'Bonjour';
   const onlineTicketCards = validTickets.map((ticket, index) => {
-    const ticketUrl = `https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`;\n    const pdfUrl = `https://ticket.lumareel.co/api/tickets/pdf?token=${encodeURIComponent(ticket.token)}`;
+    const ticketUrl = `https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`;
     return `<div style="border:1px solid #e5e1d8;background:#fff;padding:14px 16px;margin:10px 0;">
       <div style="font-size:10px;letter-spacing:.12em;color:#8b7545;font-weight:700;">BILLET ${index + 1}</div>
       <div style="font-size:14px;font-weight:700;color:#222;margin:5px 0;">${escapeHtml(params.eventTitle)}</div>
@@ -422,12 +422,66 @@ export async function sendTicketDeliveryEmail(params: {
     <div style="font-size:10px;letter-spacing:.16em;color:#8b7545;font-weight:700;margin-bottom:12px;">BILLETTERIE OFFICIELLE</div>
     <h1 style="font-size:25px;line-height:1.2;letter-spacing:-.03em;color:#171717;margin:0 0 18px;font-weight:700;">Vos billets sont prêts.</h1>
     <p style="margin:0 0 12px;">Bonjour <strong>${escapeHtml(firstName)}</strong>,</p>
-    <p style="margin:0 0 22px;color:#555;">Votre commande est confirmée. Vos billets sont accessibles depuis les liens sécurisés ci-dessous. Vous pourrez consulter chaque billet et ouvrir son PDF personnalisé.</p>
+    <p style="margin:0 0 22px;color:#555;">Votre commande est confirmée. Vos billets sont accessibles depuis les liens sécurisés ci-dessous. Vous pouvez consulter chaque billet ou ouvrir directement son PDF personnalisé.</p>
     <div style="border-top:1px solid #222;border-bottom:1px solid #eceae6;padding:4px 0;margin:20px 0 24px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rows}</table></div>
     <div style="margin:22px 0 10px;font-size:11px;letter-spacing:.12em;color:#8b7545;font-weight:700;">VOS BILLETS — ACCÈS EN LIGNE</div>
     <p style="font-size:12px;color:#777;margin:0 0 10px;">Consultez chaque billet en ligne ou ouvrez directement son PDF personnalisé.</p>
     ${onlineTicketCards}
+    <div style="padding:17px 18px;border:1px solid #e5e1d8;background:#faf9f6;margin:22px 0;">
+      <div style="font-size:11px;letter-spacing:.12em;color:#8b7545;font-weight:700;margin-bottom:6px;">VOS BILLETS OFFICIELS</div>
+      <div style="font-size:14px;font-weight:700;color:#222;">${attachments.length} fichier${attachments.length>1?'s':''} PDF en pièce jointe</div>
+      <div style="font-size:12px;color:#777;margin-top:4px;">Document officiel · À conserver</div>
+    </div>
+    <p style="font-size:13px;line-height:1.7;color:#555;margin:20px 0;">Ouvrez le PDF personnalisé depuis chaque billet en ligne. Présentez le QR code correspondant lors de votre arrivée. Chaque billet dispose d’un code d’accès individuel.</p>
+    <p style="font-size:12px;color:#777;margin:20px 0 0;">Une question concernant votre commande ? Notre équipe reste à votre disposition au +225 01 53 508 210.</p>
+    <p style="margin:22px 0 0;font-weight:600;color:#333;">L’équipe LUMARÉEL CO.</p>
+  `;
+  const text = [
+    `Bonjour ${firstName},`, '',
+    `Votre commande ${params.orderReference} est confirmée. Vos billets officiels pour ${params.eventTitle} sont accessibles en ligne.`,
+    `Date : ${params.eventDate}`, `Heure : ${params.eventTime || ''}`, `Lieu : ${params.eventVenue}`,
+    `Catégorie : ${params.categoryName}`, `Nombre de billets : ${validTickets.length}`, '',
+    ...validTickets.map((ticket, index) => `Billet ${index + 1} — Ouvrir en ligne : https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`),
+    '',
+    'Consultez votre billet en ligne et ouvrez son PDF personnalisé. Présentez le QR code à votre arrivée.',
+    'Assistance : +225 01 53 508 210', 'L’équipe LUMARÉEL CO.'
+  ].join('\n');
+  return sendResendEmail({
+    to: params.to, subject, html: wrapTicketDeliveryEmailLayout(subject, bodyHtml), text,
+    type: 'ticket_delivery', orderRef: params.orderReference, db: params.db,
+  });
+}
 
+export async function sendBlackCardActivationEmail(params: {
+  to: string;
+  cardholderName: string;
+  cardNumber: string;
+  expiresAt: string;
+  orderReference?: string;
+  db?: SupabaseClient | null;
+}): Promise<EmailSendResult> {
+  const subject = `Bienvenue au Club — Votre LUMARÉEL Black Card (${params.cardNumber})`;
+  const expiresFormatted = (() => {
+    try {
+      return new Date(params.expiresAt).toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      });
+    } catch {
+      return params.expiresAt;
+    }
+  })();
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.cardholderName)}</strong>,</p>
+    <p style="margin:0 0 18px;">Félicitations ! Votre <strong>LUMARÉEL Black Card</strong> est activée. Tous vos accès privilégiés sont disponibles dès maintenant dans votre application.</p>
+    <div style="background:linear-gradient(135deg,#171717,#0a0a0a);border:1px solid rgba(212,175,55,0.45);border-radius:16px;padding:18px;margin:18px 0;">
+      <div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;">LUMARÉEL BLACK CARD</div>
+      <div style="font-size:20px;font-weight:800;color:#ffffff;font-family:monospace;margin:8px 0;">${escapeHtml(params.cardNumber)}</div>
+      <div style="font-size:13px;color:#d4d4d4;">Titulaire : <strong>${escapeHtml(params.cardholderName)}</strong></div>
+      <div style="font-size:12px;color:#a3a3a3;margin-top:4px;">Valable jusqu’au ${escapeHtml(expiresFormatted)} (3 ans)</div>
+    </div>
     <p style="margin:0;font-size:13px;color:#cccccc;">Votre carte physique noire LUMARÉEL est en cours de préparation et sera livrée en moins de 24h.</p>
   `;
 
