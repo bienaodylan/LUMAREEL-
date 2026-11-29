@@ -30,7 +30,7 @@ type TicketsTab = 'upcoming' | 'history' | 'transferred';
 const isEventDatePast = (ticket: Ticket) => {
   if (!ticket.eventDate) return false;
   const rawDate = String(ticket.eventDate).trim();
-  const isoDate = rawDate.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+  const isoDate = rawDate.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   const eventKey = isoDate
     ? `${isoDate[1]}-${isoDate[2].padStart(2, '0')}-${isoDate[3].padStart(2, '0')}`
     : (() => {
