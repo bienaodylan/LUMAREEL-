@@ -126,9 +126,9 @@ export const CustomerSpace: React.FC = () => {
   const handleConfirmTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = recipientName.trim();
-    const cleanEmail = recipientContact.trim().toLowerCase();
+    const cleanRecipient = recipientContact.trim().toLowerCase();
 
-    if (!transferTicketId || !cleanName || !cleanEmail) {
+    if (!transferTicketId || !cleanName || !cleanRecipient) {
       showToast(t('orders.fillRecipientError'), 'error');
       return;
     }
@@ -137,8 +137,8 @@ export const CustomerSpace: React.FC = () => {
     if (!emailRegex.test(cleanEmail)) {
       showToast(
         isEn
-          ? 'Please enter a valid email address for the recipient.'
-          : 'Entre une adresse e-mail valide pour le destinataire.',
+          ? 'Enter a valid recipient email or LUMARÉEL username.'
+          : 'Entre un e-mail valide ou le nom d’utilisateur LUMARÉEL du destinataire.',
         'error'
       );
       return;
@@ -164,7 +164,7 @@ export const CustomerSpace: React.FC = () => {
           ticketId: transferTicketId,
           senderEmail,
           recipientName: cleanName,
-          recipientEmail: cleanEmail,
+          recipientIdentifier: cleanRecipient,
         }),
       });
       const data = await res.json();
@@ -176,7 +176,7 @@ export const CustomerSpace: React.FC = () => {
       }
 
       setTransferSuccessToken(data.transferToken);
-      setTransferredToSummary({ name: cleanName, email: cleanEmail });
+      setTransferredToSummary({ name: cleanName, email: cleanRecipient });
       setTransferTicketId('');
       showToast(
         t('orders.transferSuccessToast')
@@ -581,13 +581,16 @@ export const CustomerSpace: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-agrandir-semibold text-black/70 dark:text-[#C8C8C8] mb-1.5">
-                  {isEn ? 'Recipient email' : 'E-mail du destinataire'}
+                  {isEn ? 'Recipient email or username' : 'E-mail ou nom d’utilisateur'}
                 </label>
                 <input
-                  type="email"
+                  type="text"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={recipientContact}
                   onChange={(e) => setRecipientContact(e.target.value)}
-                  placeholder="ami@exemple.com"
+                  placeholder="ami@exemple.com ou @username"
                   className="w-full min-h-[44px] bg-[#F5F5F7] dark:bg-[#141414] border border-black/15 dark:border-white/[0.16] rounded-xl px-3.5 text-xs sm:text-sm text-[#111111] dark:text-white outline-none focus:border-black dark:focus:border-white"
                   required
                   disabled={isTransferring}
