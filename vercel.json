@@ -5,6 +5,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/auth/login",
+      "destination": "/api/auth?route=login"
+    },
+    {
+      "source": "/api/auth/register",
+      "destination": "/api/auth?route=register"
+    },
+    {
       "source": "/api/payments/jekopay/initiate",
       "destination": "/api/payments?route=initiate"
     },
