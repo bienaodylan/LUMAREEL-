@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp, PageView } from '../context/AppContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { PWAInstallButton } from './PWAInstallButton';
 import { AnimatePresence, motion } from 'framer-motion';
 import { lockBodyScroll } from '../utils/scrollLock';
 import {
@@ -617,7 +616,7 @@ export const Navbar: React.FC = () => {
                 )}
               </div>
 
-              {/* Pied du tiroir : Mode Clair/Sombre + Langue + Installer l'app */}
+              {/* Pied du tiroir : Mode Clair/Sombre + Langue */}
               <div className="pt-5 mt-5 border-t border-black/[0.08] dark:border-white/10 space-y-3.5">
                 {/* Sélecteur Apparence */}
                 <div className="flex items-center justify-between gap-3 px-1">
