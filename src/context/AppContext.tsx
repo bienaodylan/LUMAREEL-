@@ -1198,7 +1198,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     try {
       if (isSupabaseConfigured) {
-        // Requête indexée par B-Tree sur customer_email (O(log N), < 5ms)
+        // Recherche stricte par identifiant du compte authentifié.
         const { data: ordersData, error: ordersErr } = await supabase
           .from('orders')
           .select('*')
