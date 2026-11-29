@@ -905,13 +905,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
+      if (kind === 'membership_card' && cleanEmail !== String(auth?.user?.email || '').trim().toLowerCase()) {
+        return res.status(403).json({ success: false, error: 'L’e-mail de la commande doit correspondre au compte connecté.' });
+      }
       if (kind === 'membership_card' && (!cleanName || !EMAIL_REGEX.test(cleanEmail))) {
         return res.status(400).json({ success: false, error: 'Nom complet et e-mail valide requis.' });
       }
 
       // Commande de billets : montant et référence lus en base (jamais depuis le navigateur)
       let ticketOrderRow: any = null;
-      if (kind !== 'membership_card' && db && orderId) {
+      if (kind === 'ticket_order') {
         if (!orderId) {
           return res.status(400).json({ success: false, error: 'Référence de commande manquante.' });
         }
