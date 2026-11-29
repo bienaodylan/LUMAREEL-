@@ -1220,6 +1220,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             .select('*')
             .in('order_id', orderIds);
 
+          // Les billets transférés gardent leur commande d'origine pour préserver
+          // l'historique du premier acheteur. On récupère donc aussi les billets
+          // actifs dont l'utilisateur connecté est désormais le titulaire.
+          const { data: heldTicketsData } = await supabase
+            .from('tickets')
+            .select('*')
+            .eq('holder_email', String(currentUser.email || '').trim().toLowerCase())
+            .eq('status', 'valid');
+
+          const ownedTicketIds = new Set((ticketsData || []).map((ticket) => ticket.id));
+          const incomingTransferOrders: Order[] = (heldTicketsData || [])
+            .filter((ticket) => !ownedTicketIds.has(ticket.id) && !orderIds.includes(ticket.order_id))
+            .map((ticket) => ({
+              id: `transfer_${ticket.id}`,
+              reference: ticket.order_ref || ticket.serial_number,
+              customerId: userId,
+              customerName: ticket.holder_name || currentUser.name,
+              customerEmail: currentUser.email,
+              customerPhone: '',
+              eventId: ticket.event_id,
+              eventTitle: ticket.event_title,
+              eventDate: ticket.event_date,
+              eventVenue: ticket.event_venue,
+              categoryId: ticket.category_id,
+              categoryName: ticket.category_name,
+              quantity: 1,
+              unitPrice: 0,
+              totalAmount: 0,
+              currency: 'FCFA',
+              paymentStatus: 'completed',
+              paymentProvider: 'transfer',
+              paymentRef: ticket.order_ref || ticket.serial_number,
+              createdAt: ticket.issued_at || new Date().toISOString(),
+              paidAt: ticket.issued_at || new Date().toISOString(),
+              tickets: [{
+                id: ticket.id,
+                orderId: ticket.order_id,
+                orderRef: ticket.order_ref,
+                eventId: ticket.event_id,
+                eventTitle: ticket.event_title,
+                eventDate: ticket.event_date,
+                eventTime: ticket.event_time,
+                eventVenue: ticket.event_venue,
+                categoryId: ticket.category_id,
+                categoryName: ticket.category_name,
+                serialNumber: ticket.serial_number,
+                token: ticket.token,
+                holderName: ticket.holder_name,
+                holderEmail: ticket.holder_email,
+                status: ticket.status,
+                issuedAt: ticket.issued_at,
+                checkedInAt: ticket.checked_in_at,
+                checkedInBy: ticket.checked_in_by,
+              }],
+            }));
+
           const formattedOrders: Order[] = ordersData.map((row) => {
             const rawTickets = (ticketsData || []).filter((t) => t.order_id === row.id);
             const mappedTickets: Ticket[] = rawTickets.map((t) => ({
@@ -1269,7 +1325,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             };
           });
 
-          setCustomerOrders(formattedOrders);
+          setCustomerOrders([...incomingTransferOrders, ...formattedOrders]);
           cacheTimestamps.current.orders = Date.now();
         } else {
           await fetchCustomerOrdersFromBackend();
