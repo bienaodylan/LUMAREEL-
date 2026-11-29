@@ -120,11 +120,11 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             type="button"
             onClick={onNavigatePublic}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/20 text-xs font-agrandir-bold text-white transition-colors cursor-pointer"
-            title="Ouvrir le Store public LUMARÉEL"
+            title="Ouvrir le site public LUMARÉEL"
           >
             <ExternalLink className="w-3.5 h-3.5 text-white shrink-0" />
-            <span className="hidden sm:inline">Voir le Store</span>
-            <span className="sm:hidden">Store</span>
+            <span className="hidden sm:inline">Public Site</span>
+            <span className="sm:hidden">Public Site</span>
           </button>
         )}
 
