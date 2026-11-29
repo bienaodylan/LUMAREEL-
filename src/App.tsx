@@ -237,8 +237,31 @@ const MainApp: React.FC = () => {
  * Il capture aussi les erreurs qui surviennent avant le montage du tableau admin.
  */
 const AdminEmergencyAccess: React.FC<{ error: Error }> = ({ error }) => {
-  const { events, setCurrentPage } = useApp();
-  const [printOpen, setPrintOpen] = useState(true);
+  const { events, setCurrentPage, currentUser } = useApp();
+  const [printOpen, setPrintOpen] = useState(false);
+
+  // Aucune interface d'administration ni d'impression ne doit être exposée
+  // aux visiteurs ou aux membres lorsqu'une erreur survient dans l'application.
+  if (currentUser?.role !== 'super_admin') {
+    return (
+      <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex items-center justify-center px-6 font-agrandir-regular">
+        <div className="w-full max-w-md text-center space-y-4">
+          <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45">LUMARÉEL · CLUB</p>
+          <h1 className="text-2xl font-agrandir-extrabold">{'Un problème est survenu'}</h1>
+          <p className="text-sm leading-relaxed text-black/55 dark:text-white/55">
+            La page n'a pas pu s'afficher correctement. Recharge l'application pour continuer.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="min-h-[48px] px-6 rounded-full bg-black text-white dark:bg-white dark:text-black text-xs uppercase tracking-wider font-agrandir-extrabold"
+          >
+            Recharger l'application
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-black text-white p-5 sm:p-10 font-agrandir-regular">
