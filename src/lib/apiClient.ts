@@ -39,11 +39,13 @@ export async function ensureAdminApiKey(forceRefresh = false): Promise<string | 
         'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
       };
-      if (inMemoryLocalAuthToken) {
+      // Les routes API Vercel vérifient les JWT Supabase. Le jeton local
+      // ne sert qu'au serveur Express historique : privilégier Supabase dès qu'il existe.
+      const supabaseToken = await getSupabaseTokenWithTimeout(1200);
+      if (supabaseToken) {
+        headers.Authorization = `Bearer ${supabaseToken}`;
+      } else if (inMemoryLocalAuthToken) {
         headers.Authorization = `Bearer ${inMemoryLocalAuthToken}`;
-      } else {
-        const supabaseToken = await getSupabaseTokenWithTimeout(1200);
-        if (supabaseToken) headers.Authorization = `Bearer ${supabaseToken}`;
       }
       const res = await fetch('/api/admin/session-key', {
         method: 'POST',
@@ -156,13 +158,14 @@ export async function getAuthHeaders(
     'X-Requested-With': 'XMLHttpRequest',
     ...extra,
   };
-  if (inMemoryLocalAuthToken) {
+  // Les API serverless Vercel valident les JWT Supabase avec auth.getUser().
+  // Toujours leur donner le JWT Supabase lorsqu'une session existe ; le jeton
+  // local reste uniquement un fallback pour les déploiements Express historiques.
+  const supabaseToken = await getSupabaseTokenWithTimeout(1200);
+  if (supabaseToken) {
+    headers.Authorization = `Bearer ${supabaseToken}`;
+  } else if (inMemoryLocalAuthToken) {
     headers.Authorization = `Bearer ${inMemoryLocalAuthToken}`;
-  } else {
-    const supabaseToken = await getSupabaseTokenWithTimeout(1200);
-    if (supabaseToken) {
-      headers.Authorization = `Bearer ${supabaseToken}`;
-    }
   }
 
   let adminKey = inMemoryAdminApiKey;
