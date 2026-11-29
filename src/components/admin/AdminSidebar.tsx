@@ -107,6 +107,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     {
       heading: 'COMMUNICATION',
       items: [
+        { id: 'inbox', label: 'Boîte de réception', icon: Inbox, badge: null },
         { id: 'emails', label: 'Journal Transactionnel', icon: Mail, badge: null },
       ],
     },

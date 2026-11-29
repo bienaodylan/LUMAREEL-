@@ -49,6 +49,8 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
         return 'Club · Contenus & communauté';
       case 'archives':
         return 'Archives & CMS Vidéo';
+      case 'inbox':
+        return 'Boîte de réception';
       case 'emails':
         return 'Journal Transactionnel';
       default:

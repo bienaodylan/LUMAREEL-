@@ -10,6 +10,7 @@ import { AdminEventWorkspace } from './admin/views/AdminEventWorkspace';
 import { AdminOrdersView } from './admin/views/AdminOrdersView';
 import { AdminArchivesView } from './admin/views/AdminArchivesView';
 import { AdminEmailsView } from './admin/views/AdminEmailsView';
+import { AdminInboxView } from './admin/views/AdminInboxView';
 import { AdminMembershipView } from './admin/views/AdminMembershipView';
 import { AdminWorkshopView } from './admin/views/AdminWorkshopView';
 import { ClubAdminView } from './admin/views/ClubAdminView';
@@ -409,6 +410,10 @@ const AdminDashboardContent: React.FC = () => {
 
               {currentSection === 'activity_logs' && (
                 <AdminActivityLogsView showToast={showToast} />
+              )}
+
+              {currentSection === 'inbox' && (
+                <AdminInboxView />
               )}
 
               {currentSection === 'emails' && (
