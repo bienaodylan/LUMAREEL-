@@ -861,6 +861,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         userId,
       } = body;
 
+      if (!['membership_card', 'ticket_order'].includes(String(kind))) {
+        return res.status(400).json({ success: false, error: 'Type de commande non pris en charge.' });
+      }
+      if (!db) {
+        return res.status(503).json({ success: false, error: 'Enregistrement sécurisé indisponible. Aucun paiement ne peut être lancé pour le moment.' });
+      }
       const auth = await getAuthenticatedUser(req);
       if (kind === 'membership_card') {
         if (!auth?.user?.email || !auth.user.email_confirmed_at) {
@@ -906,11 +912,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // Commande de billets : montant et référence lus en base (jamais depuis le navigateur)
       let ticketOrderRow: any = null;
       if (kind !== 'membership_card' && db && orderId) {
-        const { data: found } = await db
+        if (!orderId) {
+          return res.status(400).json({ success: false, error: 'Référence de commande manquante.' });
+        }
+        const { data: found, error: orderLookupError } = await db
           .from('orders')
           .select('id, reference, total_amount, payment_status, customer_id')
           .eq('id', String(orderId))
           .maybeSingle();
+        if (orderLookupError) {
+          console.error('[initiate] Order lookup failed:', orderLookupError.message);
+          return res.status(503).json({ success: false, error: 'Impossible de vérifier la commande. Réessaie plus tard.' });
+        }
         if (!found) {
           return res.status(404).json({ success: false, error: 'Commande introuvable. Recommence le paiement.' });
         }
@@ -1011,19 +1024,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Billets : mémoriser l'identifiant JekoPay pour la vérification au retour
-      if (db && ticketOrderRow) {
-        await db
+      if (ticketOrderRow) {
+        const { error: paymentReferenceError } = await db
           .from('orders')
           .update({ payment_ref: jekoPaymentRequestId, payment_provider: safeChannel })
           .eq('id', ticketOrderRow.id);
+        if (paymentReferenceError) {
+          console.error('[initiate] Unable to persist ticket payment reference:', paymentReferenceError.message);
+          return res.status(503).json({ success: false, error: 'Le paiement a été préparé mais sa référence n’a pas pu être enregistrée. Ne relance pas le paiement ; contacte le support.' });
+        }
       }
 
       // Persister la commande en attente dans Supabase avant redirection JekoPay
-      if (db && kind === 'membership_card') {
+      if (kind === 'membership_card') {
         try {
           const resolvedUid = await ensureSupabaseUserId(db, cleanEmail, cleanName, userId);
-          if (resolvedUid) {
-            await db.from('membership_orders').upsert(
+          if (!resolvedUid) {
+            return res.status(503).json({ success: false, error: 'Impossible de sécuriser la commande de carte. Aucun paiement n’a été lancé.' });
+          }
+          const { error: pendingOrderError } = await db.from('membership_orders').upsert(
               {
                 user_id: resolvedUid,
                 order_reference: reference,
@@ -1043,9 +1062,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               },
               { onConflict: 'order_reference' }
             );
-          }
-        } catch (err) {
-          console.warn('[initiate] Supabase pending order notice:', err);
+          if (pendingOrderError) throw pendingOrderError;
+        } catch (err: any) {
+          console.error('[initiate] Pending membership order persistence failed:', err?.message || err);
+          return res.status(503).json({ success: false, error: 'La commande de carte n’a pas pu être enregistrée. Aucun paiement ne peut être lancé.' });
         }
       }
 
