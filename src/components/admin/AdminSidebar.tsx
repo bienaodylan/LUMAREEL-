@@ -5,7 +5,8 @@ import {
   Ticket, 
   ShoppingBag, 
   Film, 
-  Mail, 
+  Mail,
+  Inbox, 
   ExternalLink, 
   ArrowLeft,
   ChevronRight,
@@ -35,6 +36,7 @@ export type AdminSection =
   | 'orders'
   | 'media'
   | 'archives'
+  | 'inbox'
   | 'emails';
 
 interface AdminSidebarProps {
@@ -258,7 +260,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             </button>
           )}
 
-          {/* Link back to public Store */}
+          {/* Link to public site */}
           <button
             type="button"
             onClick={() => {
@@ -269,7 +271,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           >
             <div className="flex items-center gap-2">
               <ExternalLink className="w-3.5 h-3.5 text-black" />
-              <span>Ouvrir le Store</span>
+              <span>Public Site</span>
             </div>
             <ChevronRight className="w-3.5 h-3.5 text-black/60" />
           </button>
