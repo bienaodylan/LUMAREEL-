@@ -11,6 +11,33 @@ export interface EmailSendResult {
 const DEFAULT_FROM = 'LUMARÉEL CO. <billets@lumareel.co>';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+
+const emailDomainCache = new Map<string, { valid: boolean; checkedAt: number }>();
+const EMAIL_DOMAIN_CACHE_TTL = 10 * 60 * 1000;
+
+/** Vérifie le format de l'adresse et l'existence d'un serveur de réception du domaine. */
+export async function isDeliverableEmailAddress(value: string): Promise<boolean> {
+  const email = String(value || '').trim().toLowerCase();
+  const strictFormat = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+  if (!strictFormat.test(email) || email.length > 254) return false;
+  const [local, domain] = email.split('@');
+  if (!local || local.length > 64 || domain.length > 253 || domain.includes('..')) return false;
+  const cached = emailDomainCache.get(domain);
+  if (cached && Date.now() - cached.checkedAt < EMAIL_DOMAIN_CACHE_TTL) return cached.valid;
+  let valid = false;
+  try {
+    valid = (await resolveMx(domain)).length > 0;
+  } catch {
+    try {
+      valid = (await resolve4(domain)).length > 0;
+    } catch {
+      valid = false;
+    }
+  }
+  emailDomainCache.set(domain, { valid, checkedAt: Date.now() });
+  return valid;
+}
+
 function escapeHtml(input: unknown): string {
   return String(input ?? '')
     .replace(/&/g, '&amp;')
@@ -74,8 +101,8 @@ export async function sendResendEmail(params: {
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const recipient = String(params.to || '').trim().toLowerCase();
-  if (!EMAIL_REGEX.test(recipient)) {
-    return { sent: false, provider: 'none', reason: 'Adresse e-mail destinataire invalide.' };
+  if (!(await isDeliverableEmailAddress(recipient))) {
+    return { sent: false, provider: 'none', reason: 'Adresse e-mail invalide ou domaine sans serveur de réception vérifiable.' };
   }
   // Identifiant interne des comptes « nom d'utilisateur » : aucune boîte de réception derrière.
   if (recipient.endsWith('@membres.lumareel.co')) {
