@@ -196,83 +196,41 @@ export const ProfileView: React.FC = () => {
 
   if (!currentUser) {
     return (
-      <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white px-5 py-16 pb-28 font-agrandir-regular">
-        <div className="max-w-md mx-auto space-y-8">
-          <div className="text-center space-y-4">
-            <div className="w-14 h-14 rounded-full bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center mx-auto">
-              <UserIcon className="w-6 h-6" />
-            </div>
-            <h1 className="font-agrandir-extrabold text-3xl tracking-tight">
+      <div className="h-[calc(100dvh-7.5rem)] md:h-[calc(100dvh-2.5rem)] w-full overflow-hidden flex items-center justify-center px-5 py-4 bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white font-agrandir-regular">
+        <div className="w-full max-w-md mx-auto flex flex-col items-center text-center gap-5">
+          <div className="w-14 h-14 rounded-full bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center">
+            <UserIcon className="w-6 h-6" />
+          </div>
+          <div className="space-y-3">
+            <p className="text-[10px] uppercase tracking-[0.24em] text-black/40 dark:text-white/40">LUMARÉEL · CLUB</p>
+            <h1 className="font-agrandir-extrabold text-3xl sm:text-4xl tracking-tight">
               {isEn ? 'My LUMARÉEL Space' : 'Mon espace LUMARÉEL'}
             </h1>
             <p className="text-sm text-black/60 dark:text-white/60 leading-relaxed">
               {isEn
-                ? 'Sign in to access your tickets, LUMARÉEL Black Card, Gift Points, referrals, and saved Souvenirs.'
+                ? 'Sign in to access your tickets, LUMARÉEL Black Card, Gift Points, referrals and saved Souvenirs.'
                 : 'Connecte-toi pour retrouver tes billets, ta LUMARÉEL Black Card, tes Gift Points, ton parrainage et tes Souvenirs enregistrés.'}
             </p>
-            <button
-              type="button"
-              onClick={() => setIsAuthModalOpen(true)}
-              className="w-full min-h-[50px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold text-xs uppercase tracking-wider cursor-pointer"
-            >
-              {isEn ? 'Sign in / Create account' : 'Connexion / Inscription'}
-            </button>
           </div>
-
-          {/* Apparence & Langue accessibles même déconnecté */}
-          <div className="pt-6 border-t border-black/10 dark:border-white/10 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-agrandir-semibold flex items-center gap-2">
-                {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-                {isEn ? 'Appearance' : 'Apparence'}
-              </span>
-              <div className="flex p-1 rounded-full bg-black/[0.05] dark:bg-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setTheme('light')}
-                  className={`px-3 py-1 rounded-full text-xs cursor-pointer ${
-                    theme === 'light' ? 'bg-white text-black font-agrandir-extrabold shadow-sm' : 'opacity-60'
-                  }`}
-                >
-                  {isEn ? 'Light' : 'Clair'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTheme('dark')}
-                  className={`px-3 py-1 rounded-full text-xs cursor-pointer ${
-                    theme === 'dark' ? 'bg-white text-black font-agrandir-extrabold shadow-sm' : 'opacity-60'
-                  }`}
-                >
-                  {isEn ? 'Dark' : 'Sombre'}
-                </button>
-              </div>
+          <button
+            type="button"
+            onClick={() => setIsAuthModalOpen(true)}
+            className="w-full min-h-[50px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold text-xs uppercase tracking-wider cursor-pointer"
+          >
+            {isEn ? 'Sign in / Create account' : 'Connexion / Inscription'}
+          </button>
+          <div className="flex items-center justify-center gap-6 pt-1 text-[11px] text-black/55 dark:text-white/55">
+            <div className="flex items-center gap-2">
+              <span>{isEn ? 'Appearance' : 'Apparence'}</span>
+              <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className="underline">
+                {theme === 'dark' ? (isEn ? 'Dark' : 'Sombre') : (isEn ? 'Light' : 'Clair')}
+              </button>
             </div>
-
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-agrandir-semibold flex items-center gap-2">
-                <Globe className="w-4 h-4" />
-                {isEn ? 'Language' : 'Langue'}
-              </span>
-              <div className="flex p-1 rounded-full bg-black/[0.05] dark:bg-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setLanguage('fr')}
-                  className={`px-3 py-1 rounded-full text-xs cursor-pointer ${
-                    language === 'fr' ? 'bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold' : 'opacity-60'
-                  }`}
-                >
-                  FR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLanguage('en')}
-                  className={`px-3 py-1 rounded-full text-xs cursor-pointer ${
-                    language === 'en' ? 'bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold' : 'opacity-60'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
+            <div className="flex items-center gap-2">
+              <span>{isEn ? 'Language' : 'Langue'}</span>
+              <button type="button" onClick={() => setLanguage(language === 'fr' ? 'en' : 'fr')} className="underline">
+                {language.toUpperCase()}
+              </button>
             </div>
           </div>
         </div>
