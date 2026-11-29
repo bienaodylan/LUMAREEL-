@@ -1239,12 +1239,6 @@ export const CheckoutModal: React.FC = () => {
                   <div className="w-full max-w-sm p-5 sm:p-6 rounded-[12px] bg-[#0E0E0E] border border-white/[0.14] mx-auto relative overflow-hidden">
                     <div className="absolute top-0 inset-x-0 h-[2px] bg-[#FFFFFF]" />
 
-                    <img
-                      src="https://jeko.africa/images/logo-tci.png"
-                      alt="Jèko"
-                      className="w-12 h-12 object-contain mx-auto mb-4"
-                    />
-
                     <p className="text-[10px] uppercase tracking-[0.22em] text-[#FFFFFF] font-mono font-bold mb-2">
                       PAIEMENT DIRECT · {(PAYMENT_METHOD_LABELS[jekopayTx.channel as PaymentOption] || jekopayTx.channel).toUpperCase()}
                     </p>
