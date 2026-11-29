@@ -5,6 +5,7 @@ import {
   Gift,
   Lock,
   Share2,
+  Shield,
   Sparkles,
   Ticket,
   Users,
@@ -95,8 +96,11 @@ const mapInitialTab = (tab?: string): 'rewards' | 'referrals' | 'history' => {
 };
 
 export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) => {
-  const { currentUser, setIsAuthModalOpen, language, showToast } = useApp();
+  const { currentUser, setIsAuthModalOpen, openAdminSection, language, showToast } = useApp();
   const isEn = language === 'en';
+  const isSuperAdmin =
+    currentUser?.role === 'super_admin' ||
+    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
 
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<LoyaltyDashboardData | null>(null);
@@ -131,6 +135,23 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const onSync = () => void loadDashboard();
+    window.addEventListener('lumareel-store-sync', onSync);
+    let bc: BroadcastChannel | null = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        bc = new BroadcastChannel('lumareel_live_sync');
+        bc.onmessage = () => void loadDashboard();
+      }
+    } catch {}
+    return () => {
+      window.removeEventListener('lumareel-store-sync', onSync);
+      if (bc) bc.close();
+    };
+  }, [currentUser, loadDashboard]);
 
   const referralCode = data?.profile?.referralCode || '';
   const referralUrl =
@@ -247,6 +268,18 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
       <div className="max-w-4xl mx-auto space-y-10">
         {/* SOLDE RÉEL — HÉRO ÉPURÉ */}
         <section className="space-y-6 pb-8 border-b border-black/10 dark:border-white/10">
+          {isSuperAdmin && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => openAdminSection('loyalty')}
+                className="inline-flex items-center gap-2 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black px-4 py-2 text-[11px] font-agrandir-extrabold uppercase tracking-wider hover:opacity-85 transition-opacity cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Manage Store in Admin' : 'Gérer dans l’Admin'}</span>
+              </button>
+            </div>
+          )}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
             <div>
               <p className="text-[11px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45 font-agrandir-semibold">

@@ -7,7 +7,11 @@ import {
   apiFetchJson,
   captureReferralCodeFromUrl,
   clearStoredPendingReferralCode,
+  emitStoreSync,
+  getAuthHeaders,
+  getLocalAuthToken,
   getStoredPendingReferralCode,
+  setLocalAuthToken,
 } from '../lib/apiClient';
 import { SupportedLanguage, getTranslation } from '../i18n/translations';
 
@@ -43,6 +47,8 @@ interface AppContextType {
   previousPage: PageView;
   canGoBack: boolean;
   setCurrentPage: (page: PageView) => void;
+  adminInitialSection: string | null;
+  openAdminSection: (section?: string) => void;
   goBack: () => void;
   hasEnteredPlatform: boolean;
   enterPlatform: () => void;
@@ -240,6 +246,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 'home';
   });
   const [previousPage, setPreviousPage] = useState<PageView>('home');
+  const [adminInitialSection, setAdminInitialSection] = useState<string | null>(null);
   const pageHistoryRef = useRef<PageView[]>([]);
   const isPoppingHistoryRef = useRef(false);
 
@@ -260,6 +267,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return nextPage;
     });
   }, []);
+
+  const openAdminSection = useCallback((section?: string) => {
+    setAdminInitialSection(section || 'overview');
+    setCurrentPage('admin');
+  }, [setCurrentPage]);
 
   const goBack = useCallback(() => {
     const history = pageHistoryRef.current;
@@ -572,6 +584,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     const clearStaleLocalUser = () => {
+      // Do not clear an active Express local authenticated session
+      if (getLocalAuthToken()) return;
       setCurrentUserState(null);
       try {
         localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
@@ -624,6 +638,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (user) {
       writeLocal(STORAGE_KEYS.CURRENT_USER, user);
     } else {
+      setLocalAuthToken(null);
       try {
         localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
         if (isSupabaseConfigured) {
@@ -752,50 +767,59 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const notifyCrossTabSync = () => {
-    try {
-      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-        const bc = new BroadcastChannel('lumareel_live_sync');
-        bc.postMessage({ type: 'DATA_CHANGED', timestamp: Date.now() });
-        bc.close();
-      }
-    } catch {}
+  const notifyCrossTabSync = (reason = 'data') => {
+    emitStoreSync(reason);
   };
 
   const saveEvent = async (updatedEvent: ConcertEvent) => {
     const previousEvents = events;
     const previousFeatured = featuredEvent;
     try {
+      let confirmedEvent: ConcertEvent | null = null;
+
       if (isSupabaseConfigured) {
         const dbRow = mapEventToDbRow(updatedEvent);
-        const { data, error } = await supabase.from('events')
-          .upsert(dbRow, { onConflict: 'id' }).select('*').single();
-        if (error) throw new Error(error.message);
-        const confirmedEvent = mapDbRowToEvent(data);
-        const next = previousEvents.some((event) => event.id === confirmedEvent.id)
-          ? previousEvents.map((event) => event.id === confirmedEvent.id ? confirmedEvent : event)
-          : [confirmedEvent, ...previousEvents];
-        setEvents(next);
-        writeLocal(STORAGE_KEYS.EVENTS, next);
-        setFeaturedEvent(confirmedEvent.isFeatured ? confirmedEvent : (previousFeatured?.id === confirmedEvent.id ? next.find((event) => event.isFeatured) || null : previousFeatured));
-      } else {
+        const { data, error } = await supabase
+          .from('events')
+          .upsert(dbRow, { onConflict: 'id' })
+          .select('*')
+          .single();
+        if (!error && data) {
+          confirmedEvent = mapDbRowToEvent(data);
+        }
+      }
+
+      if (!confirmedEvent) {
+        const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
         const response = await fetch(`/api/events/${updatedEvent.id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify(updatedEvent),
         });
-        if (!response.ok) throw new Error(`API événements : HTTP ${response.status}`);
-        const next = previousEvents.some((event) => event.id === updatedEvent.id)
-          ? previousEvents.map((event) => event.id === updatedEvent.id ? updatedEvent : event)
-          : [updatedEvent, ...previousEvents];
-        setEvents(next);
-        writeLocal(STORAGE_KEYS.EVENTS, next);
-        setFeaturedEvent(updatedEvent.isFeatured ? updatedEvent : previousFeatured);
+        if (!response.ok) {
+          const payload = await response.json().catch(() => ({}));
+          throw new Error(payload?.error || `API événements : HTTP ${response.status}`);
+        }
+        const payload = await response.json().catch(() => ({}));
+        confirmedEvent = (payload?.event as ConcertEvent) || updatedEvent;
       }
+
+      const next = previousEvents.some((event) => event.id === confirmedEvent!.id)
+        ? previousEvents.map((event) => (event.id === confirmedEvent!.id ? confirmedEvent! : event))
+        : [confirmedEvent!, ...previousEvents];
+      setEvents(next);
+      writeLocal(STORAGE_KEYS.EVENTS, next);
+      setFeaturedEvent(
+        confirmedEvent.isFeatured
+          ? confirmedEvent
+          : previousFeatured?.id === confirmedEvent.id
+            ? next.find((event) => event.isFeatured) || null
+            : previousFeatured
+      );
       setCloudSyncError(null);
       setIsCloudDbActive(isSupabaseConfigured);
       cacheTimestamps.current.events = Date.now();
-      notifyCrossTabSync();
+      notifyCrossTabSync('events');
     } catch (err: any) {
       setEvents(previousEvents);
       writeLocal(STORAGE_KEYS.EVENTS, previousEvents);
@@ -807,19 +831,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteEvent = async (eventId: string) => {
     const previousEvents = events;
+    let deletedInSupabase = false;
     if (isSupabaseConfigured) {
       const { error } = await supabase.from('events').delete().eq('id', eventId);
-      if (error) throw new Error(`Suppression Supabase : ${error.message}`);
-    } else {
-      const response = await fetch(`/api/events/${eventId}`, { method: 'DELETE' });
-      if (!response.ok) throw new Error(`API événements : HTTP ${response.status}`);
+      if (!error) deletedInSupabase = true;
+    }
+    if (!deletedInSupabase) {
+      const authHeaders = await getAuthHeaders();
+      const response = await fetch(`/api/events/${eventId}`, {
+        method: 'DELETE',
+        headers: authHeaders,
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload?.error || `API événements : HTTP ${response.status}`);
+      }
     }
     const next = previousEvents.filter((event) => event.id !== eventId);
     setEvents(next);
     writeLocal(STORAGE_KEYS.EVENTS, next);
     if (featuredEvent?.id === eventId) setFeaturedEvent(next.find((event) => event.isFeatured) || next[0] || null);
     cacheTimestamps.current.events = 0;
-    notifyCrossTabSync();
+    notifyCrossTabSync('events');
   };
 
   // ============================================================================
@@ -1391,6 +1424,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch {}
 
+    // 1b. Same-tab Store <-> Admin live sync custom event
+    const onStoreSyncEvent = () => {
+      refreshEvents(true);
+      refreshArchives(true);
+      refreshPlatformSettings(true);
+    };
+    window.addEventListener('lumareel-store-sync', onStoreSyncEvent);
+
     // 2. Focus & Visibilité (rechargement automatique quand l'onglet redevient actif)
     const onWindowFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
@@ -1413,6 +1454,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     return () => {
       if (bc) bc.close();
+      window.removeEventListener('lumareel-store-sync', onStoreSyncEvent);
       window.removeEventListener('focus', onWindowFocusOrVisible);
       document.removeEventListener('visibilitychange', onWindowFocusOrVisible);
       clearInterval(pollInterval);
@@ -1433,6 +1475,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         previousPage,
         canGoBack,
         setCurrentPage,
+        adminInitialSection,
+        openAdminSection,
         goBack,
         hasEnteredPlatform,
         enterPlatform,

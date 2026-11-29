@@ -35,6 +35,7 @@ export const Navbar: React.FC = () => {
     currentPage,
     canGoBack,
     setCurrentPage,
+    openAdminSection,
     goBack,
     currentUser,
     platformSettings,
@@ -232,8 +233,19 @@ export const Navbar: React.FC = () => {
             ) : null}
           </div>
 
-          {/* ZONE DROITE : Petite icône Langue + Icône Favoris */}
+          {/* ZONE DROITE : Accès Admin (si admin) + Langue + Favoris */}
           <div className="flex items-center justify-end gap-1.5 shrink-0 min-w-[78px]">
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => openAdminSection('overview')}
+                aria-label={isEn ? 'Administration' : 'Console Administration'}
+                title={isEn ? 'Administration' : 'Console Administration'}
+                className="relative w-9 h-9 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black flex items-center justify-center transition-opacity hover:opacity-85 cursor-pointer active:scale-95"
+              >
+                <Shield className="w-[16px] h-[16px]" strokeWidth={2} />
+              </button>
+            )}
             {/* Sélecteur de langue compact (icône) */}
             <div ref={langMenuRef} className="relative">
               <button

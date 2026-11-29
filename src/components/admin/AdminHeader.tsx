@@ -109,8 +109,22 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
       {/* Right: Quick actions */}
       <div className="flex items-center gap-2.5">
+        {onNavigatePublic && (
+          <button
+            type="button"
+            onClick={onNavigatePublic}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/20 text-xs font-agrandir-bold text-white transition-colors cursor-pointer"
+            title="Ouvrir le Store public LUMARÉEL"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-white shrink-0" />
+            <span className="hidden sm:inline">Voir le Store</span>
+            <span className="sm:hidden">Store</span>
+          </button>
+        )}
+
         {onOpenBatchPrint && (
           <button
+            type="button"
             onClick={onOpenBatchPrint}
             className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/20 text-xs font-agrandir-semibold text-white transition-colors cursor-pointer"
             title="Demande d'impression de billets physiques sécurisés"
@@ -120,15 +134,15 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           </button>
         )}
 
-
-
         {onCreateEventClick && (
           <button
+            type="button"
             onClick={onCreateEventClick}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors cursor-pointer shadow-lg"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Créer un événement</span>
+            <span className="hidden sm:inline">Créer un événement</span>
+            <span className="sm:hidden">Créer</span>
           </button>
         )}
       </div>

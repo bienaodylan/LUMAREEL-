@@ -44,6 +44,7 @@ interface AdminSidebarProps {
   archivesCount: number;
   pendingMediaCount?: number;
   onExitAdmin: () => void;
+  onOpenRewardsStore?: () => void;
   isMobileOpen: boolean;
   onCloseMobile: () => void;
   onOpenBatchPrint?: () => void;
@@ -60,6 +61,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   archivesCount,
   pendingMediaCount = 0,
   onExitAdmin,
+  onOpenRewardsStore,
   isMobileOpen,
   onCloseMobile,
   onOpenBatchPrint,
@@ -232,16 +234,37 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             </button>
           )}
 
-          {/* Link back to public site */}
+          {onOpenRewardsStore && (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                onOpenRewardsStore();
+              }}
+              className="w-full py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-agrandir-semibold text-white flex items-center justify-between transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <Gift className="w-3.5 h-3.5 text-neutral-300" />
+                <span>Rewards Store</span>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-[#666]" />
+            </button>
+          )}
+
+          {/* Link back to public Store */}
           <button
-            onClick={onExitAdmin}
-            className="w-full py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-agrandir-semibold text-white flex items-center justify-between transition-colors cursor-pointer"
+            type="button"
+            onClick={() => {
+              onCloseMobile();
+              onExitAdmin();
+            }}
+            className="w-full py-2.5 px-3 rounded-xl bg-white text-black hover:bg-neutral-200 text-xs font-agrandir-extrabold flex items-center justify-between transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-2">
-              <ExternalLink className="w-3.5 h-3.5 text-neutral-300" />
-              <span>Voir le site public</span>
+              <ExternalLink className="w-3.5 h-3.5 text-black" />
+              <span>Ouvrir le Store</span>
             </div>
-            <ChevronRight className="w-3.5 h-3.5 text-[#666]" />
+            <ChevronRight className="w-3.5 h-3.5 text-black/60" />
           </button>
         </div>
       </aside>

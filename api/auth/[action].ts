@@ -2,30 +2,39 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { publicDb, serviceDb, methodNotAllowed } from '../_lib/supabase.js';
 
 /**
- * Authentification membres LUMARÉEL — nom d'utilisateur + mot de passe.
+ * Authentification membres LUMARÉEL — nom d'utilisateur + e-mail + mot de passe.
  *
- * - register : crée le compte côté serveur (clé service Supabase) avec e-mail déjà confirmé.
- *              Aucun e-mail de confirmation n'est envoyé, quel que soit le réglage Supabase.
- * - login    : accepte un nom d'utilisateur (ou un e-mail pour les comptes historiques),
- *              résout l'adresse interne côté serveur et renvoie la session Supabase.
- * - username-available : vérification de disponibilité.
+ * - register : crée le compte côté serveur (clé service Supabase) avec l'e-mail réel déjà confirmé
+ *              et attribue automatiquement le rôle super_admin à l'adresse administrateur.
+ * - login    : accepte un e-mail ou un nom d'utilisateur + mot de passe et renvoie la session Supabase.
+ * - username-available : vérification de disponibilité du nom d'utilisateur.
  */
 
-const USERNAME_REGEX = /^(?=.{3,20}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9_])?$/;
+const USERNAME_REGEX = /^[a-z0-9][a-z0-9_]{2,19}$/;
 const RESERVED_USERNAMES = new Set([
   'admin', 'administrator', 'lumareel', 'support', 'help', 'security',
   'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined',
 ]);
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const MEMBER_EMAIL_DOMAIN = 'membres.lumareel.co';
 const SUPER_ADMIN_EMAIL = 'bienaodylan428@gmail.com';
+
+function isAdminEmail(email?: string | null): boolean {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return false;
+  if (clean === SUPER_ADMIN_EMAIL) return true;
+  const extra = String(process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return extra.includes(clean);
+}
 
 function cleanUsername(value: unknown): string {
   return String(value || '').trim().toLowerCase();
 }
 
 function isValidUsername(value: string): boolean {
-  return USERNAME_REGEX.test(value) && !value.includes('..') && !RESERVED_USERNAMES.has(value);
+  return USERNAME_REGEX.test(value) && !RESERVED_USERNAMES.has(value);
 }
 
 function isStrongPassword(value: string): boolean {
@@ -55,6 +64,14 @@ async function usernameTaken(username: string): Promise<boolean> {
   return !data;
 }
 
+async function emailTaken(email: string): Promise<boolean> {
+  const admin = serviceDb();
+  if (!admin) return false;
+  const { data, error } = await admin.from('users').select('id').eq('email', email).limit(1);
+  if (error) throw error;
+  return Boolean(data && data.length);
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -78,13 +95,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // ---------------------------------------------------------------------------
   if (action === 'register') {
     const username = cleanUsername(payload.username);
+    const email = String(payload.email || '').trim().toLowerCase();
     const password = String(payload.password || '');
     const referral = String(payload.referralCode || '').trim().toUpperCase();
 
     if (!isValidUsername(username)) {
       return res.status(400).json({
         success: false,
-        error: 'Nom d’utilisateur invalide : 3 à 20 caractères, lettres, chiffres, points ou tirets bas. Pas de point au début, à la fin ou doublé.',
+        error: 'Nom d’utilisateur invalide : 3 à 20 caractères, lettres minuscules, chiffres ou tirets bas.',
+      });
+    }
+    if (!EMAIL_REGEX.test(email)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Adresse e-mail invalide.',
       });
     }
     if (!isStrongPassword(password)) {
@@ -104,14 +128,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (await usernameTaken(username)) {
         return res.status(409).json({ success: false, error: 'Ce nom d’utilisateur est déjà utilisé.' });
       }
+      if (await emailTaken(email)) {
+        return res.status(409).json({ success: false, error: 'Cette adresse e-mail est déjà utilisée.' });
+      }
+
+      const assignedRole = isAdminEmail(email) ? 'super_admin' : 'customer';
 
       const { data, error } = await admin.auth.admin.createUser({
-        email: `${username}@${MEMBER_EMAIL_DOMAIN}`,
+        email,
         password,
         email_confirm: true,
         user_metadata: {
           username,
           name: username,
+          role: assignedRole,
           referral_code: referral.length >= 5 ? referral : null,
         },
       });
@@ -119,32 +149,47 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (error || !data.user) {
         const msg = String(error?.message || '').toLowerCase();
         if (error?.code === '23505' || msg.includes('already') || msg.includes('exists') || msg.includes('registered') || msg.includes('duplicate')) {
-          return res.status(409).json({ success: false, error: 'Ce nom d’utilisateur est déjà utilisé.' });
+          return res.status(409).json({ success: false, error: 'Cette adresse e-mail ou ce nom d’utilisateur est déjà utilisé.' });
         }
         console.error('[auth/register] createUser', error);
         return res.status(500).json({ success: false, error: 'Le compte n’a pas pu être créé. Réessaie.' });
       }
 
-      // Vérifie que le profil a bien été enregistré avec ce nom d'utilisateur.
-      const { data: profile } = await admin
-        .from('users')
-        .select('id,username')
-        .eq('id', data.user.id)
-        .maybeSingle();
-      if (!profile) {
-        await admin.from('users').insert({
+      await admin.from('users').upsert(
+        {
           id: data.user.id,
-          email: `${username}@${MEMBER_EMAIL_DOMAIN}`,
+          email,
           name: username,
           username,
-          role: 'customer',
+          role: assignedRole,
           email_verified: true,
-        });
-      } else if (profile.username !== username) {
-        await admin.from('users').update({ username, name: username }).eq('id', data.user.id);
-      }
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
 
-      return res.status(201).json({ success: true, user: { id: data.user.id, username } });
+      // Connexion immédiate afin que le membre (ou l'administrateur) accède tout de suite à son espace
+      const db = publicDb();
+      const { data: signInData } = await db.auth.signInWithPassword({ email, password });
+
+      return res.status(201).json({
+        success: true,
+        user: {
+          id: data.user.id,
+          email,
+          username,
+          name: username,
+          role: assignedRole,
+          emailVerified: true,
+          createdAt: data.user.created_at,
+        },
+        session: signInData?.session
+          ? {
+              access_token: signInData.session.access_token,
+              refresh_token: signInData.session.refresh_token,
+            }
+          : undefined,
+      });
     } catch (error) {
       console.error('[auth/register]', error);
       return res.status(500).json({ success: false, error: 'Le compte n’a pas pu être créé. Réessaie.' });
@@ -153,9 +198,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // ---------------------------------------------------------------------------
   if (action === 'login') {
-    const identifier = String(payload.identifier || payload.username || payload.email || '').trim().toLowerCase();
+    const identifier = String(payload.identifier || payload.email || payload.username || '').trim().toLowerCase();
     const password = String(payload.password || '');
-    const invalid = { success: false, error: 'Nom d’utilisateur ou mot de passe incorrect.' };
+    const invalid = { success: false, error: 'Identifiants incorrects.' };
     if (!identifier || !password) return res.status(400).json(invalid);
 
     try {
@@ -184,7 +229,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data, error } = await db.auth.signInWithPassword({ email, password });
       if (error || !data.user || !data.session) {
         if (String(error?.message || '').toLowerCase().includes('not confirmed')) {
-          // Compte historique non confirmé : on le valide puis on réessaie une fois.
           const admin = serviceDb();
           const { data: row } = admin
             ? await admin.from('users').select('id').eq('email', email).maybeSingle()
@@ -201,13 +245,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!data.user || !data.session) return res.status(401).json(invalid);
       }
 
-      const { data: profile } = await (serviceDb() || db)
+      const admin = serviceDb();
+      const { data: profile } = await (admin || db)
         .from('users')
         .select('username,name,role')
         .eq('id', data.user.id)
         .maybeSingle();
       const username = profile?.username || data.user.user_metadata?.username || email.split('@')[0];
-      const isSuperAdmin = email === SUPER_ADMIN_EMAIL;
+      const assignedRole = isAdminEmail(email) ? 'super_admin' : profile?.role || 'customer';
+
+      if (admin && isAdminEmail(email) && profile?.role !== 'super_admin') {
+        await admin.from('users').update({ role: 'super_admin' }).eq('id', data.user.id);
+      }
 
       return res.status(200).json({
         success: true,
@@ -216,7 +265,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           email,
           username,
           name: profile?.name || username,
-          role: isSuperAdmin ? 'super_admin' : profile?.role || 'customer',
+          role: assignedRole,
           emailVerified: true,
           createdAt: data.user.created_at,
         },

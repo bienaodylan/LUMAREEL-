@@ -14,6 +14,7 @@ import {
   Lightbulb,
   Film,
   ChevronRight,
+  Shield,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { lockBodyScroll } from '../utils/scrollLock';
@@ -23,9 +24,12 @@ import { lockBodyScroll } from '../utils/scrollLock';
  * Barre minimaliste avec icônes épurées et une unique pilule animée derrière l'élément actif seulement.
  */
 export const FloatingAppNavbar: React.FC = () => {
-  const { currentPage, setCurrentPage, language, t } = useApp();
+  const { currentPage, setCurrentPage, openAdminSection, currentUser, language, t } = useApp();
   const [clubOpen, setClubOpen] = useState(false);
   const { isStandalone } = usePWAInstall();
+  const isSuperAdmin =
+    currentUser?.role === 'super_admin' ||
+    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
 
   // Lock the page behind the Club sheet while preserving scrolling inside the sheet.
   useEffect(() => {
@@ -141,6 +145,29 @@ export const FloatingAppNavbar: React.FC = () => {
                 <ChevronRight className="h-[17px] w-[17px] shrink-0 text-[#86868B] dark:text-neutral-500" />
               </button>;
             })}
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setClubOpen(false);
+                  openAdminSection('overview');
+                }}
+                className="mt-2 flex min-h-[60px] w-full items-center gap-3 rounded-2xl bg-[#111111] text-white dark:bg-white dark:text-black px-3.5 py-2.5 text-left"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 dark:bg-black/10">
+                  <Shield className="h-[18px] w-[18px]" strokeWidth={2} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-agrandir-extrabold uppercase tracking-wider leading-tight">
+                    {isEn ? 'Administration Console' : 'Console Administration'}
+                  </span>
+                  <span className="mt-0.5 block text-[10px] opacity-75 leading-tight">
+                    {isEn ? 'Manage Store, events, CMS & members' : 'Gérer le Store, concerts, CMS & membres'}
+                  </span>
+                </span>
+                <ChevronRight className="h-[17px] w-[17px] shrink-0 opacity-75" />
+              </button>
+            )}
           </motion.section>
         </div>
       )}

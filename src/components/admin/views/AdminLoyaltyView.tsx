@@ -12,7 +12,7 @@ import {
   History,
   Image as ImageIcon,
 } from 'lucide-react';
-import { apiFetchJson } from '../../../lib/apiClient';
+import { apiFetchJson, emitStoreSync } from '../../../lib/apiClient';
 import { MediaPickerModal } from '../MediaPickerModal';
 
 interface LoyaltyRule {
@@ -178,6 +178,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
         }
       );
       setRules((prev) => prev.map((r) => (r.key === rule.key ? res.rule : r)));
+      emitStoreSync('loyalty_rule');
       showToast(`Règle "${rule.label}" enregistrée.`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Impossible de mettre à jour cette règle.', 'error');
@@ -211,6 +212,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
       setRewStock('');
       setRewCover('');
       setRewConditions('');
+      emitStoreSync('loyalty_reward');
       showToast('Récompense publiée dans le catalogue Gift Points.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Création impossible.', 'error');
@@ -226,6 +228,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
         body: JSON.stringify({ id: reward.id, isActive: !reward.isActive }),
       });
       setRewards((prev) => prev.map((r) => (r.id === reward.id ? res.reward : r)));
+      emitStoreSync('loyalty_reward');
       showToast(res.reward.isActive ? 'Récompense activée.' : 'Récompense désactivée.', 'info');
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de la mise à jour.', 'error');
@@ -249,6 +252,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
       });
       setCampaigns((prev) => [res.campaign, ...prev]);
       setCampTitle('');
+      emitStoreSync('loyalty_campaign');
       showToast('Campagne bonus créée et activée.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Impossible de créer la campagne.', 'error');
@@ -264,6 +268,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
         body: JSON.stringify({ id: campaign.id, isActive: !campaign.isActive }),
       });
       setCampaigns((prev) => prev.map((c) => (c.id === campaign.id ? res.campaign : c)));
+      emitStoreSync('loyalty_campaign');
       showToast(res.campaign.isActive ? 'Campagne activée.' : 'Campagne mise en pause.', 'info');
     } catch (err: any) {
       showToast(err.message || 'Erreur campagne.', 'error');
@@ -280,6 +285,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
         }
       );
       setReferrals((prev) => prev.map((r) => (r.id === referralId ? res.referral : r)));
+      emitStoreSync('loyalty_referral');
       showToast('Parrainage en attente rejeté.', 'info');
     } catch (err: any) {
       showToast(err.message || 'Rejet impossible.', 'error');

@@ -9,6 +9,7 @@ import {
   Mic2,
   Moon,
   Settings,
+  Shield,
   Sun,
   Ticket,
   UserRound,
@@ -16,10 +17,13 @@ import {
 
 /** Navigation desktop LUMARÉEL: sidebar fixe organisée en Principal + Club LUMARÉEL + Mode & Langue en bas. */
 export const DesktopSidebar: React.FC = () => {
-  const { currentPage, setCurrentPage, platformSettings, language, setLanguage, theme, setTheme, t } = useApp();
+  const { currentPage, setCurrentPage, openAdminSection, currentUser, platformSettings, language, setLanguage, theme, setTheme, t } = useApp();
   if (['splash', 'gate_scanner', 'admin'].includes(currentPage)) return null;
 
   const isEn = language === 'en';
+  const isSuperAdmin =
+    currentUser?.role === 'super_admin' ||
+    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
 
   const mainItems: Array<{
     label: string;
@@ -121,6 +125,25 @@ export const DesktopSidebar: React.FC = () => {
           })}
         </nav>
       </div>
+
+      {isSuperAdmin && (
+        <div className="mt-4 pt-4 border-t border-black/[0.08] dark:border-white/10">
+          <div className="px-3 pb-2 text-[10px] font-agrandir-bold uppercase tracking-[0.18em] text-[#86868B] dark:text-neutral-500">
+            {isEn ? 'Store Control' : 'Gestion Store'}
+          </div>
+          <button
+            type="button"
+            onClick={() => openAdminSection('overview')}
+            className="w-full group flex min-h-11 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13.5px] font-agrandir-extrabold bg-[#111111] text-white hover:bg-black/85 dark:bg-white dark:text-black dark:hover:bg-neutral-200 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Shield size={17} strokeWidth={2.1} className="shrink-0" />
+              <span className="truncate">{isEn ? 'Administration' : 'Administration'}</span>
+            </span>
+            <span className="text-[9px] uppercase tracking-wider opacity-75 shrink-0">ADMIN</span>
+          </button>
+        </div>
+      )}
 
       {/* Bas de barre : Mode Clair / Sombre + Langue + Paramètres */}
       <div className="mt-auto flex flex-col gap-2.5 pt-4 border-t border-black/[0.08] dark:border-white/10">

@@ -2,8 +2,20 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyCors, isSupabasePublicConfigured, isSupabaseServiceConfigured, publicDb, serviceDb } from './_lib/supabase.js';
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9_]{2,19}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESERVED = new Set(['admin','administrator','lumareel','support','help','security','official','staff','moderator','root','system','null','undefined']);
-const INTERNAL_EMAIL_DOMAIN = 'members.lumareel.co';
+const SUPER_ADMIN_EMAIL = 'bienaodylan428@gmail.com';
+
+function isAdminEmail(email?: string | null): boolean {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return false;
+  if (clean === SUPER_ADMIN_EMAIL) return true;
+  const extra = String(process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return extra.includes(clean);
+}
 
 function getRoute(req: VercelRequest): string {
   const value = req.query.route;
@@ -32,9 +44,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!adminDb) return jsonError(res, 503, 'Service d’authentification Supabase indisponible.');
 
   if (route === 'register') {
-    const username = String(body.username ?? identifier).trim().toLowerCase();
+    const username = String(body.username ?? '').trim().toLowerCase();
+    const email = String(body.email ?? '').trim().toLowerCase();
     if (!USERNAME_RE.test(username) || RESERVED.has(username)) {
       return jsonError(res, 400, 'Nom d’utilisateur invalide : 3 à 20 caractères, lettres minuscules, chiffres ou tirets bas.');
+    }
+    if (!EMAIL_RE.test(email)) {
+      return jsonError(res, 400, 'Adresse e-mail invalide.');
     }
     if (password.length < 8 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
       return jsonError(res, 400, 'Utilise au moins 8 caractères avec une majuscule, une minuscule et un chiffre.');
@@ -48,14 +64,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     if (existingUsername) return jsonError(res, 409, 'Ce nom d’utilisateur est déjà utilisé.');
 
-    // Les inscriptions sont sans e-mail : une adresse technique interne sert d'identifiant Supabase Auth.
-    // Elle n'est jamais présentée comme adresse de contact et aucune confirmation e-mail n'est envoyée.
-    const internalEmail = username + '@' + INTERNAL_EMAIL_DOMAIN;
+    const { data: existingEmail, error: emailLookupError } = await adminDb
+      .from('users').select('id').eq('email', email).maybeSingle();
+    if (emailLookupError) {
+      console.error('[auth/register] email lookup:', emailLookupError.message);
+      return jsonError(res, 500, 'Vérification de l’adresse e-mail indisponible.');
+    }
+    if (existingEmail) return jsonError(res, 409, 'Cette adresse e-mail est déjà utilisée.');
+
+    const assignedRole = isAdminEmail(email) ? 'super_admin' : 'customer';
+
     const { data: created, error: createError } = await adminDb.auth.admin.createUser({
-      email: internalEmail,
+      email,
       password,
       email_confirm: true,
-      user_metadata: { username, account_type: 'lumareel_member' },
+      user_metadata: { username, name: username, role: assignedRole, account_type: 'lumareel_member' },
     });
     if (createError || !created.user) {
       console.error('[auth/register] Supabase Auth:', createError?.message);
@@ -64,10 +87,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const { error: profileError } = await adminDb.from('users').upsert({
       id: created.user.id,
-      email: internalEmail,
+      email,
       name: username,
       username,
-      role: 'customer',
+      role: assignedRole,
       email_verified: true,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'id' });
@@ -78,9 +101,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return jsonError(res, 500, 'Le profil du compte n’a pas pu être enregistré.');
     }
 
+    const authDb = publicDb();
+    const { data: signInData } = await authDb.auth.signInWithPassword({ email, password });
+
     return res.status(201).json({
       success: true,
-      user: { id: created.user.id, username },
+      user: {
+        id: created.user.id,
+        email,
+        username,
+        name: username,
+        role: assignedRole,
+        emailVerified: true,
+        createdAt: created.user.created_at,
+      },
+      session: signInData?.session
+        ? {
+            access_token: signInData.session.access_token,
+            refresh_token: signInData.session.refresh_token,
+          }
+        : undefined,
     });
   }
 
@@ -109,7 +149,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return jsonError(res, 401, 'Identifiants incorrects.');
     }
 
-    const isFounder = profile.email.toLowerCase() === 'bienaodylan428@gmail.com';
+    const assignedRole = isAdminEmail(profile.email) ? 'super_admin' : profile.role || 'customer';
+    if (isAdminEmail(profile.email) && profile.role !== 'super_admin') {
+      await adminDb.from('users').update({ role: 'super_admin' }).eq('id', data.user.id);
+    }
+
     return res.status(200).json({
       success: true,
       user: {
@@ -117,7 +161,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         email: data.user.email || profile.email,
         name: profile.name || profile.username || profile.email.split('@')[0],
         username: profile.username || '',
-        role: isFounder ? 'super_admin' : profile.role || 'customer',
+        role: assignedRole,
+        emailVerified: true,
         createdAt: profile.created_at || data.user.created_at,
       },
       session: {

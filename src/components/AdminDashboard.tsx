@@ -18,10 +18,13 @@ import { AdminSouvenirsCmsView } from './admin/views/AdminSouvenirsCmsView';
 import { AdminLoyaltyView } from './admin/views/AdminLoyaltyView';
 import { TicketBatchPrintModal } from './TicketBatchPrintModal';
 import { getAuthHeaders } from '../lib/apiClient';
-import { Plus, X } from 'lucide-react';
+import { Plus, Shield, X, ArrowLeft, Lock } from 'lucide-react';
 
 const AdminDashboardContent: React.FC = () => {
   const { 
+    currentUser,
+    setIsAuthModalOpen,
+    adminInitialSection,
     events, 
     refreshEvents, 
     saveEvent,
@@ -34,10 +37,23 @@ const AdminDashboardContent: React.FC = () => {
     setSelectedEventSlug 
   } = useApp();
 
+  const isSuperAdmin =
+    currentUser?.role === 'super_admin' ||
+    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
+
   // Navigation State (Shopify 3-Level Architecture)
-  const [currentSection, setCurrentSection] = useState<AdminSection>('overview');
+  const [currentSection, setCurrentSection] = useState<AdminSection>(
+    (adminInitialSection as AdminSection) || 'overview'
+  );
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (adminInitialSection) {
+      setCurrentSection(adminInitialSection as AdminSection);
+      setSelectedEventId(null);
+    }
+  }, [adminInitialSection]);
 
   // Batch Physical Ticket Printing Modal State
   const [isBatchPrintModalOpen, setIsBatchPrintModalOpen] = useState(false);
@@ -82,8 +98,74 @@ const AdminDashboardContent: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!isSuperAdmin) return;
     fetchAdminData();
-  }, [events]);
+  }, [events, isSuperAdmin]);
+
+  // Live bidirectional sync: refresh Admin stats & events when Store or another Admin tab changes data
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    const onSync = () => {
+      void fetchAdminData();
+      void refreshEvents(true);
+    };
+    window.addEventListener('lumareel-store-sync', onSync);
+    let bc: BroadcastChannel | null = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        bc = new BroadcastChannel('lumareel_live_sync');
+        bc.onmessage = () => onSync();
+      }
+    } catch {}
+    return () => {
+      window.removeEventListener('lumareel-store-sync', onSync);
+      if (bc) bc.close();
+    };
+  }, [isSuperAdmin, refreshEvents]);
+
+  if (!isSuperAdmin) {
+    return (
+      <div className="min-h-screen bg-black text-white flex items-center justify-center px-6 py-16 font-agrandir-regular">
+        <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0c0c0c] p-8 text-center space-y-6">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
+            {currentUser ? <Lock className="w-6 h-6 text-white" /> : <Shield className="w-6 h-6 text-white" />}
+          </div>
+          <div className="space-y-2">
+            <p className="text-[10px] uppercase tracking-[0.24em] text-neutral-400">
+              LUMARÉEL · ADMINISTRATION
+            </p>
+            <h1 className="text-2xl font-agrandir-extrabold uppercase tracking-tight">
+              {currentUser ? 'Accès administrateur requis' : 'Connexion administrateur'}
+            </h1>
+            <p className="text-xs leading-relaxed text-neutral-400">
+              {currentUser
+                ? 'Ce compte ne dispose pas des droits administrateur pour accéder à la console de gestion du Store.'
+                : 'Connecte-toi ou inscris-toi avec ton adresse e-mail administrateur pour accéder à la console de gestion du Store.'}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            {!currentUser && (
+              <button
+                type="button"
+                onClick={() => setIsAuthModalOpen(true)}
+                className="w-full min-h-[46px] rounded-full bg-white text-black hover:bg-neutral-200 font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Se connecter / S’inscrire
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setCurrentPage('home')}
+              className="w-full min-h-[46px] rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white font-agrandir-semibold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Retour au Store</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Find currently active event if in Level 3 workspace
   const activeEvent = events.find((e) => e.id === selectedEventId);
@@ -202,6 +284,7 @@ const AdminDashboardContent: React.FC = () => {
         ordersCount={orders.length}
         archivesCount={archives.length}
         onExitAdmin={() => setCurrentPage('home')}
+        onOpenRewardsStore={() => setCurrentPage('rewards')}
         isMobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onOpenBatchPrint={() => handleOpenBatchPrint()}

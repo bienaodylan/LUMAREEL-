@@ -1,0 +1,615 @@
+{
+  "cmsMedia": [
+    {
+      "id": "med_bc_front",
+      "title": "LUMARÉEL Black Card — Recto officiel",
+      "altText": "Face avant officielle de la LUMARÉEL Black Card",
+      "fileUrl": "/assets/aistudio/IMG_6112_896cf3ce.png",
+      "mimeType": "image/png",
+      "mediaType": "image",
+      "sizeBytes": 412000,
+      "folder": "black_card",
+      "tags": [
+        "black-card",
+        "recto",
+        "officiel"
+      ],
+      "createdBy": "system",
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "med_bc_back",
+      "title": "LUMARÉEL Black Card — Verso officiel",
+      "altText": "Face arrière officielle de la LUMARÉEL Black Card",
+      "fileUrl": "/assets/aistudio/IMG_6111_952dcd49.png",
+      "mimeType": "image/png",
+      "mediaType": "image",
+      "sizeBytes": 398000,
+      "folder": "black_card",
+      "tags": [
+        "black-card",
+        "verso",
+        "officiel"
+      ],
+      "createdBy": "system",
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "med_souv_1",
+      "title": "Foule et lumières — Concert Abidjan",
+      "altText": "Foule et lumière de scène au concert LUMARÉEL",
+      "fileUrl": "/media-assets/concert_memories_crowd_1795735706315.jpg",
+      "mimeType": "image/jpeg",
+      "mediaType": "image",
+      "sizeBytes": 325000,
+      "folder": "souvenirs",
+      "tags": [
+        "didi-b",
+        "abidjan",
+        "scene",
+        "souvenirs"
+      ],
+      "createdBy": "system",
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "med_souv_2",
+      "title": "Faisceaux de scène — Palais de la Culture",
+      "altText": "Faisceaux lumineux sur la grande scène LUMARÉEL",
+      "fileUrl": "/media-assets/backstage_stage_beams_1795857146120.jpg",
+      "mimeType": "image/jpeg",
+      "mediaType": "image",
+      "sizeBytes": 318000,
+      "folder": "souvenirs",
+      "tags": [
+        "scene",
+        "himra",
+        "lumiere"
+      ],
+      "createdBy": "system",
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "med_souv_3",
+      "title": "Loge artiste — Cinq minutes avant scène",
+      "altText": "Préparation en coulisses avant l’entrée sur scène",
+      "fileUrl": "/media-assets/backstage_artist_dressing_1795857144421.jpg",
+      "mimeType": "image/jpeg",
+      "mediaType": "image",
+      "sizeBytes": 294000,
+      "folder": "souvenirs",
+      "tags": [
+        "coulisses",
+        "backstage",
+        "portrait"
+      ],
+      "createdBy": "system",
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "med_souv_4",
+      "title": "Premiers rangs VIP — Soirée Signature",
+      "altText": "Public aux premiers rangs face à la scène",
+      "fileUrl": "/media-assets/black_card_concerts_crowd_1794694902084.jpg",
+      "mimeType": "image/jpeg",
+      "mediaType": "image",
+      "sizeBytes": 342000,
+      "folder": "concerts",
+      "tags": [
+        "vip",
+        "public",
+        "premiers-rangs"
+      ],
+      "createdBy": "system",
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    }
+  ],
+  "homepageCms": {
+    "searchPlaceholderFr": "Rechercher un concert, un artiste, un lieu...",
+    "searchPlaceholderEn": "Search a concert, an artist, a venue...",
+    "announcementBanner": "",
+    "announcementActive": false,
+    "featuredHeroEyebrowFr": "À L’AFFICHE",
+    "featuredHeroEyebrowEn": "FEATURED",
+    "updatedAt": "2026-11-29T08:05:31.092Z"
+  },
+  "blackCardCms": {
+    "available": true,
+    "frontImageUrl": "/assets/aistudio/IMG_6112_896cf3ce.png",
+    "backImageUrl": "/assets/aistudio/IMG_6111_952dcd49.png",
+    "priceAmount": 50000,
+    "currency": "FCFA",
+    "validityLabelFr": "12 mois",
+    "validityLabelEn": "12 months",
+    "heroTitleFr": "Les concerts. Mais autrement.",
+    "heroSubFr": "Plus qu’une présence. Une expérience privilégiée dans l’univers LUMARÉEL.",
+    "heroTitleEn": "Concerts. Done differently.",
+    "heroSubEn": "More than attendance. A privileged way into the LUMARÉEL universe.",
+    "ctaOrderFr": "Obtenir ma LUMARÉEL Black Card",
+    "ctaOrderEn": "Get my LUMARÉEL Black Card",
+    "climaxTitleFr": "La carte. L’entrée. Les premiers rangs.",
+    "climaxSubFr": "Présentez simplement votre LUMARÉEL Black Card et vivez chaque instant.",
+    "climaxTitleEn": "The card. The entrance. The front row.",
+    "climaxSubEn": "Simply present your LUMARÉEL Black Card and step into the night.",
+    "benefits": [
+      {
+        "id": "priority_queue",
+        "titleFr": "Accès prioritaire dans la file d’attente",
+        "descFr": "Vous franchissez les portes sans attendre, par le passage dédié aux membres.",
+        "titleEn": "Priority queue access",
+        "descEn": "Walk straight in through the dedicated member lane without waiting in line."
+      },
+      {
+        "id": "reserved_parking",
+        "titleFr": "Place de parking réservée",
+        "descFr": "Votre emplacement vous attend déjà à l’arrivée. Plus rien à chercher avant d’entrer.",
+        "titleEn": "Reserved parking spot",
+        "descEn": "Your space is already waiting when you arrive. Nothing to search for."
+      },
+      {
+        "id": "vip_front_row",
+        "titleFr": "Placement VIP aux premiers rangs",
+        "descFr": "Au plus près de la scène, là où l’énergie du concert prend toute son intensité.",
+        "titleEn": "Front-row VIP seating",
+        "descEn": "Right up close to the stage, where every moment carries its full intensity."
+      },
+      {
+        "id": "free_refreshment",
+        "titleFr": "Rafraîchissement offert",
+        "descFr": "Une boisson vous est offerte pour accompagner le moment en toute simplicité.",
+        "titleEn": "Complimentary refreshment",
+        "descEn": "A drink awaits you so you can unwind and take in the atmosphere effortlessly."
+      },
+      {
+        "id": "presale_access",
+        "titleFr": "Accès aux préventes",
+        "descFr": "Vous réservez vos places avant l’ouverture au grand public, dès l’annonce des dates.",
+        "titleEn": "Presale access",
+        "descEn": "Reserve your tickets before general public release as soon as new dates drop."
+      },
+      {
+        "id": "meet_and_greet",
+        "titleFr": "Accès aux Meet & Greet",
+        "descFr": "Ce qui se passe hors scène peut aussi vous appartenir : la rencontre réelle avec les artistes.",
+        "titleEn": "Meet & Greet access",
+        "descEn": "What happens off stage can belong to you too — meeting the artists in person."
+      },
+      {
+        "id": "partner_discount",
+        "titleFr": "Réduction sur les articles de nos partenaires",
+        "descFr": "L’univers LUMARÉEL se prolonge au-delà du concert, avec des tarifs préférentiels sur les articles de nos marques et boutiques partenaires.",
+        "titleEn": "Discounts on partner items",
+        "descEn": "The LUMARÉEL universe extends beyond concert night with preferential rates across our partner brands and shops."
+      }
+    ],
+    "updatedAt": "2026-11-29T08:05:31.092Z"
+  },
+  "souvenirPhotos": [
+    {
+      "id": "souv_01",
+      "photoKey": "souv_01",
+      "photoUrl": "/media-assets/concert_memories_crowd_1795735706315.jpg",
+      "title": "Lumières sur la fosse",
+      "caption": "L’instant où toute la salle s’est levée sur le premier refrain.",
+      "artist": "Didi B",
+      "eventId": "evt-didi-b-abidjan-2026",
+      "eventTitle": "DIDI B — MOJATRON LIVE ABIDJAN",
+      "eventDate": "2026-06-20",
+      "eventVenue": "Parc des Expositions · Abidjan",
+      "albumId": "alb-didi-b-2026",
+      "aspectRatio": 0.72,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "fosse",
+        "lumiere",
+        "abidjan",
+        "didi-b"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "souv_02",
+      "photoKey": "souv_02",
+      "photoUrl": "/media-assets/backstage_stage_beams_1795857146120.jpg",
+      "title": "Faisceaux avant le rappel",
+      "caption": "Mise en scène monumentale sous les projecteurs blancs.",
+      "artist": "Himra",
+      "eventId": "evt-himra-palais-2026",
+      "eventTitle": "HIMRA — NUIT NOIRE AU PALAIS",
+      "eventDate": "2026-07-11",
+      "eventVenue": "Palais de la Culture · Abidjan",
+      "albumId": "alb-himra-2026",
+      "aspectRatio": 1.38,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "scene",
+        "himra",
+        "palais"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "souv_03",
+      "photoKey": "souv_03",
+      "photoUrl": "/media-assets/backstage_artist_dressing_1795857144421.jpg",
+      "title": "Cinq minutes avant scène",
+      "caption": "Silence concentré en coulisses juste avant l’appel du régisseur.",
+      "artist": "Didi B",
+      "eventId": "evt-didi-b-abidjan-2026",
+      "eventTitle": "DIDI B — MOJATRON LIVE ABIDJAN",
+      "eventDate": "2026-06-20",
+      "eventVenue": "Parc des Expositions · Abidjan",
+      "albumId": "alb-didi-b-2026",
+      "aspectRatio": 0.68,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "coulisses",
+        "portrait",
+        "didi-b"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "souv_04",
+      "photoKey": "souv_04",
+      "photoUrl": "/media-assets/black_card_concerts_crowd_1794694902084.jpg",
+      "title": "Premiers rangs en fusion",
+      "caption": "Proximité absolue entre la scène et la communauté LUMARÉEL.",
+      "artist": "Josey",
+      "eventId": "evt-josey-symphonique-2026",
+      "eventTitle": "JOSEY — SOIRÉE SIGNATURE",
+      "eventDate": "2026-08-15",
+      "eventVenue": "Sofitel Hôtel Ivoire · Abidjan",
+      "albumId": "alb-josey-2026",
+      "aspectRatio": 0.84,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "public",
+        "vip",
+        "josey"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "souv_05",
+      "photoKey": "souv_05",
+      "photoUrl": "/media-assets/vip_lounge_empty_stage_1795099845090.jpg",
+      "title": "Scène vide avant l’ouverture",
+      "caption": "Le calme architectural quelques instants avant l’arrivée des membres.",
+      "artist": "Josey",
+      "eventId": "evt-josey-symphonique-2026",
+      "eventTitle": "JOSEY — SOIRÉE SIGNATURE",
+      "eventDate": "2026-08-15",
+      "eventVenue": "Sofitel Hôtel Ivoire · Abidjan",
+      "albumId": "alb-josey-2026",
+      "aspectRatio": 1.45,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "architecture",
+        "scene",
+        "josey"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "souv_06",
+      "photoKey": "souv_06",
+      "photoUrl": "/media-assets/black_card_hero_night_tall_1794694902515.jpg",
+      "title": "Après-concert — Nuit blanche",
+      "caption": "Ambiance feutrée entre membres LUMARÉEL Black Card après la dernière note.",
+      "artist": "Himra",
+      "eventId": "evt-himra-palais-2026",
+      "eventTitle": "HIMRA — NUIT NOIRE AU PALAIS",
+      "eventDate": "2026-07-11",
+      "eventVenue": "Palais de la Culture · Abidjan",
+      "albumId": "alb-himra-2026",
+      "aspectRatio": 0.72,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "nuit",
+        "lounge",
+        "himra"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "souv_07",
+      "photoKey": "souv_07",
+      "photoUrl": "/media-assets/backstage_soundcheck_1795735706175.jpg",
+      "title": "Balances de fin d’après-midi",
+      "caption": "Réglages acoustiques millimétrés avant l’ouverture des portes.",
+      "artist": "Didi B",
+      "eventId": "evt-didi-b-abidjan-2026",
+      "eventTitle": "DIDI B — MOJATRON LIVE ABIDJAN",
+      "eventDate": "2026-06-20",
+      "eventVenue": "Parc des Expositions · Abidjan",
+      "albumId": "alb-didi-b-2026",
+      "aspectRatio": 1.25,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "balances",
+        "son",
+        "didi-b"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "souv_08",
+      "photoKey": "souv_08",
+      "photoUrl": "/media-assets/black_card_hero_portrait_left_1794694901752.jpg",
+      "title": "Portrait de nuit sous projecteur",
+      "caption": "Éclat de lumière au milieu du public abidjanais.",
+      "artist": "Himra",
+      "eventId": "evt-himra-palais-2026",
+      "eventTitle": "HIMRA — NUIT NOIRE AU PALAIS",
+      "eventDate": "2026-07-11",
+      "eventVenue": "Palais de la Culture · Abidjan",
+      "albumId": "alb-himra-2026",
+      "aspectRatio": 0.68,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "portrait",
+        "nuit",
+        "himra"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "souv_09",
+      "photoKey": "souv_09",
+      "photoUrl": "/media-assets/backstage_studio_session_1795735706831.jpg",
+      "title": "Session studio nocturne",
+      "caption": "Enregistrement exclusif avant la tournée nationale.",
+      "artist": "Didi B",
+      "eventId": "evt-didi-b-abidjan-2026",
+      "eventTitle": "DIDI B — MOJATRON LIVE ABIDJAN",
+      "eventDate": "2026-06-20",
+      "eventVenue": "Parc des Expositions · Abidjan",
+      "albumId": "alb-didi-b-2026",
+      "aspectRatio": 1.32,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "studio",
+        "coulisses",
+        "didi-b"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "souv_10",
+      "photoKey": "souv_10",
+      "photoUrl": "/media-assets/black_card_vip_mezzanine_1794694903429.jpg",
+      "title": "Mezzanine & vue panoramique",
+      "caption": "Regard surplombant la salle juste avant l’entrée de l’orchestre.",
+      "artist": "Josey",
+      "eventId": "evt-josey-symphonique-2026",
+      "eventTitle": "JOSEY — SOIRÉE SIGNATURE",
+      "eventDate": "2026-08-15",
+      "eventVenue": "Sofitel Hôtel Ivoire · Abidjan",
+      "albumId": "alb-josey-2026",
+      "aspectRatio": 0.78,
+      "downloadable": true,
+      "isPublished": true,
+      "tags": [
+        "mezzanine",
+        "vip",
+        "josey"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    }
+  ],
+  "souvenirCollections": [
+    {
+      "id": "col_ed_nuits_abidjan",
+      "slug": "nuits-dabidjan-2026",
+      "title": "Nuits d’Abidjan · Édition 2026",
+      "description": "Les cadres les plus intenses capturés au cœur de nos grandes soirées.",
+      "coverUrl": "/media-assets/concert_memories_crowd_1795735706315.jpg",
+      "isEditorial": true,
+      "isPublished": true,
+      "sortOrder": 1,
+      "photoKeys": [
+        "souv_01",
+        "souv_02",
+        "souv_04",
+        "souv_08",
+        "souv_10"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z",
+      "updatedAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "col_ed_coulisses",
+      "slug": "silences-de-coulisses",
+      "title": "Silences de coulisses",
+      "description": "Avant l’entrée sur scène, lorsque l’adrénaline monte hors champ.",
+      "coverUrl": "/media-assets/backstage_artist_dressing_1795857144421.jpg",
+      "isEditorial": true,
+      "isPublished": true,
+      "sortOrder": 2,
+      "photoKeys": [
+        "souv_03",
+        "souv_05",
+        "souv_06",
+        "souv_07",
+        "souv_09"
+      ],
+      "createdAt": "2026-11-29T08:05:31.092Z",
+      "updatedAt": "2026-11-29T08:05:31.092Z"
+    }
+  ],
+  "loyaltyRules": [
+    {
+      "key": "referral_referrer",
+      "label": "Parrainage validé (Parrain)",
+      "description": "Crédité automatiquement dès le premier achat billet ou activation LUMARÉEL Black Card du filleul.",
+      "points": 500,
+      "validationTrigger": "first_paid_order_or_card",
+      "maxPerUser": 50,
+      "isActive": true,
+      "updatedAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "key": "referral_referee",
+      "label": "Bienvenue parrainage (Filleul)",
+      "description": "Bonus de bienvenue crédité automatiquement au filleul lors de son premier achat validé.",
+      "points": 150,
+      "validationTrigger": "first_paid_order_or_card",
+      "maxPerUser": 1,
+      "isActive": true,
+      "updatedAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "key": "ticket_purchase_standard",
+      "label": "Achat billet standard",
+      "description": "Points crédités automatiquement par billet standard confirmé.",
+      "points": 100,
+      "validationTrigger": "completed_order",
+      "maxPerUser": null,
+      "isActive": true,
+      "updatedAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "key": "ticket_purchase_vip",
+      "label": "Achat billet VIP",
+      "description": "Points crédités automatiquement par billet VIP confirmé.",
+      "points": 250,
+      "validationTrigger": "completed_order",
+      "maxPerUser": null,
+      "isActive": true,
+      "updatedAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "key": "black_card_activation",
+      "label": "Activation LUMARÉEL Black Card",
+      "description": "Crédité automatiquement lors de l’activation de votre LUMARÉEL Black Card.",
+      "points": 500,
+      "validationTrigger": "black_card_active",
+      "maxPerUser": 1,
+      "isActive": true,
+      "updatedAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "key": "concert_attendance",
+      "label": "Présence confirmée au concert",
+      "description": "Points crédités lors de la validation de votre billet au contrôle.",
+      "points": 150,
+      "validationTrigger": "ticket_checkin",
+      "maxPerUser": null,
+      "isActive": true,
+      "updatedAt": "2026-11-29T08:05:31.092Z"
+    }
+  ],
+  "loyaltyCampaigns": [
+    {
+      "id": "camp_summer_ref_2026",
+      "title": "Saison Concerts 2026 · Parrainage accéléré",
+      "description": "Invitez vos proches sur LUMARÉEL : chaque premier billet validé débloque vos Gift Points automatiquement.",
+      "ruleKey": "referral_referrer",
+      "bonusPoints": 100,
+      "multiplier": 1,
+      "maxClaims": 500,
+      "claimsCount": 0,
+      "startsAt": "2026-11-29T08:05:31.092Z",
+      "endsAt": "2026-12-31T23:59:59.000Z",
+      "isActive": true,
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    }
+  ],
+  "loyaltyRewards": [
+    {
+      "id": "rew_drink_concert",
+      "title": "Rafraîchissement offert au concert",
+      "description": "Présente ton bon membre au bar officiel LUMARÉEL lors de ton prochain concert.",
+      "benefitLabel": "1 boisson offerte",
+      "pointsCost": 250,
+      "stockLimit": 200,
+      "redeemedCount": 0,
+      "coverUrl": "",
+      "conditions": "Valable sur les concerts officiels LUMARÉEL, hors alcool fort.",
+      "isActive": true,
+      "sortOrder": 1,
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "rew_discount_5000",
+      "title": "Réduction billet 5 000 FCFA",
+      "description": "Code privilège immédiatement utilisable sur ta prochaine réservation.",
+      "benefitLabel": "-5 000 FCFA",
+      "pointsCost": 500,
+      "stockLimit": 150,
+      "redeemedCount": 0,
+      "coverUrl": "",
+      "conditions": "Valable dès 15 000 FCFA d’achat sur la billetterie officielle.",
+      "isActive": true,
+      "sortOrder": 2,
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "rew_fast_lane",
+      "title": "Pass File Prioritaire",
+      "description": "Accède au concert par la file rapide dédiée sur la date de ton choix.",
+      "benefitLabel": "Fast-Lane 1 soir",
+      "pointsCost": 800,
+      "stockLimit": 80,
+      "redeemedCount": 0,
+      "coverUrl": "",
+      "conditions": "Valable pour 1 titulaire muni d’un billet valide.",
+      "isActive": true,
+      "sortOrder": 3,
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    },
+    {
+      "id": "rew_black_card_credit",
+      "title": "Remise 15 000 FCFA sur la LUMARÉEL Black Card",
+      "description": "Réduis le montant de ton adhésion annuelle LUMARÉEL Black Card.",
+      "benefitLabel": "-15 000 FCFA LUMARÉEL Black Card",
+      "pointsCost": 1500,
+      "stockLimit": 50,
+      "redeemedCount": 0,
+      "coverUrl": "/assets/aistudio/IMG_6112_896cf3ce.png",
+      "conditions": "Non cumulable avec d’autres offres LUMARÉEL Black Card.",
+      "isActive": true,
+      "sortOrder": 4,
+      "createdAt": "2026-11-29T08:05:31.092Z"
+    }
+  ],
+  "loyaltyTransactions": [],
+  "loyaltyReferrals": [],
+  "loyaltyRedemptions": [],
+  "memberProfiles": [
+    {
+      "userKey": "client.test@example.com",
+      "userId": "usr_3f4015b21755",
+      "email": "client.test@example.com",
+      "name": "client_test",
+      "phone": "",
+      "city": "Abidjan",
+      "referralCode": "LMR-0C66277B",
+      "createdAt": "2026-11-29T08:21:38.636Z",
+      "updatedAt": "2026-11-29T08:21:38.636Z"
+    },
+    {
+      "userKey": "bienaodylan428@gmail.com",
+      "userId": "usr_ee76e319feac",
+      "email": "bienaodylan428@gmail.com",
+      "name": "dylan_test",
+      "phone": "",
+      "city": "Abidjan",
+      "referralCode": "LMR-9C3D44F5",
+      "createdAt": "2026-11-29T08:21:38.422Z",
+      "updatedAt": "2026-11-29T08:21:38.422Z"
+    }
+  ],
+  "notifications": [],
+  "auditLogs": []
+}

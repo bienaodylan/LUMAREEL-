@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Gift,
   Lock,
+  Mail,
   Eye,
   EyeOff,
   ShieldCheck,
@@ -17,6 +18,7 @@ import {
   captureReferralCodeFromUrl,
   clearStoredPendingReferralCode,
   getStoredPendingReferralCode,
+  setLocalAuthToken,
 } from '../lib/apiClient';
 import { lockBodyScroll } from '../utils/scrollLock';
 
@@ -84,6 +86,7 @@ export const AuthModal: React.FC = () => {
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [registrationSuccess, setRegistrationSuccess] = useState<User | null>(null);
@@ -106,6 +109,8 @@ export const AuthModal: React.FC = () => {
     /^[a-z0-9][a-z0-9_]{2,19}$/.test(value) &&
     !['admin', 'administrator', 'lumareel', 'support', 'help', 'security', 'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined'].includes(value);
 
+  const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);
+
   useEffect(() => {
     if (!isAuthModalOpen || mode !== 'register') {
       setUsernameAvailability('idle');
@@ -123,9 +128,11 @@ export const AuthModal: React.FC = () => {
     setUsernameAvailability('checking');
     const timeout = window.setTimeout(async () => {
       try {
-        const { data, error } = await supabase.rpc('is_lumareel_username_available', { p_username: candidate });
-        if (error) throw error;
-        setUsernameAvailability(data ? 'available' : 'taken');
+        const res = await apiFetchJson<{ success: boolean; available: boolean }>('/api/auth/username-available', {
+          method: 'POST',
+          body: JSON.stringify({ username: candidate }),
+        });
+        setUsernameAvailability(res.available ? 'available' : 'taken');
       } catch {
         setUsernameAvailability('idle');
       }
@@ -144,7 +151,13 @@ export const AuthModal: React.FC = () => {
     setRegistrationSuccess(null);
     setIsAuthModalOpen(false);
     if (redirectHome) setCurrentPage('home');
-    showToast(t('auth.welcome').replace('{name}', authenticatedUser.name), 'success');
+    const welcomeMsg =
+      authenticatedUser.role === 'super_admin'
+        ? isEn
+          ? `Welcome ${authenticatedUser.name} — Administrator access active.`
+          : `Bienvenue ${authenticatedUser.name} — Accès Administrateur activé.`
+        : t('auth.welcome').replace('{name}', authenticatedUser.name);
+    showToast(welcomeMsg, 'success');
     if (checkoutEvent) setCheckoutEvent(checkoutEvent);
   };
 
@@ -249,14 +262,22 @@ export const AuthModal: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const identifier = name.trim().toLowerCase();
+    const cleanEmail = email.trim().toLowerCase();
     const cleanReferral = referralCodeInput.trim().toUpperCase();
 
     if (mode === 'register') {
       if (!isValidUsername(identifier)) {
         showToast(
           isEn
-            ? 'Username: 3–20 characters, lowercase letters, numbers, dots or underscores. It cannot be reserved.'
+            ? 'Username: 3–20 characters, lowercase letters, numbers or underscores.'
             : 'Nom d’utilisateur : 3 à 20 caractères, lettres minuscules, chiffres ou tirets bas.',
+          'error'
+        );
+        return;
+      }
+      if (!isValidEmail(cleanEmail)) {
+        showToast(
+          isEn ? 'Please enter a valid email address.' : 'Veuillez saisir une adresse e-mail valide.',
           'error'
         );
         return;
@@ -271,7 +292,10 @@ export const AuthModal: React.FC = () => {
         return;
       }
     } else if (!identifier || !password) {
-      showToast(isEn ? 'Enter your username and password.' : 'Saisis ton nom d’utilisateur et ton mot de passe.', 'error');
+      showToast(
+        isEn ? 'Enter your email or username and password.' : 'Saisis ton e-mail ou nom d’utilisateur et ton mot de passe.',
+        'error'
+      );
       return;
     }
 
@@ -281,44 +305,74 @@ export const AuthModal: React.FC = () => {
         if (usernameAvailability === 'taken') {
           throw new Error(isEn ? 'This username is already taken.' : 'Ce nom d’utilisateur est déjà utilisé.');
         }
-        const result = await apiFetchJson<{ success: boolean; user: { id: string; username: string } }>(
-          '/api/auth/register',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              username: identifier,
-              password,
-              referralCode: cleanReferral.length >= 5 ? cleanReferral : undefined,
-            }),
-          }
-        );
+        const result = await apiFetchJson<{
+          success: boolean;
+          user: User & { username?: string };
+          localToken?: string;
+          session?: { access_token: string; refresh_token: string };
+        }>('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: identifier,
+            email: cleanEmail,
+            password,
+            referralCode: cleanReferral.length >= 5 ? cleanReferral : undefined,
+          }),
+        });
+
+        if (result.localToken) {
+          setLocalAuthToken(result.localToken);
+        }
+        if (result.session?.access_token && result.session?.refresh_token) {
+          await supabase.auth
+            .setSession({
+              access_token: result.session.access_token,
+              refresh_token: result.session.refresh_token,
+            })
+            .catch(() => {});
+        }
+
+        const authenticatedUser = buildEffectiveUser({
+          id: result.user.id,
+          email: result.user.email || cleanEmail,
+          name: result.user.name || result.user.username || identifier,
+          username: result.user.username || identifier,
+          role: result.user.role,
+          createdAt: result.user.createdAt,
+          emailVerified: true,
+        });
+
         clearStoredPendingReferralCode();
         setPassword('');
-        setRegistrationSuccess(
-          buildEffectiveUser({
-            id: result.user.id,
-            email: '',
-            name: result.user.username,
-            username: result.user.username,
-          })
-        );
+
+        if (result.localToken || result.session?.access_token) {
+          completeUserLogin(authenticatedUser, true);
+        } else {
+          setRegistrationSuccess(authenticatedUser);
+        }
         return;
       }
 
       const result = await apiFetchJson<{
         success: boolean;
-        user: User & { username: string };
-        session: { access_token: string; refresh_token: string };
+        user: User & { username?: string };
+        localToken?: string;
+        session?: { access_token: string; refresh_token: string };
       }>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ identifier, password }),
       });
 
-      const { error: sessionError } = await supabase.auth.setSession({
-        access_token: result.session.access_token,
-        refresh_token: result.session.refresh_token,
-      });
-      if (sessionError) throw sessionError;
+      if (result.localToken) {
+        setLocalAuthToken(result.localToken);
+      }
+      if (result.session?.access_token && result.session?.refresh_token) {
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: result.session.access_token,
+          refresh_token: result.session.refresh_token,
+        });
+        if (sessionError && !result.localToken) throw sessionError;
+      }
 
       const authenticatedUser = buildEffectiveUser({
         id: result.user.id,
@@ -445,45 +499,102 @@ export const AuthModal: React.FC = () => {
           <div className="relative flex items-center gap-3">
             <div className="h-px flex-1 bg-black/10 dark:bg-white/[0.10]" />
             <span className="text-[10px] uppercase tracking-[0.2em] text-black/45 dark:text-[#777]">
-              {isEn ? 'or with your username' : 'ou avec ton nom d’utilisateur'}
+              {isEn ? 'or with your account' : 'ou avec ton compte'}
             </span>
             <div className="h-px flex-1 bg-black/10 dark:bg-white/[0.10]" />
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
+              <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
+                {mode === 'login'
+                  ? isEn
+                    ? 'Email or username'
+                    : 'E-mail ou nom d’utilisateur'
+                  : isEn
+                    ? 'Username'
+                    : 'Nom d’utilisateur'}
+              </label>
+              <div className="relative">
+                <UserIcon className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  onChange={(e) =>
+                    setName(
+                      mode === 'register'
+                        ? e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20)
+                        : e.target.value.trimStart().toLowerCase()
+                    )
+                  }
+                  placeholder={
+                    mode === 'login'
+                      ? isEn
+                        ? 'Email or username'
+                        : 'E-mail ou nom d’utilisateur'
+                      : 'ex. dylan_roy'
+                  }
+                  className="w-full min-h-[48px] bg-white dark:bg-[#121212] border border-black/15 dark:border-white/[0.14] rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none focus:border-black dark:focus:border-white text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors"
+                />
+              </div>
+              {mode === 'register' && (
+                <p
+                  className={`text-[10px] ${
+                    usernameAvailability === 'available'
+                      ? 'text-emerald-500'
+                      : usernameAvailability === 'taken' || usernameAvailability === 'invalid'
+                        ? 'text-rose-500'
+                        : 'text-black/40 dark:text-white/40'
+                  }`}
+                >
+                  {usernameAvailability === 'checking'
+                    ? isEn
+                      ? 'Checking availability…'
+                      : 'Vérification de la disponibilité…'
+                    : usernameAvailability === 'available'
+                      ? isEn
+                        ? 'Username available'
+                        : 'Nom d’utilisateur disponible'
+                      : usernameAvailability === 'taken'
+                        ? isEn
+                          ? 'This username is already taken'
+                          : 'Ce nom d’utilisateur est déjà pris'
+                        : usernameAvailability === 'invalid'
+                          ? isEn
+                            ? '3–20 characters: lowercase letters, numbers or underscores'
+                            : '3 à 20 caractères : lettres minuscules, chiffres ou tirets bas'
+                          : ''}
+                </p>
+              )}
+            </div>
+
+            {mode === 'register' && (
+              <div className="space-y-1.5">
                 <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
-                  {isEn ? 'Username' : 'Nom d’utilisateur'}
+                  {isEn ? 'Email address' : 'Adresse e-mail'}
                 </label>
                 <div className="relative">
-                  <UserIcon className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
+                  <Mail className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
                   <input
-                    type="text"
+                    type="email"
                     required
-                    value={name}
-                    autoComplete="username"
+                    value={email}
+                    autoComplete="email"
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    onChange={(e) => setName(mode === 'register' ? e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20) : e.target.value.trimStart().toLowerCase())}
-                    placeholder={mode === 'login' ? (isEn ? 'Email or username' : 'E-mail ou nom d’utilisateur') : 'ex. dylan_roy'}
+                    onChange={(e) => setEmail(e.target.value.trimStart())}
+                    placeholder={isEn ? 'you@example.com' : 'vous@exemple.com'}
                     className="w-full min-h-[48px] bg-white dark:bg-[#121212] border border-black/15 dark:border-white/[0.14] rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none focus:border-black dark:focus:border-white text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors"
                   />
                 </div>
-                {mode === 'register' && (
-                <p className={`text-[10px] ${usernameAvailability === 'available' ? 'text-emerald-500' : usernameAvailability === 'taken' || usernameAvailability === 'invalid' ? 'text-rose-500' : 'text-black/40 dark:text-white/40'}`}>
-                  {usernameAvailability === 'checking'
-                    ? (isEn ? 'Checking availability…' : 'Vérification de la disponibilité…')
-                    : usernameAvailability === 'available'
-                      ? (isEn ? 'Username available' : 'Nom d’utilisateur disponible')
-                      : usernameAvailability === 'taken'
-                        ? (isEn ? 'This username is already taken' : 'Ce nom d’utilisateur est déjà pris')
-                        : usernameAvailability === 'invalid'
-                          ? (isEn ? '3–20 characters: lowercase letters, numbers, dots or underscores' : '3 à 20 caractères : lettres, chiffres, points ou tirets bas')
-                          : ''}
-                </p>
-                )}
               </div>
+            )}
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">

@@ -14,6 +14,7 @@ import {
   Heart,
   Instagram,
   Mic2,
+  Shield,
 } from 'lucide-react';
 
 const getEventTimestamp = (event: ConcertEvent) => {
@@ -27,7 +28,9 @@ const getEventTimestamp = (event: ConcertEvent) => {
 export const HomeFeed: React.FC = () => {
   const {
     events,
+    currentUser,
     setCurrentPage,
+    openAdminSection,
     setSelectedEventSlug,
     language,
     setCheckoutEvent,
@@ -39,6 +42,9 @@ export const HomeFeed: React.FC = () => {
   } = useApp();
   const { isStandalone } = usePWAInstall();
   const isEn = language === 'en';
+  const isSuperAdmin =
+    currentUser?.role === 'super_admin' ||
+    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
 
   const upcomingSlides = useMemo(
     () =>
@@ -79,14 +85,30 @@ export const HomeFeed: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/cms/public')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data?.homepage) setHomeCms(data.homepage);
-      })
-      .catch(() => {});
+    const fetchCms = () => {
+      fetch('/api/cms/public')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (active && data?.homepage) setHomeCms(data.homepage);
+        })
+        .catch(() => {});
+    };
+    fetchCms();
+
+    const onSync = () => fetchCms();
+    window.addEventListener('lumareel-store-sync', onSync);
+    let bc: BroadcastChannel | null = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        bc = new BroadcastChannel('lumareel_live_sync');
+        bc.onmessage = () => fetchCms();
+      }
+    } catch {}
+
     return () => {
       active = false;
+      window.removeEventListener('lumareel-store-sync', onSync);
+      if (bc) bc.close();
     };
   }, []);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -272,6 +294,16 @@ export const HomeFeed: React.FC = () => {
                     <ChevronRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
+              )}
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => openAdminSection('events')}
+                  className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black px-2.5 py-1 text-[10px] font-agrandir-extrabold uppercase tracking-[0.1em] hover:opacity-85 transition-opacity cursor-pointer whitespace-nowrap"
+                >
+                  <Shield className="h-3 w-3 shrink-0" />
+                  <span>{isEn ? 'Admin' : 'Admin'}</span>
+                </button>
               )}
               <button
                 type="button"

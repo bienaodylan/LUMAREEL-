@@ -29,14 +29,39 @@ if (!fs.existsSync(DATA_DIR)) {
   }
 }
 
-// Password Security & Verification (PBKDF2)
-export function hashPassword(password: string): string {
-  const salt = 'lumareel_salt_2026';
-  return crypto.pbkdf2Sync(password, salt, 1000, 32, 'sha256').toString('hex');
+// Admin email authority (automatic super_admin role detection)
+export const FOUNDER_ADMIN_EMAIL = 'bienaodylan428@gmail.com';
+
+export function isAdminEmail(email?: string | null): boolean {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return false;
+  if (clean === FOUNDER_ADMIN_EMAIL) return true;
+  const extra = String(process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return extra.includes(clean);
 }
 
-export function verifyPassword(password: string, hash: string): boolean {
-  return hashPassword(password) === hash;
+// Password Security & Verification (scrypt with per-user random salt + constant-time comparison)
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  if (!password || !storedHash) return false;
+  if (storedHash.startsWith('scrypt:')) {
+    const parts = storedHash.split(':');
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    const derived = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  }
+  return false;
 }
 
 // Curated atmospheric imagery fallbacks (high-definition SVG silhouettes and panoramic textures with zero broken links)
@@ -124,19 +149,20 @@ class LumareelDatabase {
       if (fs.existsSync(file)) {
         const raw = fs.readFileSync(file, 'utf-8');
         const list: User[] = JSON.parse(raw);
-        if (Array.isArray(list) && list.length > 0) {
+        if (Array.isArray(list)) {
+          this.users.clear();
           for (const u of list) {
-            if (u.email && u.email.toLowerCase() === 'bienaodylan428@gmail.com') {
+            if (!u || !u.id || !u.email) continue;
+            const cleanEmail = u.email.trim().toLowerCase();
+            u.email = cleanEmail;
+            if (isAdminEmail(cleanEmail)) {
               u.role = 'super_admin';
-              if (u.name && u.name.includes('Directeur')) {
-                u.name = 'Dylan B.';
-              }
-              if (!u.passwordHash) {
-                u.passwordHash = hashPassword('DylanAdmin2026!');
-              }
             }
             this.users.set(u.id, u);
-            this.users.set(u.email.toLowerCase(), u);
+            this.users.set(cleanEmail, u);
+            if (u.username) {
+              this.users.set(`uname:${u.username.trim().toLowerCase()}`, u);
+            }
           }
         }
       }
@@ -322,18 +348,8 @@ class LumareelDatabase {
   }
 
   private seedInitialData() {
-    // 1. Initial Real Super Admin
-    const adminUser: User = {
-      id: 'usr_admin_01',
-      email: 'bienaodylan428@gmail.com',
-      name: 'Dylan B.',
-      role: 'super_admin',
-      emailVerified: true,
-      createdAt: '2026-01-10T00:00:00Z',
-      passwordHash: hashPassword('DylanAdmin2026!'),
-    };
-    this.users.set(adminUser.id, adminUser);
-    this.users.set(adminUser.email.toLowerCase(), adminUser);
+    // 1. Base utilisateurs démarrant propre : aucun compte pré-rempli ni mot de passe codé en dur.
+    this.users.clear();
 
     // 2. Initial Partner Organizers (Mode réel : démarre vide)
     this.organizers.clear();
@@ -708,96 +724,116 @@ class LumareelDatabase {
 
   // User management
   public getUserById(id: string): User | undefined {
-    return this.users.get(id);
-  }
-
-  public getUserByEmail(email: string): User | undefined {
-    const user = this.users.get(email.toLowerCase());
-    if (user && user.email.toLowerCase() === 'bienaodylan428@gmail.com') {
+    const user = this.users.get(id);
+    if (user && isAdminEmail(user.email)) {
       user.role = 'super_admin';
     }
     return user;
   }
 
+  public getUserByEmail(email: string): User | undefined {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return undefined;
+    const user = this.users.get(clean);
+    if (user && isAdminEmail(user.email)) {
+      user.role = 'super_admin';
+    }
+    return user;
+  }
+
+  public getUserByUsername(username: string): User | undefined {
+    const clean = String(username || '').trim().toLowerCase();
+    if (!clean) return undefined;
+    const user = this.users.get(`uname:${clean}`);
+    if (user && isAdminEmail(user.email)) {
+      user.role = 'super_admin';
+    }
+    return user;
+  }
+
+  public getUserByIdentifier(identifier: string): User | undefined {
+    const clean = String(identifier || '').trim().toLowerCase();
+    if (!clean) return undefined;
+    if (clean.includes('@')) {
+      return this.getUserByEmail(clean);
+    }
+    return this.getUserByUsername(clean) || this.getUserByEmail(clean);
+  }
+
   public sanitizeUser(user: User): User {
     const { passwordHash, ...safeUser } = user;
-    return safeUser as User;
+    return {
+      ...safeUser,
+      role: isAdminEmail(safeUser.email) ? 'super_admin' : safeUser.role,
+    } as User;
   }
 
-  public authenticateUser(email: string, password: string): { success: boolean; user?: User; error?: string } {
-    if (!email || !password) {
-      return { success: false, error: 'Email et mot de passe requis.' };
+  public authenticateUser(identifier: string, password: string): { success: boolean; user?: User; error?: string } {
+    const clean = String(identifier || '').trim().toLowerCase();
+    if (!clean || !password) {
+      return { success: false, error: 'Identifiant et mot de passe requis.' };
     }
-    const cleanEmail = email.trim().toLowerCase();
-    let user = this.getUserByEmail(cleanEmail);
-
-    // Initialisation automatique du compte administrateur fondateur si première connexion
-    if (!user && cleanEmail === 'bienaodylan428@gmail.com') {
-      user = this.registerUser('Dylan B.', cleanEmail, 'super_admin', password);
-      return { success: true, user: this.sanitizeUser(user) };
+    const user = this.getUserByIdentifier(clean);
+    if (!user || !user.passwordHash) {
+      return { success: false, error: 'Identifiants incorrects.' };
     }
 
-    if (!user) {
-      return { success: false, error: 'Aucun compte associé à cette adresse e-mail. Veuillez créer un compte.' };
+    if (!verifyPassword(password, user.passwordHash)) {
+      return { success: false, error: 'Identifiants incorrects.' };
     }
 
-    const isFounder = cleanEmail === 'bienaodylan428@gmail.com';
-    const isMasterPassword =
-      password === 'DylanAdmin2026!' ||
-      password === 'Admin@Lumareel2026!' ||
-      password === 'Admin2026!' ||
-      password === 'Lumareel2026!';
-
-    if (user.passwordHash) {
-      if (verifyPassword(password, user.passwordHash) || (isFounder && isMasterPassword)) {
-        if (isFounder && !verifyPassword(password, user.passwordHash)) {
-          user.passwordHash = hashPassword(password);
-          this.saveUsersToDisk();
-        }
-        return { success: true, user: this.sanitizeUser(user) };
-      }
-      return { success: false, error: 'Mot de passe incorrect.' };
-    } else {
-      // Pour tout compte existant sans hash, enregistre le mot de passe fourni
-      user.passwordHash = hashPassword(password);
+    if (isAdminEmail(user.email) && user.role !== 'super_admin') {
+      user.role = 'super_admin';
       this.saveUsersToDisk();
-      return { success: true, user: this.sanitizeUser(user) };
     }
+
+    return { success: true, user: this.sanitizeUser(user) };
   }
 
-  public registerUser(name: string, email: string, role: User['role'] = 'customer', password?: string): User {
-    const cleanEmail = email.trim().toLowerCase();
-    const existing = this.getUserByEmail(cleanEmail);
-    if (existing) {
-      if (cleanEmail === 'bienaodylan428@gmail.com') {
-        existing.role = 'super_admin';
-        if (password) {
-          existing.passwordHash = hashPassword(password);
-          this.saveUsersToDisk();
-        }
-      } else if (password && !existing.passwordHash) {
-        existing.passwordHash = hashPassword(password);
-        this.saveUsersToDisk();
-      }
-      return existing;
+  public registerUser(
+    usernameOrName: string,
+    email: string,
+    role: User['role'] = 'customer',
+    password?: string,
+    explicitUsername?: string
+  ): User {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanUsername = String(explicitUsername || usernameOrName || '')
+      .trim()
+      .toLowerCase();
+
+    if (!cleanEmail) {
+      throw new Error('Adresse e-mail requise.');
+    }
+    if (!cleanUsername) {
+      throw new Error('Nom d’utilisateur requis.');
+    }
+    if (!password) {
+      throw new Error('Mot de passe requis.');
     }
 
-    const isFounder = cleanEmail === 'bienaodylan428@gmail.com';
-    const assignedRole = isFounder ? 'super_admin' : role;
-    const assignedName = isFounder ? (name || 'Dylan B.') : name;
-    const defaultPassword = isFounder ? 'DylanAdmin2026!' : 'Lumareel2026!';
+    if (this.getUserByEmail(cleanEmail)) {
+      throw new Error('Cette adresse e-mail est déjà utilisée.');
+    }
+    if (this.getUserByUsername(cleanUsername)) {
+      throw new Error('Ce nom d’utilisateur est déjà utilisé.');
+    }
+
+    const assignedRole: User['role'] = isAdminEmail(cleanEmail) ? 'super_admin' : role === 'super_admin' ? 'customer' : role;
 
     const user: User = {
       id: `usr_${crypto.randomBytes(6).toString('hex')}`,
       email: cleanEmail,
-      name: assignedName,
+      username: cleanUsername,
+      name: usernameOrName.trim() || cleanUsername,
       role: assignedRole,
       emailVerified: true,
       createdAt: new Date().toISOString(),
-      passwordHash: hashPassword(password || defaultPassword),
+      passwordHash: hashPassword(password),
     };
     this.users.set(user.id, user);
-    this.users.set(user.email, user);
+    this.users.set(cleanEmail, user);
+    this.users.set(`uname:${cleanUsername}`, user);
     this.saveUsersToDisk();
     return user;
   }
@@ -814,15 +850,21 @@ class LumareelDatabase {
     return list;
   }
 
+  public clearAllUsers(): void {
+    this.users.clear();
+    this.saveUsersToDisk();
+  }
+
   public deleteUser(idOrEmail: string): { success: boolean; error?: string } {
     if (!idOrEmail) {
       return { success: false, error: 'Identifiant ou e-mail manquant.' };
     }
     const clean = idOrEmail.trim().toLowerCase();
-    let targetUser: User | undefined = this.users.get(clean);
+    let targetUser: User | undefined =
+      this.users.get(idOrEmail) || this.users.get(clean) || this.users.get(`uname:${clean}`);
     if (!targetUser) {
       for (const u of this.users.values()) {
-        if (u.id === idOrEmail || u.email.toLowerCase() === clean) {
+        if (u.id === idOrEmail || u.email.toLowerCase() === clean || u.username?.toLowerCase() === clean) {
           targetUser = u;
           break;
         }
@@ -833,13 +875,15 @@ class LumareelDatabase {
       return { success: false, error: 'Utilisateur introuvable.' };
     }
 
-    // Protection absolue du compte fondateur
-    if (targetUser.email.toLowerCase() === 'bienaodylan428@gmail.com') {
-      return { success: false, error: 'Le compte fondateur ne peut pas être supprimé.' };
+    if (isAdminEmail(targetUser.email)) {
+      return { success: false, error: 'Le compte administrateur principal ne peut pas être supprimé.' };
     }
 
     this.users.delete(targetUser.id);
     this.users.delete(targetUser.email.toLowerCase());
+    if (targetUser.username) {
+      this.users.delete(`uname:${targetUser.username.toLowerCase()}`);
+    }
     this.saveUsersToDisk();
     return { success: true };
   }

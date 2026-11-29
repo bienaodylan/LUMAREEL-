@@ -1,28 +1,57 @@
 import { supabase } from './supabaseClient';
 
+// Keep Express local Bearer token strictly in JavaScript memory (never in localStorage/sessionStorage).
+let inMemoryLocalAuthToken: string | null = null;
+
+export function setLocalAuthToken(token: string | null): void {
+  inMemoryLocalAuthToken = token && token.trim() ? token.trim() : null;
+}
+
+export function getLocalAuthToken(): string | null {
+  return inMemoryLocalAuthToken;
+}
+
 /**
- * Retrieves authenticated request headers carrying the live Supabase JWT Bearer token
- * so the Express backend can verify the member's identity server-side without trusting
- * client-supplied email/userId fields.
+ * Broadcasts a live synchronization signal between Store and Administration views
+ * (both within the same tab and across open browser tabs).
+ */
+export function emitStoreSync(reason = 'update'): void {
+  if (typeof window === 'undefined') return;
+  const payload = { type: 'DATA_CHANGED', reason, timestamp: Date.now() };
+  try {
+    window.dispatchEvent(new CustomEvent('lumareel-store-sync', { detail: payload }));
+  } catch {
+    // ignore event dispatch errors
+  }
+  try {
+    if ('BroadcastChannel' in window) {
+      const bc = new BroadcastChannel('lumareel_live_sync');
+      bc.postMessage(payload);
+      bc.close();
+    }
+  } catch {
+    // ignore BroadcastChannel errors
+  }
+}
+
+/**
+ * Retrieves authenticated request headers carrying either the live Supabase JWT
+ * or the signed in-memory LUMARÉEL Bearer token so the backend verifies identity server-side.
  */
 export async function getAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
   const headers: Record<string, string> = { ...extra };
   try {
     const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    } else if (typeof window !== 'undefined') {
-      const savedRaw = localStorage.getItem('lumareel_persisted_user_v5');
-      if (savedRaw) {
-        const saved = JSON.parse(savedRaw);
-        if (saved?.email) {
-          headers['x-member-email'] = String(saved.email).trim().toLowerCase();
-        }
-      }
+    const supabaseToken = data.session?.access_token;
+    if (supabaseToken) {
+      headers.Authorization = `Bearer ${supabaseToken}`;
+    } else if (inMemoryLocalAuthToken) {
+      headers.Authorization = `Bearer ${inMemoryLocalAuthToken}`;
     }
   } catch {
-    // Fallback to unauthenticated request when no active session exists
+    if (inMemoryLocalAuthToken) {
+      headers.Authorization = `Bearer ${inMemoryLocalAuthToken}`;
+    }
   }
   return headers;
 }

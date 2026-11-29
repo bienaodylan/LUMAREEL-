@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Save, Image as ImageIcon, CreditCard, Home, Loader2, CheckCircle2 } from 'lucide-react';
-import { apiFetchJson } from '../../../lib/apiClient';
+import { apiFetchJson, emitStoreSync } from '../../../lib/apiClient';
 import { MediaPickerModal } from '../MediaPickerModal';
 
 interface HomepageCmsConfig {
@@ -85,7 +85,8 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
         body: JSON.stringify(homepage),
       });
       setHomepage(data.homepage);
-      showToast('Page d’accueil mise à jour en temps réel.', 'success');
+      emitStoreSync('cms_homepage');
+      showToast('Page d’accueil mise à jour en temps réel sur le Store.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Échec de l’enregistrement.', 'error');
     } finally {
@@ -103,7 +104,8 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
         body: JSON.stringify(blackCard),
       });
       setBlackCard(data.blackCard);
-      showToast('Expérience LUMARÉEL Black Card publiée en direct.', 'success');
+      emitStoreSync('cms_black_card');
+      showToast('Expérience LUMARÉEL Black Card publiée en direct sur le Store.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Échec de l’enregistrement.', 'error');
     } finally {
