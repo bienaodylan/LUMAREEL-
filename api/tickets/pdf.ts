@@ -24,7 +24,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const category = categories.find((item: any) => String(item?.id) === String(ticket.category_id));
     if (Number.isFinite(Number(category?.price))) categoryPrice = Number(category.price);
     const pdfBase64 = await createOfficialTicketPdf({
-      eventTitle: ticket.event_title || 'Événement LUMARÉEL',
+      eventTitle: ticket.event_title || 'Événement LUMAREEL',
       eventDate: ticket.event_date || event?.date || '',
       eventTime: ticket.event_time || event?.time || '',
       eventVenue: ticket.event_venue || event?.venue || '',
