@@ -336,6 +336,11 @@ const AdminDashboardContent: React.FC = () => {
               onPreviewPublic={handlePreviewPublic}
               showToast={showToast}
               onOpenBatchPrint={handleOpenBatchPrint}
+              onRefreshOrders={fetchAdminData}
+              onDeliveryComplete={() => {
+                setSelectedEventId(null);
+                setCurrentSection('overview');
+              }}
             />
           ) : (
             /* LEVEL 1 & 2 : Vues transversales */
