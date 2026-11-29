@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import jsPDF from 'jspdf';
+import QRCode from 'qrcode';
 import { resolveMx, resolve4 } from 'node:dns/promises';
 
 export interface EmailSendResult {
@@ -100,6 +102,7 @@ export async function sendResendEmail(params: {
   text: string;
   type: string;
   orderRef?: string;
+  attachments?: Array<{ filename: string; content: string }>;
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const recipient = String(params.to || '').trim().toLowerCase();
@@ -142,6 +145,7 @@ export async function sendResendEmail(params: {
         subject: params.subject,
         html: params.html,
         text: params.text,
+        ...(params.attachments?.length ? { attachments: params.attachments } : {}),
       }),
     });
 
@@ -211,7 +215,7 @@ function wrapLumareelEmailLayout(title: string, bodyHtml: string): string {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#0d0d0d;border:1px solid rgba(212,175,55,0.28);border-radius:20px;overflow:hidden;">
           <tr>
             <td style="padding:28px 24px 18px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.08);">
-              <div style="font-size:18px;letter-spacing:0.26em;font-weight:800;color:#ffffff;text-transform:uppercase;">LUMARÉEL CO.</div>
+              <img src="https://ticket.lumareel.co/assets/logo-lumareel.png" alt="LUMARÉEL CO." width="176" style="display:block;width:176px;max-width:70%;height:auto;margin:0 auto 8px;border:0;" /><div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;margin-top:6px;">LUMARÉEL CO.</div>
               <div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;margin-top:6px;">Billetterie &amp; Expériences Live</div>
             </td>
           </tr>
@@ -369,6 +373,29 @@ export async function sendTicketTransferEmail(params: {
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const subject = `${params.senderName} vous a transféré un billet — ${params.eventTitle}`;
+  const qrDataUrl = await QRCode.toDataURL(params.ticketToken, { errorCorrectionLevel: 'H', margin: 2, width: 720 });
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a6', compress: true });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  pdf.setFillColor(7, 7, 7); pdf.rect(0, 0, pageWidth, pageHeight, 'F');
+  pdf.setDrawColor(212, 175, 55); pdf.setLineWidth(0.6); pdf.roundedRect(4, 4, pageWidth - 8, pageHeight - 8, 2, 2, 'S');
+  try {
+    const logoResponse = await fetch('https://ticket.lumareel.co/assets/logo-lumareel.png');
+    if (!logoResponse.ok) throw new Error('Logo unavailable');
+    const logoBuffer = Buffer.from(await logoResponse.arrayBuffer());
+    const mime = logoResponse.headers.get('content-type') || 'image/png';
+    pdf.addImage(`data:${mime};base64,${logoBuffer.toString('base64')}`, mime.includes('jpeg') ? 'JPEG' : 'PNG', 9, 8, 34, 12);
+  } catch { pdf.setTextColor(255,255,255); pdf.setFont('helvetica','bold'); pdf.setFontSize(13); pdf.text('LUMARÉEL CO.',10,17); }
+  pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.setFontSize(7); pdf.text('BILLET OFFICIEL · ACCÈS UNIQUE',10,25);
+  pdf.setTextColor(255,255,255); pdf.setFontSize(12); pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMARÉEL',83),10,34);
+  pdf.setTextColor(205,205,205); pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
+  pdf.text(`Date : ${params.eventDate || 'À confirmer'}`,10,48); pdf.text(`Lieu : ${params.eventVenue || 'À confirmer'}`,10,55);
+  pdf.text(`Catégorie : ${params.categoryName || 'Standard'}`,10,62); pdf.text(`Titulaire : ${params.recipientName}`,10,69);
+  pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.text(`N° ${params.serialNumber}`,10,79);
+  pdf.addImage(qrDataUrl,'PNG',pageWidth-53,28,43,43);
+  pdf.setTextColor(180,180,180); pdf.setFont('helvetica','normal'); pdf.setFontSize(6);
+  pdf.text('Présentez ce QR code à l’entrée. Chaque code ne peut être utilisé qu’une seule fois.',10,pageHeight-11);
+  const pdfBase64 = Buffer.from(pdf.output('arraybuffer')).toString('base64');
 
   const bodyHtml = `
     <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.recipientName)}</strong>,</p>
@@ -381,7 +408,7 @@ export async function sendTicketTransferEmail(params: {
       <div style="font-size:13px;color:#d4af37;font-family:monospace;margin-top:8px;">N° de série : ${escapeHtml(params.serialNumber)}</div>
       <div style="font-size:13px;color:#ffffff;font-family:monospace;margin-top:8px;">Code d’accès : ${escapeHtml(params.ticketToken)}</div>
     </div>
-    <p style="margin:0;font-size:13px;color:#cccccc;">Conservez ce code et présentez-le au contrôle à l’entrée. Si vous avez déjà un compte LUMARÉEL, demandez un transfert par nom d’utilisateur pour retrouver le billet directement dans votre espace.</p>
+    <p style="margin:0;font-size:13px;color:#cccccc;">Votre billet officiel est joint à ce message au format PDF. Téléchargez-le et présentez son QR code à l’entrée. L’ancien billet a été désactivé.</p>
   `;
 
   const text = [
@@ -392,9 +419,9 @@ export async function sendTicketTransferEmail(params: {
     `Lieu : ${params.eventVenue}`,
     `Catégorie : ${params.categoryName}`,
     `N° de série : ${params.serialNumber}`,
-    `Code d’accès : ${params.ticketToken}`,
+    `Le billet officiel est joint à ce message au format PDF.`,
     ``,
-    `Présentez ce code au contrôle à l’entrée. Pour recevoir le billet directement dans votre compte LUMARÉEL, le transfert doit être fait vers votre nom d’utilisateur.`,
+    `Présentez le QR code du PDF à l’entrée de l’événement.`,
   ].join('\n');
 
   return sendResendEmail({
@@ -402,6 +429,7 @@ export async function sendTicketTransferEmail(params: {
     subject,
     html: wrapLumareelEmailLayout(subject, bodyHtml),
     text,
+    attachments: [{ filename: `Billet-LUMAREEL-${params.serialNumber}.pdf`, content: pdfBase64 }],
     type: 'ticket_transfer',
     orderRef: params.serialNumber,
     db: params.db,
