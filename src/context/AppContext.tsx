@@ -541,6 +541,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           (authUser.user_metadata?.name as string) ||
           (isSuperAdmin ? 'Dylan B.' : email.split('@')[0]);
 
+        if (!profile?.username) {
+          try {
+            await supabase.rpc('create_lumareel_member_profile', {
+              p_username: username,
+              p_name: username,
+            });
+          } catch {
+            // The AuthModal signup flow performs the authoritative profile write and reports errors.
+          }
+        }
+
         const user = {
           id: authUser.id,
           email,
