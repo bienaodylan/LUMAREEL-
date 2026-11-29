@@ -690,7 +690,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             categoryId: t.category_id,
             categoryName: t.category_name,
             serialNumber: t.serial_number,
-            token: t.token,
+            token: `LMR-TKT-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
             holderName: t.holder_name,
             holderEmail: t.holder_email,
             status: t.status,
