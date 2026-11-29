@@ -35,6 +35,17 @@ const MainApp: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
   const [paymentSuccessNotice, setPaymentSuccessNotice] = useState(false);
   const [paymentSuccessProvider, setPaymentSuccessProvider] = useState('');
+  const paymentSuccessLogo = ({
+    wave: 'https://developer.jeko.africa/logos/wave.png',
+    orange_money: 'https://developer.jeko.africa/logos/orange-money.png',
+    orange: 'https://developer.jeko.africa/logos/orange-money.png',
+    mtn_momo: 'https://developer.jeko.africa/logos/mtn.png',
+    mtn: 'https://developer.jeko.africa/logos/mtn.png',
+    moov_money: 'https://developer.jeko.africa/logos/moov-money.png',
+    moov: 'https://developer.jeko.africa/logos/moov-money.png',
+    djamo: 'https://developer.jeko.africa/logos/djamo.png',
+    card: 'https://developer.jeko.africa/logos/visa.svg',
+  } as Record<string, string>)[paymentSuccessProvider];
 
   // Vérification automatique au retour de la page de paiement JekoPay (?payment_status=...&ref=JEKO-...)
   useEffect(() => {
@@ -244,29 +255,9 @@ const MainApp: React.FC = () => {
       {paymentSuccessNotice && (
         <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/75 backdrop-blur-sm px-5 py-8">
           <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#111111] p-7 text-center text-white shadow-2xl">
-            {({
-              wave: 'https://developer.jeko.africa/logos/wave.png',
-              orange_money: 'https://developer.jeko.africa/logos/orange-money.png',
-              orange: 'https://developer.jeko.africa/logos/orange-money.png',
-              mtn_momo: 'https://developer.jeko.africa/logos/mtn.png',
-              mtn: 'https://developer.jeko.africa/logos/mtn.png',
-              moov_money: 'https://developer.jeko.africa/logos/moov-money.png',
-              moov: 'https://developer.jeko.africa/logos/moov-money.png',
-              djamo: 'https://developer.jeko.africa/logos/djamo.png',
-              card: 'https://developer.jeko.africa/logos/visa.svg',
-            } as Record<string, string>)[paymentSuccessProvider] && (
+            {paymentSuccessLogo && (
               <img
-                src={({ 
-                  wave: 'https://developer.jeko.africa/logos/wave.png',
-                  orange_money: 'https://developer.jeko.africa/logos/orange-money.png',
-                  orange: 'https://developer.jeko.africa/logos/orange-money.png',
-                  mtn_momo: 'https://developer.jeko.africa/logos/mtn.png',
-                  mtn: 'https://developer.jeko.africa/logos/mtn.png',
-                  moov_money: 'https://developer.jeko.africa/logos/moov-money.png',
-                  moov: 'https://developer.jeko.africa/logos/moov-money.png',
-                  djamo: 'https://developer.jeko.africa/logos/djamo.png',
-                  card: 'https://developer.jeko.africa/logos/visa.svg',
-                } as Record<string, string>)[paymentSuccessProvider]}
+                src={paymentSuccessLogo}
                 alt={paymentSuccessProvider}
                 className="mx-auto mb-5 h-10 max-w-[112px] object-contain"
               />
