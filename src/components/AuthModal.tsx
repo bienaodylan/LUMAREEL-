@@ -5,6 +5,8 @@ import {
   ArrowRight,
   Gift,
   Lock,
+  Eye,
+  EyeOff,
   Mail,
   ShieldCheck,
   User as UserIcon,
@@ -108,6 +110,15 @@ export const AuthModal: React.FC = () => {
   const isEn = language === 'en';
   const logoSrc = platformSettings?.logoUrl || '/assets/logo-lumareel.png';
 
+  const completeUserLogin = (authenticatedUser: User) => {
+    setCurrentUser(authenticatedUser);
+    setOauthLoading(false);
+    setRegistrationSuccess(null);
+    setIsAuthModalOpen(false);
+    showToast(t('auth.welcome').replace('{name}', authenticatedUser.name), 'success');
+    if (checkoutEvent) setCheckoutEvent(checkoutEvent);
+  };
+
   if (registrationSuccess) {
     return (
       <div className="fixed inset-0 z-[110] h-[100dvh] w-full overflow-hidden bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex items-center justify-center px-6 font-agrandir-regular">
@@ -139,14 +150,6 @@ export const AuthModal: React.FC = () => {
       </div>
     );
   }
-
-  const completeUserLogin = (authenticatedUser: User) => {
-    setCurrentUser(authenticatedUser);
-    setOauthLoading(false);
-    setIsAuthModalOpen(false);
-    showToast(t('auth.welcome').replace('{name}', authenticatedUser.name), 'success');
-    if (checkoutEvent) setCheckoutEvent(checkoutEvent);
-  };
 
   const persistReferralBeforeOAuth = () => {
     const clean = referralCodeInput.trim().toUpperCase();
@@ -603,7 +606,7 @@ export const AuthModal: React.FC = () => {
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-black/45 dark:text-white/45"
                   aria-label={showPassword ? (isEn ? 'Hide password' : 'Masquer le mot de passe') : (isEn ? 'Show password' : 'Afficher le mot de passe')}
                 >
-                  {showPassword ? <Lock className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
               {mode === 'register' && (
