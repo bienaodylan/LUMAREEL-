@@ -384,9 +384,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [archives, setArchives] = useState<ArchiveProduction[]>(() =>
     readLocal<ArchiveProduction[]>(STORAGE_KEYS.ARCHIVES, INITIAL_ARCHIVES)
   );
-  const [customerOrders, setCustomerOrders] = useState<Order[]>(() =>
-    readLocal<Order[]>(STORAGE_KEYS.ORDERS, INITIAL_ORDERS)
-  );
+  // Les commandes sont des données privées : elles sont toujours rechargées depuis le compte connecté.
+  const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(() =>
     readLocal<PlatformSettings>(STORAGE_KEYS.SETTINGS, DEFAULT_PLATFORM_SETTINGS)
   );
@@ -732,6 +731,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const setCurrentUser = (user: User | null) => {
+    if (!user || currentUser?.id !== user.id) {
+      setCustomerOrders([]);
+      cacheTimestamps.current.orders = 0;
+      try {
+        localStorage.removeItem(STORAGE_KEYS.ORDERS);
+      } catch {}
+    }
     setCurrentUserState(user);
     if (user) {
       writeLocal(STORAGE_KEYS.CURRENT_USER, user);
@@ -1182,9 +1188,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ============================================================================
 
   const refreshCustomerOrders = useCallback(async () => {
-    if (!currentUser?.email) return;
+    if (!currentUser?.id) {
+      setCustomerOrders([]);
+      return;
+    }
 
-    const email = currentUser.email.toLowerCase().trim();
+    const userId = String(currentUser.id);
     setIsLoadingOrders(true);
 
     try {
@@ -1193,10 +1202,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const { data: ordersData, error: ordersErr } = await supabase
           .from('orders')
           .select('*')
-          .ilike('customer_email', email)
+          .eq('customer_id', userId)
+          .eq('payment_status', 'completed')
           .order('created_at', { ascending: false });
 
-        if (!ordersErr && ordersData && ordersData.length > 0) {
+        if (!ordersErr && ordersData) {
           // Récupère les billets associés pour chaque commande
           const orderIds = ordersData.map((o) => o.id);
           const { data: ticketsData } = await supabase
@@ -1254,13 +1264,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
 
           setCustomerOrders(formattedOrders);
-          writeLocal(STORAGE_KEYS.ORDERS, formattedOrders);
           cacheTimestamps.current.orders = Date.now();
         } else {
-          await fetchCustomerOrdersFromBackend(email);
+          await fetchCustomerOrdersFromBackend();
         }
       } else {
-        await fetchCustomerOrdersFromBackend(email);
+        await fetchCustomerOrdersFromBackend();
       }
     } catch (err) {
       console.warn('[Orders] Fetch error:', err);
@@ -1269,7 +1278,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [currentUser?.email]);
 
-  const fetchCustomerOrdersFromBackend = async (email: string) => {
+  const fetchCustomerOrdersFromBackend = async () => {
     try {
       const headers: Record<string, string> = {};
       if (isSupabaseConfigured) {
@@ -1278,21 +1287,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           headers['Authorization'] = `Bearer ${session.access_token}`;
         }
       }
-      const res = await fetch(`/api/customer/orders?email=${encodeURIComponent(email)}`, { headers });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.success && data.orders) {
-        setCustomerOrders(data.orders);
-        writeLocal(STORAGE_KEYS.ORDERS, data.orders);
+      const res = await fetch('/api/customer/orders', { headers, cache: 'no-store' });
+      if (!res.ok) {
+        setCustomerOrders([]);
+        return;
       }
-    } catch {}
+      const data = await res.json();
+      if (data.success && Array.isArray(data.orders)) {
+        setCustomerOrders(data.orders);
+      } else {
+        setCustomerOrders([]);
+      }
+    } catch {
+      setCustomerOrders([]);
+    }
   };
 
   const addLocalOrder = async (newOrder: Order) => {
     // 1. Mise à jour instantanée de l'état mémoire et persistance locale
     setCustomerOrders((prev) => {
       const next = [newOrder, ...prev.filter((o) => o.id !== newOrder.id)];
-      writeLocal(STORAGE_KEYS.ORDERS, next);
       return next;
     });
 
@@ -1635,10 +1649,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Synchronisation des commandes lorsque l'utilisateur connecté change
   useEffect(() => {
-    if (currentUser?.email) {
+    setCustomerOrders([]);
+    cacheTimestamps.current.orders = 0;
+    if (currentUser?.id) {
       refreshCustomerOrders();
     }
-  }, [currentUser?.email, refreshCustomerOrders]);
+  }, [currentUser?.id, refreshCustomerOrders]);
 
   return (
     <AppContext.Provider
