@@ -581,7 +581,6 @@ export const QRTicket: React.FC<QRTicketProps> = ({
           <span>{isEn ? 'Transfer' : 'Transférer'}</span>
         </button>
 
->
       </div>
     </article>
   );
