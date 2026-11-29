@@ -20,6 +20,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       p_scanner_token: scannerToken,
     });
     if (error) {
+      if (String(error.message || '').includes('PAIEMENT_NON_CONFIRME')) {
+        return res.status(403).json({ valid: false, status: 'INVALID', error: 'Paiement non confirmé : accès refusé.' });
+      }
       console.error('[verify-ticket] Supabase RPC:', error.message);
       return res.status(500).json({ valid: false, status: 'INVALID', error: 'Registre de billetterie indisponible.' });
     }
