@@ -41,9 +41,9 @@ const PAYMENT_REF_REGEX = /^(JEKO|PMT)-[A-Z0-9_-]{4,64}$/i;
 let cachedJekoStoreId: string | null = null;
 
 function normalizeIvoryCoastPhone(value: unknown): string | null {
-  const digits = String(value ?? '').replace(/\\D/g, '');
+  const digits = String(value ?? '').replace(/\D/g, '');
   const local = digits.startsWith('225') ? digits.slice(3) : digits;
-  if (!/^0[157]\\d{8}$/.test(local)) return null;
+  if (!/^0[157]\d{8}$/.test(local)) return null;
   return `+225${local}`;
 }
 
