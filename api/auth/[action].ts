@@ -251,7 +251,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (action === 'login') {
     const identifier = String(payload.identifier || payload.email || payload.username || '').trim().toLowerCase();
     const password = String(payload.password || '');
-    const invalid = { success: false, error: 'Identifiants incorrects.' };
+    const invalid = { success: false, error: 'E-mail ou mot de passe incorrect.' };
     if (!identifier || !password) return res.status(400).json(invalid);
 
     try {

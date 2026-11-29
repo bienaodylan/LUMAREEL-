@@ -16,7 +16,6 @@ import {
   ChevronRight,
   Clock,
   Lock,
-  Receipt,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { formatDateLong } from '../utils/dateUtils';
@@ -343,7 +342,7 @@ export const CustomerSpace: React.FC = () => {
           {/* ONGLET 2 : HISTORIQUE */}
           {activeTab === 'history' && (
             <div className="space-y-8">
-              {usedTickets.length === 0 && customerOrders.length === 0 ? (
+              {usedTickets.length === 0 ? (
                 <EmptyState
                   icon={<Clock className="w-5 h-5" strokeWidth={1.6} />}
                   title={isEn ? 'No past tickets or orders' : 'Aucun historique pour le moment'}
@@ -387,51 +386,7 @@ export const CustomerSpace: React.FC = () => {
                     </section>
                   )}
 
-                  {customerOrders.length > 0 && (
-                    <section className="space-y-3">
-                      <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.22em] text-black/50 dark:text-[#9A9A9A] flex items-center gap-2">
-                        <Receipt className="w-3.5 h-3.5" strokeWidth={1.6} />
-                        <span>{isEn ? 'Order receipts' : 'Historique des commandes'}</span>
-                      </p>
-                      <div className="divide-y divide-black/[0.08] dark:divide-white/[0.12] border-y border-black/[0.08] dark:border-white/[0.12]">
-                        {customerOrders.map((order) => {
-                          const statusMeta =
-                            order.paymentStatus === 'completed'
-                              ? { label: isEn ? 'Paid' : 'Payée', cls: 'text-[#111111] dark:text-white' }
-                              : order.paymentStatus === 'failed'
-                              ? { label: isEn ? 'Failed' : 'Échouée', cls: 'text-black/45 dark:text-white/45' }
-                              : { label: isEn ? 'Pending' : 'En attente', cls: 'text-black/60 dark:text-white/65' };
 
-                          return (
-                            <div
-                              key={order.id}
-                              className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                            >
-                              <div className="min-w-0">
-                                <p className="text-[11px] font-mono text-black/50 dark:text-[#9A9A9A]">
-                                  {order.reference || order.orderReference} · {formatDateLong(order.createdAt, language)}
-                                </p>
-                                <h3 className="font-agrandir-extrabold text-sm sm:text-base text-[#111111] dark:text-white truncate mt-0.5">
-                                  {order.eventTitle}
-                                </h3>
-                                <p className="text-xs text-black/55 dark:text-[#9A9A9A]">
-                                  {order.quantity} × {order.categoryName} · {order.paymentMethod || 'JekoPay'}
-                                </p>
-                              </div>
-                              <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
-                                <span className="font-agrandir-extrabold text-sm sm:text-base text-[#111111] dark:text-white tabular-nums">
-                                  {Number(order.totalAmount || 0).toLocaleString('fr-FR')} {order.currency || 'FCFA'}
-                                </span>
-                                <span className={`text-xs font-agrandir-semibold ${statusMeta.cls}`}>
-                                  {statusMeta.label}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  )}
                 </>
               )}
             </div>
