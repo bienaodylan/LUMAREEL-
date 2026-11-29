@@ -79,7 +79,7 @@ export const isValidRealEmail = (emailStr: string): boolean => {
 
 export const isValidPhoneNumber = (phoneStr: string): boolean => {
   const digits = phoneStr.replace(/[^0-9]/g, '');
-  return digits.length >= 8 && digits.length <= 15;
+  return /^0[157]\\d{8}$/.test(digits);
 };
 
 export const COUNTRY_DIAL_CODES = COUNTRIES_CATALOG.map((c) => ({
@@ -107,34 +107,6 @@ const PAYMENT_OPERATORS: Array<{
     labelEn: 'Orange Money',
     sub: 'Mobile Money',
     logo: 'https://cdn.simpleicons.org/orange/FF7900',
-  },
-  {
-    id: 'mtn_momo',
-    labelFr: 'MTN MoMo',
-    labelEn: 'MTN MoMo',
-    sub: 'Mobile Money',
-    logo: 'https://cdn.simpleicons.org/mtn/FFCC00',
-  },
-  {
-    id: 'moov_money',
-    labelFr: 'Moov Money',
-    labelEn: 'Moov Money',
-    sub: 'Mobile Money',
-    logo: 'https://cdn.simpleicons.org/moov/0065B3',
-  },
-  {
-    id: 'djamo',
-    labelFr: 'Djamo',
-    labelEn: 'Djamo',
-    sub: 'App · Visa',
-    logo: null,
-  },
-  {
-    id: 'card',
-    labelFr: 'Carte bancaire',
-    labelEn: 'Bank Card',
-    sub: 'Visa · Mastercard',
-    logo: null,
   },
 ];
 
@@ -359,16 +331,24 @@ export const CheckoutModal: React.FC = () => {
       );
       return;
     }
-    if (paymentMethod !== 'card') {
-      const pPhone = paymentPhoneNumber.trim();
-      if (!pPhone) {
-        showToast(t('checkout.errPhoneReq'), 'error');
-        return;
-      }
-      if (!isValidPhoneNumber(pPhone)) {
-        showToast(t('checkout.errPhoneInvalid'), 'error');
-        return;
-      }
+    const pPhone = paymentPhoneNumber.trim();
+    if (paymentDialCode !== '+225') {
+      showToast(
+        isEn ? 'Direct payment is currently available for Côte d’Ivoire numbers only.' : 'Le paiement direct est actuellement disponible uniquement avec un numéro ivoirien.',
+        'error'
+      );
+      return;
+    }
+    if (!pPhone) {
+      showToast(t('checkout.errPhoneReq'), 'error');
+      return;
+    }
+    if (!isValidPhoneNumber(pPhone)) {
+      showToast(
+        isEn ? 'Enter a valid Ivorian number starting with 01, 05 or 07.' : 'Saisissez un numéro ivoirien valide commençant par 01, 05 ou 07.',
+        'error'
+      );
+      return;
     }
 
     const selectedItems = categories
@@ -635,8 +615,8 @@ export const CheckoutModal: React.FC = () => {
       } else {
         showToast(
           isEn
-            ? 'Payment still pending on JekoPay. Confirm on your phone then retry.'
-            : 'Paiement en attente sur JekoPay. Validez sur votre téléphone puis réessayez.',
+            ? 'Payment is still pending. Confirm in your operator app, then check again.'
+            : 'Paiement en attente. Confirmez dans l’application de votre opérateur, puis vérifiez à nouveau.',
           'info'
         );
       }
@@ -1175,7 +1155,7 @@ export const CheckoutModal: React.FC = () => {
                         />
                       </div>
                       <div className="max-h-44 overflow-y-auto divide-y divide-white/[0.06]">
-                        {filteredCountries.map((c) => {
+                        {filteredCountries.filter((c) => c.id === 'CI').map((c) => {
                           const isCurrent = c.dialCode === paymentDialCode;
                           return (
                             <button
@@ -1282,14 +1262,14 @@ export const CheckoutModal: React.FC = () => {
                     </div>
 
                     <p className="text-[10px] uppercase tracking-[0.22em] text-[#D4AF6A] font-mono font-bold mb-1">
-                      JEKOPAY · {jekopayTx.channel.replace('_', ' ').toUpperCase()}
+                      PAIEMENT DIRECT · {jekopayTx.channel.replace('_', ' ').toUpperCase()}
                     </p>
 
                     <h3 className="font-agrandir-extrabold text-xl uppercase tracking-tight text-white mb-4">
                       {jekopayTx.mode === 'live'
                         ? isEn
-                          ? 'Finalize on JekoPay'
-                          : 'Finalisez sur JekoPay'
+                          ? `Finalize in ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
+                          : `Finalisez dans ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
                         : isEn
                         ? 'JekoPay Checkout Ready'
                         : 'Validation du règlement'}
@@ -1335,7 +1315,9 @@ export const CheckoutModal: React.FC = () => {
                         >
                           <Lock className="w-4 h-4" />
                           <span>
-                            {isEn ? 'Open JekoPay Payment' : 'Payer sur JekoPay'}
+                            {isEn
+                              ? `Open ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
+                              : `Ouvrir ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`}
                           </span>
                         </button>
                         <button
