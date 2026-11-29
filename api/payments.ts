@@ -938,8 +938,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           initData?.redirect_url ||
           initData?.paymentUrl ||
           initData?.data?.redirectUrl;
+        const redirectHost =
+          typeof rawRedirect === 'string' && /^https:\/\//i.test(rawRedirect)
+            ? new URL(rawRedirect).hostname.toLowerCase()
+            : '';
 
-        if (!initRes.ok || typeof rawRedirect !== 'string' || !/^https:\/\//i.test(rawRedirect)) {
+        if (
+          !initRes.ok ||
+          !redirectHost ||
+          redirectHost === 'jeko.africa' ||
+          redirectHost.endsWith('.jeko.africa')
+        ) {
           return res.status(502).json({
             success: false,
             error: initData?.message || initData?.error || 'Impossible d’initialiser le paiement JekoPay.',
