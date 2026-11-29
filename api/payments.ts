@@ -1621,7 +1621,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       const { parsed: body } = parseJsonBody(req);
       const { ticketId, recipientName } = body;
-      const recipientIdentifier = String(body.recipientIdentifier || body.recipientEmail || '').trim().toLowerCase();
+      const recipientIdentifier = String(body.recipientIdentifier || body.recipientEmail || '').trim().toLowerCase().replace(/^@/, '');
       const isRecipientEmail = EMAIL_REGEX.test(recipientIdentifier);
       const isRecipientUsername = /^(?=.{3,20}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9_])?$/.test(recipientIdentifier) &&
         !recipientIdentifier.includes('..') &&
