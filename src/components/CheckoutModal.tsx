@@ -1222,7 +1222,7 @@ export const CheckoutModal: React.FC = () => {
                       {jekopayTx.mode === 'live'
                         ? isEn
                           ? `Finalize in ${PAYMENT_METHOD_LABELS[jekopayTx.channel as PaymentOption] || jekopayTx.channel}`
-                          : `Finalisez dans ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
+                          : `Finalisez dans ${PAYMENT_METHOD_LABELS[jekopayTx.channel as PaymentOption] || jekopayTx.channel}`
                         : isEn
                         ? 'Payment ready'
                         : 'Validation du règlement'}
