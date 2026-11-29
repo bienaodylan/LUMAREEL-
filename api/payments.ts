@@ -16,6 +16,7 @@ import {
   sendResendEmail,
   sendTicketConfirmationEmail,
   sendTicketTransferEmail,
+  sendTicketTransferSenderNoticeEmail,
 } from './_lib/emailService.js';
 
 const VALID_CHANNELS = new Set([
@@ -1814,6 +1815,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ticketToken: newToken,
         db,
       });
+
+
+      const senderEmail = String(ticket.holder_email || resolvedSenderEmail || '').trim().toLowerCase();
+      if (senderEmail && senderEmail !== cleanRecipientEmail) {
+        await sendTicketTransferSenderNoticeEmail({
+          to: senderEmail,
+          senderName: ticket.holder_name || resolvedSenderEmail,
+          recipientName: cleanRecipientName,
+          recipientEmail: cleanRecipientEmail,
+          eventTitle: ticket.event_title,
+          serialNumber: ticket.serial_number,
+          db,
+        });
+      }
 
       return res.status(200).json({
         success: true,
