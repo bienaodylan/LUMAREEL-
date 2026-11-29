@@ -51,8 +51,8 @@ const MainApp: React.FC = () => {
     if (paymentStatus === 'cancelled') {
       showToast(
         language === 'en'
-          ? 'JekoPay payment was cancelled.'
-          : 'Le paiement JekoPay a été annulé.',
+          ? 'Wave / Orange Money payment was cancelled.'
+          : 'Le paiement Wave / Orange Money a été annulé.',
         'info'
       );
       cleanUrl();
@@ -85,8 +85,8 @@ const MainApp: React.FC = () => {
         } else {
           showToast(
             language === 'en'
-              ? 'Payment is being confirmed by JekoPay…'
-              : 'Paiement en cours de confirmation par JekoPay…',
+              ? 'Your operator is confirming the payment…'
+              : 'Paiement en cours de confirmation par l’opérateur…',
             'info'
           );
         }
