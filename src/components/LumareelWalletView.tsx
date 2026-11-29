@@ -22,7 +22,9 @@ import {
   MapPin,
   QrCode,
   Check,
+  Download,
 } from 'lucide-react';
+s=s.replace("import QRCode from 'qrcode';","import QRCode from 'qrcode';\nimport { jsPDF } from 'jspdf';");
 import QRCode from 'qrcode';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -176,6 +178,59 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
       setInvitationQrModalUrl('');
     }
   }, [selectedInvitationForQr]);
+
+  const downloadTicketQrImage = () => {
+    if (!ticketQrModalUrl || !selectedTicketForQr) return;
+    const link = document.createElement('a');
+    link.href = ticketQrModalUrl;
+    link.download = `lumareel-billet-${selectedTicketForQr.serialNumber || selectedTicketForQr.id}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  const downloadTicketPdf = () => {
+    if (!ticketQrModalUrl || !selectedTicketForQr) return;
+    const ticket = selectedTicketForQr;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
+    pdf.setFillColor(10, 10, 10);
+    pdf.rect(0, 0, 148, 210, 'F');
+    pdf.setTextColor(255, 255, 255);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(19);
+    pdf.text('LUMARÉEL', 14, 20);
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'normal');
+    pdf.text('BILLET DE CONCERT', 14, 28);
+    pdf.setDrawColor(190, 160, 100);
+    pdf.line(14, 34, 134, 34);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(15);
+    const title = pdf.splitTextToSize(ticket.eventTitle || 'Concert LUMARÉEL', 120);
+    pdf.text(title, 14, 47);
+    let y = 47 + title.length * 7 + 5;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(10);
+    const details = [
+      [isEn ? 'Category' : 'Catégorie', ticket.categoryName || ''],
+      [isEn ? 'Date' : 'Date', ticket.eventDate || ''],
+      [isEn ? 'Venue' : 'Lieu', ticket.eventVenue || ''],
+      [isEn ? 'Holder' : 'Titulaire', ticket.holderName || wallet?.user.name || ''],
+      [isEn ? 'Ticket number' : 'Numéro du billet', ticket.serialNumber || ticket.id],
+    ];
+    details.forEach(([label, value]) => {
+      pdf.setTextColor(190, 160, 100);
+      pdf.text(String(label).toUpperCase(), 14, y);
+      pdf.setTextColor(255, 255, 255);
+      pdf.text(pdf.splitTextToSize(String(value || '—'), 118), 14, y + 6);
+      y += 16;
+    });
+    pdf.addImage(ticketQrModalUrl, 'PNG', 49, 139, 50, 50);
+    pdf.setFontSize(7);
+    pdf.setTextColor(180, 180, 180);
+    pdf.text('Présentez ce QR code à l’entrée. Validation unique.', 74, 199, { align: 'center' });
+    pdf.save(`lumareel-billet-${ticket.serialNumber || ticket.id}.pdf`);
+  };
 
   const handleRespondInvitation = async (
     invitationId: string,
@@ -567,6 +622,27 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
 
                   <div className="text-xs text-black/55 dark:text-[#9A9A9A]">
                     {selectedTicketForQr.holderName || wallet?.user.name}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={downloadTicketQrImage}
+                      disabled={!ticketQrModalUrl}
+                      className="min-h-[42px] rounded-full border border-black/15 dark:border-white/20 text-xs font-agrandir-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-40"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      PNG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={downloadTicketPdf}
+                      disabled={!ticketQrModalUrl}
+                      className="min-h-[42px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-40"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      PDF
+                    </button>
                   </div>
                 </motion.div>
               </motion.div>
