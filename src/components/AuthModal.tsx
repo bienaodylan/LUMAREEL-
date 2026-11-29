@@ -103,7 +103,7 @@ export const AuthModal: React.FC = () => {
   }, [isAuthModalOpen]);
 
   const isValidUsername = (value: string) =>
-    /^(?=.{3,24}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9_])?$/.test(value) && !value.includes('..') &&
+    /^(?=.{3,20}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9_])?$/.test(value) && !value.includes('..') &&
     !['admin', 'administrator', 'lumareel', 'support', 'help', 'security', 'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined'].includes(value);
 
   useEffect(() => {
@@ -256,7 +256,7 @@ export const AuthModal: React.FC = () => {
         showToast(
           isEn
             ? 'Username: 3–20 characters, lowercase letters, numbers or underscores. It cannot be reserved.'
-            : 'Nom d’utilisateur : 3 à 24 caractères, lettres, chiffres, points ou tirets bas. Pas de point au début, à la fin ou doublé.',
+            : 'Nom d’utilisateur : 3 à 20 caractères, lettres, chiffres, points ou tirets bas. Pas de point au début, à la fin ou doublé.',
           'error'
         );
         return;
@@ -465,7 +465,7 @@ export const AuthModal: React.FC = () => {
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 24))}
+                    onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 20))}
                     placeholder="ex. dylan.roy"
                     className="w-full min-h-[48px] bg-white dark:bg-[#121212] border border-black/15 dark:border-white/[0.14] rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none focus:border-black dark:focus:border-white text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors"
                   />
@@ -479,7 +479,7 @@ export const AuthModal: React.FC = () => {
                       : usernameAvailability === 'taken'
                         ? (isEn ? 'This username is already taken' : 'Ce nom d’utilisateur est déjà pris')
                         : usernameAvailability === 'invalid'
-                          ? (isEn ? '3–20 characters: lowercase letters, numbers, underscores' : '3 à 24 caractères : lettres, chiffres, points ou tirets bas')
+                          ? (isEn ? '3–20 characters: lowercase letters, numbers, underscores' : '3 à 20 caractères : lettres, chiffres, points ou tirets bas')
                           : ''}
                 </p>
                 )}
