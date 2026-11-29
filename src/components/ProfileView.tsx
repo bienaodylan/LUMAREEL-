@@ -205,7 +205,7 @@ export const ProfileView: React.FC = () => {
 
   if (!currentUser) {
     return (
-      <div className="h-[calc(100dvh-7.5rem)] md:h-[calc(100dvh-2.5rem)] w-full overflow-hidden flex items-center justify-center px-5 py-4 bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white font-agrandir-regular">
+      <div className="h-[calc(100dvh-7.5rem)] md:h-[calc(100dvh-3rem)] w-full overflow-hidden flex items-center justify-center px-5 py-4 bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white font-agrandir-regular">
         <div className="w-full max-w-md mx-auto flex flex-col items-center text-center gap-5">
           <div className="w-14 h-14 rounded-full bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center">
             <UserIcon className="w-6 h-6" />
