@@ -24,8 +24,7 @@ dl{margin:22px 0;border-top:1px solid #e8e5df}
 dl div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid #e8e5df;font-size:13px}
 dt{color:#777}dd{margin:0;text-align:right;font-weight:700}
 .ticket-design{width:100%;aspect-ratio:1536/548;background:#080808;overflow:hidden;margin:0 0 20px}
-.ticket-design img{display:block;width:100%;height:100%;object-fit:cover}
-.ticket-design.contain img{object-fit:contain}
+.ticket-design img{display:block;width:100%;height:100%;object-fit:contain;background:#fff}
 .ticket-back{border:1px solid #dedbd3;background:#fff;padding:20px;margin-top:16px}
 .ticket-back-head{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid #e8e5df;padding-bottom:12px}
 .ticket-back-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
