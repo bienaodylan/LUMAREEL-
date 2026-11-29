@@ -278,29 +278,70 @@ function wrapTicketDeliveryEmailLayout(title: string, bodyHtml: string): string 
 async function createOfficialTicketPdf(params: {
   eventTitle: string; eventDate: string; eventTime?: string; eventVenue: string;
   categoryName: string; holderName: string; serialNumber: string; ticketToken: string;
+  ticketDesignUrl?: string; artistName?: string; categoryPrice?: number;
 }): Promise<string> {
   const qrDataUrl = await QRCode.toDataURL(params.ticketToken, { errorCorrectionLevel: 'H', margin: 2, width: 720 });
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a6', compress: true });
-  const pageWidth = pdf.internal.pageSize.getWidth();
-  const pageHeight = pdf.internal.pageSize.getHeight();
-  pdf.setFillColor(7, 7, 7); pdf.rect(0, 0, pageWidth, pageHeight, 'F');
-  pdf.setDrawColor(212, 175, 55); pdf.setLineWidth(0.6); pdf.roundedRect(4, 4, pageWidth - 8, pageHeight - 8, 2, 2, 'S');
+  const ticketWidth = 153.6;
+  const ticketHeight = 54.8;
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [ticketWidth, ticketHeight], compress: true });
   const logoBuffer = await loadOfficialLogo();
-  // Logo horizontal (ratio natif 1245/200) : aucune déformation.
-  pdf.addImage(logoBuffer, 'PNG', 10, 8, 34, 5.46);
-  pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.setFontSize(7); pdf.text('BILLET OFFICIEL · ACCÈS UNIQUE',10,20);
-  pdf.setTextColor(255,255,255); pdf.setFontSize(12); pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMARÉEL',80),10,29);
-  pdf.setTextColor(205,205,205); pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
-  const dateLine = [params.eventDate, params.eventTime].filter(Boolean).join(' · ');
-  let y = 44;
-  if (dateLine) { pdf.text(`Date : ${dateLine}`,10,y); y+=7; }
-  if (params.eventVenue) { pdf.text(`Lieu : ${params.eventVenue}`,10,y); y+=7; }
-  pdf.text(`Catégorie : ${params.categoryName || 'Standard'}`,10,y); y+=7;
-  pdf.text(`Titulaire : ${params.holderName || 'Client'}`,10,y); y+=9;
-  pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.text(`N° ${params.serialNumber}`,10,y);
-  pdf.addImage(qrDataUrl,'PNG',pageWidth-53,28,43,43);
-  pdf.setTextColor(180,180,180); pdf.setFont('helvetica','normal'); pdf.setFontSize(6);
-  pdf.text('Présentez ce QR code à l’entrée. Chaque code ne peut être utilisé qu’une seule fois.',10,pageHeight-11);
+
+  // RECTO : même format et même visuel de catégorie que le Ticket Designer.
+  let designData: string | null = null;
+  let designFormat: 'PNG' | 'JPEG' | 'WEBP' = 'PNG';
+  if (params.ticketDesignUrl && /^https:\/\//i.test(params.ticketDesignUrl)) {
+    try {
+      const response = await fetch(params.ticketDesignUrl);
+      if (response.ok) {
+        const mime = (response.headers.get('content-type') || '').toLowerCase();
+        if (mime.includes('png')) designFormat = 'PNG';
+        else if (mime.includes('webp')) designFormat = 'WEBP';
+        else if (mime.includes('jpeg') || mime.includes('jpg')) designFormat = 'JPEG';
+        else throw new Error('Format du visuel de billet non pris en charge.');
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (bytes.length > 8 * 1024 * 1024) throw new Error('Visuel du billet trop volumineux.');
+        designData = `data:${mime.split(';')[0]};base64,${bytes.toString('base64')}`;
+      }
+    } catch (error: any) {
+      console.warn('[ticket-pdf] Could not load category artwork:', error?.message || error);
+    }
+  }
+  if (designData) {
+    const props = pdf.getImageProperties(designData);
+    const ratio = props.width / props.height;
+    const cover = Math.abs(ratio / (ticketWidth / ticketHeight) - 1) <= 0.04;
+    const scale = cover ? Math.max(ticketWidth / props.width, ticketHeight / props.height)
+      : Math.min(ticketWidth / props.width, ticketHeight / props.height);
+    const width = props.width * scale;
+    const height = props.height * scale;
+    pdf.setFillColor(255,255,255);
+    pdf.rect(0,0,ticketWidth,ticketHeight,'F');
+    // Les dimensions conservent le ratio original ; le bord perdu est coupé par la page PDF.
+    pdf.addImage(designData, designFormat, (ticketWidth-width)/2, (ticketHeight-height)/2, width, height);
+  } else {
+    pdf.setFillColor(7,7,7); pdf.rect(0,0,ticketWidth,ticketHeight,'F');
+    pdf.setDrawColor(212,175,55); pdf.setLineWidth(0.5); pdf.rect(2,2,ticketWidth-4,ticketHeight-4,'S');
+    pdf.addImage(logoBuffer,'PNG',7,6,34,5.46);
+    pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.setFontSize(7);
+    pdf.text('BILLET OFFICIEL · ACCÈS UNIQUE',7,19);
+    pdf.setTextColor(255,255,255); pdf.setFontSize(15);
+    pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMARÉEL',95),7,31);
+  }
+
+  // VERSO : QR, numéro de série et informations, selon la logique du billet imprimé.
+  pdf.addPage([ticketWidth,ticketHeight],'landscape');
+  pdf.setFillColor(255,255,255); pdf.rect(0,0,ticketWidth,ticketHeight,'F');
+  pdf.setDrawColor(160,160,160); pdf.setLineWidth(0.2); pdf.rect(0.2,0.2,ticketWidth-0.4,ticketHeight-0.4,'S');
+  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','bold'); pdf.setFontSize(8.5);
+  pdf.text(`${params.artistName || params.eventTitle} EN CONCERT`.toUpperCase().slice(0,58),5,7);
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(6.5);
+  pdf.text(`CATÉGORIE : ${params.categoryName || 'Standard'}${Number.isFinite(params.categoryPrice) ? ' — ' + Math.round(params.categoryPrice!) .toLocaleString('fr-FR') + ' FCFA' : ''}`,5,12);
+  pdf.text(`LIEU : ${params.eventVenue || 'À confirmer'} · ${params.eventDate || ''} ${params.eventTime || ''}`.slice(0,86),5,17);
+  pdf.setFont('courier','bold'); pdf.setFontSize(6.5); pdf.text(`SÉRIE : ${params.serialNumber}`,5,51);
+  pdf.addImage(qrDataUrl,'PNG',ticketWidth-34,4,30,30);
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(5.5);
+  pdf.text('Billet individuel strict. L’entrée aux portes invalide le jeton.',5,42);
+  pdf.text('Contrôle d’accès officiel et régie : LUMARÉEL CO.',5,46);
   return Buffer.from(pdf.output('arraybuffer')).toString('base64');
 }
 
@@ -385,6 +426,7 @@ export async function sendTicketDeliveryEmail(params: {
   to: string; customerName: string; orderReference: string; eventTitle: string;
   eventDate: string; eventTime?: string; eventVenue: string; categoryName: string;
   tickets: Array<{ serialNumber: string; holderName: string; token: string }>;
+  ticketDesignUrl?: string; artistName?: string; categoryPrice?: number;
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const subject = `Vos billets sont prêts — ${params.eventTitle}`;
@@ -397,6 +439,9 @@ export async function sendTicketDeliveryEmail(params: {
       eventVenue: params.eventVenue, categoryName: params.categoryName,
       holderName: ticket.holderName || params.customerName, serialNumber: ticket.serialNumber,
       ticketToken: ticket.token,
+      ticketDesignUrl: params.ticketDesignUrl,
+      artistName: params.artistName,
+      categoryPrice: params.categoryPrice,
     }),
   })));
   const summaryRows = [
