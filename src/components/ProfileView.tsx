@@ -84,7 +84,7 @@ export const ProfileView: React.FC = () => {
       const data = await apiFetchJson<MemberHubResponse>('/api/member/profile');
       if (data?.success) {
         setHub(data);
-        setNameInput(data.profile.name || currentUser.name);
+        setNameInput(currentUser.username || data.profile.name || currentUser.name);
         setPhoneInput(data.profile.phone || '');
         setCityInput(data.profile.city || 'Abidjan');
       }
@@ -137,22 +137,31 @@ export const ProfileView: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nameInput.trim()) return;
+    const cleanUsername = nameInput.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9_]{2,19}$/.test(cleanUsername)) {
+      showToast(isEn ? 'Username must contain 3–20 lowercase letters, numbers or underscores.' : 'Le nom d’utilisateur doit contenir 3 à 20 caractères : minuscules, chiffres ou tirets bas.', 'error');
+      return;
+    }
     setSavingProfile(true);
     try {
+      const { error: usernameError } = await supabase.rpc('create_lumareel_member_profile', {
+        p_username: cleanUsername,
+        p_name: cleanUsername,
+      });
+      if (usernameError) throw usernameError;
       const res = await apiFetchJson<{ success: boolean; profile: MemberHubResponse['profile'] }>(
         '/api/member/profile',
         {
           method: 'PATCH',
           body: JSON.stringify({
-            name: nameInput.trim(),
+            name: cleanUsername,
             phone: phoneInput.trim(),
             city: cityInput.trim(),
           }),
         }
       );
       if (res?.profile && currentUser) {
-        setCurrentUser({ ...currentUser, name: res.profile.name });
+        setCurrentUser({ ...currentUser, name: cleanUsername, username: cleanUsername });
         setHub((prev) => (prev ? { ...prev, profile: res.profile } : prev));
         setEditingProfile(false);
         showToast(isEn ? 'Profile updated!' : 'Profil mis à jour !', 'success');
@@ -249,7 +258,7 @@ export const ProfileView: React.FC = () => {
             </div>
             <div className="min-w-0">
               <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight truncate">
-                {hub?.profile?.name || currentUser.name}
+                {currentUser.username || hub?.profile?.name || currentUser.name}
               </h1>
               <p className="text-xs text-black/55 dark:text-white/55 truncate">{currentUser.email}</p>
               {hub?.profile?.city && (
@@ -299,7 +308,7 @@ export const ProfileView: React.FC = () => {
                 required
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder={isEn ? 'Full name' : 'Nom complet'}
+                placeholder={isEn ? 'Username' : 'Nom d’utilisateur'}
                 className="min-h-[42px] rounded-xl bg-white dark:bg-black/60 border border-black/10 dark:border-white/15 px-3 text-sm outline-none"
               />
               <input
