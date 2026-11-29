@@ -487,12 +487,22 @@ async function fetchJekoPaymentStatus(
  * Idempotent : un webhook rejoué ou une vérification au retour n'envoient pas de doublon.
  */
 async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTxId: string): Promise<void> {
-  const { data: updated } = await db
+  // Les billets restent non valides tant que le paiement n'est pas confirmé.
+  // En cas de webhook rejoué, cette mise à jour reste sans effet sur les billets déjà actifs.
+  const { error: ticketActivationError } = await db
+    .from('tickets')
+    .update({ status: 'valid' })
+    .eq('order_id', orderRow.id)
+    .eq('status', 'cancelled');
+  if (ticketActivationError) throw ticketActivationError;
+
+  const { data: updated, error: orderUpdateError } = await db
     .from('orders')
     .update({ payment_status: 'completed', payment_ref: providerTxId, paid_at: new Date().toISOString() })
     .eq('id', orderRow.id)
     .neq('payment_status', 'completed')
     .select('id');
+  if (orderUpdateError) throw orderUpdateError;
   if (!updated || updated.length === 0) return;
 
   const { data: tickets } = await db
@@ -851,14 +861,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         userId,
       } = body;
 
+      const auth = await getAuthenticatedUser(req);
       if (kind === 'membership_card') {
-        const auth = await getAuthenticatedUser(req);
         if (!auth?.user?.email || !auth.user.email_confirmed_at) {
           return res.status(401).json({ success: false, error: 'Compte authentifié avec e-mail vérifié requis pour commander une carte.' });
         }
         if (userId && userId !== auth.user.id) {
           return res.status(403).json({ success: false, error: 'Le compte de commande ne correspond pas à la session authentifiée.' });
         }
+      }
+      if (kind === 'ticket_order' && (!auth?.user?.id || !auth.user.email)) {
+        return res.status(401).json({ success: false, error: 'Connectez-vous pour payer une commande de billets.' });
+      }
+      if (kind === 'ticket_order' && !db) {
+        return res.status(503).json({ success: false, error: 'Base de données indisponible pour vérifier la propriété de la commande.' });
+      }
+      if (kind === 'ticket_order' && userId && userId !== auth.user.id) {
+        return res.status(403).json({ success: false, error: 'Le compte de commande ne correspond pas à la session authentifiée.' });
       }
 
       const cleanName = String(customerName || '').trim();
@@ -889,11 +908,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (kind !== 'membership_card' && db && orderId) {
         const { data: found } = await db
           .from('orders')
-          .select('id, reference, total_amount, payment_status')
+          .select('id, reference, total_amount, payment_status, customer_id')
           .eq('id', String(orderId))
           .maybeSingle();
         if (!found) {
           return res.status(404).json({ success: false, error: 'Commande introuvable. Recommence le paiement.' });
+        }
+        if (found.customer_id !== auth.user.id) {
+          return res.status(403).json({ success: false, error: 'Cette commande ne appartient pas à votre compte.' });
         }
         if (found.payment_status === 'completed') {
           return res.status(409).json({ success: false, error: 'Cette commande est déjà payée.' });
@@ -1203,6 +1225,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .update({ payment_status: 'failed' })
             .eq('id', orderRow.id)
             .neq('payment_status', 'completed');
+          await db
+            .from('tickets')
+            .update({ status: 'cancelled' })
+            .eq('order_id', orderRow.id)
+            .neq('status', 'used');
         }
       }
 
@@ -1319,6 +1346,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             transaction: { reference: refParam, status: 'SUCCESS', paidAt: new Date().toISOString() },
             fulfillment: { kind: 'ticket_order', orderId: ticketOrderForVerify.id },
           });
+        }
+
+        if ((normalized === 'FAILED' || normalized === 'CANCELLED') && db && !isCard && ticketOrderForVerify) {
+          await db
+            .from('orders')
+            .update({ payment_status: 'failed' })
+            .eq('id', ticketOrderForVerify.id)
+            .neq('payment_status', 'completed');
+          await db
+            .from('tickets')
+            .update({ status: 'cancelled' })
+            .eq('order_id', ticketOrderForVerify.id)
+            .neq('status', 'used');
         }
 
         if (normalized === 'SUCCESS' && db && isCard) {
@@ -1464,7 +1504,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const auth = await getAuthenticatedUser(req);
-      if (db && isSupabasePublicConfigured() && !auth?.user?.email) {
+      if (db && (!auth?.user?.email || !auth.user.id)) {
         return res.status(401).json({ success: false, error: 'Session utilisateur requise.' });
       }
 
@@ -1482,7 +1522,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           {
             id: order.id,
             reference: order.reference,
-            customer_id: auth?.user?.id || order.customerId || 'guest',
+            customer_id: auth.user.id,
             customer_name: order.customerName || 'Client',
             customer_email: verifiedEmail,
             contact_email: String(order.customerEmail).trim().toLowerCase(),
@@ -1522,7 +1562,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             token: `LMR-TKT-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
             holder_name: t.holderName || order.customerName,
             holder_email: verifiedEmail,
-            status: t.status || 'valid',
+            // La commande est encore en attente : le billet n'est activé qu'après confirmation Jèko.
+            status: safePaymentStatus === 'completed' ? (t.status || 'valid') : 'cancelled',
             issued_at: t.issuedAt || new Date().toISOString(),
           }));
           await db.from('tickets').upsert(ticketRows, { onConflict: 'id' });
@@ -1575,7 +1616,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data: ordersData } = await db
         .from('orders')
         .select('*')
-        .ilike('customer_email', targetEmail)
+        .eq('customer_id', auth.user.id)
+        .eq('payment_status', 'completed')
         .order('created_at', { ascending: false });
 
       if (!ordersData || ordersData.length === 0) {
