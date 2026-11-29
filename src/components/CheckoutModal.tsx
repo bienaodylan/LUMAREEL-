@@ -106,7 +106,28 @@ const PAYMENT_OPERATORS: Array<{
     labelFr: 'Orange Money',
     labelEn: 'Orange Money',
     sub: 'Mobile Money',
-    logo: 'https://cdn.simpleicons.org/orange/FF7900',
+    logo: null,
+  },
+  {
+    id: 'mtn_momo',
+    labelFr: 'MTN MoMo',
+    labelEn: 'MTN MoMo',
+    sub: 'Mobile Money',
+    logo: null,
+  },
+  {
+    id: 'moov_money',
+    labelFr: 'Moov Money',
+    labelEn: 'Moov Money',
+    sub: 'Mobile Money',
+    logo: null,
+  },
+  {
+    id: 'djamo',
+    labelFr: 'Djamo',
+    labelEn: 'Djamo',
+    sub: 'Mobile Money',
+    logo: null,
   },
 ];
 
@@ -695,7 +716,7 @@ export const CheckoutModal: React.FC = () => {
             <div className="flex flex-col items-center justify-center text-center min-w-0">
               {step === 2 || step === 3 ? (
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#121212] border border-white/[0.12]">
-                  <Clock className="w-3.5 h-3.5 text-[#D4AF6A]" strokeWidth={1.7} />
+                  <Clock className="w-3.5 h-3.5 text-[#FFFFFF]" strokeWidth={1.7} />
                   <span className="font-mono text-xs font-bold text-white tabular-nums">
                     {formatCountdown(lockSeconds)}
                   </span>
@@ -740,7 +761,7 @@ export const CheckoutModal: React.FC = () => {
                   className="w-16 h-20 object-cover rounded-[8px] shrink-0 border border-white/[0.1]"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-agrandir-semibold tracking-[0.2em] text-[#D4AF6A] uppercase truncate">
+                  <p className="text-[10px] font-agrandir-semibold tracking-[0.2em] text-[#FFFFFF] uppercase truncate">
                     {checkoutEvent.artist}
                   </p>
                   <h2 className="font-agrandir-extrabold text-base sm:text-lg text-white truncate uppercase mt-0.5 leading-tight">
@@ -795,7 +816,7 @@ export const CheckoutModal: React.FC = () => {
                     }
                     if (fillPercent >= 60) {
                       return (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#D4AF6A]/10 border border-[#D4AF6A]/35 text-[#D4AF6A] text-[10px] font-agrandir-semibold uppercase tracking-wider">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#FFFFFF]/10 border border-[#FFFFFF]/35 text-[#FFFFFF] text-[10px] font-agrandir-semibold uppercase tracking-wider">
                           {fillPercent}% {t('checkout.booked')}
                         </span>
                       );
@@ -820,7 +841,7 @@ export const CheckoutModal: React.FC = () => {
                       key={cat.id}
                       className={`p-4 rounded-[10px] border transition-colors ${
                         currentQty > 0
-                          ? 'bg-[#141310] border-[#D4AF6A]/70'
+                          ? 'bg-[#141310] border-[#FFFFFF]/70'
                           : isSoldOut
                           ? 'bg-[#0B0B0B] border-white/[0.06] opacity-50'
                           : 'bg-[#0E0E0E] border-white/[0.12] hover:border-white/25'
@@ -859,7 +880,7 @@ export const CheckoutModal: React.FC = () => {
                             disabled={isSoldOut || currentQty >= remaining}
                             className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-colors cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed ${
                               currentQty > 0
-                                ? 'bg-[#D4AF6A] hover:bg-[#DFBE7D] text-black'
+                                ? 'bg-[#FFFFFF] hover:bg-[#F2F2F2] text-black'
                                 : 'bg-white hover:bg-neutral-200 text-black'
                             }`}
                             aria-label={`Augmenter ${cat.name}`}
@@ -906,7 +927,7 @@ export const CheckoutModal: React.FC = () => {
                                       key={pIdx}
                                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.1] text-[11px] text-white"
                                     >
-                                      <Check className="w-3 h-3 text-[#D4AF6A]" />
+                                      <Check className="w-3 h-3 text-[#FFFFFF]" />
                                       <span>{perk}</span>
                                     </span>
                                   ))}
@@ -963,7 +984,7 @@ export const CheckoutModal: React.FC = () => {
                   <span className="text-xs font-agrandir-extrabold uppercase tracking-wider text-white">
                     {t('checkout.total')}
                   </span>
-                  <span className="font-mono font-bold text-lg text-[#D4AF6A] tabular-nums">
+                  <span className="font-mono font-bold text-lg text-[#FFFFFF] tabular-nums">
                     {finalTotalAmount.toLocaleString('fr-FR')} F CFA
                   </span>
                 </div>
@@ -993,7 +1014,7 @@ export const CheckoutModal: React.FC = () => {
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder={isEn ? 'Full name' : 'Nom et prénom'}
                       required
-                      className="w-full min-h-[46px] bg-black border border-white/[0.16] focus:border-[#D4AF6A] rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none transition-colors"
+                      className="w-full min-h-[46px] bg-black border border-white/[0.16] focus:border-[#FFFFFF] rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none transition-colors"
                     />
                   </div>
 
@@ -1007,7 +1028,7 @@ export const CheckoutModal: React.FC = () => {
                       onChange={(e) => setCustomerEmail(e.target.value)}
                       placeholder="nom@exemple.com"
                       required
-                      className="w-full min-h-[46px] bg-black border border-white/[0.16] focus:border-[#D4AF6A] rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none transition-colors"
+                      className="w-full min-h-[46px] bg-black border border-white/[0.16] focus:border-[#FFFFFF] rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none transition-colors"
                     />
                   </div>
                 </div>
@@ -1030,7 +1051,7 @@ export const CheckoutModal: React.FC = () => {
                   <p className="text-xs text-[#C8C8C8] truncate mt-0.5">{customerName}</p>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="font-mono font-bold text-lg text-[#D4AF6A] tabular-nums">
+                  <span className="font-mono font-bold text-lg text-[#FFFFFF] tabular-nums">
                     {finalTotalAmount.toLocaleString('fr-FR')} F CFA
                   </span>
                 </div>
@@ -1052,53 +1073,19 @@ export const CheckoutModal: React.FC = () => {
                         onClick={() => setPaymentMethod(op.id)}
                         className={`relative p-3 rounded-[10px] border text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-[#15130E] border-[#D4AF6A] text-white'
+                            ? 'bg-[#111111] border-[#FFFFFF] text-white'
                             : 'bg-[#0E0E0E] border-white/[0.12] text-[#9A9A9A] hover:border-white/25 hover:text-white'
                         }`}
                       >
                         {isSelected && (
-                          <span className="absolute top-2.5 right-2.5 w-4 h-4 rounded-full bg-[#D4AF6A] text-black flex items-center justify-center">
+                          <span className="absolute top-2.5 right-2.5 w-4 h-4 rounded-full bg-[#FFFFFF] text-black flex items-center justify-center">
                             <Check className="w-2.5 h-2.5" strokeWidth={2.5} />
                           </span>
                         )}
-                        <div className="h-7 mb-2 flex items-center justify-start gap-1.5">
-                          {op.logo ? (
-                            <img
-                              src={op.logo}
-                              alt={op.labelFr}
-                              className="h-6 w-auto max-w-[78px] object-contain rounded-[4px]"
-                              loading="eager"
-                              decoding="async"
-                              onError={(e) => {
-                                e.currentTarget.style.display = 'none';
-                              }}
-                            />
-                          ) : op.id === 'djamo' ? (
-                            <span className="inline-flex items-center justify-center h-6 px-2 rounded-[4px] bg-[#1E6BFF] text-white font-agrandir-extrabold text-[11px] tracking-tight">
-                              djamo
-                            </span>
-                          ) : (
-                            <>
-                              <img
-                                src="https://cdn.simpleicons.org/visa/1A1F71"
-                                alt="Visa"
-                                className="h-5 w-auto max-w-[44px] object-contain"
-                                loading="eager"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                }}
-                              />
-                              <img
-                                src="https://cdn.simpleicons.org/mastercard/EB001B"
-                                alt="Mastercard"
-                                className="h-5 w-auto max-w-[34px] object-contain"
-                                loading="eager"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                }}
-                              />
-                            </>
-                          )}
+                        <div className="h-7 mb-2 flex items-center justify-start">
+                          <span className="font-agrandir-extrabold text-sm tracking-tight text-white">
+                            {op.labelFr}
+                          </span>
                         </div>
                         <div className="font-agrandir-extrabold text-xs text-white truncate">
                           {isEn ? op.labelEn : op.labelFr}
@@ -1137,7 +1124,7 @@ export const CheckoutModal: React.FC = () => {
                         value={paymentPhoneNumber}
                         onChange={(e) => setPaymentPhoneNumber(e.target.value)}
                         placeholder="07 00 00 00 00"
-                        className="flex-1 min-h-[48px] bg-black border border-white/[0.16] focus:border-[#D4AF6A] rounded-[8px] px-3.5 text-sm text-white font-mono placeholder-[#555] focus:outline-none transition-colors"
+                        className="flex-1 min-h-[48px] bg-black border border-white/[0.16] focus:border-[#FFFFFF] rounded-[8px] px-3.5 text-sm text-white font-mono placeholder-[#555] focus:outline-none transition-colors"
                       />
                     </div>
                   </div>
@@ -1151,7 +1138,7 @@ export const CheckoutModal: React.FC = () => {
                           value={countrySearchQuery}
                           onChange={(e) => setCountrySearchQuery(e.target.value)}
                           placeholder={t('checkout.searchCountry')}
-                          className="w-full bg-black border border-white/[0.14] rounded-[8px] pl-9 pr-3 py-2 text-xs text-white placeholder-[#666] focus:outline-none focus:border-[#D4AF6A]"
+                          className="w-full bg-black border border-white/[0.14] rounded-[8px] pl-9 pr-3 py-2 text-xs text-white placeholder-[#666] focus:outline-none focus:border-[#FFFFFF]"
                         />
                       </div>
                       <div className="max-h-44 overflow-y-auto divide-y divide-white/[0.06]">
@@ -1188,7 +1175,7 @@ export const CheckoutModal: React.FC = () => {
                 </div>
               ) : (
                 <div className="p-4 rounded-[10px] bg-[#0E0E0E] border border-white/[0.12] flex items-start gap-3">
-                  <Lock className="w-4 h-4 text-[#D4AF6A] shrink-0 mt-0.5" strokeWidth={1.7} />
+                  <Lock className="w-4 h-4 text-[#FFFFFF] shrink-0 mt-0.5" strokeWidth={1.7} />
                   <div className="space-y-1 text-xs">
                     <p className="font-agrandir-extrabold text-white">
                       {isEn
@@ -1208,19 +1195,18 @@ export const CheckoutModal: React.FC = () => {
               <div className="pt-2 space-y-3">
                 <div className="flex items-center justify-between text-[11px] text-[#9A9A9A]">
                   <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF6A]" strokeWidth={1.7} />
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#FFFFFF]" strokeWidth={1.7} />
                     <span>
                       {isEn ? 'Secure payment' : 'Paiement sécurisé'}
                     </span>
                   </span>
-                  <span className="font-mono text-white">SSL · 256-bit</span>
                 </div>
 
                 <button
                   type="button"
                   onClick={handleTriggerPayment}
                   disabled={isSubmitting}
-                  className="w-full min-h-[52px] rounded-[8px] bg-[#D4AF6A] hover:bg-[#DFBE7D] active:scale-[0.99] text-black font-agrandir-extrabold text-sm uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full min-h-[52px] rounded-[8px] bg-[#FFFFFF] hover:bg-[#F2F2F2] active:scale-[0.99] text-black font-agrandir-extrabold text-sm uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
@@ -1232,7 +1218,7 @@ export const CheckoutModal: React.FC = () => {
                   ) : (
                     <>
                       <span>
-                        {t('checkout.payBtn')} {finalTotalAmount.toLocaleString('fr-FR')} F CFA
+                        {isEn ? 'Pay' : 'Payer'}
                       </span>
                       <ArrowRight className="w-4 h-4" strokeWidth={1.8} />
                     </>
@@ -1251,17 +1237,17 @@ export const CheckoutModal: React.FC = () => {
               {jekopayTx && !createdOrder && (
                 <div className="py-2 space-y-5 text-center">
                   <div className="p-5 sm:p-6 rounded-[12px] bg-[#0E0E0E] border border-white/[0.14] max-w-md mx-auto relative overflow-hidden">
-                    <div className="absolute top-0 inset-x-0 h-[2px] bg-[#D4AF6A]" />
+                    <div className="absolute top-0 inset-x-0 h-[2px] bg-[#FFFFFF]" />
 
                     <div className="w-12 h-12 rounded-[10px] bg-black border border-white/[0.14] flex items-center justify-center mx-auto mb-4 text-white">
                       {paymentMethod === 'card' ? (
-                        <CreditCard className="w-5 h-5 text-[#D4AF6A]" strokeWidth={1.6} />
+                        <CreditCard className="w-5 h-5 text-[#FFFFFF]" strokeWidth={1.6} />
                       ) : (
-                        <Smartphone className="w-5 h-5 text-[#D4AF6A]" strokeWidth={1.6} />
+                        <Smartphone className="w-5 h-5 text-[#FFFFFF]" strokeWidth={1.6} />
                       )}
                     </div>
 
-                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#D4AF6A] font-mono font-bold mb-1">
+                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#FFFFFF] font-mono font-bold mb-1">
                       PAIEMENT DIRECT · {jekopayTx.channel.replace('_', ' ').toUpperCase()}
                     </p>
 
@@ -1282,7 +1268,7 @@ export const CheckoutModal: React.FC = () => {
                       </div>
                       <div className="flex justify-between gap-2">
                         <span className="text-[#9A9A9A]">{t('checkout.amountToConfirm')}</span>
-                        <strong className="text-[#D4AF6A] font-mono tabular-nums">
+                        <strong className="text-[#FFFFFF] font-mono tabular-nums">
                           {jekopayTx.amount.toLocaleString('fr-FR')} F CFA
                         </strong>
                       </div>
@@ -1311,7 +1297,7 @@ export const CheckoutModal: React.FC = () => {
                               window.location.href = jekopayTx.paymentUrl!;
                             }
                           }}
-                          className="w-full min-h-[48px] rounded-[8px] bg-[#D4AF6A] hover:bg-[#DFBE7D] text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                          className="w-full min-h-[48px] rounded-[8px] bg-[#FFFFFF] hover:bg-[#F2F2F2] text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Lock className="w-4 h-4" />
                           <span>
@@ -1347,7 +1333,7 @@ export const CheckoutModal: React.FC = () => {
                           type="button"
                           onClick={handleConfirmJekoPayPreview}
                           disabled={gatewayProcessing}
-                          className="w-full min-h-[48px] rounded-[8px] bg-[#D4AF6A] hover:bg-[#DFBE7D] text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                          className="w-full min-h-[48px] rounded-[8px] bg-[#FFFFFF] hover:bg-[#F2F2F2] text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                         >
                           {gatewayProcessing ? (
                             <>
@@ -1391,7 +1377,7 @@ export const CheckoutModal: React.FC = () => {
                   </div>
 
                   <div>
-                    <p className="text-[10px] font-mono tracking-[0.24em] text-[#D4AF6A] uppercase mb-1">
+                    <p className="text-[10px] font-mono tracking-[0.24em] text-[#FFFFFF] uppercase mb-1">
                       {t('checkout.orderSuccess')}
                     </p>
                     <h2 className="font-agrandir-extrabold text-2xl text-white uppercase tracking-tight">
@@ -1410,7 +1396,7 @@ export const CheckoutModal: React.FC = () => {
                       onClick={() => setShowEmailPreview(true)}
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0E0E0E] hover:bg-[#161616] border border-white/[0.16] text-white text-xs font-agrandir-semibold transition-colors cursor-pointer"
                     >
-                      <Mail className="w-3.5 h-3.5 text-[#D4AF6A]" />
+                      <Mail className="w-3.5 h-3.5 text-[#FFFFFF]" />
                       <span>{t('checkout.viewEmail')}</span>
                     </button>
                   </div>
@@ -1423,7 +1409,7 @@ export const CheckoutModal: React.FC = () => {
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 text-white font-agrandir-semibold text-sm">
-                            <TicketIcon className="w-4 h-4 text-[#D4AF6A] shrink-0" />
+                            <TicketIcon className="w-4 h-4 text-[#FFFFFF] shrink-0" />
                             <span className="font-mono">{tkt.serialNumber}</span>
                             <span className="text-[9px] bg-[#0F2A1A] text-[#7FE0A6] border border-[#7FE0A6]/25 px-2 py-0.5 rounded-full uppercase font-bold">
                               {t('checkout.certified')}
@@ -1451,7 +1437,7 @@ export const CheckoutModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleGoToCustomerTickets}
-                      className="w-full sm:w-auto min-h-[48px] px-6 rounded-[8px] bg-[#D4AF6A] hover:bg-[#DFBE7D] text-black text-xs font-agrandir-extrabold tracking-wider uppercase transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto min-h-[48px] px-6 rounded-[8px] bg-[#FFFFFF] hover:bg-[#F2F2F2] text-black text-xs font-agrandir-extrabold tracking-wider uppercase transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <span>{t('checkout.accessClientSpace')}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -1485,7 +1471,7 @@ export const CheckoutModal: React.FC = () => {
                 </span>
                 <span className="font-mono font-bold text-lg sm:text-xl text-white tabular-nums">
                   {finalTotalAmount.toLocaleString('fr-FR')}{' '}
-                  <span className="text-xs text-[#D4AF6A]">F CFA</span>
+                  <span className="text-xs text-[#FFFFFF]">F CFA</span>
                 </span>
               </div>
 
@@ -1538,7 +1524,7 @@ export const CheckoutModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleProceedToPayment}
-                  className="flex-1 min-h-[50px] px-6 rounded-[8px] bg-[#D4AF6A] hover:bg-[#DFBE7D] text-black font-agrandir-extrabold text-xs sm:text-sm uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 min-h-[50px] px-6 rounded-[8px] bg-[#FFFFFF] hover:bg-[#F2F2F2] text-black font-agrandir-extrabold text-xs sm:text-sm uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>{t('checkout.proceedToPayment')}</span>
                   <ArrowRight className="w-4 h-4" />
@@ -1555,7 +1541,7 @@ export const CheckoutModal: React.FC = () => {
             <div className="bg-[#0E0E0E] border border-white/[0.16] rounded-[12px] max-w-2xl w-full max-h-[90dvh] flex flex-col overflow-hidden p-5 space-y-4 shadow-2xl text-left">
               <div className="flex items-center justify-between border-b border-white/[0.1] pb-3">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Sparkles className="w-4 h-4 text-[#D4AF6A] shrink-0" />
+                  <Sparkles className="w-4 h-4 text-[#FFFFFF] shrink-0" />
                   <h3 className="font-agrandir-bold text-xs sm:text-sm text-white uppercase truncate">
                     {isEn ? 'CONFIRMATION EMAIL SENT TO' : 'E-MAIL ENVOYÉ À'}{' '}
                     {createdOrder.customerEmail}
@@ -1644,7 +1630,7 @@ export const CheckoutModal: React.FC = () => {
                     value={countrySearchQuery}
                     onChange={(e) => setCountrySearchQuery(e.target.value)}
                     placeholder={t('checkout.searchCountry')}
-                    className="w-full bg-black border border-white/[0.14] rounded-[8px] pl-10 pr-9 py-2.5 text-xs text-white placeholder-[#666] focus:outline-none focus:border-[#D4AF6A]"
+                    className="w-full bg-black border border-white/[0.14] rounded-[8px] pl-10 pr-9 py-2.5 text-xs text-white placeholder-[#666] focus:outline-none focus:border-[#FFFFFF]"
                     autoFocus
                   />
                 </div>
@@ -1665,7 +1651,7 @@ export const CheckoutModal: React.FC = () => {
                       onClick={() => handleSelectCountry(c)}
                       className={`w-full p-3 rounded-[8px] border flex items-center justify-between transition-colors cursor-pointer text-left ${
                         isSelected
-                          ? 'bg-[#15130E] border-[#D4AF6A] text-white'
+                          ? 'bg-[#111111] border-[#FFFFFF] text-white'
                           : 'bg-[#090909] border-white/[0.08] hover:border-white/25 text-[#C8C8C8]'
                       }`}
                     >
@@ -1675,7 +1661,7 @@ export const CheckoutModal: React.FC = () => {
                           {c.name}
                         </span>
                       </div>
-                      <span className="font-mono text-xs text-[#D4AF6A] shrink-0">
+                      <span className="font-mono text-xs text-[#FFFFFF] shrink-0">
                         {c.dialCode}
                       </span>
                     </button>
