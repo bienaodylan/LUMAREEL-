@@ -134,7 +134,10 @@ export const CustomerSpace: React.FC = () => {
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(cleanEmail)) {
+    const usernameRegex = /^(?=.{3,20}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9_])?$/;
+    const isRecipientEmail = emailRegex.test(cleanRecipient);
+    const isRecipientUsername = usernameRegex.test(cleanRecipient) && !cleanRecipient.includes('..');
+    if (!isRecipientEmail && !isRecipientUsername) {
       showToast(
         isEn
           ? 'Enter a valid recipient email or LUMARÉEL username.'
