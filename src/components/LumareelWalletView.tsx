@@ -24,8 +24,8 @@ import {
   Check,
   Download,
 } from 'lucide-react';
-s=s.replace("import QRCode from 'qrcode';","import QRCode from 'qrcode';\nimport { jsPDF } from 'jspdf';");
 import QRCode from 'qrcode';
+import { jsPDF } from 'jspdf';
 import { motion, AnimatePresence } from 'framer-motion';
 
 type WalletTab = 'tickets' | 'invitations' | 'activity';
