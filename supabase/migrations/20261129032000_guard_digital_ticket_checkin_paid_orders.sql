@@ -22,4 +22,10 @@ begin
 end;
 $$;
 
-revoke all on function public.guard_digital_ticket_paid_before_checkin() from public, anon, authenticated;
+drop trigger if exists trg_guard_digital_ticket_paid_before_checkin on public.tickets;
+create trigger trg_guard_digital_ticket_paid_before_checkin
+before update of status on public.tickets
+for each row execute function public.guard_digital_ticket_paid_before_checkin();
+
+comment on function public.guard_digital_ticket_paid_before_checkin() is
+'Prevents digital ticket check-in unless the linked order payment is completed.';
