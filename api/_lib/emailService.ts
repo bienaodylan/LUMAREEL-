@@ -335,21 +335,23 @@ export async function sendTicketTransferEmail(params: {
   eventVenue: string;
   categoryName: string;
   serialNumber: string;
+  ticketToken: string;
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const subject = `${params.senderName} vous a transféré un billet — ${params.eventTitle}`;
 
   const bodyHtml = `
     <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.recipientName)}</strong>,</p>
-    <p style="margin:0 0 18px;"><strong>${escapeHtml(params.senderName)}</strong> vient de vous transférer un billet officiel LUMARÉEL. L’ancien billet a été révoqué et un nouveau QR code unique a été émis à votre nom.</p>
+    <p style="margin:0 0 18px;"><strong>${escapeHtml(params.senderName)}</strong> vient de vous transférer un billet officiel LUMARÉEL. L’ancien billet a été révoqué et un nouveau code d’accès unique a été émis à votre nom.</p>
     <div style="background:#121212;border:1px solid rgba(212,175,55,0.25);border-radius:14px;padding:16px;margin:18px 0;">
       <div style="font-size:16px;font-weight:700;color:#ffffff;margin-bottom:6px;">${escapeHtml(params.eventTitle)}</div>
       <div style="font-size:13px;color:#cccccc;">Date : ${escapeHtml(params.eventDate)}</div>
       <div style="font-size:13px;color:#cccccc;">Lieu : ${escapeHtml(params.eventVenue)}</div>
       <div style="font-size:13px;color:#cccccc;">Catégorie : ${escapeHtml(params.categoryName)}</div>
       <div style="font-size:13px;color:#d4af37;font-family:monospace;margin-top:8px;">N° de série : ${escapeHtml(params.serialNumber)}</div>
+      <div style="font-size:13px;color:#ffffff;font-family:monospace;margin-top:8px;">Code d’accès : ${escapeHtml(params.ticketToken)}</div>
     </div>
-    <p style="margin:0;font-size:13px;color:#cccccc;">Connectez-vous sur l’application LUMARÉEL avec cette adresse e-mail pour afficher votre billet et son QR code.</p>
+    <p style="margin:0;font-size:13px;color:#cccccc;">Conservez ce code et présentez-le au contrôle à l’entrée. Si vous avez déjà un compte LUMARÉEL, demandez un transfert par nom d’utilisateur pour retrouver le billet directement dans votre espace.</p>
   `;
 
   const text = [
@@ -360,8 +362,9 @@ export async function sendTicketTransferEmail(params: {
     `Lieu : ${params.eventVenue}`,
     `Catégorie : ${params.categoryName}`,
     `N° de série : ${params.serialNumber}`,
+    `Code d’accès : ${params.ticketToken}`,
     ``,
-    `Connectez-vous sur LUMARÉEL CO. avec cette adresse e-mail pour accéder à votre billet.`,
+    `Présentez ce code au contrôle à l’entrée. Pour recevoir le billet directement dans votre compte LUMARÉEL, le transfert doit être fait vers votre nom d’utilisateur.`,
   ].join('\n');
 
   return sendResendEmail({
