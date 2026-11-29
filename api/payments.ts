@@ -938,10 +938,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           initData?.redirect_url ||
           initData?.paymentUrl ||
           initData?.data?.redirectUrl;
-        const redirectHost =
-          typeof rawRedirect === 'string' && /^https:\/\//i.test(rawRedirect)
-            ? new URL(rawRedirect).hostname.toLowerCase()
-            : '';
+        let redirectHost = '';
+        try {
+          if (typeof rawRedirect === 'string') {
+            redirectHost = new URL(rawRedirect).hostname.toLowerCase();
+          }
+        } catch {
+          redirectHost = '';
+        }
 
         if (
           !initRes.ok ||
