@@ -17,6 +17,7 @@ import {
   sendTicketConfirmationEmail,
   sendTicketTransferEmail,
   sendTicketTransferSenderNoticeEmail,
+  isDeliverableEmailAddress,
 } from './_lib/emailService.js';
 
 const VALID_CHANNELS = new Set([
@@ -667,8 +668,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const { parsed } = parseJsonBody(req);
     const to = String(parsed?.to || '').trim().toLowerCase();
-    if (!EMAIL_REGEX.test(to)) {
-      return res.status(400).json({ success: false, error: 'Adresse e-mail destinataire invalide.' });
+    if (!(await isDeliverableEmailAddress(to))) {
+      return res.status(400).json({ success: false, error: 'Adresse e-mail invalide ou domaine sans serveur de réception vérifiable.' });
     }
     const emailResult = await sendResendEmail({
       to,
