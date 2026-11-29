@@ -637,6 +637,11 @@ export const CheckoutModal: React.FC = () => {
     resetCheckoutState();
   };
 
+  const handleReturnHome = () => {
+    resetCheckoutState();
+    setCurrentPage('home');
+  };
+
   const handleStepBack = () => {
     if (step === 1) {
       handleClose();
@@ -645,12 +650,7 @@ export const CheckoutModal: React.FC = () => {
     } else if (step === 3) {
       setStep(2);
     } else if (step === 4) {
-      if (jekopayTx && !createdOrder) {
-        setJekopayTx(null);
-        setStep(3);
-      } else {
-        handleClose();
-      }
+      handleReturnHome();
     }
   };
 
@@ -686,7 +686,7 @@ export const CheckoutModal: React.FC = () => {
               className="inline-flex items-center gap-2 min-h-[38px] px-3 -ml-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-xs font-agrandir-semibold text-white transition-colors cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" strokeWidth={1.7} />
-              <span>{isEn ? 'Back' : 'Retour'}</span>
+              <span>{step === 4 ? (isEn ? 'Back to home' : "Retour à l'accueil") : isEn ? 'Back' : 'Retour'}</span>
             </button>
 
             <div className="flex flex-col items-center justify-center text-center min-w-0">
@@ -1232,30 +1232,28 @@ export const CheckoutModal: React.FC = () => {
           {/* ÉTAPE 4 : CONFIRMATION DU PAIEMENT & BILLETS CERTIFIÉS                    */}
           {/* ===================================================================== */}
           {step === 4 && (
-            <div>
+            <div className="min-h-full flex items-center justify-center py-6">
               {/* CAS A : PAIEMENT EN COURS */}
               {jekopayTx && !createdOrder && (
-                <div className="py-2 space-y-5 text-center">
-                  <div className="p-5 sm:p-6 rounded-[12px] bg-[#0E0E0E] border border-white/[0.14] max-w-md mx-auto relative overflow-hidden">
+                <div className="w-full px-1 space-y-5 text-center">
+                  <div className="w-full max-w-sm p-5 sm:p-6 rounded-[12px] bg-[#0E0E0E] border border-white/[0.14] mx-auto relative overflow-hidden">
                     <div className="absolute top-0 inset-x-0 h-[2px] bg-[#FFFFFF]" />
 
-                    <div className="w-12 h-12 rounded-[10px] bg-black border border-white/[0.14] flex items-center justify-center mx-auto mb-4 text-white">
-                      {paymentMethod === 'card' ? (
-                        <CreditCard className="w-5 h-5 text-[#FFFFFF]" strokeWidth={1.6} />
-                      ) : (
-                        <Smartphone className="w-5 h-5 text-[#FFFFFF]" strokeWidth={1.6} />
-                      )}
-                    </div>
+                    <img
+                      src="https://jeko.africa/images/logo-tci.png"
+                      alt="Jèko"
+                      className="w-12 h-12 object-contain mx-auto mb-4"
+                    />
 
-                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#FFFFFF] font-mono font-bold mb-1">
+                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#FFFFFF] font-mono font-bold mb-2">
                       PAIEMENT DIRECT · {(PAYMENT_METHOD_LABELS[jekopayTx.channel as PaymentOption] || jekopayTx.channel).toUpperCase()}
                     </p>
 
                     <h3 className="font-agrandir-extrabold text-xl uppercase tracking-tight text-white mb-4">
                       {jekopayTx.mode === 'live'
                         ? isEn
-                          ? `Finalize in ${PAYMENT_METHOD_LABELS[jekopayTx.channel as PaymentOption] || jekopayTx.channel}`
-                          : `Finalisez dans ${PAYMENT_METHOD_LABELS[jekopayTx.channel as PaymentOption] || jekopayTx.channel}`
+                          ? 'Payment pending confirmation'
+                          : 'Paiement en attente de confirmation'
                         : isEn
                         ? 'Payment ready'
                         : 'Validation du règlement'}
@@ -1288,25 +1286,12 @@ export const CheckoutModal: React.FC = () => {
                       )}
                     </div>
 
-                    {jekopayTx.mode === 'live' && jekopayTx.paymentUrl ? (
-                      <div className="space-y-2.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (/^https:\/\//i.test(jekopayTx.paymentUrl!)) {
-                              window.location.href = jekopayTx.paymentUrl!;
-                            }
-                          }}
-                          className="w-full min-h-[48px] rounded-[8px] bg-[#FFFFFF] hover:bg-[#F2F2F2] text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                          <Lock className="w-4 h-4" />
-                          <span>
-                            {isEn
-                              ? `Open ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
-                              : `Ouvrir ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`}
-                          </span>
-                        </button>
-                      </div>
+                    {jekopayTx.mode === 'live' ? (
+                      <p className="text-[11px] text-[#9A9A9A] leading-relaxed">
+                        {isEn
+                          ? 'Your payment has been submitted. Its confirmation will appear here as soon as it is received.'
+                          : 'Votre paiement a été transmis. Sa confirmation apparaîtra ici dès réception.'}
+                      </p>
                     ) : (
                       <div className="space-y-3">
                         <p className="text-[11px] text-[#9A9A9A] leading-relaxed">
@@ -1341,14 +1326,11 @@ export const CheckoutModal: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setJekopayTx(null);
-                        setStep(3);
-                      }}
+                      onClick={handleReturnHome}
                       className="w-full mt-2.5 min-h-[42px] rounded-[8px] border border-white/[0.12] hover:border-white/30 text-xs font-agrandir-semibold text-[#9A9A9A] hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>{t('checkout.backToPayment')}</span>
+                      <span>{isEn ? 'Back to home' : "Retour à l'accueil"}</span>
                     </button>
                   </div>
                 </div>
