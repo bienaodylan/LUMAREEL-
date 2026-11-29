@@ -530,11 +530,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!active) return;
 
         const role = isSuperAdmin ? 'super_admin' : profile?.role || 'customer';
-        const username =
-          profile?.username ||
-          (authUser.user_metadata?.username as string) ||
-          email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20) ||
-          'membre';
+        const emailBase = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 14) || 'membre';
+        const generatedUsername = emailBase + '_' + authUser.id.slice(0, 5).toLowerCase();
+        const username = profile?.username || (authUser.user_metadata?.username as string) || generatedUsername;
         const displayName =
           username ||
           profile?.name ||
