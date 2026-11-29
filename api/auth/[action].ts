@@ -118,7 +118,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (error || !data.user) {
         const msg = String(error?.message || '').toLowerCase();
-        if (msg.includes('already') || msg.includes('exists') || msg.includes('registered')) {
+        if (error?.code === '23505' || msg.includes('already') || msg.includes('exists') || msg.includes('registered') || msg.includes('duplicate')) {
           return res.status(409).json({ success: false, error: 'Ce nom d’utilisateur est déjà utilisé.' });
         }
         console.error('[auth/register] createUser', error);
