@@ -1063,50 +1063,29 @@ export const CheckoutModal: React.FC = () => {
                             <Check className="w-2.5 h-2.5" strokeWidth={2.5} />
                           </span>
                         )}
-                        <div className="h-7 mb-2 flex items-center justify-start gap-2">
-                          {op.id === 'wave' ? (
-                            <svg viewBox="0 0 32 32" role="img" aria-label="Wave" className="h-7 w-7 shrink-0">
-                              <circle cx="16" cy="16" r="16" fill="#1B70F5" />
-                              <path d="M5.5 17.2c3.2-4.1 6.2-4.1 9.4 0s6.2 4.1 9.4 0 4.3-3.4 5.2-2.1" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
-                              <path d="M7.2 22c2.6-2.7 5.1-2.7 7.7 0s5.1 2.7 7.7 0 3.5-2.3 4.4-1.5" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
-                            </svg>
-                          ) : op.id === 'orange_money' ? (
-                            <svg viewBox="0 0 88 28" role="img" aria-label="Orange Money" className="h-7 w-[88px] shrink-0">
-                              <rect x="1" y="1" width="26" height="26" rx="5" fill="#FF7900" />
-                              <path d="M14 6.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Zm0 3.2a4.3 4.3 0 1 1 0 8.6 4.3 4.3 0 0 1 0-8.6Z" fill="#fff" />
-                              <text x="33" y="18.5" fontSize="10" fontWeight="700" fill="#fff">orange</text>
-                            </svg>
-                          ) : op.id === 'mtn_momo' ? (
-                            <svg viewBox="0 0 64 28" role="img" aria-label="MTN MoMo" className="h-7 w-16 shrink-0">
-                              <rect x="1" y="1" width="62" height="26" rx="6" fill="#FFCC00" />
-                              <text x="32" y="18.5" textAnchor="middle" fontSize="14" fontWeight="900" fill="#111">MTN</text>
-                            </svg>
-                          ) : op.id === 'moov_money' ? (
-                            <svg viewBox="0 0 78 28" role="img" aria-label="Moov Money" className="h-7 w-[78px] shrink-0">
-                              <rect x="1" y="1" width="76" height="26" rx="6" fill="#fff" />
-                              <text x="39" y="18.5" textAnchor="middle" fontSize="14" fontWeight="800" fill="#1769AA">moov</text>
-                            </svg>
-                          ) : op.id === 'djamo' ? (
-                            <svg viewBox="0 0 72 28" role="img" aria-label="Djamo" className="h-7 w-[72px] shrink-0">
-                              <rect x="1" y="1" width="70" height="26" rx="6" fill="#F2EEFF" />
-                              <text x="36" y="19" textAnchor="middle" fontSize="15" fontWeight="800" fill="#4B2AA8">djamo</text>
-                            </svg>
-                          ) : op.id === 'card' ? (
-                            <svg viewBox="0 0 92 28" role="img" aria-label="Visa et Mastercard" className="h-7 w-[92px] shrink-0">
-                              <rect x="0.5" y="1" width="91" height="26" rx="4" fill="#fff" />
-                              <text x="7" y="18.5" fontSize="13" fontWeight="800" fontStyle="italic" fill="#1434CB">VISA</text>
-                              <circle cx="65" cy="14" r="8" fill="#EB001B" />
-                              <circle cx="75" cy="14" r="8" fill="#F79E1B" fillOpacity="0.95" />
-                            </svg>
-                          ) : null}
-                          <span className="font-agrandir-extrabold text-sm tracking-tight text-white">
-                            {op.labelFr}
-                          </span>
+                        <div className="h-10 flex items-center justify-center">
+                          {op.id === 'wave' && (
+                            <img src="https://developer.jeko.africa/logos/wave.png" alt="Wave" className="max-h-8 max-w-[104px] object-contain" />
+                          )}
+                          {op.id === 'orange_money' && (
+                            <img src="https://developer.jeko.africa/logos/orange-money.png" alt="Orange Money" className="max-h-8 max-w-[112px] object-contain" />
+                          )}
+                          {op.id === 'mtn_momo' && (
+                            <img src="https://developer.jeko.africa/logos/mtn.png" alt="MTN Mobile Money" className="max-h-8 max-w-[92px] object-contain" />
+                          )}
+                          {op.id === 'moov_money' && (
+                            <img src="https://developer.jeko.africa/logos/moov-money.png" alt="Moov Money" className="max-h-8 max-w-[92px] object-contain" />
+                          )}
+                          {op.id === 'djamo' && (
+                            <img src="https://developer.jeko.africa/logos/djamo.png" alt="Djamo" className="max-h-8 max-w-[100px] object-contain" />
+                          )}
+                          {op.id === 'card' && (
+                            <div className="flex items-center justify-center gap-2">
+                              <img src="https://developer.jeko.africa/logos/visa.svg" alt="Visa" className="h-7 w-auto max-w-[58px] object-contain" />
+                              <img src="https://developer.jeko.africa/logos/mastercard.png" alt="Mastercard" className="h-7 w-auto max-w-[48px] object-contain" />
+                            </div>
+                          )}
                         </div>
-                        <div className="font-agrandir-extrabold text-xs text-white truncate">
-                          {isEn ? op.labelEn : op.labelFr}
-                        </div>
-                        <div className="text-[10px] text-[#9A9A9A] truncate">{op.sub}</div>
                         {op.disabled && (
                           <div className="mt-1 text-[9px] font-mono uppercase tracking-wide text-[#777]">
                             {isEn ? 'Awaiting provider activation' : 'Activation à confirmer par Jèko'}
