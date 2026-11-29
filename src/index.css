@@ -319,3 +319,14 @@
     touch-action: manipulation;
   }
 }
+
+
+@media print {
+  body * { visibility: hidden !important; }
+  .ticket-detail-overlay, .ticket-detail-overlay * { visibility: visible !important; }
+  .ticket-detail-overlay { position: absolute !important; inset: 0 !important; height: auto !important; overflow: visible !important; background: #fff !important; color: #111 !important; }
+  .ticket-detail-overlay > div:first-child { display: none !important; }
+  .ticket-detail-overlay > div:nth-child(2) { overflow: visible !important; }
+  .ticket-detail-overlay .fixed { display: none !important; }
+  @page { margin: 12mm; }
+}
