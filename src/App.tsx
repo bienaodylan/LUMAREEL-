@@ -23,6 +23,7 @@ import { ConcertMemoriesView } from './components/ConcertMemoriesView';
 import { ArchiveView } from './components/ArchiveView';
 import { SuggestionsView } from './components/SuggestionsView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { AppSplashScreen } from './components/AppSplashScreen';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { saveStoredMemberCard } from './utils/memberCardStorage';
 import { lockBodyScroll, scrollWindowToTop } from './utils/scrollLock';
@@ -31,6 +32,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 const MainApp: React.FC = () => {
   const { currentPage, setCurrentPage, checkoutEvent, setCheckoutEvent, toast, showToast, refreshCustomerOrders, refreshEvents, language } = useApp();
   const { isStandalone } = usePWAInstall();
+  const [showSplash, setShowSplash] = useState(true);
 
   // Vérification automatique au retour de la page de paiement JekoPay (?payment_status=...&ref=JEKO-...)
   useEffect(() => {
@@ -134,6 +136,12 @@ const MainApp: React.FC = () => {
     (!isStandalone || isHomePage || !isStandaloneRootTab);
   return (
     <div className="min-h-screen w-full max-w-full flex flex-col justify-between font-agrandir-regular relative transition-colors duration-200 bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-[#EFEFEF] selection:bg-black selection:text-white dark:selection:bg-white dark:selection:text-black">
+      <AnimatePresence>
+        {showSplash && currentPage === 'home' && (
+          <AppSplashScreen onFinish={() => setShowSplash(false)} />
+        )}
+      </AnimatePresence>
+
       {/* Indicateur hors-ligne discret pour la PWA */}
       <OfflineIndicator />
 
