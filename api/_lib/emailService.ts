@@ -7,7 +7,7 @@ export interface EmailSendResult {
   reason?: string;
 }
 
-const DEFAULT_FROM = 'LUMARÉEL CO. <billets@lumareel.com>';
+const DEFAULT_FROM = 'LUMARÉEL CO. <billets@lumareel.co>';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function escapeHtml(input: unknown): string {
