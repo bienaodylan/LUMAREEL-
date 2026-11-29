@@ -177,7 +177,7 @@ export const CheckoutModal: React.FC = () => {
     setIsCountryDrawerOpen(false);
   };
 
-  // Étape 4 : Passerelle JekoPay & Résultat
+  // Étape 4 : Paiement sécurisé & Résultat
   const [jekopayTx, setJekopayTx] = useState<{
     id: string;
     reference: string;
@@ -502,7 +502,7 @@ export const CheckoutModal: React.FC = () => {
         );
       }
 
-      // 2. Initialiser le paiement auprès de la passerelle JekoPay
+      // 2. Initialiser le paiement sécurisé
       const initRes = await fetch('/api/payments/jekopay/initiate', {
         method: 'POST',
         headers: authHeaders,
@@ -522,7 +522,7 @@ export const CheckoutModal: React.FC = () => {
       if (!initRes.ok || !initData?.success || !initData?.transaction) {
         throw new Error(
           initData?.error ||
-            (isEn ? 'Unable to connect to JekoPay.' : 'Impossible de joindre JekoPay.')
+            (isEn ? 'Unable to connect to the payment service.' : 'Impossible de joindre le service de paiement.')
         );
       }
 
@@ -1016,7 +1016,7 @@ export const CheckoutModal: React.FC = () => {
           )}
 
           {/* ===================================================================== */}
-          {/* ÉTAPE 3 : RÈGLEMENT JEKOPAY                                           */}
+          {/* ÉTAPE 3 : RÈGLEMENT                                           */}
           {/* ===================================================================== */}
           {step === 3 && (
             <div className="space-y-5">
@@ -1192,25 +1192,25 @@ export const CheckoutModal: React.FC = () => {
                   <div className="space-y-1 text-xs">
                     <p className="font-agrandir-extrabold text-white">
                       {isEn
-                        ? 'Encrypted card checkout via JekoPay'
-                        : 'Paiement par carte chiffré via JekoPay'}
+                        ? 'Secure encrypted card payment'
+                        : 'Paiement par carte sécurisé et chiffré'}
                     </p>
                     <p className="text-[#9A9A9A] leading-relaxed">
                       {isEn
-                        ? 'Your card details are entered directly on JekoPay. LUMARÉEL never stores your card number.'
-                        : 'Vos informations bancaires sont saisies directement sur JekoPay. LUMARÉEL ne stocke jamais votre carte.'}
+                        ? 'Your card details are entered on a secure payment page. LUMARÉEL never stores your card number.'
+                        : 'Vos informations bancaires sont saisies sur une page de paiement sécurisée. LUMARÉEL ne stocke jamais votre numéro de carte.'}
                     </p>
                   </div>
                 </div>
               )}
 
-              {/* Sécurité JekoPay + CTA */}
+              {/* Paiement sécurisé + CTA */}
               <div className="pt-2 space-y-3">
                 <div className="flex items-center justify-between text-[11px] text-[#9A9A9A]">
                   <span className="inline-flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF6A]" strokeWidth={1.7} />
                     <span>
-                      {isEn ? 'Secured by JekoPay' : 'Transaction sécurisée par JekoPay'}
+                      {isEn ? 'Secure payment' : 'Paiement sécurisé'}
                     </span>
                   </span>
                   <span className="font-mono text-white">SSL · 256-bit</span>
@@ -1226,7 +1226,7 @@ export const CheckoutModal: React.FC = () => {
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
                       <span>
-                        {isEn ? 'Connecting to JekoPay...' : 'Connexion à JekoPay...'}
+                        {isEn ? 'Connecting to the secure payment service...' : 'Connexion au service de paiement sécurisé...'}
                       </span>
                     </>
                   ) : (
@@ -1243,11 +1243,11 @@ export const CheckoutModal: React.FC = () => {
           )}
 
           {/* ===================================================================== */}
-          {/* ÉTAPE 4 : CONFIRMATION JEKOPAY & BILLETS CERTIFIÉS                    */}
+          {/* ÉTAPE 4 : CONFIRMATION DU PAIEMENT & BILLETS CERTIFIÉS                    */}
           {/* ===================================================================== */}
           {step === 4 && (
             <div>
-              {/* CAS A : PASSERELLE JEKOPAY ACTIVE */}
+              {/* CAS A : PAIEMENT EN COURS */}
               {jekopayTx && !createdOrder && (
                 <div className="py-2 space-y-5 text-center">
                   <div className="p-5 sm:p-6 rounded-[12px] bg-[#0E0E0E] border border-white/[0.14] max-w-md mx-auto relative overflow-hidden">
@@ -1271,7 +1271,7 @@ export const CheckoutModal: React.FC = () => {
                           ? `Finalize in ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
                           : `Finalisez dans ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
                         : isEn
-                        ? 'JekoPay Checkout Ready'
+                        ? 'Payment ready'
                         : 'Validation du règlement'}
                     </h3>
 
