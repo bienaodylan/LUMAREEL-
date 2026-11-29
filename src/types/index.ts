@@ -107,6 +107,10 @@ export interface Order {
   createdAt: string;
   paidAt?: string;
   tickets?: Ticket[];
+  deliveryStatus?: 'not_sent' | 'sending' | 'sent' | 'failed';
+  deliveredAt?: string | null;
+  deliveredTo?: string | null;
+  deliveryError?: string | null;
 }
 
 export interface Ticket {
