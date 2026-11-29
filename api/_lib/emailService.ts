@@ -266,7 +266,7 @@ function wrapOrderConfirmationEmailLayout(title: string, bodyHtml: string): stri
 function wrapTicketDeliveryEmailLayout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;padding:0;background:#f3f2ef;color:#202020;font-family:Arial,Helvetica,sans-serif;">
-<span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Vos billets officiels PDF sont joints à cet e-mail.</span>
+<span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Vos billets officiels sont disponibles en ligne.</span>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f2ef;padding:24px 12px;"><tr><td align="center">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #e8e6e1;">
 <tr><td style="padding:20px 24px;border-bottom:1px solid #eceae6;"><img src="cid:lumareel-logo" alt="LUMARÉEL CO." width="142" style="display:block;width:142px;max-width:55%;height:auto;border:0;"></td></tr>
@@ -402,18 +402,6 @@ export async function sendTicketDeliveryEmail(params: {
   const subject = `Vos billets sont prêts — ${params.eventTitle}`;
   const validTickets = params.tickets.filter(t => t.serialNumber && t.token);
   if (!validTickets.length) return { sent: false, provider: 'none', reason: 'Aucun billet actif avec jeton QR disponible pour la livraison PDF.' };
-  const attachments = await Promise.all(validTickets.map(async (ticket, index) => ({
-    filename: `Billet-LUMAREEL-${ticket.serialNumber}.pdf`,
-    content: await createOfficialTicketPdf({
-      eventTitle: params.eventTitle, eventDate: params.eventDate, eventTime: params.eventTime,
-      eventVenue: params.eventVenue, categoryName: params.categoryName,
-      holderName: ticket.holderName || params.customerName, serialNumber: ticket.serialNumber,
-      ticketToken: ticket.token,
-      ticketDesignUrl: params.ticketDesignUrl,
-      artistName: params.artistName,
-      categoryPrice: params.categoryPrice,
-    }),
-  })));
   const summaryRows = [
     ['Événement', params.eventTitle], ['Date', params.eventDate], ['Heure', params.eventTime],
     ['Lieu', params.eventVenue], ['Catégorie', params.categoryName],
@@ -422,45 +410,45 @@ export async function sendTicketDeliveryEmail(params: {
   const rows = summaryRows.map(([label,value]) => `<tr><td style="padding:9px 0;color:#777;font-size:12px;width:38%;border-bottom:1px solid #eceae6;">${label}</td><td style="padding:9px 0;color:#222;font-size:12px;font-weight:600;border-bottom:1px solid #eceae6;">${escapeHtml(value)}</td></tr>`).join('');
   const firstName = String(params.customerName || '').trim().split(/\\s+/)[0] || 'Bonjour';
   const onlineTicketCards = validTickets.map((ticket, index) => {
-    const ticketUrl = `https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`;
+    const ticketUrl = `https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`;\n    const pdfUrl = `https://ticket.lumareel.co/api/tickets/pdf?token=${encodeURIComponent(ticket.token)}`;
     return `<div style="border:1px solid #e5e1d8;background:#fff;padding:14px 16px;margin:10px 0;">
       <div style="font-size:10px;letter-spacing:.12em;color:#8b7545;font-weight:700;">BILLET ${index + 1}</div>
       <div style="font-size:14px;font-weight:700;color:#222;margin:5px 0;">${escapeHtml(params.eventTitle)}</div>
       <div style="font-size:12px;color:#777;">${escapeHtml(ticket.holderName || params.customerName)} · ${escapeHtml(ticket.serialNumber)}</div>
-      <a href="${ticketUrl}" style="display:inline-block;margin-top:12px;padding:12px 18px;background:#171717;color:#fff;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:.08em;">OUVRIR MON BILLET</a>
+      <a href="${ticketUrl}" style="display:inline-block;margin-top:12px;padding:12px 18px;background:#171717;color:#fff;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:.08em;">VOIR MON BILLET</a>\n      <a href="${pdfUrl}" style="display:inline-block;margin:12px 0 0 7px;padding:12px 18px;border:1px solid #c09d53;color:#5e4a27;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:.06em;">OUVRIR LE PDF</a>
     </div>`;
   }).join('');
   const bodyHtml = `
     <div style="font-size:10px;letter-spacing:.16em;color:#8b7545;font-weight:700;margin-bottom:12px;">BILLETTERIE OFFICIELLE</div>
     <h1 style="font-size:25px;line-height:1.2;letter-spacing:-.03em;color:#171717;margin:0 0 18px;font-weight:700;">Vos billets sont prêts.</h1>
     <p style="margin:0 0 12px;">Bonjour <strong>${escapeHtml(firstName)}</strong>,</p>
-    <p style="margin:0 0 22px;color:#555;">Votre commande est confirmée et vos billets officiels sont joints à cet e-mail. Chaque fichier PDF contient le billet et son code d’accès individuel.</p>
+    <p style="margin:0 0 22px;color:#555;">Votre commande est confirmée. Vos billets sont accessibles depuis les liens sécurisés ci-dessous. Vous pourrez consulter chaque billet et ouvrir son PDF personnalisé.</p>
     <div style="border-top:1px solid #222;border-bottom:1px solid #eceae6;padding:4px 0;margin:20px 0 24px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rows}</table></div>
     <div style="margin:22px 0 10px;font-size:11px;letter-spacing:.12em;color:#8b7545;font-weight:700;">VOS BILLETS — ACCÈS EN LIGNE</div>
-    <p style="font-size:12px;color:#777;margin:0 0 10px;">Ouvrez chaque billet en ligne ou utilisez le PDF correspondant en pièce jointe.</p>
+    <p style="font-size:12px;color:#777;margin:0 0 10px;">Consultez chaque billet en ligne ou ouvrez directement son PDF personnalisé.</p>
     ${onlineTicketCards}
     <div style="padding:17px 18px;border:1px solid #e5e1d8;background:#faf9f6;margin:22px 0;">
       <div style="font-size:11px;letter-spacing:.12em;color:#8b7545;font-weight:700;margin-bottom:6px;">VOS BILLETS OFFICIELS</div>
       <div style="font-size:14px;font-weight:700;color:#222;">${attachments.length} fichier${attachments.length>1?'s':''} PDF en pièce jointe</div>
       <div style="font-size:12px;color:#777;margin-top:4px;">Document officiel · À conserver</div>
     </div>
-    <p style="font-size:13px;line-height:1.7;color:#555;margin:20px 0;">Téléchargez et conservez vos billets PDF. Présentez le QR code du billet correspondant lors de votre arrivée. Chaque billet dispose d’un code d’accès individuel.</p>
+    <p style="font-size:13px;line-height:1.7;color:#555;margin:20px 0;">Ouvrez le PDF personnalisé depuis chaque billet en ligne. Présentez le QR code correspondant lors de votre arrivée. Chaque billet dispose d’un code d’accès individuel.</p>
     <p style="font-size:12px;color:#777;margin:20px 0 0;">Une question concernant votre commande ? Notre équipe reste à votre disposition au +225 01 53 508 210.</p>
     <p style="margin:22px 0 0;font-weight:600;color:#333;">L’équipe LUMARÉEL CO.</p>
   `;
   const text = [
     `Bonjour ${firstName},`, '',
-    `Votre commande ${params.orderReference} est confirmée. Vos billets officiels pour ${params.eventTitle} sont joints à cet e-mail.`,
+    `Votre commande ${params.orderReference} est confirmée. Vos billets officiels pour ${params.eventTitle} sont accessibles en ligne.`,
     `Date : ${params.eventDate}`, `Heure : ${params.eventTime || ''}`, `Lieu : ${params.eventVenue}`,
-    `Catégorie : ${params.categoryName}`, `Nombre de billets PDF : ${attachments.length}`, '',
+    `Catégorie : ${params.categoryName}`, `Nombre de billets : ${validTickets.length}`, '',
     ...validTickets.map((ticket, index) => `Billet ${index + 1} — Ouvrir en ligne : https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`),
     '',
-    'Téléchargez et conservez les PDF. Présentez le QR code du billet correspondant à votre arrivée.',
+    'Consultez votre billet en ligne et ouvrez son PDF personnalisé. Présentez le QR code à votre arrivée.',
     'Assistance : +225 01 53 508 210', 'L’équipe LUMARÉEL CO.'
   ].join('\n');
   return sendResendEmail({
     to: params.to, subject, html: wrapTicketDeliveryEmailLayout(subject, bodyHtml), text,
-    attachments, type: 'ticket_delivery', orderRef: params.orderReference, db: params.db,
+    type: 'ticket_delivery', orderRef: params.orderReference, db: params.db,
   });
 }
 
