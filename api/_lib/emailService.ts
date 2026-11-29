@@ -414,6 +414,61 @@ export async function sendTicketDeliveryEmail(params: {
   return sendResendEmail({to:params.to,subject,html:wrapTicketDeliveryEmailLayout(subject,body),text,type:'ticket_delivery',orderRef:params.orderReference,db:params.db});
 }
 
+export async function sendBlackCardActivationEmail(params: {
+  to: string;
+  cardholderName: string;
+  cardNumber: string;
+  expiresAt: string;
+  orderReference?: string;
+  db?: SupabaseClient | null;
+}): Promise<EmailSendResult> {
+  const subject = `Bienvenue au Club — Votre LUMARÉEL Black Card (${params.cardNumber})`;
+  const expiresFormatted = (() => {
+    try {
+      return new Date(params.expiresAt).toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      });
+    } catch {
+      return params.expiresAt;
+    }
+  })();
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.cardholderName)}</strong>,</p>
+    <p style="margin:0 0 18px;">Félicitations ! Votre <strong>LUMARÉEL Black Card</strong> est activée. Tous vos accès privilégiés sont disponibles dès maintenant dans votre application.</p>
+    <div style="background:linear-gradient(135deg,#171717,#0a0a0a);border:1px solid rgba(212,175,55,0.45);border-radius:16px;padding:18px;margin:18px 0;">
+      <div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;">LUMARÉEL BLACK CARD</div>
+      <div style="font-size:20px;font-weight:800;color:#ffffff;font-family:monospace;margin:8px 0;">${escapeHtml(params.cardNumber)}</div>
+      <div style="font-size:13px;color:#d4d4d4;">Titulaire : <strong>${escapeHtml(params.cardholderName)}</strong></div>
+      <div style="font-size:12px;color:#a3a3a3;margin-top:4px;">Valable jusqu’au ${escapeHtml(expiresFormatted)} (3 ans)</div>
+    </div>
+    <p style="margin:0;font-size:13px;color:#cccccc;">Votre carte physique noire LUMARÉEL est en cours de préparation et sera livrée en moins de 24h.</p>
+  `;
+
+  const text = [
+    `Bonjour ${params.cardholderName},`,
+    ``,
+    `Votre LUMARÉEL Black Card est désormais active !`,
+    `Référence membre : ${params.cardNumber}`,
+    `Validité : jusqu'au ${expiresFormatted} (3 ans)`,
+    `Livraison de votre carte physique : en moins de 24h.`,
+    ``,
+    `LUMARÉEL CO.`,
+  ].join('\n');
+
+  return sendResendEmail({
+    to: params.to,
+    subject,
+    html: wrapLumareelEmailLayout(subject, bodyHtml),
+    text,
+    type: 'black_card_activation',
+    orderRef: params.orderReference || params.cardNumber,
+    db: params.db,
+  });
+}
+
 export async function sendTicketTransferEmail(params: {
   to: string;
   recipientName: string;
