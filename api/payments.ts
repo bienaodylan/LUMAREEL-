@@ -568,7 +568,7 @@ async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTx
       updated_at: new Date().toISOString(),
     }, { onConflict: 'order_id' });
     if (deliveryLogError) console.error('[email] Could not persist automatic delivery status:', deliveryLogError.message);
-  } else if (deliveryResult.provider === 'none' || /HTTP\\s+\\d{3}/i.test(String(deliveryResult.reason || ''))) {
+  } else if (deliveryResult.provider === 'none' || /HTTP\s+\d{3}/i.test(String(deliveryResult.reason || ''))) {
     const { error: deliveryLogError } = await db.from('ticket_delivery_log').upsert({
       order_id: orderRow.id,
       status: 'failed',
