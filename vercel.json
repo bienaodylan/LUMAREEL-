@@ -65,6 +65,10 @@
       "destination": "/api/payments?route=customer-orders"
     },
     {
+      "source": "/api/tickets/resend-transfer",
+      "destination": "/api/payments?route=resend-transfer-email"
+    },
+    {
       "source": "/api/tickets/transfer",
       "destination": "/api/payments?route=transfer-ticket"
     },

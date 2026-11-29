@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import jsPDF from 'jspdf';
+import { jsPDF } from 'jspdf';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import QRCode from 'qrcode';
 import { resolveMx, resolve4 } from 'node:dns/promises';
 
@@ -49,6 +51,12 @@ function escapeHtml(input: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+
+async function loadOfficialLogo(): Promise<Buffer> {
+  // Le fichier fait partie du dépôt et du déploiement : aucun téléchargement réseau.
+  return readFile(join(process.cwd(), 'public', 'assets', 'logo-lumareel.png'));
 }
 
 export function isResendConfigured(): boolean {
@@ -102,7 +110,7 @@ export async function sendResendEmail(params: {
   text: string;
   type: string;
   orderRef?: string;
-  attachments?: Array<{ filename: string; content: string }>;
+  attachments?: Array<{ filename: string; content: string; content_id?: string }>;
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const recipient = String(params.to || '').trim().toLowerCase();
@@ -139,14 +147,20 @@ export async function sendResendEmail(params: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify({
-        from: getResendFromAddress(),
-        to: [recipient],
-        subject: params.subject,
-        html: params.html,
-        text: params.text,
-        ...(params.attachments?.length ? { attachments: params.attachments } : {}),
-      }),
+      body: await (async () => {
+        const logo = await loadOfficialLogo();
+        return JSON.stringify({
+          from: getResendFromAddress(),
+          to: [recipient],
+          subject: params.subject,
+          html: params.html,
+          text: params.text,
+          attachments: [
+            { filename: 'logo-lumareel.png', content: logo.toString('base64'), content_id: 'lumareel-logo' },
+            ...(params.attachments || []),
+          ],
+        });
+      })(),
     });
 
     const raw = await response.text();
@@ -215,7 +229,7 @@ function wrapLumareelEmailLayout(title: string, bodyHtml: string): string {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#0d0d0d;border:1px solid rgba(212,175,55,0.28);border-radius:20px;overflow:hidden;">
           <tr>
             <td style="padding:28px 24px 18px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.08);">
-              <img src="https://ticket.lumareel.co/assets/logo-lumareel.png" alt="LUMARÉEL CO." width="176" style="display:block;width:176px;max-width:70%;height:auto;margin:0 auto 8px;border:0;" /><div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;margin-top:6px;">LUMARÉEL CO.</div>
+              <img src="cid:lumareel-logo" alt="LUMARÉEL CO." width="176" height="auto" style="display:block;width:176px;max-width:70%;height:auto;margin:0 auto 8px;border:0;outline:none;text-decoration:none;" /><div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;margin-top:6px;">LUMARÉEL CO.</div>
               <div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;margin-top:6px;">Billetterie &amp; Expériences Live</div>
             </td>
           </tr>
@@ -379,13 +393,8 @@ export async function sendTicketTransferEmail(params: {
   const pageHeight = pdf.internal.pageSize.getHeight();
   pdf.setFillColor(7, 7, 7); pdf.rect(0, 0, pageWidth, pageHeight, 'F');
   pdf.setDrawColor(212, 175, 55); pdf.setLineWidth(0.6); pdf.roundedRect(4, 4, pageWidth - 8, pageHeight - 8, 2, 2, 'S');
-  try {
-    const logoResponse = await fetch('https://ticket.lumareel.co/assets/logo-lumareel.png');
-    if (!logoResponse.ok) throw new Error('Logo unavailable');
-    const logoBuffer = Buffer.from(await logoResponse.arrayBuffer());
-    const mime = logoResponse.headers.get('content-type') || 'image/png';
-    pdf.addImage(`data:${mime};base64,${logoBuffer.toString('base64')}`, mime.includes('jpeg') ? 'JPEG' : 'PNG', 9, 8, 34, 12);
-  } catch { pdf.setTextColor(255,255,255); pdf.setFont('helvetica','bold'); pdf.setFontSize(13); pdf.text('LUMARÉEL CO.',10,17); }
+  const logoBuffer = await loadOfficialLogo();
+  pdf.addImage(logoBuffer, 'PNG', 9, 8, 34, 12);
   pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.setFontSize(7); pdf.text('BILLET OFFICIEL · ACCÈS UNIQUE',10,25);
   pdf.setTextColor(255,255,255); pdf.setFontSize(12); pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMARÉEL',83),10,34);
   pdf.setTextColor(205,205,205); pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
