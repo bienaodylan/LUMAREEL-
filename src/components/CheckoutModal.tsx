@@ -131,6 +131,15 @@ const PAYMENT_OPERATORS: Array<{
   },
 ];
 
+const PAYMENT_METHOD_LABELS: Record<PaymentOption, string> = {
+  wave: 'Wave',
+  orange_money: 'Orange Money',
+  mtn_momo: 'MTN MoMo',
+  moov_money: 'Moov Money',
+  djamo: 'Djamo',
+  card: 'Carte bancaire',
+};
+
 export const CheckoutModal: React.FC = () => {
   const {
     checkoutEvent,
@@ -604,49 +613,7 @@ export const CheckoutModal: React.FC = () => {
     }
   };
 
-  const handleVerifyJekoPayStatus = async () => {
-    if (!jekopayTx) return;
-    setGatewayProcessing(true);
-    try {
-      const res = await fetch(
-        `/api/payments/jekopay/verify/${encodeURIComponent(jekopayTx.reference)}`
-      );
-      const data = await res.json();
-      if (!res.ok || !data?.success) {
-        throw new Error(
-          data?.error || (isEn ? 'Verification failed.' : 'Vérification impossible.')
-        );
-      }
-      if (data.transaction?.status === 'SUCCESS' && data.fulfillment?.order) {
-        applyConfirmedOrder(
-          data.fulfillment.order,
-          data.fulfillment.tickets || data.fulfillment.order.tickets || []
-        );
-      } else if (
-        data.transaction?.status === 'FAILED' ||
-        data.transaction?.status === 'EXPIRED' ||
-        data.transaction?.status === 'CANCELLED'
-      ) {
-        showToast(
-          isEn
-            ? 'Payment was declined or expired. Please try again.'
-            : 'Le paiement a été refusé ou a expiré. Veuillez réessayer.',
-          'error'
-        );
-      } else {
-        showToast(
-          isEn
-            ? 'Payment is still pending. Confirm in your operator app, then check again.'
-            : 'Paiement en attente. Confirmez dans l’application de votre opérateur, puis vérifiez à nouveau.',
-          'info'
-        );
-      }
-    } catch (err: any) {
-      showToast(err?.message || t('checkout.errUnexpected'), 'error');
-    } finally {
-      setGatewayProcessing(false);
-    }
-  };
+
 
   const resetCheckoutState = () => {
     setCheckoutEvent(null);
@@ -1248,13 +1215,13 @@ export const CheckoutModal: React.FC = () => {
                     </div>
 
                     <p className="text-[10px] uppercase tracking-[0.22em] text-[#FFFFFF] font-mono font-bold mb-1">
-                      PAIEMENT DIRECT · {jekopayTx.channel.replace('_', ' ').toUpperCase()}
+                      PAIEMENT DIRECT · {(PAYMENT_METHOD_LABELS[jekopayTx.channel as PaymentOption] || jekopayTx.channel).toUpperCase()}
                     </p>
 
                     <h3 className="font-agrandir-extrabold text-xl uppercase tracking-tight text-white mb-4">
                       {jekopayTx.mode === 'live'
                         ? isEn
-                          ? `Finalize in ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
+                          ? `Finalize in ${PAYMENT_METHOD_LABELS[jekopayTx.channel as PaymentOption] || jekopayTx.channel}`
                           : `Finalisez dans ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
                         : isEn
                         ? 'Payment ready'
@@ -1304,21 +1271,6 @@ export const CheckoutModal: React.FC = () => {
                             {isEn
                               ? `Open ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`
                               : `Ouvrir ${jekopayTx.channel === 'wave' ? 'Wave' : 'Orange Money'}`}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleVerifyJekoPayStatus}
-                          disabled={gatewayProcessing}
-                          className="w-full min-h-[44px] rounded-[8px] border border-white/25 hover:border-white text-white font-agrandir-bold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                        >
-                          {gatewayProcessing ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="w-4 h-4" />
-                          )}
-                          <span>
-                            {isEn ? 'I already paid — Check status' : 'J’ai déjà payé — Vérifier'}
                           </span>
                         </button>
                       </div>
