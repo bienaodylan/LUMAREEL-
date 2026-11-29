@@ -374,7 +374,7 @@ export async function sendTicketConfirmationEmail(params: {
     `Référence : ${params.orderReference}`,
     '', 'Vos billets officiels vous sont transmis dans un e-mail de billetterie distinct.',
     'LUMARÉEL CO. · Assistance : +225 01 53 508 210'
-  ].join('\\n');
+  ].join('\n');
   return sendResendEmail({
     to: params.to, subject, html: wrapOrderConfirmationEmailLayout(subject, bodyHtml), text,
     type: 'ticket_confirmation', orderRef: params.orderReference, db: params.db,
@@ -428,7 +428,7 @@ export async function sendTicketDeliveryEmail(params: {
     `Catégorie : ${params.categoryName}`, `Nombre de billets PDF : ${attachments.length}`, '',
     'Téléchargez et conservez les PDF. Présentez le QR code du billet correspondant à votre arrivée.',
     'Assistance : +225 01 53 508 210', 'L’équipe LUMARÉEL CO.'
-  ].join('\\n');
+  ].join('\n');
   return sendResendEmail({
     to: params.to, subject, html: wrapTicketDeliveryEmailLayout(subject, bodyHtml), text,
     attachments, type: 'ticket_delivery', orderRef: params.orderReference, db: params.db,
@@ -546,7 +546,7 @@ export async function sendTicketTransferEmail(params: {
     `Référence du billet : ${params.serialNumber}`, ``,
     `Votre billet officiel est joint au format PDF. Téléchargez-le et présentez son QR code à l’entrée.`,
     `Le billet précédent a été désactivé.`, `Assistance : +225 01 53 508 210`, `L’équipe LUMARÉEL CO.`,
-  ].join('\\n');
+  ].join('\n');
   return sendResendEmail({
     to: params.to,
     subject,
@@ -594,7 +594,7 @@ export async function sendTicketTransferSenderNoticeEmail(params: {
     `Un nouveau billet a été émis au nom du destinataire.`,
     `Si vous n’êtes pas à l’origine de ce transfert, contactez le +225 01 53 508 210.`,
     `L’équipe LUMARÉEL CO.`,
-  ].join('\\n');
+  ].join('\n');
   return sendResendEmail({
     to: params.to,
     subject,
