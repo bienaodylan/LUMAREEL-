@@ -126,7 +126,7 @@ export const CustomerSpace: React.FC = () => {
   const handleConfirmTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = recipientName.trim();
-    const cleanRecipient = recipientContact.trim().toLowerCase();
+    const cleanRecipient = recipientContact.trim().toLowerCase().replace(/^@/, '');
 
     if (!transferTicketId || !cleanName || !cleanRecipient) {
       showToast(t('orders.fillRecipientError'), 'error');
@@ -590,7 +590,7 @@ export const CustomerSpace: React.FC = () => {
                   spellCheck={false}
                   value={recipientContact}
                   onChange={(e) => setRecipientContact(e.target.value)}
-                  placeholder="ami@exemple.com ou @username"
+                  placeholder="ami@exemple.com ou nom.utilisateur"
                   className="w-full min-h-[44px] bg-[#F5F5F7] dark:bg-[#141414] border border-black/15 dark:border-white/[0.16] rounded-xl px-3.5 text-xs sm:text-sm text-[#111111] dark:text-white outline-none focus:border-black dark:focus:border-white"
                   required
                   disabled={isTransferring}
