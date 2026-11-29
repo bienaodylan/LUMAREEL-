@@ -75,6 +75,7 @@ export const AuthModal: React.FC = () => {
     isAuthModalOpen,
     setIsAuthModalOpen,
     setCurrentUser,
+    setCurrentPage,
     showToast,
     checkoutEvent,
     setCheckoutEvent,
@@ -141,11 +142,12 @@ export const AuthModal: React.FC = () => {
   const isEn = language === 'en';
   const logoSrc = platformSettings?.logoUrl || '/assets/logo-lumareel.png';
 
-  const completeUserLogin = (authenticatedUser: User) => {
+  const completeUserLogin = (authenticatedUser: User, redirectHome = false) => {
     setCurrentUser(authenticatedUser);
     setOauthLoading(false);
     setRegistrationSuccess(null);
     setIsAuthModalOpen(false);
+    if (redirectHome) setCurrentPage('home');
     showToast(t('auth.welcome').replace('{name}', authenticatedUser.name), 'success');
     if (checkoutEvent) setCheckoutEvent(checkoutEvent);
   };
@@ -171,7 +173,7 @@ export const AuthModal: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => completeUserLogin(registrationSuccess)}
+            onClick={() => completeUserLogin(registrationSuccess, true)}
             className="w-full min-h-[52px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold uppercase tracking-wider text-xs"
           >
             {isEn ? 'Enter my space' : 'Accéder à mon espace'}
