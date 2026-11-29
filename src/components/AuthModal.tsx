@@ -255,7 +255,7 @@ export const AuthModal: React.FC = () => {
       if (!isValidUsername(identifier)) {
         showToast(
           isEn
-            ? 'Username: 3–20 characters, lowercase letters, numbers or underscores. It cannot be reserved.'
+            ? 'Username: 3–20 characters, lowercase letters, numbers, dots or underscores. It cannot be reserved.'
             : 'Nom d’utilisateur : 3 à 20 caractères, lettres, chiffres, points ou tirets bas. Pas de point au début, à la fin ou doublé.',
           'error'
         );
@@ -479,7 +479,7 @@ export const AuthModal: React.FC = () => {
                       : usernameAvailability === 'taken'
                         ? (isEn ? 'This username is already taken' : 'Ce nom d’utilisateur est déjà pris')
                         : usernameAvailability === 'invalid'
-                          ? (isEn ? '3–20 characters: lowercase letters, numbers, underscores' : '3 à 20 caractères : lettres, chiffres, points ou tirets bas')
+                          ? (isEn ? '3–20 characters: lowercase letters, numbers, dots or underscores' : '3 à 20 caractères : lettres, chiffres, points ou tirets bas')
                           : ''}
                 </p>
                 )}
