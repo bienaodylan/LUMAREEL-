@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { uploadAdminImage } from '../../../utils/uploadAdminImage';
 import { ScannerLinkGenerator } from '../ScannerLinkGenerator';
+import { getAuthHeaders } from '../../../lib/apiClient';
 
 export type EventSubTab = 'overview' | 'details' | 'media' | 'tickets' | 'orders' | 'analytics' | 'settings';
 
@@ -37,6 +38,8 @@ interface AdminEventWorkspaceProps {
   onPreviewPublic: (slug: string) => void;
   showToast: (msg: string, type?: 'info' | 'success' | 'error') => void;
   onOpenBatchPrint?: (eventId?: string) => void;
+  onRefreshOrders?: () => Promise<void>;
+  onDeliveryComplete?: () => void;
 }
 
 export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
@@ -48,11 +51,16 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
   onPreviewPublic,
   showToast,
   onOpenBatchPrint,
+  onRefreshOrders,
+  onDeliveryComplete,
 }) => {
   const [currentTab, setCurrentTab] = useState<EventSubTab>('overview');
   const [formData, setFormData] = useState<ConcertEvent>({ ...event });
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [showSendConfirm, setShowSendConfirm] = useState(false);
+  const [isSendingTickets, setIsSendingTickets] = useState(false);
 
   // Filter orders for this event
   const eventOrders = orders.filter((o) => o.eventId === event.id || o.eventTitle === event.title);
@@ -879,6 +887,7 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
                     <th className="py-3 px-4">Quantité</th>
                     <th className="py-3 px-4">Montant</th>
                     <th className="py-3 px-4">Statut</th>
+                    <th className="py-3 px-4 text-right">Billets</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -895,9 +904,15 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
                         {ord.totalAmount.toLocaleString()} FCFA
                       </td>
                       <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-agrandir-bold uppercase">
+                        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-agrandir-bold uppercase ${ord.paymentStatus === 'completed' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'}`}>
                           {ord.paymentStatus}
                         </span>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button type="button" onClick={() => { setSelectedOrder(ord); setShowSendConfirm(false); }}
+                          className="px-3 py-2 rounded-lg bg-white text-black text-[10px] font-agrandir-extrabold uppercase tracking-wide hover:bg-neutral-200">
+                          Gérer les billets
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -905,6 +920,73 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {selectedOrder && (
+        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-xl bg-[#101010] border border-white/15 rounded-2xl p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="text-[10px] tracking-[.2em] text-neutral-400 uppercase">Gestion de livraison</div>
+                <h3 className="text-xl font-agrandir-extrabold text-white mt-1">Commande {selectedOrder.reference}</h3>
+              </div>
+              <button type="button" onClick={() => { setSelectedOrder(null); setShowSendConfirm(false); }} className="text-neutral-400 hover:text-white text-xl" aria-label="Fermer">×</button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="bg-white/5 p-3 rounded-xl"><div className="text-neutral-500 mb-1">DESTINATAIRE</div><div className="text-white break-all">{selectedOrder.customerName}</div><div className="text-neutral-300 break-all">{selectedOrder.customerEmail}</div></div>
+              <div className="bg-white/5 p-3 rounded-xl"><div className="text-neutral-500 mb-1">ÉVÉNEMENT</div><div className="text-white">{selectedOrder.eventTitle}</div><div className="text-neutral-300">{selectedOrder.quantity} billet(s) · {selectedOrder.categoryName}</div></div>
+            </div>
+            <div className="border border-white/10 rounded-xl p-4 text-xs space-y-2">
+              <div className="flex justify-between gap-3"><span className="text-neutral-500">Paiement</span><strong className="text-white">{selectedOrder.paymentStatus === 'completed' ? 'Payé' : selectedOrder.paymentStatus}</strong></div>
+              <div className="flex justify-between gap-3"><span className="text-neutral-500">Livraison</span><strong className="text-white">{selectedOrder.deliveryStatus === 'sent' ? 'Billets envoyés' : selectedOrder.deliveryStatus === 'sending' ? 'Envoi en cours / à vérifier' : selectedOrder.deliveryStatus === 'failed' ? 'Échec confirmé' : 'Non envoyés'}</strong></div>
+              {selectedOrder.deliveredTo && <div className="flex justify-between gap-3"><span className="text-neutral-500">Envoyés à</span><strong className="text-white break-all">{selectedOrder.deliveredTo}</strong></div>}
+              {selectedOrder.deliveredAt && <div className="flex justify-between gap-3"><span className="text-neutral-500">Date d’envoi</span><strong className="text-white">{new Date(selectedOrder.deliveredAt).toLocaleString('fr-FR')}</strong></div>}
+              {selectedOrder.deliveryError && <p className="text-amber-300">{selectedOrder.deliveryError}</p>}
+            </div>
+            {showSendConfirm ? (
+              <div className="bg-[#1b1b1b] border border-white/15 rounded-xl p-4 space-y-3">
+                <div className="font-agrandir-extrabold text-white text-sm">CONFIRMER L’ENVOI</div>
+                <p className="text-xs text-neutral-300 leading-relaxed">Les {selectedOrder.quantity} billet(s) de cette commande seront envoyés en PDF à <strong className="text-white">{selectedOrder.customerEmail}</strong>. Cette opération sera enregistrée et ne pourra pas être répétée après un envoi confirmé.</p>
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setShowSendConfirm(false)} className="px-4 py-2 rounded-lg border border-white/15 text-neutral-300 text-xs">Annuler</button>
+                  <button type="button" disabled={isSendingTickets} onClick={async () => {
+                    if (isSendingTickets) return;
+                    setIsSendingTickets(true);
+                    try {
+                      const headers = await getAuthHeaders({}, { requireAdminKey: true });
+                      const response = await fetch('/api/admin/orders', { method: 'POST', credentials: 'include', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: selectedOrder.id }) });
+                      const result = await response.json().catch(() => ({}));
+                      if (!response.ok || !result.success) throw new Error(result.error || 'L’envoi n’a pas pu être confirmé.');
+                      showToast('Billets envoyés avec succès.', 'success');
+                      await onRefreshOrders?.();
+                      setSelectedOrder(null);
+                      setShowSendConfirm(false);
+                      onDeliveryComplete?.();
+                    } catch (error: any) {
+                      showToast(error?.message || 'Échec de l’envoi des billets.', 'error');
+                      await onRefreshOrders?.();
+                    } finally {
+                      setIsSendingTickets(false);
+                    }
+                  }} className="px-4 py-2 rounded-lg bg-white text-black text-xs font-agrandir-extrabold disabled:opacity-50">
+                    {isSendingTickets ? 'Envoi en cours…' : 'Confirmer l’envoi'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row justify-end gap-2">
+                <button type="button" onClick={() => { setSelectedOrder(null); setShowSendConfirm(false); }} className="px-4 py-2 rounded-lg border border-white/15 text-neutral-300 text-xs">Fermer</button>
+                {selectedOrder.paymentStatus === 'completed' && selectedOrder.deliveryStatus !== 'sent' && selectedOrder.deliveryStatus !== 'sending' && (
+                  <button type="button" onClick={() => setShowSendConfirm(true)} className="px-4 py-2 rounded-lg bg-white text-black text-xs font-agrandir-extrabold">
+                    {selectedOrder.deliveryStatus === 'failed' ? 'Réessayer après échec confirmé' : 'Envoyer les billets'}
+                  </button>
+                )}
+              </div>
+            )}
+            {selectedOrder.deliveryStatus === 'sending' && <p className="text-xs text-amber-300">Un envoi a été initié. Par sécurité, aucun nouvel envoi n’est autorisé tant que le statut n’a pas été vérifié.</p>}
+            {selectedOrder.deliveryStatus === 'sent' && <p className="text-xs text-emerald-300">Livraison enregistrée. L’action d’envoi est verrouillée pour cette commande.</p>}
+          </div>
         </div>
       )}
 
