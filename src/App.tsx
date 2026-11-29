@@ -50,25 +50,37 @@ const MainApp: React.FC = () => {
       }
     };
 
-    if (paymentStatus === 'cancelled') {
-      showToast(
-        language === 'en'
-          ? 'Wave / Orange Money payment was cancelled.'
-          : 'Le paiement Wave / Orange Money a été annulé.',
-        'info'
-      );
-      cleanUrl();
-      return;
-    }
-
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/payments/jekopay/verify/${encodeURIComponent(ref)}`);
-        const data = await res.json();
-        if (cancelled) return;
+        if (paymentStatus === 'cancelled') {
+          await fetch(`/api/payments/jekopay/verify/${encodeURIComponent(ref)}`).catch(() => null);
+          if (!cancelled) {
+            showToast(
+              language === 'en'
+                ? 'Wave / Orange Money payment was cancelled.'
+                : 'Le paiement Wave / Orange Money a été annulé.',
+              'info'
+            );
+          }
+          return;
+        }
 
-        if (res.ok && data?.success && data?.transaction?.status === 'SUCCESS') {
+        let res: Response | null = null;
+        let data: any = null;
+        // Le statut du prestataire peut mettre quelques secondes à devenir définitif après le retour Wave.
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          res = await fetch(`/api/payments/jekopay/verify/${encodeURIComponent(ref)}`);
+          data = await res.json().catch(() => ({}));
+          if (cancelled) return;
+          const status = data?.transaction?.status;
+          if (res.ok && data?.success && (status === 'SUCCESS' || status === 'FAILED' || status === 'CANCELLED' || status === 'EXPIRED')) {
+            break;
+          }
+          if (attempt < 5) await new Promise((resolve) => window.setTimeout(resolve, 1800));
+        }
+
+        if (res?.ok && data?.success && data?.transaction?.status === 'SUCCESS') {
           await Promise.all([refreshCustomerOrders(), refreshEvents()]);
           const isCard = ref.startsWith('JEKO-CARD-') || ref.startsWith('PMT-CARD-');
           const isTvPass = ref.startsWith('JEKO-TV-') || ref.startsWith('PMT-TV-');
@@ -84,11 +96,23 @@ const MainApp: React.FC = () => {
             'success'
           );
           setCurrentPage(isCard ? 'member_card' : isTvPass ? 'backstage' : 'client_space');
+        } else if (
+          data?.transaction?.status === 'FAILED' ||
+          data?.transaction?.status === 'CANCELLED' ||
+          data?.transaction?.status === 'EXPIRED'
+        ) {
+          showToast(
+            language === 'en'
+              ? 'Payment was not completed. No ticket has been issued.'
+              : 'Le paiement n’a pas abouti. Aucun billet n’a été validé.',
+            'error'
+          );
+          await Promise.all([refreshCustomerOrders(), refreshEvents()]);
         } else {
           showToast(
             language === 'en'
-              ? 'Your operator is confirming the payment…'
-              : 'Paiement en cours de confirmation par l’opérateur…',
+              ? 'Your operator is still confirming the payment. Check your tickets again shortly.'
+              : 'La confirmation du paiement prend plus de temps. Vérifie tes billets dans quelques instants.',
             'info'
           );
         }
