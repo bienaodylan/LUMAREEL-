@@ -99,7 +99,7 @@ const PAYMENT_OPERATORS: Array<{
     labelFr: 'Wave',
     labelEn: 'Wave',
     sub: 'Mobile Money',
-    logo: null,
+    logo: 'wave',
   },
   {
     id: 'orange_money',
@@ -1049,7 +1049,14 @@ export const CheckoutModal: React.FC = () => {
                             <Check className="w-2.5 h-2.5" strokeWidth={2.5} />
                           </span>
                         )}
-                        <div className="h-7 mb-2 flex items-center justify-start">
+                        <div className="h-7 mb-2 flex items-center justify-start gap-2">
+                          {op.id === 'wave' ? (
+                            <svg viewBox="0 0 32 32" role="img" aria-label="Wave" className="h-7 w-7 shrink-0">
+                              <circle cx="16" cy="16" r="16" fill="#1B70F5" />
+                              <path d="M5.5 17.2c3.2-4.1 6.2-4.1 9.4 0s6.2 4.1 9.4 0 4.3-3.4 5.2-2.1" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
+                              <path d="M7.2 22c2.6-2.7 5.1-2.7 7.7 0s5.1 2.7 7.7 0 3.5-2.3 4.4-1.5" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
+                            </svg>
+                          ) : null}
                           <span className="font-agrandir-extrabold text-sm tracking-tight text-white">
                             {op.labelFr}
                           </span>
