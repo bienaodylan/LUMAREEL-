@@ -337,7 +337,7 @@ export const CustomerSpace: React.FC = () => {
           {/* ONGLET 2 : HISTORIQUE */}
           {activeTab === 'history' && (
             <div className="space-y-8">
-              {usedTickets.length === 0 ? (
+              {usedTickets.length === 0 && transferredTickets.length === 0 ? (
                 <EmptyState
                   icon={<Clock className="w-5 h-5" strokeWidth={1.6} />}
                   title={isEn ? 'No past tickets or orders' : 'Aucun historique pour le moment'}
@@ -378,6 +378,35 @@ export const CustomerSpace: React.FC = () => {
                           </div>
                         ))}
                       </div>
+                    </section>
+                  )}
+
+                  {transferredTickets.length > 0 && (
+                    <section className="space-y-3">
+                      <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.22em] text-black/50 dark:text-white/55">
+                        {isEn ? 'Tickets transferred' : 'Billets transférés'}
+                      </p>
+                      <div className="divide-y divide-black/[0.08] dark:divide-white/[0.12] border-y border-black/[0.08] dark:border-white/[0.12]">
+                        {transferredTickets.map((ticket) => (
+                          <div key={ticket.id} className="py-4 flex items-center justify-between gap-4 opacity-80">
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              <div className="w-12 h-12 rounded-[12px] overflow-hidden bg-black/[0.05] dark:bg-[#0E0E0E] border border-black/[0.08] dark:border-white/[0.12] shrink-0">
+                                <img src={resolvePoster(ticket)} alt={ticket.eventTitle} className="w-full h-full object-cover grayscale" />
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="font-agrandir-extrabold text-sm sm:text-base text-[#111111] dark:text-white truncate">{ticket.eventTitle}</h3>
+                                <p className="text-xs text-black/55 dark:text-[#9A9A9A] truncate">
+                                  {formatDateLong(ticket.eventDate, language)} · {ticket.categoryName} · N° {ticket.serialNumber}
+                                </p>
+                              </div>
+                            </div>
+                            <StatusBadge variant="neutral" label={isEn ? 'TRANSFERRED' : 'TRANSFÉRÉ'} />
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-black/45 dark:text-white/40">
+                        {isEn ? 'These original tickets are revoked. Their QR codes can no longer be used.' : 'Ces anciens billets sont révoqués. Leurs QR codes ne peuvent plus être utilisés.'}
+                      </p>
                     </section>
                   )}
 

@@ -1639,76 +1639,68 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!auth?.user?.email) {
       return res.status(401).json({ success: false, error: 'Authentification requise.', orders: [] });
     }
-    if (!db) {
-      return res.status(200).json({ success: true, orders: [] });
-    }
+    if (!db) return res.status(200).json({ success: true, orders: [] });
     try {
-      const { data: ordersData } = await db
-        .from('orders')
-        .select('*')
-        .eq('customer_id', (auth?.user?.id || ''))
-        .eq('payment_status', 'completed')
+      const { data: ordersData } = await db.from('orders').select('*')
+        .eq('customer_id', auth.user.id || '').eq('payment_status', 'completed')
         .order('created_at', { ascending: false });
+      const safeOrders = ordersData || [];
+      const orderIds = safeOrders.map((order: any) => order.id);
+      const { data: ticketsData } = orderIds.length
+        ? await db.from('tickets').select('*').in('order_id', orderIds)
+        : { data: [] as any[] };
+      // Les billets transférés restent liés à la commande d'origine. On les
+      // récupère aussi par titulaire pour qu'ils apparaissent chez le destinataire.
+      const { data: heldTicketsData } = await db.from('tickets').select('*')
+        .eq('holder_email', auth.user.email.trim().toLowerCase()).eq('status', 'valid');
 
-      if (!ordersData || ordersData.length === 0) {
-        return res.status(200).json({ success: true, orders: [] });
-      }
-      const orderIds = ordersData.map((o: any) => o.id);
-      const { data: ticketsData } = await db.from('tickets').select('*').in('order_id', orderIds);
-
-      const orders = ordersData.map((row: any) => ({
-        id: row.id,
-        reference: row.reference,
-        customerId: row.customer_id,
-        customerName: row.customer_name,
-        customerEmail: row.customer_email,
-        customerPhone: row.customer_phone,
-        eventId: row.event_id,
-        eventTitle: row.event_title,
-        eventDate: row.event_date,
-        eventVenue: row.event_venue,
-        categoryId: row.category_id,
-        categoryName: row.category_name,
-        quantity: row.quantity,
-        unitPrice: Number(row.unit_price),
-        totalAmount: Number(row.total_amount),
-        currency: row.currency || 'FCFA',
-        paymentStatus: row.payment_status,
-        paymentProvider: row.payment_provider,
-        paymentRef: row.payment_ref,
-        createdAt: row.created_at,
-        paidAt: row.paid_at,
-        tickets: (ticketsData || [])
-          .filter((t: any) => t.order_id === row.id)
-          .map((t: any) => ({
-            id: t.id,
-            orderId: t.order_id,
-            orderRef: t.order_ref,
-            eventId: t.event_id,
-            eventTitle: t.event_title,
-            eventDate: t.event_date,
-            eventTime: t.event_time,
-            eventVenue: t.event_venue,
-            categoryId: t.category_id,
-            categoryName: t.category_name,
-            serialNumber: t.serial_number,
-            token: t.token,
-            holderName: t.holder_name,
-            holderEmail: t.holder_email,
-            status: t.status,
-            issuedAt: t.issued_at,
-          })),
+      const orders = safeOrders.map((row: any) => ({
+        id: row.id, reference: row.reference, customerId: row.customer_id,
+        customerName: row.customer_name, customerEmail: row.customer_email,
+        customerPhone: row.customer_phone, eventId: row.event_id,
+        eventTitle: row.event_title, eventDate: row.event_date, eventVenue: row.event_venue,
+        categoryId: row.category_id, categoryName: row.category_name, quantity: row.quantity,
+        unitPrice: Number(row.unit_price), totalAmount: Number(row.total_amount),
+        currency: row.currency || 'FCFA', paymentStatus: row.payment_status,
+        paymentProvider: row.payment_provider, paymentRef: row.payment_ref,
+        createdAt: row.created_at, paidAt: row.paid_at,
+        tickets: (ticketsData || []).filter((ticket: any) => ticket.order_id === row.id).map((ticket: any) => ({
+          id: ticket.id, orderId: ticket.order_id, orderRef: ticket.order_ref,
+          eventId: ticket.event_id, eventTitle: ticket.event_title, eventDate: ticket.event_date,
+          eventTime: ticket.event_time, eventVenue: ticket.event_venue,
+          categoryId: ticket.category_id, categoryName: ticket.category_name,
+          serialNumber: ticket.serial_number, token: ticket.token, holderName: ticket.holder_name,
+          holderEmail: ticket.holder_email, status: ticket.status, issuedAt: ticket.issued_at,
+        })),
       }));
-
-      return res.status(200).json({ success: true, orders });
-    } catch {
+      const ownedTicketIds = new Set((ticketsData || []).map((ticket: any) => ticket.id));
+      const incomingTransferOrders = (heldTicketsData || [])
+        .filter((ticket: any) => !ownedTicketIds.has(ticket.id) && !orderIds.includes(ticket.order_id))
+        .map((ticket: any) => ({
+          id: `transfer_${ticket.id}`, reference: ticket.order_ref || ticket.serial_number,
+          customerId: auth.user.id, customerName: ticket.holder_name || auth.user.email,
+          customerEmail: auth.user.email, customerPhone: '', eventId: ticket.event_id,
+          eventTitle: ticket.event_title, eventDate: ticket.event_date, eventVenue: ticket.event_venue,
+          categoryId: ticket.category_id, categoryName: ticket.category_name, quantity: 1,
+          unitPrice: 0, totalAmount: 0, currency: 'FCFA', paymentStatus: 'completed',
+          paymentProvider: 'transfer', paymentRef: ticket.order_ref || ticket.serial_number,
+          createdAt: ticket.issued_at, paidAt: ticket.issued_at,
+          tickets: [{
+            id: ticket.id, orderId: ticket.order_id, orderRef: ticket.order_ref,
+            eventId: ticket.event_id, eventTitle: ticket.event_title, eventDate: ticket.event_date,
+            eventTime: ticket.event_time, eventVenue: ticket.event_venue,
+            categoryId: ticket.category_id, categoryName: ticket.category_name,
+            serialNumber: ticket.serial_number, token: ticket.token, holderName: ticket.holder_name,
+            holderEmail: ticket.holder_email, status: ticket.status, issuedAt: ticket.issued_at,
+          }],
+        }));
+      return res.status(200).json({ success: true, orders: [...incomingTransferOrders, ...orders] });
+    } catch (error: any) {
+      console.error('[customer-orders] failed:', error?.message || error);
       return res.status(200).json({ success: true, orders: [] });
     }
   }
 
-  // ==========================================================================
-  // 13. Secure Ticket Transfer (Supabase atomic revocation + fresh QR token + Resend email)
-  // ==========================================================================
   if (route === 'transfer-ticket') {
     if (req.method !== 'POST') {
       return res.status(405).json({ success: false, error: 'Méthode non autorisée.' });

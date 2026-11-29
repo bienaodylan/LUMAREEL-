@@ -117,7 +117,7 @@ export const ProfileView: React.FC = () => {
         (sum, order) =>
           sum +
           (Array.isArray(order.tickets) && order.tickets.length > 0
-            ? order.tickets.length
+            ? order.tickets.filter((ticket) => ticket.status === 'valid').length
             : Number(order.quantity || 0)),
         0
       ),
