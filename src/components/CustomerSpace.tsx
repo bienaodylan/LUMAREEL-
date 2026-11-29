@@ -26,6 +26,24 @@ import { BottomSheet, QRTicket, StatusBadge, Tabs } from './ui/LumareelKit';
 
 type TicketsTab = 'upcoming' | 'history' | 'transferred';
 
+// Compare les dates civiles locales pour éviter les décalages UTC sur les dates ISO.
+const isEventDatePast = (ticket: Ticket) => {
+  if (!ticket.eventDate) return false;
+  const rawDate = String(ticket.eventDate).trim();
+  const isoDate = rawDate.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+  const eventKey = isoDate
+    ? `${isoDate[1]}-${isoDate[2].padStart(2, '0')}-${isoDate[3].padStart(2, '0')}`
+    : (() => {
+        const parsed = new Date(rawDate);
+        if (Number.isNaN(parsed.getTime())) return '';
+        return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+      })();
+  if (!eventKey) return false;
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return eventKey < todayKey;
+};
+
 /**
  * 04 — Billets & QR code
  * Carte billet 0px, QR 236px blanc pur immédiat, perforation pointillés, grille 2×2, Transférer | Itinéraire.
@@ -77,25 +95,6 @@ export const CustomerSpace: React.FC = () => {
     });
     return list;
   }, [customerOrders]);
-
-  // Un billet reste dans « À venir » jusqu'au jour du concert.
-  // Dès que la date est passée, il rejoint l'historique et ne peut plus être affiché deux fois.
-  const isEventDatePast = (ticket: Ticket) => {
-    if (!ticket.eventDate) return false;
-    const rawDate = String(ticket.eventDate).trim();
-    const isoDate = rawDate.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    const eventKey = isoDate
-      ? `${isoDate[1]}-${isoDate[2].padStart(2, '0')}-${isoDate[3].padStart(2, '0')}`
-      : (() => {
-          const parsed = new Date(rawDate);
-          if (Number.isNaN(parsed.getTime())) return '';
-          return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
-        })();
-    if (!eventKey) return false;
-    const now = new Date();
-    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    return eventKey < todayKey;
-  };
 
   const activeTickets = useMemo(
     () =>
