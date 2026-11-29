@@ -1851,6 +1851,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json({
         success: true,
+        emailSent: Boolean(recipientEmailResult?.sent),
+        emailWarning: recipientEmailResult?.sent ? undefined : (recipientEmailResult?.reason || 'Le transfert est effectué, mais l’e-mail du destinataire n’a pas été envoyé. Un renvoi est nécessaire.'),
         transferToken: newToken,
         revokedTicketId: transferResult.revokedTicketId || ticket.id,
         ticket: {
