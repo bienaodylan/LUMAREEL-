@@ -99,7 +99,7 @@ const PAYMENT_OPERATORS: Array<{
     labelFr: 'Wave',
     labelEn: 'Wave',
     sub: 'Mobile Money',
-    logo: 'https://arcencielconsultingpro.com/gallery/upscalemedia-transformed%202.jpg',
+    logo: null,
   },
   {
     id: 'orange_money',
@@ -841,7 +841,7 @@ export const CheckoutModal: React.FC = () => {
                       key={cat.id}
                       className={`p-4 rounded-[10px] border transition-colors ${
                         currentQty > 0
-                          ? 'bg-[#141310] border-[#FFFFFF]/70'
+                          ? 'bg-[#111111] border-[#FFFFFF]/70'
                           : isSoldOut
                           ? 'bg-[#0B0B0B] border-white/[0.06] opacity-50'
                           : 'bg-[#0E0E0E] border-white/[0.12] hover:border-white/25'
