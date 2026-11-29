@@ -8,7 +8,7 @@ import {
   isSupabaseServiceConfigured,
   requireRole,
   serviceDb,
-} from './_lib/supabase';
+} from './_lib/supabase.js';
 import {
   getResendFromAddress,
   isResendConfigured,
@@ -16,7 +16,7 @@ import {
   sendResendEmail,
   sendTicketConfirmationEmail,
   sendTicketTransferEmail,
-} from './_lib/emailService';
+} from './_lib/emailService.js';
 
 const VALID_CHANNELS = new Set([
   'wave',
