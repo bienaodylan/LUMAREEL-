@@ -1068,7 +1068,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (pendingOrderError) throw pendingOrderError;
         } catch (err: any) {
           console.error('[initiate] Pending membership order persistence failed:', err?.message || err);
-          return res.status(503).json({ success: false, error: 'La commande de carte n’a pas pu être enregistrée. Aucun paiement ne peut être lancé.' });
+          return res.status(503).json({ success: false, error: 'La commande de carte n’a pas pu être enregistrée correctement. Ne relance pas le paiement ; contacte le support si tu as déjà vu une confirmation du prestataire.' });
         }
       }
 
