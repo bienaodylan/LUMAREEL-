@@ -26,7 +26,9 @@ export async function isDeliverableEmailAddress(value: string): Promise<boolean>
   if (cached && Date.now() - cached.checkedAt < EMAIL_DOMAIN_CACHE_TTL) return cached.valid;
   let valid = false;
   try {
-    valid = (await resolveMx(domain)).length > 0;
+    const mxRecords = await resolveMx(domain);
+    valid = mxRecords.length > 0;
+    if (!valid) valid = (await resolve4(domain)).length > 0;
   } catch {
     try {
       valid = (await resolve4(domain)).length > 0;
