@@ -74,7 +74,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const categories = Array.isArray(event?.categories) ? event.categories : [];
       const category = categories.find((item: any) => String(item?.id) === String(ticket.category_id));
       const candidateUrl = String(category?.ticketImageUrl || '').trim();
-      if (/^https?:\\/\\//i.test(candidateUrl)) ticketDesignUrl = candidateUrl;
+      if (candidateUrl.startsWith('https://') || candidateUrl.startsWith('http://')) ticketDesignUrl = candidateUrl;
       if (Number.isFinite(Number(category?.price))) categoryPrice = Number(category.price);
       if (!ticket.event_venue && event?.venue) ticket.event_venue = event.venue;
       if (!ticket.event_time && event?.time) ticket.event_time = event.time;
