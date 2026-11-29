@@ -5,7 +5,8 @@ import {
   Ticket, 
   ShoppingBag, 
   Film, 
-  Mail,\n  Inbox, 
+  Mail,
+  Inbox, 
   ExternalLink, 
   ArrowLeft,
   ChevronRight,
@@ -35,6 +36,7 @@ export type AdminSection =
   | 'orders'
   | 'media'
   | 'archives'
+  | 'inbox'
   | 'emails';
 
 interface AdminSidebarProps {
