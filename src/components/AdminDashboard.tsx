@@ -411,6 +411,10 @@ const AdminDashboardContent: React.FC = () => {
                 <AdminActivityLogsView showToast={showToast} />
               )}
 
+              {currentSection === 'inbox' && (
+                <AdminInboxView />
+              )}
+
               {currentSection === 'emails' && (
                 <AdminEmailsView emails={emails} />
               )}
