@@ -76,7 +76,9 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
 
   const [applicantName, setApplicantName] = useState(currentUser?.name?.toUpperCase() || '');
   const [handoverMode, setHandoverMode] = useState<'delivery' | 'concert_pickup'>('delivery');
-  const [applicantEmail, setApplicantEmail] = useState(currentUser?.email || '');
+  const [applicantEmail, setApplicantEmail] = useState(
+    currentUser?.email && !currentUser.email.endsWith('@membres.lumareel.co') ? currentUser.email : ''
+  );
   const [applicantPhone, setApplicantPhone] = useState('');
   const [applicantCity, setApplicantCity] = useState('Abidjan');
   const [applicantAddress, setApplicantAddress] = useState('Cocody');
@@ -97,7 +99,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
     if (currentUser?.name && !applicantName) {
       setApplicantName(currentUser.name.toUpperCase());
     }
-    if (currentUser?.email && !applicantEmail) {
+    if (currentUser?.email && !currentUser.email.endsWith('@membres.lumareel.co') && !applicantEmail) {
       setApplicantEmail(currentUser.email);
     }
   }, [currentUser]);
