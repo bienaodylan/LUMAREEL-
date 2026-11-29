@@ -1074,7 +1074,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const payloadRef = String(
         payload?.transactionDetails?.reference || payload?.reference || payload?.merchantReference || payload?.data?.reference || ''
       ).trim();
-      if (!lookup || (lookupRef && lookupRef !== payloadRef)) {
+      if (!lookup || !lookupRef || !payloadRef || lookupRef !== payloadRef) {
         console.warn('[webhook] Signature JekoPay invalide et statut non confirmable via l’API.');
         return res.status(401).json({ success: false, error: 'Signature webhook JekoPay invalide.' });
       }
