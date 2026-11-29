@@ -378,6 +378,45 @@ export async function sendTicketTransferEmail(params: {
   });
 }
 
+
+export async function sendTicketTransferSenderNoticeEmail(params: {
+  to: string;
+  senderName: string;
+  recipientName: string;
+  recipientEmail: string;
+  eventTitle: string;
+  serialNumber: string;
+  db?: SupabaseClient | null;
+}): Promise<EmailSendResult> {
+  const subject = `Confirmation : votre billet a été transféré — ${params.eventTitle}`;
+  const bodyHtml = `
+    <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.senderName)}</strong>,</p>
+    <p style="margin:0 0 18px;">Le transfert de votre billet à <strong>${escapeHtml(params.recipientName)}</strong> (${escapeHtml(params.recipientEmail)}) a bien été effectué.</p>
+    <p style="margin:0 0 18px;">Votre ancien billet est maintenant <strong style="color:#d4af37;">désactivé</strong>. Son ancien code QR ne permet plus d'accéder à l'événement. Le nouveau billet a été émis au nom du destinataire.</p>
+    <div style="background:#121212;border:1px solid rgba(212,175,55,0.25);border-radius:14px;padding:16px;margin:18px 0;">
+      <div style="font-size:15px;font-weight:700;color:#fff;">${escapeHtml(params.eventTitle)}</div>
+      <div style="font-size:13px;color:#ccc;margin-top:8px;">Ancien numéro de série : ${escapeHtml(params.serialNumber)}</div>
+      <div style="font-size:13px;color:#d4af37;margin-top:8px;">Statut : TRANSFÉRÉ — ANCIEN BILLET DÉSACTIVÉ</div>
+    </div>
+    <p style="margin:0;font-size:13px;color:#ccc;">Si vous n’êtes pas à l’origine de ce transfert, contactez immédiatement notre support.</p>
+  `;
+  const text = [
+    `Bonjour ${params.senderName},`,
+    `Votre billet pour ${params.eventTitle} a été transféré à ${params.recipientName} (${params.recipientEmail}).`,
+    `Votre ancien billet (${params.serialNumber}) est désactivé et son QR code ne permet plus l'accès.`,
+    `Si vous n'êtes pas à l'origine de ce transfert, contactez immédiatement notre support.`,
+  ].join('\\n');
+  return sendResendEmail({
+    to: params.to,
+    subject,
+    html: wrapLumareelEmailLayout(subject, bodyHtml),
+    text,
+    type: 'ticket_transfer_sender_notice',
+    orderRef: params.serialNumber,
+    db: params.db,
+  });
+}
+
 export async function sendPasswordResetEmail(params: {
   to: string;
   username: string;
