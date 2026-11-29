@@ -395,8 +395,8 @@ export const ScannerView: React.FC = () => {
         const serial = ticketCode.slice(0, 16);
         setScanResult({
           status: 'INVALID',
-          headline: 'INVALIDE',
-          instruction: `${responseData.error || 'Billet non reconnu'}. Refuser l'entrée.`,
+          headline: resStatus === 402 ? 'PAIEMENT NON CONFIRMÉ' : 'INVALIDE',
+          instruction: `${responseData.error || 'Billet non reconnu'}. Refuser l'entrée.` ,
           subline: `${serial} · Code non enregistré`,
           serialNumber: serial,
         });
