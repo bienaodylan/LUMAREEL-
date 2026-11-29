@@ -274,7 +274,7 @@ export const AuthModal: React.FC = () => {
       return;
     }
 
-    if (!password || password.length < 8 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+    if (!password || (mode === 'register' && (password.length < 8 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)))) {
       showToast(
         isEn
           ? 'Use at least 8 characters, including an uppercase letter, a lowercase letter and a number.'
@@ -593,7 +593,7 @@ export const AuthModal: React.FC = () => {
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={8}
+                  minLength={mode === 'register' ? 8 : 1}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
