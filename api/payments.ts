@@ -15,6 +15,7 @@ import {
   sendBlackCardActivationEmail,
   sendResendEmail,
   sendTicketConfirmationEmail,
+  sendTicketDeliveryEmail,
   sendTicketTransferEmail,
   sendTicketTransferSenderNoticeEmail,
   isDeliverableEmailAddress,
@@ -507,24 +508,60 @@ async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTx
   if (orderUpdateError) throw orderUpdateError;
   if (!updated || updated.length === 0) return;
 
-  const { data: tickets } = await db
-    .from('tickets')
-    .select('serial_number, holder_name')
-    .eq('order_id', orderRow.id);
-
-  await sendTicketConfirmationEmail({
-    to: orderRow.contact_email || orderRow.customer_email,
-    customerName: orderRow.customer_name,
+  const [{ data: tickets }, { data: eventRow }] = await Promise.all([
+    db.from('tickets')
+      .select('serial_number, holder_name, token')
+      .eq('order_id', orderRow.id)
+      .eq('status', 'valid'),
+    orderRow.event_id
+      ? db.from('events')
+          .select('description, official_poster, banner_image, cover_image, time, doors_open, address, infoline')
+          .eq('id', orderRow.event_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const recipient = orderRow.contact_email || orderRow.customer_email;
+  const ticketItems = (tickets || []).map((t: any) => ({
+    serialNumber: t.serial_number, holderName: t.holder_name, token: t.token,
+  }));
+  const emailContext = {
+    to: recipient,
+    customerName: orderRow.customer_name || 'Client',
     orderReference: orderRow.reference,
     eventTitle: orderRow.event_title,
     eventDate: orderRow.event_date,
     eventVenue: orderRow.event_venue,
     categoryName: orderRow.category_name,
+    eventTime: eventRow?.time || '',
+    db,
+  };
+  // Les deux communications sont indépendantes : une panne e-mail ne doit pas
+  // annuler une commande déjà payée ni empêcher la tentative de livraison PDF.
+  const confirmationResult = await sendTicketConfirmationEmail({
+    ...emailContext,
     totalAmount: Number(orderRow.total_amount),
     currency: orderRow.currency || 'FCFA',
-    tickets: (tickets || []).map((t: any) => ({ serialNumber: t.serial_number, holderName: t.holder_name })),
-    db,
+    tickets: ticketItems,
+    eventDescription: eventRow?.description || '',
+    eventImage: eventRow?.official_poster || eventRow?.banner_image || eventRow?.cover_image || '',
+  }).catch((error: any) => {
+    console.error('[email] order confirmation failed:', error?.message || error);
+    return { sent: false, provider: 'none' as const, reason: error?.message || 'Erreur de confirmation.' };
   });
+  const deliveryResult = await sendTicketDeliveryEmail({
+    ...emailContext,
+    tickets: ticketItems,
+  }).catch((error: any) => {
+    console.error('[email] ticket PDF delivery failed:', error?.message || error);
+    return { sent: false, provider: 'none' as const, reason: error?.message || 'Erreur de livraison PDF.' };
+  });
+  if (!confirmationResult.sent || !deliveryResult.sent) {
+    console.warn('[email] Order emails incomplete', {
+      orderReference: orderRow.reference,
+      confirmationSent: confirmationResult.sent,
+      deliverySent: deliveryResult.sent,
+    });
+  }
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
