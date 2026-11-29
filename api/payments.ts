@@ -1701,6 +1701,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  if (route === 'resend-transfer-email') {
+    if (req.method !== 'POST') return res.status(405).json({ success: false, error: 'Méthode non autorisée.' });
+    const auth = await getAuthenticatedUser(req);
+    if (!auth?.user?.email) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    if (!db) return res.status(503).json({ success: false, error: 'Base Supabase indisponible.' });
+    try {
+      const { parsed: body } = parseJsonBody(req);
+      const ticketId = String(body.ticketId || '').trim();
+      if (!ticketId) return res.status(400).json({ success: false, error: 'Billet requis.' });
+      const { data: ticket, error } = await db.from('tickets').select('*').eq('id', ticketId).maybeSingle();
+      if (error) throw error;
+      if (!ticket || String(ticket.holder_email || '').trim().toLowerCase() !== auth.user.email.trim().toLowerCase()) {
+        return res.status(404).json({ success: false, error: 'Billet introuvable dans ce compte.' });
+      }
+      if (ticket.status !== 'valid' || !String(ticket.serial_number || '').includes('-TRF-')) {
+        return res.status(409).json({ success: false, error: 'Seul un billet transféré actif peut recevoir un nouvel e-mail.' });
+      }
+      const result = await sendTicketTransferEmail({
+        to: ticket.holder_email,
+        recipientName: ticket.holder_name || auth.user.email,
+        senderName: 'LUMARÉEL CO.',
+        eventTitle: ticket.event_title,
+        eventDate: ticket.event_date,
+        eventVenue: ticket.event_venue,
+        categoryName: ticket.category_name,
+        serialNumber: ticket.serial_number,
+        ticketToken: ticket.token,
+        db,
+      });
+      return res.status(result.sent ? 200 : 502).json({ success: result.sent, emailSent: result.sent, error: result.sent ? undefined : (result.reason || 'Le renvoi du billet a échoué.') });
+    } catch (error: any) {
+      console.error('[ticket-transfer] resend failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: error?.message || 'Impossible de renvoyer le billet.' });
+    }
+  }
+
   if (route === 'transfer-ticket') {
     if (req.method !== 'POST') {
       return res.status(405).json({ success: false, error: 'Méthode non autorisée.' });
