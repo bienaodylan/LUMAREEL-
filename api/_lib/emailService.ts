@@ -12,7 +12,7 @@ export interface EmailSendResult {
   reason?: string;
 }
 
-const DEFAULT_FROM = 'LUMARÉEL CO. <billets@lumareel.co>';
+const DEFAULT_FROM = 'LUMAREEL CO. <billets@lumareel.co>';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 
@@ -147,20 +147,14 @@ export async function sendResendEmail(params: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: await (async () => {
-        const logo = await loadOfficialLogo();
-        return JSON.stringify({
-          from: getResendFromAddress(),
-          to: [recipient],
-          subject: params.subject,
-          html: params.html,
-          text: params.text,
-          attachments: [
-            { filename: 'logo-lumareel.png', content: logo.toString('base64'), content_id: 'lumareel-logo' },
-            ...(params.attachments || []),
-          ],
-        });
-      })(),
+      body: JSON.stringify({
+        from: getResendFromAddress(),
+        to: [recipient],
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+        ...(params.attachments?.length ? { attachments: params.attachments } : {}),
+      }),
     });
 
     const raw = await response.text();
@@ -222,25 +216,25 @@ function wrapLumareelEmailLayout(title: string, bodyHtml: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
 </head>
-<body style="margin:0;padding:0;background:#050505;color:#efefef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#050505;padding:28px 16px;">
+<body style="margin:0;padding:0;background:#ffffff;color:#111111;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:28px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#0d0d0d;border:1px solid rgba(212,175,55,0.28);border-radius:20px;overflow:hidden;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid rgba(0,0,0,0.18);border-radius:0;overflow:hidden;">
           <tr>
             <td style="padding:28px 24px 18px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.08);">
-              <img src="cid:lumareel-logo" alt="LUMARÉEL CO." width="176" height="auto" style="display:block;width:176px;max-width:70%;height:auto;margin:0 auto 8px;border:0;outline:none;text-decoration:none;" /><div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;margin-top:6px;">LUMARÉEL CO.</div>
-              <div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;margin-top:6px;">Billetterie &amp; Expériences Live</div>
+              <div style="font-size:18px;font-weight:800;letter-spacing:.16em;color:#111;">LUMAREEL CO.</div><div style="font-size:11px;letter-spacing:0.2em;color:#555555;text-transform:uppercase;margin-top:6px;">LUMAREEL CO.</div>
+              <div style="font-size:11px;letter-spacing:0.2em;color:#555555;text-transform:uppercase;margin-top:6px;">Billetterie &amp; Expériences Live</div>
             </td>
           </tr>
           <tr>
-            <td style="padding:26px 24px;color:#e5e5e5;font-size:14px;line-height:1.65;">
+            <td style="padding:26px 24px;color:#111111;font-size:14px;line-height:1.65;">
               ${bodyHtml}
             </td>
           </tr>
           <tr>
             <td style="padding:18px 24px;text-align:center;border-top:1px solid rgba(255,255,255,0.08);font-size:11px;color:#888888;">
-              LUMARÉEL CO. · Abidjan, Côte d’Ivoire · Infoline : +225 01 53 508 210
+              LUMAREEL CO. · Abidjan, Côte d’Ivoire · Infoline : +225 01 53 508 210
             </td>
           </tr>
         </table>
@@ -253,108 +247,72 @@ function wrapLumareelEmailLayout(title: string, bodyHtml: string): string {
 
 function wrapOrderConfirmationEmailLayout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:0;background:#eeeeec;color:#171717;font-family:Arial,Helvetica,sans-serif;">
-<span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Votre réservation LUMARÉEL est confirmée. Le rendez-vous est pris.</span>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eeeeec;padding:24px 12px;"><tr><td align="center">
+<body style="margin:0;padding:0;background:#ffffff;color:#171717;font-family:Arial,Helvetica,sans-serif;">
+<span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Votre réservation LUMAREEL est confirmée. Le rendez-vous est pris.</span>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:24px 12px;"><tr><td align="center">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;background:#fff;">
-<tr><td style="padding:22px 28px 18px;border-bottom:1px solid #e7e7e4;"><img src="cid:lumareel-logo" alt="LUMARÉEL CO." width="150" style="display:block;width:150px;max-width:55%;height:auto;border:0;"><div style="font-size:9px;letter-spacing:.22em;color:#777;margin-top:12px;">OFFICIAL EVENT CONFIRMATION</div></td></tr>
+<tr><td style="padding:22px 28px 18px;border-bottom:1px solid #e7e7e4;"><div style="font-size:18px;font-weight:800;letter-spacing:.16em;color:#111;">LUMAREEL CO.</div><div style="font-size:9px;letter-spacing:.22em;color:#777;margin-top:12px;">OFFICIAL EVENT CONFIRMATION</div></td></tr>
 <tr><td style="padding:0;">${bodyHtml}</td></tr>
-<tr><td style="padding:24px 28px 28px;background:#111;color:#fff;"><div style="font-size:10px;letter-spacing:.18em;color:#aaa;margin-bottom:10px;">LUMARÉEL CO.</div><div style="font-family:Georgia,serif;font-size:19px;line-height:1.35;">Certaines expériences ne se racontent pas. Elles se vivent.</div><div style="font-size:11px;line-height:1.7;color:#aaa;margin-top:16px;">Assistance : +225 01 53 508 210<br>Abidjan, Côte d’Ivoire</div></td></tr>
+<tr><td style="padding:24px 28px 28px;background:#ffffff;color:#fff;"><div style="font-size:10px;letter-spacing:.18em;color:#aaa;margin-bottom:10px;">LUMAREEL CO.</div><div style="font-family:Georgia,serif;font-size:19px;line-height:1.35;">Certaines expériences ne se racontent pas. Elles se vivent.</div><div style="font-size:11px;line-height:1.7;color:#aaa;margin-top:16px;">Assistance : +225 01 53 508 210<br>Abidjan, Côte d’Ivoire</div></td></tr>
 </table></td></tr></table></body></html>`;
 }
 
 function wrapTicketDeliveryEmailLayout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:0;background:#f3f2ef;color:#202020;font-family:Arial,Helvetica,sans-serif;">
-<span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Vos billets officiels PDF sont joints à cet e-mail.</span>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f2ef;padding:24px 12px;"><tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #e8e6e1;">
-<tr><td style="padding:20px 24px;border-bottom:1px solid #eceae6;"><img src="cid:lumareel-logo" alt="LUMARÉEL CO." width="142" style="display:block;width:142px;max-width:55%;height:auto;border:0;"></td></tr>
+<body style="margin:0;padding:0;background:#ffffff;color:#202020;font-family:Arial,Helvetica,sans-serif;">
+<span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Vos billets officiels sont disponibles en ligne.</span>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:24px 12px;"><tr><td align="center">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #dddddd;">
+<tr><td style="padding:20px 24px;border-bottom:1px solid #dddddd;"><div style="font-size:18px;font-weight:800;letter-spacing:.16em;color:#111;">LUMAREEL CO.</div></td></tr>
 <tr><td style="padding:28px 24px;color:#333;font-size:14px;line-height:1.7;">${bodyHtml}</td></tr>
-<tr><td style="padding:17px 24px;text-align:center;border-top:1px solid #eceae6;font-size:11px;line-height:1.6;color:#85827c;">LUMARÉEL CO. · Abidjan, Côte d’Ivoire<br>Assistance : +225 01 53 508 210</td></tr>
+<tr><td style="padding:17px 24px;text-align:center;border-top:1px solid #dddddd;font-size:11px;line-height:1.6;color:#85827c;">LUMAREEL CO. · Abidjan, Côte d’Ivoire<br>Assistance : +225 01 53 508 210</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
-async function createOfficialTicketPdf(params: {
+export async function createOfficialTicketPdf(params: {
   eventTitle: string; eventDate: string; eventTime?: string; eventVenue: string;
   categoryName: string; holderName: string; serialNumber: string; ticketToken: string;
-  ticketDesignUrl?: string; artistName?: string; categoryPrice?: number;
+  artistName?: string; categoryPrice?: number;
 }): Promise<string> {
-  const qrDataUrl = await QRCode.toDataURL(params.ticketToken, { errorCorrectionLevel: 'H', margin: 2, width: 720 });
-  const ticketWidth = 153.6;
-  const ticketHeight = 54.8;
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [ticketWidth, ticketHeight], compress: true });
-  const logoBuffer = await loadOfficialLogo();
-
-  // RECTO : même format et même visuel de catégorie que le Ticket Designer.
-  let designData: string | null = null;
-  let designFormat: 'PNG' | 'JPEG' | 'WEBP' = 'PNG';
-  if (params.ticketDesignUrl && /^https:\/\//i.test(params.ticketDesignUrl)) {
-    try {
-      const response = await fetch(params.ticketDesignUrl);
-      if (response.ok) {
-        const mime = (response.headers.get('content-type') || '').toLowerCase();
-        if (mime.includes('png')) designFormat = 'PNG';
-        else if (mime.includes('webp')) designFormat = 'WEBP';
-        else if (mime.includes('jpeg') || mime.includes('jpg')) designFormat = 'JPEG';
-        else throw new Error('Format du visuel de billet non pris en charge.');
-        const bytes = Buffer.from(await response.arrayBuffer());
-        if (bytes.length > 8 * 1024 * 1024) throw new Error('Visuel du billet trop volumineux.');
-        designData = `data:${mime.split(';')[0]};base64,${bytes.toString('base64')}`;
-      }
-    } catch (error: any) {
-      console.warn('[ticket-pdf] Could not load category artwork:', error?.message || error);
-    }
+  const qrDataUrl = await QRCode.toDataURL(params.ticketToken, { errorCorrectionLevel: 'H', margin: 2, width: 900 });
+  const w = 180, h = 90;
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [w, h], compress: true });
+  pdf.setFillColor(255,255,255); pdf.rect(0,0,w,h,'F');
+  pdf.setDrawColor(0,0,0); pdf.setLineWidth(0.35); pdf.rect(4,4,w-8,h-8,'S');
+  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','bold'); pdf.setFontSize(9); pdf.text('LUMAREEL CO.',9,14);
+  pdf.setFontSize(7); pdf.text('BILLET OFFICIEL / ACCÈS ÉVÉNEMENT',9,24);
+  pdf.setFontSize(19); pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMAREEL',105).slice(0,2),9,40);
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
+  pdf.text([params.eventDate || '',params.eventTime || '',params.eventVenue || ''].filter(Boolean).join(' · ').slice(0,90),9,60);
+  pdf.line(9,68,w-9,68); pdf.setFont('helvetica','bold'); pdf.setFontSize(6.5); pdf.text('TITULAIRE',9,77);
+  pdf.setFontSize(9); pdf.text(pdf.splitTextToSize(params.holderName || 'INVITÉ',85).slice(0,1),9,83);
+  pdf.setFont('courier','bold'); pdf.setFontSize(7); pdf.text(params.serialNumber,w-9,83,{align:'right'});
+  pdf.addPage([w,h],'landscape'); pdf.setFillColor(255,255,255); pdf.rect(0,0,w,h,'F');
+  pdf.setDrawColor(0,0,0); pdf.setLineWidth(0.35); pdf.rect(4,4,w-8,h-8,'S');
+  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','bold'); pdf.setFontSize(9); pdf.text('LUMAREEL CO. · CONTRÔLE D’ACCÈS',9,13);
+  pdf.line(9,18,w-9,18);
+  const rows: Array<[string,string]> = [['ÉVÉNEMENT',params.eventTitle],['ARTISTE',params.artistName || ''],['CATÉGORIE',params.categoryName],['PRIX',Number.isFinite(params.categoryPrice) ? Math.round(params.categoryPrice!).toLocaleString('fr-FR')+' FCFA' : ''],['DATE & HEURE',[params.eventDate,params.eventTime].filter(Boolean).join(' · ')],['LIEU',params.eventVenue],['TITULAIRE',params.holderName],['N° DE BILLET',params.serialNumber]];
+  let y=27;
+  for (const [label,value] of rows.filter(([,v])=>String(v||'').trim())) {
+    pdf.setTextColor(90,90,90); pdf.setFont('helvetica','bold'); pdf.setFontSize(5.8); pdf.text(label,9,y);
+    pdf.setTextColor(0,0,0); pdf.setFont('helvetica','normal'); pdf.setFontSize(7.2); pdf.text(pdf.splitTextToSize(String(value),98).slice(0,1),9,y+4.2); y += 9;
   }
-  if (designData) {
-    const props = pdf.getImageProperties(designData);
-    const ratio = props.width / props.height;
-    const cover = Math.abs(ratio / (ticketWidth / ticketHeight) - 1) <= 0.04;
-    const scale = cover ? Math.max(ticketWidth / props.width, ticketHeight / props.height)
-      : Math.min(ticketWidth / props.width, ticketHeight / props.height);
-    const width = props.width * scale;
-    const height = props.height * scale;
-    pdf.setFillColor(255,255,255);
-    pdf.rect(0,0,ticketWidth,ticketHeight,'F');
-    // Les dimensions conservent le ratio original ; le bord perdu est coupé par la page PDF.
-    pdf.addImage(designData, designFormat, (ticketWidth-width)/2, (ticketHeight-height)/2, width, height);
-  } else {
-    pdf.setFillColor(7,7,7); pdf.rect(0,0,ticketWidth,ticketHeight,'F');
-    pdf.setDrawColor(212,175,55); pdf.setLineWidth(0.5); pdf.rect(2,2,ticketWidth-4,ticketHeight-4,'S');
-    pdf.addImage(logoBuffer,'PNG',7,6,34,5.46);
-    pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.setFontSize(7);
-    pdf.text('BILLET OFFICIEL · ACCÈS UNIQUE',7,19);
-    pdf.setTextColor(255,255,255); pdf.setFontSize(15);
-    pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMARÉEL',95),7,31);
-  }
-
-  // VERSO : QR, numéro de série et informations, selon la logique du billet imprimé.
-  pdf.addPage([ticketWidth,ticketHeight],'landscape');
-  pdf.setFillColor(255,255,255); pdf.rect(0,0,ticketWidth,ticketHeight,'F');
-  pdf.setDrawColor(160,160,160); pdf.setLineWidth(0.2); pdf.rect(0.2,0.2,ticketWidth-0.4,ticketHeight-0.4,'S');
-  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','bold'); pdf.setFontSize(8.5);
-  pdf.text(`${params.artistName || params.eventTitle} EN CONCERT`.toUpperCase().slice(0,58),5,7);
-  pdf.setFont('helvetica','normal'); pdf.setFontSize(6.5);
-  pdf.text(`CATÉGORIE : ${params.categoryName || 'Standard'}${Number.isFinite(params.categoryPrice) ? ' — ' + Math.round(params.categoryPrice!) .toLocaleString('fr-FR') + ' FCFA' : ''}`,5,12);
-  pdf.text(`LIEU : ${params.eventVenue || 'À confirmer'} · ${params.eventDate || ''} ${params.eventTime || ''}`.slice(0,86),5,17);
-  pdf.setFont('courier','bold'); pdf.setFontSize(6.5); pdf.text(`SÉRIE : ${params.serialNumber}`,5,51);
-  pdf.addImage(qrDataUrl,'PNG',ticketWidth-34,4,30,30);
-  pdf.setFont('helvetica','normal'); pdf.setFontSize(5.5);
-  pdf.text('Billet individuel strict. L’entrée aux portes invalide le jeton.',5,42);
-  pdf.text('Contrôle d’accès officiel et régie : LUMARÉEL CO.',5,46);
+  pdf.addImage(qrDataUrl,'PNG',w-48,25,38,38);
+  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','bold'); pdf.setFontSize(6); pdf.text('PRÉSENTEZ CE QR CODE À L’ENTRÉE',w-29,68,{align:'center',maxWidth:42});
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(5.5); pdf.text('Billet individuel. Toute validation rend le QR code inutilisable.',9,84);
   return Buffer.from(pdf.output('arraybuffer')).toString('base64');
 }
 
 function wrapTicketTransferEmailLayout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:0;background:#f3f2ef;color:#202020;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f2ef;padding:28px 14px;"><tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #e8e6e1;border-radius:8px;overflow:hidden;">
-<tr><td style="padding:22px 24px;background:#111;text-align:center;"><img src="cid:lumareel-logo" alt="LUMARÉEL CO." width="168" style="display:block;width:168px;max-width:68%;height:auto;margin:0 auto;border:0;" /></td></tr>
+<body style="margin:0;padding:0;background:#ffffff;color:#202020;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:28px 14px;"><tr><td align="center">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #dddddd;border-radius:0;overflow:hidden;">
+<tr><td style="padding:22px 24px;background:#ffffff;text-align:center;"><div style="font-size:18px;font-weight:800;letter-spacing:.16em;color:#111;">LUMAREEL CO.</div></td></tr>
 <tr><td style="padding:30px 28px 26px;color:#333;font-size:14px;line-height:1.7;">${bodyHtml}</td></tr>
-<tr><td style="padding:18px 24px;text-align:center;border-top:1px solid #eceae6;font-size:11px;line-height:1.6;color:#85827c;">LUMARÉEL CO. · Abidjan, Côte d’Ivoire<br/>Infoline : +225 01 53 508 210</td></tr>
-</table><div style="max-width:560px;padding:14px 8px 0;font-size:10px;line-height:1.5;color:#99958e;text-align:center;">Cet e-mail concerne exclusivement le transfert d’un billet LUMARÉEL.</div>
+<tr><td style="padding:18px 24px;text-align:center;border-top:1px solid #dddddd;font-size:11px;line-height:1.6;color:#85827c;">LUMAREEL CO. · Abidjan, Côte d’Ivoire<br/>Infoline : +225 01 53 508 210</td></tr>
+</table><div style="max-width:560px;padding:14px 8px 0;font-size:10px;line-height:1.5;color:#99958e;text-align:center;">Cet e-mail concerne exclusivement le transfert d’un billet LUMAREEL.</div>
 </td></tr></table></body></html>`;
 }
 
@@ -380,7 +338,7 @@ export async function sendTicketConfirmationEmail(params: {
   const poster = /^https:\/\//i.test(params.eventImage || '') ? params.eventImage : '';
   const hero = poster
     ? `<img src="${escapeHtml(poster)}" alt="Visuel officiel de ${escapeHtml(params.eventTitle)}" width="640" style="display:block;width:100%;height:auto;border:0;">`
-    : `<div style="background:#111;padding:34px 28px 38px;color:#fff;"><div style="font-size:10px;letter-spacing:.2em;color:#b9a16b;margin-bottom:16px;">YOUR RESERVATION IS CONFIRMED</div><div style="font-family:Georgia,serif;font-size:42px;line-height:1.05;letter-spacing:-.03em;">Vous y êtes.</div><div style="font-size:13px;line-height:1.5;color:#c8c8c8;margin-top:15px;">${escapeHtml(params.eventTitle)}</div></div>`;
+    : `<div style="background:#ffffff;padding:34px 28px 38px;color:#fff;"><div style="font-size:10px;letter-spacing:.2em;color:#555555;margin-bottom:16px;">YOUR RESERVATION IS CONFIRMED</div><div style="font-family:Georgia,serif;font-size:42px;line-height:1.05;letter-spacing:-.03em;">Vous y êtes.</div><div style="font-size:13px;line-height:1.5;color:#555555;margin-top:15px;">${escapeHtml(params.eventTitle)}</div></div>`;
   const detailRows = [
     ['DATE', params.eventDate], ['HEURE', params.eventTime], ['LIEU', params.eventVenue],
     ['CATÉGORIE', params.categoryName], ['BILLETS', quantity ? String(quantity) : '']
@@ -390,7 +348,7 @@ export async function sendTicketConfirmationEmail(params: {
   const bodyHtml = `
     ${hero}
     <div style="padding:28px 28px 10px;">
-      <div style="font-size:10px;letter-spacing:.18em;color:#8b7545;margin-bottom:13px;">OFFICIAL CONFIRMATION</div>
+      <div style="font-size:10px;letter-spacing:.18em;color:#555555;margin-bottom:13px;">OFFICIAL CONFIRMATION</div>
       <h1 style="font-family:Georgia,serif;font-size:29px;line-height:1.15;font-weight:400;letter-spacing:-.02em;margin:0 0 20px;color:#171717;">Le rendez-vous est pris.</h1>
       <p style="font-size:14px;line-height:1.75;margin:0 0 12px;">Bonjour ${escapeHtml(firstName)},</p>
       <p style="font-size:14px;line-height:1.75;margin:0 0 24px;color:#444;">Votre réservation est confirmée. Nous sommes heureux de vous compter parmi les participants de <strong>${escapeHtml(params.eventTitle)}</strong>. Une expérience se prépare. Nous vous donnons rendez-vous pour un moment que nous espérons mémorable.</p>
@@ -414,7 +372,7 @@ export async function sendTicketConfirmationEmail(params: {
     `Nombre de billets : ${quantity}`,
     `Référence : ${params.orderReference}`,
     '', 'Vos billets officiels vous sont transmis dans un e-mail de billetterie distinct.',
-    'LUMARÉEL CO. · Assistance : +225 01 53 508 210'
+    'LUMAREEL CO. · Assistance : +225 01 53 508 210'
   ].join('\n');
   return sendResendEmail({
     to: params.to, subject, html: wrapOrderConfirmationEmailLayout(subject, bodyHtml), text,
@@ -426,72 +384,22 @@ export async function sendTicketDeliveryEmail(params: {
   to: string; customerName: string; orderReference: string; eventTitle: string;
   eventDate: string; eventTime?: string; eventVenue: string; categoryName: string;
   tickets: Array<{ serialNumber: string; holderName: string; token: string }>;
-  ticketDesignUrl?: string; artistName?: string; categoryPrice?: number;
-  db?: SupabaseClient | null;
+  ticketDesignUrl?: string; artistName?: string; categoryPrice?: number; db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const subject = `Vos billets sont prêts — ${params.eventTitle}`;
   const validTickets = params.tickets.filter(t => t.serialNumber && t.token);
-  if (!validTickets.length) return { sent: false, provider: 'none', reason: 'Aucun billet actif avec jeton QR disponible pour la livraison PDF.' };
-  const attachments = await Promise.all(validTickets.map(async (ticket, index) => ({
-    filename: `Billet-LUMAREEL-${ticket.serialNumber}.pdf`,
-    content: await createOfficialTicketPdf({
-      eventTitle: params.eventTitle, eventDate: params.eventDate, eventTime: params.eventTime,
-      eventVenue: params.eventVenue, categoryName: params.categoryName,
-      holderName: ticket.holderName || params.customerName, serialNumber: ticket.serialNumber,
-      ticketToken: ticket.token,
-      ticketDesignUrl: params.ticketDesignUrl,
-      artistName: params.artistName,
-      categoryPrice: params.categoryPrice,
-    }),
-  })));
-  const summaryRows = [
-    ['Événement', params.eventTitle], ['Date', params.eventDate], ['Heure', params.eventTime],
-    ['Lieu', params.eventVenue], ['Catégorie', params.categoryName],
-    ['Référence', params.orderReference], ['Nombre de billets', String(attachments.length)],
-  ].filter(([,value]) => String(value || '').trim());
-  const rows = summaryRows.map(([label,value]) => `<tr><td style="padding:9px 0;color:#777;font-size:12px;width:38%;border-bottom:1px solid #eceae6;">${label}</td><td style="padding:9px 0;color:#222;font-size:12px;font-weight:600;border-bottom:1px solid #eceae6;">${escapeHtml(value)}</td></tr>`).join('');
-  const firstName = String(params.customerName || '').trim().split(/\\s+/)[0] || 'Bonjour';
-  const onlineTicketCards = validTickets.map((ticket, index) => {
-    const ticketUrl = `https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`;
-    return `<div style="border:1px solid #e5e1d8;background:#fff;padding:14px 16px;margin:10px 0;">
-      <div style="font-size:10px;letter-spacing:.12em;color:#8b7545;font-weight:700;">BILLET ${index + 1}</div>
-      <div style="font-size:14px;font-weight:700;color:#222;margin:5px 0;">${escapeHtml(params.eventTitle)}</div>
-      <div style="font-size:12px;color:#777;">${escapeHtml(ticket.holderName || params.customerName)} · ${escapeHtml(ticket.serialNumber)}</div>
-      <a href="${ticketUrl}" style="display:inline-block;margin-top:12px;padding:12px 18px;background:#171717;color:#fff;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:.08em;">OUVRIR MON BILLET</a>
-    </div>`;
+  if (!validTickets.length) return { sent: false, provider: 'none', reason: 'Aucun billet actif avec jeton QR disponible.' };
+  const rows = [['Événement',params.eventTitle],['Date',params.eventDate],['Heure',params.eventTime],['Lieu',params.eventVenue],['Catégorie',params.categoryName],['Référence',params.orderReference],['Nombre de billets',String(validTickets.length)]].filter(([,v])=>String(v||'').trim()).map(([k,v])=>`<tr><td style="padding:9px 0;color:#777;font-size:12px;border-bottom:1px solid #dddddd;">${k}</td><td style="padding:9px 0;color:#222;font-size:12px;font-weight:600;border-bottom:1px solid #dddddd;">${escapeHtml(v)}</td></tr>`).join('');
+  const firstName = String(params.customerName||'').trim().split(/\s+/)[0] || 'Bonjour';
+  const cards = validTickets.map((ticket,index)=>{
+    const token = encodeURIComponent(ticket.token);
+    const online = `https://ticket.lumareel.co/api/tickets/online?token=${token}`;
+    const pdf = `https://ticket.lumareel.co/api/tickets/pdf?token=${token}`;
+    return `<div style="border:1px solid #dddddd;background:#fff;padding:14px 16px;margin:10px 0;"><div style="font-size:10px;letter-spacing:.12em;color:#555555;font-weight:700;">BILLET ${index+1}</div><div style="font-size:14px;font-weight:700;color:#222;margin:5px 0;">${escapeHtml(params.eventTitle)}</div><div style="font-size:12px;color:#777;">${escapeHtml(ticket.holderName||params.customerName)} · ${escapeHtml(ticket.serialNumber)}</div><a href="${online}" style="display:inline-block;margin:12px 7px 0 0;padding:12px 18px;background:#171717;color:#fff;text-decoration:none;font-size:11px;font-weight:700;">VOIR MON BILLET</a><a href="${pdf}" style="display:inline-block;margin-top:12px;padding:12px 18px;border:1px solid #555555;color:#555555;text-decoration:none;font-size:11px;font-weight:700;">OUVRIR LE PDF</a></div>`;
   }).join('');
-  const bodyHtml = `
-    <div style="font-size:10px;letter-spacing:.16em;color:#8b7545;font-weight:700;margin-bottom:12px;">BILLETTERIE OFFICIELLE</div>
-    <h1 style="font-size:25px;line-height:1.2;letter-spacing:-.03em;color:#171717;margin:0 0 18px;font-weight:700;">Vos billets sont prêts.</h1>
-    <p style="margin:0 0 12px;">Bonjour <strong>${escapeHtml(firstName)}</strong>,</p>
-    <p style="margin:0 0 22px;color:#555;">Votre commande est confirmée et vos billets officiels sont joints à cet e-mail. Chaque fichier PDF contient le billet et son code d’accès individuel.</p>
-    <div style="border-top:1px solid #222;border-bottom:1px solid #eceae6;padding:4px 0;margin:20px 0 24px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rows}</table></div>
-    <div style="margin:22px 0 10px;font-size:11px;letter-spacing:.12em;color:#8b7545;font-weight:700;">VOS BILLETS — ACCÈS EN LIGNE</div>
-    <p style="font-size:12px;color:#777;margin:0 0 10px;">Ouvrez chaque billet en ligne ou utilisez le PDF correspondant en pièce jointe.</p>
-    ${onlineTicketCards}
-    <div style="padding:17px 18px;border:1px solid #e5e1d8;background:#faf9f6;margin:22px 0;">
-      <div style="font-size:11px;letter-spacing:.12em;color:#8b7545;font-weight:700;margin-bottom:6px;">VOS BILLETS OFFICIELS</div>
-      <div style="font-size:14px;font-weight:700;color:#222;">${attachments.length} fichier${attachments.length>1?'s':''} PDF en pièce jointe</div>
-      <div style="font-size:12px;color:#777;margin-top:4px;">Document officiel · À conserver</div>
-    </div>
-    <p style="font-size:13px;line-height:1.7;color:#555;margin:20px 0;">Téléchargez et conservez vos billets PDF. Présentez le QR code du billet correspondant lors de votre arrivée. Chaque billet dispose d’un code d’accès individuel.</p>
-    <p style="font-size:12px;color:#777;margin:20px 0 0;">Une question concernant votre commande ? Notre équipe reste à votre disposition au +225 01 53 508 210.</p>
-    <p style="margin:22px 0 0;font-weight:600;color:#333;">L’équipe LUMARÉEL CO.</p>
-  `;
-  const text = [
-    `Bonjour ${firstName},`, '',
-    `Votre commande ${params.orderReference} est confirmée. Vos billets officiels pour ${params.eventTitle} sont joints à cet e-mail.`,
-    `Date : ${params.eventDate}`, `Heure : ${params.eventTime || ''}`, `Lieu : ${params.eventVenue}`,
-    `Catégorie : ${params.categoryName}`, `Nombre de billets PDF : ${attachments.length}`, '',
-    ...validTickets.map((ticket, index) => `Billet ${index + 1} — Ouvrir en ligne : https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`),
-    '',
-    'Téléchargez et conservez les PDF. Présentez le QR code du billet correspondant à votre arrivée.',
-    'Assistance : +225 01 53 508 210', 'L’équipe LUMARÉEL CO.'
-  ].join('\n');
-  return sendResendEmail({
-    to: params.to, subject, html: wrapTicketDeliveryEmailLayout(subject, bodyHtml), text,
-    attachments, type: 'ticket_delivery', orderRef: params.orderReference, db: params.db,
-  });
+  const body = `<div style="font-size:10px;letter-spacing:.16em;color:#555555;font-weight:700;margin-bottom:12px;">BILLETTERIE OFFICIELLE</div><h1 style="font-size:25px;line-height:1.2;color:#171717;margin:0 0 18px;">Vos billets sont prêts.</h1><p>Bonjour <strong>${escapeHtml(firstName)}</strong>,</p><p style="color:#555;">Votre commande est confirmée. Vos billets sont accessibles depuis les liens sécurisés ci-dessous. Vous pouvez consulter chaque billet ou ouvrir directement son PDF personnalisé.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rows}</table><div style="margin:22px 0 10px;font-size:11px;letter-spacing:.12em;color:#555555;font-weight:700;">VOS BILLETS — ACCÈS EN LIGNE</div>${cards}<p style="font-size:13px;line-height:1.7;color:#555;">Ouvrez le PDF personnalisé depuis chaque billet en ligne. Présentez le QR code correspondant lors de votre arrivée.</p><p style="font-size:12px;color:#777;">Assistance : +225 01 53 508 210</p><p style="font-weight:600;color:#333;">L’équipe LUMAREEL CO.</p>`;
+  const text = [`Bonjour ${firstName},`,`Votre commande ${params.orderReference} est confirmée. Vos billets pour ${params.eventTitle} sont disponibles en ligne.`,...validTickets.map((t,i)=>`Billet ${i+1} : https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(t.token)}`),'Ouvrez le PDF depuis chaque billet en ligne. Présentez le QR code à votre arrivée.','Assistance : +225 01 53 508 210'].join('\n');
+  return sendResendEmail({to:params.to,subject,html:wrapTicketDeliveryEmailLayout(subject,body),text,type:'ticket_delivery',orderRef:params.orderReference,db:params.db});
 }
 
 export async function sendBlackCardActivationEmail(params: {
@@ -502,7 +410,7 @@ export async function sendBlackCardActivationEmail(params: {
   orderReference?: string;
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
-  const subject = `Bienvenue au Club — Votre LUMARÉEL Black Card (${params.cardNumber})`;
+  const subject = `Bienvenue au Club — Votre LUMAREEL Black Card (${params.cardNumber})`;
   const expiresFormatted = (() => {
     try {
       return new Date(params.expiresAt).toLocaleDateString('fr-FR', {
@@ -517,25 +425,25 @@ export async function sendBlackCardActivationEmail(params: {
 
   const bodyHtml = `
     <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.cardholderName)}</strong>,</p>
-    <p style="margin:0 0 18px;">Félicitations ! Votre <strong>LUMARÉEL Black Card</strong> est activée. Tous vos accès privilégiés sont disponibles dès maintenant dans votre application.</p>
-    <div style="background:linear-gradient(135deg,#171717,#0a0a0a);border:1px solid rgba(212,175,55,0.45);border-radius:16px;padding:18px;margin:18px 0;">
-      <div style="font-size:11px;letter-spacing:0.2em;color:#d4af37;text-transform:uppercase;">LUMARÉEL BLACK CARD</div>
-      <div style="font-size:20px;font-weight:800;color:#ffffff;font-family:monospace;margin:8px 0;">${escapeHtml(params.cardNumber)}</div>
-      <div style="font-size:13px;color:#d4d4d4;">Titulaire : <strong>${escapeHtml(params.cardholderName)}</strong></div>
-      <div style="font-size:12px;color:#a3a3a3;margin-top:4px;">Valable jusqu’au ${escapeHtml(expiresFormatted)} (3 ans)</div>
+    <p style="margin:0 0 18px;">Félicitations ! Votre <strong>LUMAREEL Black Card</strong> est activée. Tous vos accès privilégiés sont disponibles dès maintenant dans votre application.</p>
+    <div style="background:#ffffff;border:1px solid rgba(0,0,0,0.18);border-radius:0;padding:18px;margin:18px 0;">
+      <div style="font-size:11px;letter-spacing:0.2em;color:#555555;text-transform:uppercase;">LUMAREEL BLACK CARD</div>
+      <div style="font-size:20px;font-weight:800;color:#111111;font-family:monospace;margin:8px 0;">${escapeHtml(params.cardNumber)}</div>
+      <div style="font-size:13px;color:#555555;">Titulaire : <strong>${escapeHtml(params.cardholderName)}</strong></div>
+      <div style="font-size:12px;color:#555555;margin-top:4px;">Valable jusqu’au ${escapeHtml(expiresFormatted)} (3 ans)</div>
     </div>
-    <p style="margin:0;font-size:13px;color:#cccccc;">Votre carte physique noire LUMARÉEL est en cours de préparation et sera livrée en moins de 24h.</p>
+    <p style="margin:0;font-size:13px;color:#555555;">Votre carte physique noire LUMAREEL est en cours de préparation et sera livrée en moins de 24h.</p>
   `;
 
   const text = [
     `Bonjour ${params.cardholderName},`,
     ``,
-    `Votre LUMARÉEL Black Card est désormais active !`,
+    `Votre LUMAREEL Black Card est désormais active !`,
     `Référence membre : ${params.cardNumber}`,
     `Validité : jusqu'au ${expiresFormatted} (3 ans)`,
     `Livraison de votre carte physique : en moins de 24h.`,
     ``,
-    `LUMARÉEL CO.`,
+    `LUMAREEL CO.`,
   ].join('\n');
 
   return sendResendEmail({
@@ -562,56 +470,36 @@ export async function sendTicketTransferEmail(params: {
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const subject = `${params.senderName} vous a transféré un billet — ${params.eventTitle}`;
-  const qrDataUrl = await QRCode.toDataURL(params.ticketToken, { errorCorrectionLevel: 'H', margin: 2, width: 720 });
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a6', compress: true });
-  const pageWidth = pdf.internal.pageSize.getWidth();
-  const pageHeight = pdf.internal.pageSize.getHeight();
-  pdf.setFillColor(7, 7, 7); pdf.rect(0, 0, pageWidth, pageHeight, 'F');
-  pdf.setDrawColor(212, 175, 55); pdf.setLineWidth(0.6); pdf.roundedRect(4, 4, pageWidth - 8, pageHeight - 8, 2, 2, 'S');
-  const logoBuffer = await loadOfficialLogo();
-  pdf.addImage(logoBuffer, 'PNG', 10, 8, 34, 5.46);
-  pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.setFontSize(7); pdf.text('BILLET OFFICIEL · ACCÈS UNIQUE',10,20);
-  pdf.setTextColor(255,255,255); pdf.setFontSize(12); pdf.text(pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMARÉEL',80),10,29);
-  pdf.setTextColor(205,205,205); pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
-  pdf.text(`Date : ${params.eventDate || 'À confirmer'}`,10,44); pdf.text(`Lieu : ${params.eventVenue || 'À confirmer'}`,10,51);
-  pdf.text(`Catégorie : ${params.categoryName || 'Standard'}`,10,58); pdf.text(`Titulaire : ${params.recipientName}`,10,65);
-  pdf.setTextColor(212,175,55); pdf.setFont('helvetica','bold'); pdf.text(`N° ${params.serialNumber}`,10,75);
-  pdf.addImage(qrDataUrl,'PNG',pageWidth-53,28,43,43);
-  pdf.setTextColor(180,180,180); pdf.setFont('helvetica','normal'); pdf.setFontSize(6);
-  pdf.text('Présentez ce QR code à l’entrée. Chaque code ne peut être utilisé qu’une seule fois.',10,pageHeight-11);
-  const pdfBase64 = Buffer.from(pdf.output('arraybuffer')).toString('base64');
-
   const bodyHtml = `
-    <div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#9a7b36;font-weight:700;margin:0 0 10px;">Billetterie officielle</div>
+    <div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#555555;font-weight:700;margin:0 0 10px;">Billetterie officielle</div>
     <h1 style="font-size:25px;line-height:1.2;letter-spacing:-.03em;color:#171717;margin:0 0 18px;font-weight:700;">Vous avez reçu un billet.</h1>
     <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.recipientName)}</strong>,</p>
-    <p style="margin:0 0 22px;"><strong>${escapeHtml(params.senderName)}</strong> vient de vous transférer un billet LUMARÉEL. Le billet a été réémis à votre nom : vous êtes désormais le titulaire du nouvel accès.</p>
-    <div style="border:1px solid #e8e4dc;background:#faf9f6;padding:18px 20px;margin:20px 0;">
+    <p style="margin:0 0 22px;"><strong>${escapeHtml(params.senderName)}</strong> vient de vous transférer un billet LUMAREEL. Le billet a été réémis à votre nom : vous êtes désormais le titulaire du nouvel accès.</p>
+    <div style="border:1px solid #dddddd;background:#ffffff;padding:18px 20px;margin:20px 0;">
       <div style="font-size:17px;line-height:1.35;font-weight:700;color:#171717;margin-bottom:12px;">${escapeHtml(params.eventTitle)}</div>
       <div style="font-size:13px;color:#55534f;line-height:1.8;">Date : ${escapeHtml(params.eventDate)}<br/>Lieu : ${escapeHtml(params.eventVenue)}<br/>Catégorie : ${escapeHtml(params.categoryName)}</div>
-      <div style="font-size:11px;letter-spacing:.04em;color:#8a6d2f;margin-top:13px;">RÉFÉRENCE DU BILLET · ${escapeHtml(params.serialNumber)}</div>
+      <div style="font-size:11px;letter-spacing:.04em;color:#555555;margin-top:13px;">RÉFÉRENCE DU BILLET · ${escapeHtml(params.serialNumber)}</div>
     </div>
-    <div style="padding:17px 18px;border-left:3px solid #b18d45;background:#f7f6f2;margin:22px 0;">
-      <div style="font-weight:700;color:#202020;margin-bottom:5px;">Votre billet officiel est joint à cet e-mail.</div>
-      <div style="font-size:13px;color:#55534f;">Téléchargez le PDF, conservez-le sur votre téléphone et présentez son QR code à l’entrée de l’événement. Le QR code contenu dans ce PDF est votre justificatif d’accès.</div>
+    <div style="padding:17px 18px;border-left:3px solid #111111;background:#ffffff;margin:22px 0;">
+      <div style="font-weight:700;color:#202020;margin-bottom:5px;">Votre billet officiel est disponible dans votre espace sécurisé.</div>
+      <div style="font-size:13px;color:#55534f;">Consultez votre billet en ligne et ouvrez son PDF personnalisé depuis le bouton dédié. Présentez son QR code à l’entrée de l’événement.</div>
     </div>
-    <p style="margin:20px 0 0;font-size:12px;color:#77736c;">Besoin d’aide ? Contactez l’équipe LUMARÉEL CO. au +225 01 53 508 210.</p>
-    <p style="margin:24px 0 0;color:#333;font-weight:600;">À très bientôt,<br/>L’équipe LUMARÉEL CO.</p>
+    <div style="margin:22px 0;"><a href="https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(params.ticketToken)}" style="display:inline-block;padding:13px 18px;background:#171717;color:#fff;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:.08em;">VOIR MON BILLET</a></div>\n    <p style="margin:20px 0 0;font-size:12px;color:#77736c;">Besoin d’aide ? Contactez l’équipe LUMAREEL CO. au +225 01 53 508 210.</p>
+    <p style="margin:24px 0 0;color:#333;font-weight:600;">À très bientôt,<br/>L’équipe LUMAREEL CO.</p>
   `;
   const text = [
     `Bonjour ${params.recipientName},`, ``,
-    `${params.senderName} vous a transféré un billet LUMARÉEL pour ${params.eventTitle}.`,
+    `${params.senderName} vous a transféré un billet LUMAREEL pour ${params.eventTitle}.`,
     `Date : ${params.eventDate}`, `Lieu : ${params.eventVenue}`, `Catégorie : ${params.categoryName}`,
     `Référence du billet : ${params.serialNumber}`, ``,
-    `Votre billet officiel est joint au format PDF. Téléchargez-le et présentez son QR code à l’entrée.`,
-    `Le billet précédent a été désactivé.`, `Assistance : +225 01 53 508 210`, `L’équipe LUMARÉEL CO.`,
+    `Votre billet est accessible en ligne : https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(params.ticketToken)}`,
+    `Le billet précédent a été désactivé.`, `Assistance : +225 01 53 508 210`, `L’équipe LUMAREEL CO.`,
   ].join('\n');
   return sendResendEmail({
     to: params.to,
     subject,
     html: wrapTicketTransferEmailLayout(subject, bodyHtml),
     text,
-    attachments: [{ filename: `Billet-LUMAREEL-${params.serialNumber}.pdf`, content: pdfBase64 }],
     type: 'ticket_transfer',
     orderRef: params.serialNumber,
     db: params.db,
@@ -630,21 +518,21 @@ export async function sendTicketTransferSenderNoticeEmail(params: {
 }): Promise<EmailSendResult> {
   const subject = `Confirmation : votre billet a été transféré — ${params.eventTitle}`;
   const bodyHtml = `
-    <div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#9a7b36;font-weight:700;margin:0 0 10px;">Confirmation de transfert</div>
+    <div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#555555;font-weight:700;margin:0 0 10px;">Confirmation de transfert</div>
     <h1 style="font-size:25px;line-height:1.2;letter-spacing:-.03em;color:#171717;margin:0 0 18px;font-weight:700;">Votre billet a été transféré.</h1>
     <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.senderName)}</strong>,</p>
     <p style="margin:0 0 22px;">Le transfert de votre billet pour <strong>${escapeHtml(params.eventTitle)}</strong> a bien été effectué à destination de <strong>${escapeHtml(params.recipientName)}</strong>.</p>
-    <div style="border:1px solid #e8e4dc;background:#faf9f6;padding:18px 20px;margin:20px 0;">
+    <div style="border:1px solid #dddddd;background:#ffffff;padding:18px 20px;margin:20px 0;">
       <div style="font-size:16px;font-weight:700;color:#171717;margin-bottom:12px;">Récapitulatif du transfert</div>
       <div style="font-size:13px;color:#55534f;line-height:1.9;">Événement : <strong>${escapeHtml(params.eventTitle)}</strong><br/>Destinataire : <strong>${escapeHtml(params.recipientName)}</strong><br/>E-mail : ${escapeHtml(params.recipientEmail)}<br/>Ancienne référence : ${escapeHtml(params.serialNumber)}</div>
-      <div style="font-size:11px;letter-spacing:.05em;color:#8a6d2f;font-weight:700;margin-top:13px;">TRANSFERT EFFECTUÉ · ANCIEN BILLET DÉSACTIVÉ</div>
+      <div style="font-size:11px;letter-spacing:.05em;color:#555555;font-weight:700;margin-top:13px;">TRANSFERT EFFECTUÉ · ANCIEN BILLET DÉSACTIVÉ</div>
     </div>
-    <div style="padding:17px 18px;border-left:3px solid #b18d45;background:#f7f6f2;margin:22px 0;">
+    <div style="padding:17px 18px;border-left:3px solid #111111;background:#ffffff;margin:22px 0;">
       <div style="font-weight:700;color:#202020;margin-bottom:5px;">Votre ancien billet n’est plus valable.</div>
       <div style="font-size:13px;color:#55534f;">Son QR code a été désactivé et ne permettra plus d’accéder à l’événement. Un nouveau billet a été émis pour le destinataire indiqué ci-dessus.</div>
     </div>
     <p style="margin:20px 0 0;font-size:12px;color:#77736c;">Si vous n’êtes pas à l’origine de ce transfert, contactez immédiatement notre équipe au +225 01 53 508 210.</p>
-    <p style="margin:24px 0 0;color:#333;font-weight:600;">L’équipe LUMARÉEL CO.</p>
+    <p style="margin:24px 0 0;color:#333;font-weight:600;">L’équipe LUMAREEL CO.</p>
   `;
   const text = [
     `Bonjour ${params.senderName},`,
@@ -652,7 +540,7 @@ export async function sendTicketTransferSenderNoticeEmail(params: {
     `Votre ancien billet (${params.serialNumber}) est désactivé ; son QR code ne permet plus l’accès.`,
     `Un nouveau billet a été émis au nom du destinataire.`,
     `Si vous n’êtes pas à l’origine de ce transfert, contactez le +225 01 53 508 210.`,
-    `L’équipe LUMARÉEL CO.`,
+    `L’équipe LUMAREEL CO.`,
   ].join('\n');
   return sendResendEmail({
     to: params.to,
@@ -673,23 +561,23 @@ export async function sendPasswordResetEmail(params: {
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
   const expiresMinutes = params.expiresMinutes ?? 15;
-  const subject = `Code de réinitialisation de mot de passe — LUMARÉEL`;
+  const subject = `Code de réinitialisation de mot de passe — LUMAREEL`;
 
   const bodyHtml = `
     <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.username)}</strong>,</p>
-    <p style="margin:0 0 18px;">Vous avez demandé la réinitialisation du mot de passe de votre compte LUMARÉEL. Utilisez le code confidentiel ci-dessous pour définir un nouveau mot de passe :</p>
-    <div style="background:#121212;border:1px solid rgba(255,255,255,0.18);border-radius:14px;padding:20px;margin:18px 0;text-align:center;">
+    <p style="margin:0 0 18px;">Vous avez demandé la réinitialisation du mot de passe de votre compte LUMAREEL. Utilisez le code confidentiel ci-dessous pour définir un nouveau mot de passe :</p>
+    <div style="background:#ffffff;border:1px solid rgba(255,255,255,0.18);border-radius:0;padding:20px;margin:18px 0;text-align:center;">
       <div style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#999999;margin-bottom:8px;">Code de vérification à usage unique</div>
-      <div style="font-size:32px;font-weight:800;letter-spacing:0.35em;color:#ffffff;font-family:monospace;">${escapeHtml(params.resetCode)}</div>
+      <div style="font-size:32px;font-weight:800;letter-spacing:0.35em;color:#111111;font-family:monospace;">${escapeHtml(params.resetCode)}</div>
       <div style="font-size:12px;color:#888888;margin-top:10px;">Valable pendant ${escapeHtml(String(expiresMinutes))} minutes</div>
     </div>
-    <p style="margin:0;font-size:13px;color:#aaaaaa;">Si vous n’êtes pas à l’origine de cette demande, ignorez simplement cet e-mail. Votre mot de passe actuel reste inchangé.</p>
+    <p style="margin:0;font-size:13px;color:#555555;">Si vous n’êtes pas à l’origine de cette demande, ignorez simplement cet e-mail. Votre mot de passe actuel reste inchangé.</p>
   `;
 
   const text = [
     `Bonjour ${params.username},`,
     ``,
-    `Code de réinitialisation LUMARÉEL : ${params.resetCode}`,
+    `Code de réinitialisation LUMAREEL : ${params.resetCode}`,
     `Ce code est valable pendant ${expiresMinutes} minutes et ne peut être utilisé qu’une seule fois.`,
     ``,
     `Si vous n’êtes pas à l’origine de cette demande, ignorez simplement ce message.`,
