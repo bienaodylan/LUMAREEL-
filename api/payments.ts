@@ -1620,12 +1620,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     try {
       const { parsed: body } = parseJsonBody(req);
-      const { ticketId, senderEmail, recipientName, recipientEmail } = body;
+      const { ticketId, recipientName } = body;
+      const recipientIdentifier = String(body.recipientIdentifier || body.recipientEmail || '').trim().toLowerCase();
+      const isRecipientEmail = EMAIL_REGEX.test(recipientIdentifier);
+      const isRecipientUsername = /^(?=.{3,20}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9_])?$/.test(recipientIdentifier) &&
+        !recipientIdentifier.includes('..') &&
+        !['admin','administrator','lumareel','support','help','security','official','staff','moderator','root','system','null','undefined'].includes(recipientIdentifier);
 
-      if (!ticketId || !recipientName || !EMAIL_REGEX.test(String(recipientEmail || '').trim())) {
+      if (!ticketId || !recipientName || (!isRecipientEmail && !isRecipientUsername)) {
         return res.status(400).json({
           success: false,
-          error: 'Billet, nom et adresse e-mail valide du destinataire requis.',
+          error: 'Billet, nom et e-mail ou nom d’utilisateur valide du destinataire requis.',
         });
       }
 
@@ -1658,7 +1663,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ success: false, error: 'Ce billet a déjà été utilisé ou transféré.' });
       }
 
-      const cleanRecipientEmail = String(recipientEmail).trim().toLowerCase();
+      let cleanRecipientEmail = recipientIdentifier;
+      if (isRecipientUsername) {
+        const { data: recipientUser, error: recipientLookupError } = await db
+          .from('users')
+          .select('id,email,username')
+          .eq('username', recipientIdentifier)
+          .maybeSingle();
+        if (recipientLookupError) throw recipientLookupError;
+        if (!recipientUser?.email) {
+          return res.status(404).json({ success: false, error: 'Aucun compte LUMARÉEL ne correspond à ce nom d’utilisateur.' });
+        }
+        if (String(recipientUser.email).trim().toLowerCase() === resolvedSenderEmail) {
+          return res.status(400).json({ success: false, error: 'Tu ne peux pas transférer un billet vers ton propre compte.' });
+        }
+        cleanRecipientEmail = String(recipientUser.email).trim().toLowerCase();
+      } else if (cleanRecipientEmail === resolvedSenderEmail) {
+        return res.status(400).json({ success: false, error: 'Tu ne peux pas transférer un billet vers ton propre compte.' });
+      }
+
       const cleanRecipientName = String(recipientName).trim();
       const newTicketId = `tkt_${crypto.randomBytes(6).toString('hex')}`;
       const newToken = `LMR-TKT-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
