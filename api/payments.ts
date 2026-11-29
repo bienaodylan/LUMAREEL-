@@ -554,7 +554,7 @@ async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTx
   const deliveryResult = await sendTicketDeliveryEmail({
     ...emailContext,
     tickets: ticketItems,
-    ticketDesignUrl: /^https?:\\/\\//i.test(ticketDesignUrl) ? ticketDesignUrl : undefined,
+    ticketDesignUrl: (ticketDesignUrl.startsWith('https://') || ticketDesignUrl.startsWith('http://')) ? ticketDesignUrl : undefined,
     artistName: eventRow?.artist || orderRow.event_title,
     categoryPrice: Number.isFinite(Number(orderCategory?.price)) ? Number(orderCategory.price) : undefined,
   }).catch((error: any) => {
