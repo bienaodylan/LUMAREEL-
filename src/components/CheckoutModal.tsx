@@ -79,7 +79,7 @@ export const isValidRealEmail = (emailStr: string): boolean => {
 
 export const isValidPhoneNumber = (phoneStr: string): boolean => {
   const digits = phoneStr.replace(/[^0-9]/g, '');
-  return /^0[157]\\d{8}$/.test(digits);
+  return /^0[157]\d{8}$/.test(digits);
 };
 
 export const COUNTRY_DIAL_CODES = COUNTRIES_CATALOG.map((c) => ({
