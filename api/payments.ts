@@ -1687,44 +1687,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const newToken = `LMR-TKT-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
       const newSerial = `${ticket.serial_number}-TRF-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
 
-      // Révoquer l'ancien billet
-      const { error: revokeErr } = await db
-        .from('tickets')
-        .update({ status: 'cancelled' })
-        .eq('id', ticket.id)
-        .eq('status', 'valid');
+      // Révoquer l'ancien billet et créer le nouveau dans une seule transaction Postgres.
+      const { data: transferResult, error: transferErr } = await db.rpc('transfer_lumareel_ticket', {
+        p_ticket_id: String(ticket.id),
+        p_sender_email: resolvedSenderEmail,
+        p_recipient_name: cleanRecipientName,
+        p_recipient_email: cleanRecipientEmail,
+        p_new_ticket_id: newTicketId,
+        p_new_token: newToken,
+        p_new_serial: newSerial,
+      });
 
-      if (revokeErr) {
-        return res.status(500).json({ success: false, error: 'Impossible de révoquer l’ancien billet.' });
+      if (transferErr || !transferResult?.ticket) {
+        console.error('[ticket-transfer] atomic RPC failed:', transferErr?.message);
+        const conflict = /déjà|appartient|introuvable|état/i.test(String(transferErr?.message || ''));
+        return res.status(conflict ? 409 : 500).json({
+          success: false,
+          error: transferErr?.message || 'Impossible de finaliser le transfert du billet.',
+        });
       }
 
-      // Émettre le nouveau billet sécurisé pour le destinataire
-      const { data: createdTicket, error: createErr } = await db
-        .from('tickets')
-        .insert({
-          id: newTicketId,
-          order_id: ticket.order_id,
-          order_ref: ticket.order_ref,
-          event_id: ticket.event_id,
-          event_title: ticket.event_title,
-          event_date: ticket.event_date,
-          event_time: ticket.event_time,
-          event_venue: ticket.event_venue,
-          category_id: ticket.category_id,
-          category_name: ticket.category_name,
-          serial_number: newSerial,
-          token: newToken,
-          holder_name: cleanRecipientName,
-          holder_email: cleanRecipientEmail,
-          status: 'valid',
-          issued_at: new Date().toISOString(),
-        })
-        .select('*')
-        .single();
-
-      if (createErr || !createdTicket) {
-        return res.status(500).json({ success: false, error: 'Impossible d’émettre le billet transféré.' });
-      }
+      const createdTicket = transferResult.ticket;
 
       await sendTicketTransferEmail({
         to: cleanRecipientEmail,
@@ -1741,7 +1724,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({
         success: true,
         transferToken: newToken,
-        revokedTicketId: ticket.id,
+        revokedTicketId: transferResult.revokedTicketId || ticket.id,
         ticket: {
           id: createdTicket.id,
           serialNumber: createdTicket.serial_number,
