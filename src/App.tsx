@@ -34,6 +34,18 @@ const MainApp: React.FC = () => {
   const { isStandalone } = usePWAInstall();
   const [showSplash, setShowSplash] = useState(true);
   const [paymentSuccessNotice, setPaymentSuccessNotice] = useState(false);
+  const [paymentSuccessProvider, setPaymentSuccessProvider] = useState('');
+  const paymentSuccessLogo = ({
+    wave: 'https://developer.jeko.africa/logos/wave.png',
+    orange_money: 'https://developer.jeko.africa/logos/orange-money.png',
+    orange: 'https://developer.jeko.africa/logos/orange-money.png',
+    mtn_momo: 'https://developer.jeko.africa/logos/mtn.png',
+    mtn: 'https://developer.jeko.africa/logos/mtn.png',
+    moov_money: 'https://developer.jeko.africa/logos/moov-money.png',
+    moov: 'https://developer.jeko.africa/logos/moov-money.png',
+    djamo: 'https://developer.jeko.africa/logos/djamo.png',
+    card: 'https://developer.jeko.africa/logos/visa.svg',
+  } as Record<string, string>)[paymentSuccessProvider];
 
   // Vérification automatique au retour de la page de paiement JekoPay (?payment_status=...&ref=JEKO-...)
   useEffect(() => {
@@ -83,6 +95,7 @@ const MainApp: React.FC = () => {
 
         if (res?.ok && data?.success && data?.transaction?.status === 'SUCCESS') {
           await Promise.all([refreshCustomerOrders(), refreshEvents()]);
+          setPaymentSuccessProvider(String(data?.transaction?.channel || '').toLowerCase());
           const isCard = ref.startsWith('JEKO-CARD-') || ref.startsWith('PMT-CARD-');
           const isTvPass = ref.startsWith('JEKO-TV-') || ref.startsWith('PMT-TV-');
           if (isCard && data?.fulfillment?.card) {
@@ -242,6 +255,13 @@ const MainApp: React.FC = () => {
       {paymentSuccessNotice && (
         <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/75 backdrop-blur-sm px-5 py-8">
           <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#111111] p-7 text-center text-white shadow-2xl">
+            {paymentSuccessLogo && (
+              <img
+                src={paymentSuccessLogo}
+                alt={paymentSuccessProvider}
+                className="mx-auto mb-5 h-10 max-w-[112px] object-contain"
+              />
+            )}
             <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-emerald-400/40 bg-emerald-400/10 text-emerald-300">
               <span className="text-2xl">✓</span>
             </div>
@@ -250,7 +270,7 @@ const MainApp: React.FC = () => {
             <p className="mt-2 text-sm leading-6 text-white/65">{language === 'en' ? 'Your payment has been confirmed. Your tickets are ready in your account.' : 'Ton paiement a bien été confirmé. Tes billets sont disponibles dans ton compte.'}</p>
             <button
               type="button"
-              onClick={() => { setPaymentSuccessNotice(false); setCurrentPage('client_space'); }}
+              onClick={() => { setPaymentSuccessNotice(false); setPaymentSuccessProvider(''); setCurrentPage('client_space'); }}
               className="mt-6 min-h-[48px] w-full rounded-lg bg-white px-5 text-xs font-agrandir-extrabold uppercase tracking-wider text-black transition-colors hover:bg-neutral-200"
             >
               {language === 'en' ? 'View my tickets' : 'Voir mes billets'}
