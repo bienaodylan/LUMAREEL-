@@ -80,9 +80,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
   const [applicantPhone, setApplicantPhone] = useState('');
   const [applicantCity, setApplicantCity] = useState('Abidjan');
   const [applicantAddress, setApplicantAddress] = useState('Cocody');
-  const [paymentMethod, setPaymentMethod] = useState<
-    'wave' | 'orange_money' | 'mtn_momo' | 'moov_money' | 'djamo' | 'card'
-  >('wave');
+  const [paymentMethod, setPaymentMethod] = useState<'wave' | 'orange_money'>('wave');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [issuedResult, setIssuedResult] = useState<{
     card: MembershipCard;
@@ -119,10 +117,6 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
   const paymentMethods = [
     { id: 'wave', label: 'Wave', desc: isEn ? '0% fee' : '0% frais' },
     { id: 'orange_money', label: 'Orange Money', desc: 'Mobile' },
-    { id: 'mtn_momo', label: 'MTN MoMo', desc: isEn ? 'Instant' : 'Rapide' },
-    { id: 'moov_money', label: 'Moov Money', desc: 'Flooz' },
-    { id: 'djamo', label: 'Djamo', desc: 'App / Visa' },
-    { id: 'card', label: isEn ? 'Bank Card' : 'Carte Bancaire', desc: 'Visa / MC' },
   ] as const;
 
   const stepsMeta = [
