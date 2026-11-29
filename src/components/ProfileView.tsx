@@ -89,9 +89,9 @@ export const ProfileView: React.FC = () => {
         setCityInput(data.profile.city || 'Abidjan');
       }
     } catch {
-      setNameInput(currentUser.name);
+      setNameInput(currentUser.username || currentUser.name);
     }
-  }, [currentUser?.email, currentUser?.name]);
+  }, [currentUser?.email, currentUser?.name, currentUser?.username]);
 
   useEffect(() => {
     void loadMemberHub();
