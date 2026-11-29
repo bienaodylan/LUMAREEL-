@@ -1070,6 +1070,27 @@ export const CheckoutModal: React.FC = () => {
                               <path d="M5.5 17.2c3.2-4.1 6.2-4.1 9.4 0s6.2 4.1 9.4 0 4.3-3.4 5.2-2.1" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
                               <path d="M7.2 22c2.6-2.7 5.1-2.7 7.7 0s5.1 2.7 7.7 0 3.5-2.3 4.4-1.5" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
                             </svg>
+                          ) : op.id === 'orange_money' ? (
+                            <svg viewBox="0 0 88 28" role="img" aria-label="Orange Money" className="h-7 w-[88px] shrink-0">
+                              <rect x="1" y="1" width="26" height="26" rx="5" fill="#FF7900" />
+                              <path d="M14 6.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Zm0 3.2a4.3 4.3 0 1 1 0 8.6 4.3 4.3 0 0 1 0-8.6Z" fill="#fff" />
+                              <text x="33" y="18.5" fontSize="10" fontWeight="700" fill="#fff">orange</text>
+                            </svg>
+                          ) : op.id === 'mtn_momo' ? (
+                            <svg viewBox="0 0 64 28" role="img" aria-label="MTN MoMo" className="h-7 w-16 shrink-0">
+                              <rect x="1" y="1" width="62" height="26" rx="6" fill="#FFCC00" />
+                              <text x="32" y="18.5" textAnchor="middle" fontSize="14" fontWeight="900" fill="#111">MTN</text>
+                            </svg>
+                          ) : op.id === 'moov_money' ? (
+                            <svg viewBox="0 0 78 28" role="img" aria-label="Moov Money" className="h-7 w-[78px] shrink-0">
+                              <rect x="1" y="1" width="76" height="26" rx="6" fill="#fff" />
+                              <text x="39" y="18.5" textAnchor="middle" fontSize="14" fontWeight="800" fill="#1769AA">moov</text>
+                            </svg>
+                          ) : op.id === 'djamo' ? (
+                            <svg viewBox="0 0 72 28" role="img" aria-label="Djamo" className="h-7 w-[72px] shrink-0">
+                              <rect x="1" y="1" width="70" height="26" rx="6" fill="#F2EEFF" />
+                              <text x="36" y="19" textAnchor="middle" fontSize="15" fontWeight="800" fill="#4B2AA8">djamo</text>
+                            </svg>
                           ) : op.id === 'card' ? (
                             <svg viewBox="0 0 92 28" role="img" aria-label="Visa et Mastercard" className="h-7 w-[92px] shrink-0">
                               <rect x="0.5" y="1" width="91" height="26" rx="4" fill="#fff" />
