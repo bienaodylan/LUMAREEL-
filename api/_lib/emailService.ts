@@ -438,6 +438,8 @@ export async function sendTicketDeliveryEmail(params: {
     `Votre commande ${params.orderReference} est confirmée. Vos billets officiels pour ${params.eventTitle} sont joints à cet e-mail.`,
     `Date : ${params.eventDate}`, `Heure : ${params.eventTime || ''}`, `Lieu : ${params.eventVenue}`,
     `Catégorie : ${params.categoryName}`, `Nombre de billets PDF : ${attachments.length}`, '',
+    ...validTickets.map((ticket, index) => `Billet ${index + 1} — Ouvrir en ligne : https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(ticket.token)}`),
+    '',
     'Téléchargez et conservez les PDF. Présentez le QR code du billet correspondant à votre arrivée.',
     'Assistance : +225 01 53 508 210', 'L’équipe LUMARÉEL CO.'
   ].join('\n');
