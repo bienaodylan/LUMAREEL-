@@ -817,7 +817,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         success: true,
         overview: {
           user: {
-            id: auth.user.id,
+            id: (auth?.user?.id || ''),
             name: card?.cardholderName || auth.user.user_metadata?.name || email.split('@')[0],
             email,
           },
@@ -861,12 +861,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         userId,
       } = body;
 
+      if (!['membership_card', 'ticket_order'].includes(String(kind))) {
+        return res.status(400).json({ success: false, error: 'Type de commande non pris en charge.' });
+      }
+      if (!db) {
+        return res.status(503).json({ success: false, error: 'Enregistrement sécurisé indisponible. Aucun paiement ne peut être lancé pour le moment.' });
+      }
       const auth = await getAuthenticatedUser(req);
       if (kind === 'membership_card') {
         if (!auth?.user?.email || !auth.user.email_confirmed_at) {
           return res.status(401).json({ success: false, error: 'Compte authentifié avec e-mail vérifié requis pour commander une carte.' });
         }
-        if (userId && userId !== auth.user.id) {
+        if (userId && userId !== (auth?.user?.id || '')) {
           return res.status(403).json({ success: false, error: 'Le compte de commande ne correspond pas à la session authentifiée.' });
         }
       }
@@ -876,7 +882,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (kind === 'ticket_order' && !db) {
         return res.status(503).json({ success: false, error: 'Base de données indisponible pour vérifier la propriété de la commande.' });
       }
-      if (kind === 'ticket_order' && userId && userId !== auth.user.id) {
+      if (kind === 'ticket_order' && userId && userId !== (auth?.user?.id || '')) {
         return res.status(403).json({ success: false, error: 'Le compte de commande ne correspond pas à la session authentifiée.' });
       }
 
@@ -899,22 +905,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
+      if (kind === 'membership_card' && cleanEmail !== String(auth?.user?.email || '').trim().toLowerCase()) {
+        return res.status(403).json({ success: false, error: 'L’e-mail de la commande doit correspondre au compte connecté.' });
+      }
       if (kind === 'membership_card' && (!cleanName || !EMAIL_REGEX.test(cleanEmail))) {
         return res.status(400).json({ success: false, error: 'Nom complet et e-mail valide requis.' });
       }
 
       // Commande de billets : montant et référence lus en base (jamais depuis le navigateur)
       let ticketOrderRow: any = null;
-      if (kind !== 'membership_card' && db && orderId) {
-        const { data: found } = await db
+      if (kind === 'ticket_order') {
+        if (!orderId) {
+          return res.status(400).json({ success: false, error: 'Référence de commande manquante.' });
+        }
+        const { data: found, error: orderLookupError } = await db
           .from('orders')
           .select('id, reference, total_amount, payment_status, customer_id')
           .eq('id', String(orderId))
           .maybeSingle();
+        if (orderLookupError) {
+          console.error('[initiate] Order lookup failed:', orderLookupError.message);
+          return res.status(503).json({ success: false, error: 'Impossible de vérifier la commande. Réessaie plus tard.' });
+        }
         if (!found) {
           return res.status(404).json({ success: false, error: 'Commande introuvable. Recommence le paiement.' });
         }
-        if (found.customer_id !== auth.user.id) {
+        if (found.customer_id !== (auth?.user?.id || '')) {
           return res.status(403).json({ success: false, error: 'Cette commande ne appartient pas à votre compte.' });
         }
         if (found.payment_status === 'completed') {
@@ -1011,19 +1027,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Billets : mémoriser l'identifiant JekoPay pour la vérification au retour
-      if (db && ticketOrderRow) {
-        await db
+      if (ticketOrderRow) {
+        const { error: paymentReferenceError } = await db
           .from('orders')
           .update({ payment_ref: jekoPaymentRequestId, payment_provider: safeChannel })
           .eq('id', ticketOrderRow.id);
+        if (paymentReferenceError) {
+          console.error('[initiate] Unable to persist ticket payment reference:', paymentReferenceError.message);
+          return res.status(503).json({ success: false, error: 'Le paiement a été préparé mais sa référence n’a pas pu être enregistrée. Ne relance pas le paiement ; contacte le support.' });
+        }
       }
 
       // Persister la commande en attente dans Supabase avant redirection JekoPay
-      if (db && kind === 'membership_card') {
+      if (kind === 'membership_card') {
         try {
           const resolvedUid = await ensureSupabaseUserId(db, cleanEmail, cleanName, userId);
-          if (resolvedUid) {
-            await db.from('membership_orders').upsert(
+          if (!resolvedUid) {
+            return res.status(503).json({ success: false, error: 'Impossible de sécuriser la commande de carte. Aucun paiement n’a été lancé.' });
+          }
+          const { error: pendingOrderError } = await db.from('membership_orders').upsert(
               {
                 user_id: resolvedUid,
                 order_reference: reference,
@@ -1043,9 +1065,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               },
               { onConflict: 'order_reference' }
             );
-          }
-        } catch (err) {
-          console.warn('[initiate] Supabase pending order notice:', err);
+          if (pendingOrderError) throw pendingOrderError;
+        } catch (err: any) {
+          console.error('[initiate] Pending membership order persistence failed:', err?.message || err);
+          return res.status(503).json({ success: false, error: 'La commande de carte n’a pas pu être enregistrée correctement. Ne relance pas le paiement ; contacte le support si tu as déjà vu une confirmation du prestataire.' });
         }
       }
 
@@ -1510,7 +1533,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const auth = await getAuthenticatedUser(req);
-      if (db && (!auth?.user?.email || !auth.user.id)) {
+      if (db && (!auth?.user?.email || !(auth?.user?.id || ''))) {
         return res.status(401).json({ success: false, error: 'Session utilisateur requise.' });
       }
 
@@ -1528,7 +1551,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           {
             id: order.id,
             reference: order.reference,
-            customer_id: auth.user.id,
+            customer_id: (auth?.user?.id || ''),
             customer_name: order.customerName || 'Client',
             customer_email: verifiedEmail,
             contact_email: String(order.customerEmail).trim().toLowerCase(),
@@ -1621,7 +1644,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data: ordersData } = await db
         .from('orders')
         .select('*')
-        .eq('customer_id', auth.user.id)
+        .eq('customer_id', (auth?.user?.id || ''))
         .eq('payment_status', 'completed')
         .order('created_at', { ascending: false });
 

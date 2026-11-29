@@ -226,11 +226,6 @@ export const CustomerSpace: React.FC = () => {
     );
   };
 
-  const buildDirectionsUrl = (venue?: string) => {
-    const query = encodeURIComponent(venue ? `${venue}, Abidjan` : 'Abidjan');
-    return `https://www.google.com/maps/search/?api=1&query=${query}`;
-  };
-
   const formatShortDate = (dateStr?: string) => {
     if (!dateStr) return isEn ? 'TBA' : 'À confirmer';
     return formatDateLong(dateStr, language).toUpperCase();
@@ -599,7 +594,7 @@ export const CustomerSpace: React.FC = () => {
 
       {/* VUE DÉTAILLÉE DU BILLET */}
       {selectedTicketForQr && (
-        <div className="fixed inset-0 z-[95] h-[100dvh] w-full bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex flex-col overflow-hidden">
+        <div className="ticket-detail-overlay fixed inset-x-0 top-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-[40] h-auto w-full bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex flex-col overflow-hidden md:bottom-0 md:z-[95]">
           <div
             className="shrink-0 z-20 bg-[#FBFBFD]/92 dark:bg-black/90 backdrop-blur-xl border-b border-black/[0.08] dark:border-white/[0.08] px-4 sm:px-6 py-3 flex items-center justify-between"
             style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}
@@ -641,7 +636,6 @@ export const CustomerSpace: React.FC = () => {
               holderName={selectedTicketForQr.holderName}
               venue={selectedTicketForQr.eventVenue || 'Abidjan'}
               doorsLine={`${selectedTicketForQr.eventTime || '19:00'} · ${isEn ? 'Gate A' : 'Entrée A'}`}
-              directionsUrl={buildDirectionsUrl(selectedTicketForQr.eventVenue)}
               isEn={isEn}
               onOpenQrFullscreen={() => setIsQrExpanded(true)}
               onTransfer={() => openTransferModal(selectedTicketForQr)}
@@ -657,15 +651,14 @@ export const CustomerSpace: React.FC = () => {
                   <span>{t('orders.saveQr')}</span>
                 </a>
               )}
-              <a
-                href={`/api/customer/tickets/${selectedTicketForQr.token}/print`}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => window.print()}
                 className="min-h-[46px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[11px] font-agrandir-extrabold inline-flex items-center justify-center gap-2"
               >
                 <Printer className="w-4 h-4" strokeWidth={1.6} />
                 <span>{t('orders.print')}</span>
-              </a>
+              </button>
             </div>
           </div>
           </div>
