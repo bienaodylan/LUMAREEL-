@@ -817,7 +817,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         success: true,
         overview: {
           user: {
-            id: auth.user.id,
+            id: (auth?.user?.id || ''),
             name: card?.cardholderName || auth.user.user_metadata?.name || email.split('@')[0],
             email,
           },
@@ -872,7 +872,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!auth?.user?.email || !auth.user.email_confirmed_at) {
           return res.status(401).json({ success: false, error: 'Compte authentifié avec e-mail vérifié requis pour commander une carte.' });
         }
-        if (userId && userId !== auth.user.id) {
+        if (userId && userId !== (auth?.user?.id || '')) {
           return res.status(403).json({ success: false, error: 'Le compte de commande ne correspond pas à la session authentifiée.' });
         }
       }
@@ -882,7 +882,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (kind === 'ticket_order' && !db) {
         return res.status(503).json({ success: false, error: 'Base de données indisponible pour vérifier la propriété de la commande.' });
       }
-      if (kind === 'ticket_order' && userId && userId !== auth.user.id) {
+      if (kind === 'ticket_order' && userId && userId !== (auth?.user?.id || '')) {
         return res.status(403).json({ success: false, error: 'Le compte de commande ne correspond pas à la session authentifiée.' });
       }
 
@@ -930,7 +930,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!found) {
           return res.status(404).json({ success: false, error: 'Commande introuvable. Recommence le paiement.' });
         }
-        if (found.customer_id !== auth.user.id) {
+        if (found.customer_id !== (auth?.user?.id || '')) {
           return res.status(403).json({ success: false, error: 'Cette commande ne appartient pas à votre compte.' });
         }
         if (found.payment_status === 'completed') {
@@ -1533,7 +1533,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const auth = await getAuthenticatedUser(req);
-      if (db && (!auth?.user?.email || !auth.user.id)) {
+      if (db && (!auth?.user?.email || !(auth?.user?.id || ''))) {
         return res.status(401).json({ success: false, error: 'Session utilisateur requise.' });
       }
 
@@ -1551,7 +1551,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           {
             id: order.id,
             reference: order.reference,
-            customer_id: auth.user.id,
+            customer_id: (auth?.user?.id || ''),
             customer_name: order.customerName || 'Client',
             customer_email: verifiedEmail,
             contact_email: String(order.customerEmail).trim().toLowerCase(),
@@ -1644,7 +1644,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data: ordersData } = await db
         .from('orders')
         .select('*')
-        .eq('customer_id', auth.user.id)
+        .eq('customer_id', (auth?.user?.id || ''))
         .eq('payment_status', 'completed')
         .order('created_at', { ascending: false });
 
