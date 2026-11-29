@@ -377,3 +377,44 @@ export async function sendTicketTransferEmail(params: {
     db: params.db,
   });
 }
+
+export async function sendPasswordResetEmail(params: {
+  to: string;
+  username: string;
+  resetCode: string;
+  expiresMinutes?: number;
+  db?: SupabaseClient | null;
+}): Promise<EmailSendResult> {
+  const expiresMinutes = params.expiresMinutes ?? 15;
+  const subject = `Code de réinitialisation de mot de passe — LUMARÉEL`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.username)}</strong>,</p>
+    <p style="margin:0 0 18px;">Vous avez demandé la réinitialisation du mot de passe de votre compte LUMARÉEL. Utilisez le code confidentiel ci-dessous pour définir un nouveau mot de passe :</p>
+    <div style="background:#121212;border:1px solid rgba(255,255,255,0.18);border-radius:14px;padding:20px;margin:18px 0;text-align:center;">
+      <div style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#999999;margin-bottom:8px;">Code de vérification à usage unique</div>
+      <div style="font-size:32px;font-weight:800;letter-spacing:0.35em;color:#ffffff;font-family:monospace;">${escapeHtml(params.resetCode)}</div>
+      <div style="font-size:12px;color:#888888;margin-top:10px;">Valable pendant ${escapeHtml(String(expiresMinutes))} minutes</div>
+    </div>
+    <p style="margin:0;font-size:13px;color:#aaaaaa;">Si vous n’êtes pas à l’origine de cette demande, ignorez simplement cet e-mail. Votre mot de passe actuel reste inchangé.</p>
+  `;
+
+  const text = [
+    `Bonjour ${params.username},`,
+    ``,
+    `Code de réinitialisation LUMARÉEL : ${params.resetCode}`,
+    `Ce code est valable pendant ${expiresMinutes} minutes et ne peut être utilisé qu’une seule fois.`,
+    ``,
+    `Si vous n’êtes pas à l’origine de cette demande, ignorez simplement ce message.`,
+  ].join('\n');
+
+  return sendResendEmail({
+    to: params.to,
+    subject,
+    html: wrapLumareelEmailLayout(subject, bodyHtml),
+    text,
+    type: 'password_reset',
+    db: params.db,
+  });
+}
+

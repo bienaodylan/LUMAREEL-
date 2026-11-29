@@ -10,23 +10,11 @@ import {
   UserPlus,
   XCircle,
 } from 'lucide-react';
-import { supabase, isSupabaseConfigured } from '../../../lib/supabaseClient';
+import { emitStoreSync, getAuthHeaders } from '../../../lib/apiClient';
 import type { TvCardEligibilityClient, TvPassPlanClient, TvSubscriptionStatus } from '../../../utils/tvAccess';
 
 async function getAdminAuthHeaders(withJson = false): Promise<Record<string, string>> {
-  const headers: Record<string, string> = {};
-  if (withJson) headers['Content-Type'] = 'application/json';
-  try {
-    if (isSupabaseConfigured) {
-      const { data } = await supabase.auth.getSession();
-      if (data?.session?.access_token) {
-        headers.Authorization = `Bearer ${data.session.access_token}`;
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return headers;
+  return getAuthHeaders(withJson ? { 'Content-Type': 'application/json' } : {});
 }
 
 interface AdminTvSubscriptionRow {
@@ -174,6 +162,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
       }
       setPlans(data.plans || []);
       setShowPlanForm(false);
+      emitStoreSync('tv_pass');
       showToast('Formule LUMARÉEL TV Pass enregistrée.', 'success');
     } finally {
       setSaving(false);
@@ -192,6 +181,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
       const data = await res.json();
       if (res.ok && data?.success) {
         setCardEligibility(data.cardEligibility);
+        emitStoreSync('tv_pass');
         showToast('Permissions LUMARÉEL Card mises à jour.', 'success');
       }
     } catch {
@@ -230,6 +220,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
       setSubscriptions(data.subscriptions || []);
       setGrantEmail('');
       setGrantName('');
+      emitStoreSync('tv_pass');
       showToast('Accès LUMARÉEL TV Pass attribué.', 'success');
     } finally {
       setSaving(false);
@@ -246,6 +237,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
       const data = await res.json();
       if (res.ok && data?.success) {
         setSubscriptions(data.subscriptions || []);
+        emitStoreSync('tv_pass');
         showToast(`Statut mis à jour : ${status}.`, 'info');
       }
     } catch {

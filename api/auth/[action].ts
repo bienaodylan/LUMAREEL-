@@ -1,11 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { publicDb, serviceDb, methodNotAllowed } from '../_lib/supabase.js';
+import { validateRealEmail, canonicalizeEmail } from '../_lib/emailValidator.js';
 
 /**
- * Authentification membres LUMARÉEL — nom d'utilisateur + e-mail + mot de passe.
+ * Authentification membres LUMARÉEL — nom d'utilisateur + e-mail réel + mot de passe.
  *
- * - register : crée le compte côté serveur (clé service Supabase) avec l'e-mail réel déjà confirmé
+ * - register : vérifie que l'e-mail est réel (syntaxe, domaine, anti-fautes Gmail, DNS MX),
+ *              interdit toute réutilisation d'un e-mail déjà inscrit (exact ou canonique),
  *              et attribue automatiquement le rôle super_admin à l'adresse administrateur.
+ * - email-available : vérification temps réel de validité et d'unicité d'une adresse e-mail.
  * - login    : accepte un e-mail ou un nom d'utilisateur + mot de passe et renvoie la session Supabase.
  * - username-available : vérification de disponibilité du nom d'utilisateur.
  */
@@ -38,7 +41,13 @@ function isValidUsername(value: string): boolean {
 }
 
 function isStrongPassword(value: string): boolean {
-  return value.length >= 8 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value);
+  return (
+    value.length >= 8 &&
+    /[a-z]/.test(value) &&
+    /[A-Z]/.test(value) &&
+    /[0-9]/.test(value) &&
+    /[^A-Za-z0-9\s]/.test(value)
+  );
 }
 
 function body(req: VercelRequest): Record<string, any> {
@@ -67,9 +76,12 @@ async function usernameTaken(username: string): Promise<boolean> {
 async function emailTaken(email: string): Promise<boolean> {
   const admin = serviceDb();
   if (!admin) return false;
-  const { data, error } = await admin.from('users').select('id').eq('email', email).limit(1);
+  const targetCanonical = canonicalizeEmail(email);
+  const { data, error } = await admin.from('users').select('id,email').limit(1000);
   if (error) throw error;
-  return Boolean(data && data.length);
+  return Boolean(
+    data && data.some((row: any) => canonicalizeEmail(String(row?.email || '')) === targetCanonical)
+  );
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -93,9 +105,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // ---------------------------------------------------------------------------
+  if (action === 'email-available') {
+    const rawEmail = String(payload.email || '').trim().toLowerCase();
+    try {
+      const validation = await validateRealEmail(rawEmail, { checkMx: true });
+      if (!validation.valid) {
+        return res.status(200).json({
+          success: true,
+          valid: false,
+          available: false,
+          reason: validation.reason || 'invalid',
+          error: validation.error,
+          suggestion: validation.suggestion,
+        });
+      }
+      const taken = await emailTaken(validation.normalizedEmail);
+      if (taken) {
+        return res.status(200).json({
+          success: true,
+          valid: true,
+          available: false,
+          reason: 'taken',
+          error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
+        });
+      }
+      return res.status(200).json({ success: true, valid: true, available: true });
+    } catch (error) {
+      console.error('[auth/email-available]', error);
+      return res.status(500).json({ success: false, error: 'Vérification indisponible.' });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   if (action === 'register') {
     const username = cleanUsername(payload.username);
-    const email = String(payload.email || '').trim().toLowerCase();
+    const rawEmail = String(payload.email || '').trim().toLowerCase();
     const password = String(payload.password || '');
     const referral = String(payload.referralCode || '').trim().toUpperCase();
 
@@ -105,16 +149,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: 'Nom d’utilisateur invalide : 3 à 20 caractères, lettres minuscules, chiffres ou tirets bas.',
       });
     }
-    if (!EMAIL_REGEX.test(email)) {
+    const emailCheck = await validateRealEmail(rawEmail, { checkMx: true });
+    if (!emailCheck.valid) {
       return res.status(400).json({
         success: false,
-        error: 'Adresse e-mail invalide.',
+        error: emailCheck.error || 'Adresse e-mail invalide ou inexistante.',
+        suggestion: emailCheck.suggestion,
+        reason: emailCheck.reason,
       });
     }
+    const email = emailCheck.normalizedEmail;
     if (!isStrongPassword(password)) {
       return res.status(400).json({
         success: false,
-        error: 'Mot de passe : 8 caractères minimum, avec une majuscule, une minuscule et un chiffre.',
+        error: 'Mot de passe : 8 caractères minimum, avec une majuscule, une minuscule, un chiffre et un caractère spécial.',
       });
     }
 
@@ -129,7 +177,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(409).json({ success: false, error: 'Ce nom d’utilisateur est déjà utilisé.' });
       }
       if (await emailTaken(email)) {
-        return res.status(409).json({ success: false, error: 'Cette adresse e-mail est déjà utilisée.' });
+        return res.status(409).json({
+          success: false,
+          error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
+        });
       }
 
       const assignedRole = isAdminEmail(email) ? 'super_admin' : 'customer';

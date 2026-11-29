@@ -97,6 +97,22 @@ export const ConcertMemoriesView: React.FC = () => {
     void loadFeed();
   }, [loadFeed]);
 
+  useEffect(() => {
+    const onSync = () => void loadFeed();
+    window.addEventListener('lumareel-store-sync', onSync);
+    let bc: BroadcastChannel | null = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        bc = new BroadcastChannel('lumareel_live_sync');
+        bc.onmessage = () => void loadFeed();
+      }
+    } catch {}
+    return () => {
+      window.removeEventListener('lumareel-store-sync', onSync);
+      if (bc) bc.close();
+    };
+  }, [loadFeed]);
+
   // Derived groupings for Concerts & Artists discovery views
   const concertsList = useMemo(() => {
     const map = new Map<

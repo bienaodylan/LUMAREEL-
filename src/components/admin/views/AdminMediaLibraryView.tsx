@@ -12,7 +12,7 @@ import {
   Eye,
   X,
 } from 'lucide-react';
-import { apiFetchJson, getAuthHeaders } from '../../../lib/apiClient';
+import { apiFetchJson, emitStoreSync, getAuthHeaders } from '../../../lib/apiClient';
 import { MediaAssetItem } from '../MediaPickerModal';
 
 interface AdminMediaLibraryViewProps {
@@ -107,6 +107,7 @@ export const AdminMediaLibraryView: React.FC<AdminMediaLibraryViewProps> = ({ sh
       setItems((prev) => [{ ...data.item, isUsed: false }, ...prev]);
       setUploadTitle('');
       setUploadTags('');
+      emitStoreSync('media_library');
       showToast('Média ajouté à la bibliothèque centrale.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Impossible de téléverser le fichier.', 'error');
@@ -124,6 +125,7 @@ export const AdminMediaLibraryView: React.FC<AdminMediaLibraryViewProps> = ({ sh
     try {
       await apiFetchJson(`/api/admin/media/${item.id}`, { method: 'DELETE' });
       setItems((prev) => prev.filter((m) => m.id !== item.id));
+      emitStoreSync('media_library');
       showToast('Média supprimé.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Suppression impossible.', 'error');

@@ -211,7 +211,7 @@ const MainApp: React.FC = () => {
       {/* Minimal Toast Notification */}
       {toast && (
         <div
-          className={`fixed left-4 right-4 sm:left-auto sm:right-6 sm:max-w-sm z-[95] bg-[#111111]/95 dark:bg-[#161616]/95 backdrop-blur-md border border-black/10 dark:border-white/20 px-4 py-3 shadow-2xl font-agrandir-regular text-xs flex items-center gap-3 text-white animate-slideUp rounded-2xl ${
+          className={`fixed left-4 right-4 sm:left-auto sm:right-6 sm:max-w-sm z-[130] bg-[#111111]/95 dark:bg-[#161616]/95 backdrop-blur-md border border-black/10 dark:border-white/20 px-4 py-3 shadow-2xl font-agrandir-regular text-xs flex items-center gap-3 text-white animate-slideUp rounded-2xl ${
             isStandalone ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:bottom-8' : 'bottom-6 sm:bottom-8'
           }`}
         >

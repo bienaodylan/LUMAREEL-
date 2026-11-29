@@ -96,9 +96,6 @@ export class MembershipService {
     if (this.inventory.size === 0) {
       this.seedInitialInventory();
     }
-    if (this.invitations.size === 0) {
-      this.seedInitialInvitations();
-    }
     if (this.chipInventory.size === 0) {
       this.seedInitialChipInventory();
     }
@@ -460,34 +457,9 @@ export class MembershipService {
     const now = new Date().toISOString();
     const batchNumber = 'LOT-NXP-2026-B1';
 
-    // 1 assigned chip for Dylan Bienao
-    const dylanCard = this.cards.get('crd_aa7c4e8bf41f26df') || Array.from(this.cards.values())[0];
-    const dylanChipUid = (dylanCard && dylanCard.chipUid) ? dylanCard.chipUid : '04:A2:8F:12:9C:5E:80';
-
-    if (dylanCard) {
-      if (dylanCard.walletBalance === undefined) dylanCard.walletBalance = 205000;
-      if (!dylanCard.walletCurrency) dylanCard.walletCurrency = 'FCFA';
-      if (!dylanCard.clubVipLevel) dylanCard.clubVipLevel = 'FOUNDERS_BLACK_ELITE';
-      this.cards.set(dylanCard.id, dylanCard);
-    }
-
-    const assignedChip: ChipInventoryItem = {
-      id: 'chip_inv_001',
-      batchNumber,
-      chipUid: dylanChipUid,
-      chipType: 'NXP_DESFire_EV3',
-      status: 'assigned',
-      assignedCardId: dylanCard ? dylanCard.id : 'crd_aa7c4e8bf41f26df',
-      assignedCardNumber: dylanCard ? dylanCard.cardNumber : 'LMR-2026-0001',
-      assignedMemberName: dylanCard ? dylanCard.cardholderName : 'Dylan Bienao',
-      receivedAt: '2026-11-10T10:00:00.000Z',
-      assignedAt: '2026-11-10T14:09:37.496Z',
-      notes: 'Puce physique NXP DESFire EV3 scellée - Adhésion inaugurale Founders',
-    };
-    this.chipInventory.set(assignedChip.id, assignedChip);
-
-    // 9 available blank chips in stock ready to be encoded/assigned
+    // 10 blank NFC chips strictly in_stock (mode réel : aucune carte membre factice pré-assignée)
     const stockUids = [
+      '04:A2:8F:12:9C:5E:80',
       '04:B1:33:9A:2C:18:80',
       '04:C2:44:8B:3D:29:81',
       '04:D3:55:7C:4E:3A:82',
@@ -500,58 +472,17 @@ export class MembershipService {
     ];
 
     stockUids.forEach((uid, index) => {
-      const id = `chip_inv_${(index + 2).toString().padStart(3, '0')}`;
+      const id = `chip_inv_${(index + 1).toString().padStart(3, '0')}`;
       this.chipInventory.set(id, {
         id,
         batchNumber,
         chipUid: uid,
         chipType: 'NXP_DESFire_EV3',
         status: 'in_stock',
-        receivedAt: '2026-11-10T10:00:00.000Z',
-        notes: `Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)`,
+        receivedAt: now,
+        notes: 'Puce vierge NXP DESFire EV3 8K — En stock atelier',
       });
     });
-
-    // Seed sample wallet transactions if none exist
-    if (this.walletTransactions.length === 0 && dylanCard) {
-      this.walletTransactions = [
-        {
-          id: 'wtx_seed_001',
-          cardId: dylanCard.id,
-          cardNumber: dylanCard.cardNumber,
-          userId: dylanCard.userId,
-          chipUid: dylanChipUid,
-          type: 'credit_recharge',
-          amount: 250000,
-          currency: 'FCFA',
-          balanceBefore: 0,
-          balanceAfter: 250000,
-          locationOrService: 'Dotation Membre Fondateur (Bienvenue Club Privé)',
-          operatorName: 'Direction LUMARÉEL Conciergerie',
-          status: 'completed',
-          reference: 'RECHARGE-INIT-001',
-          createdAt: '2026-11-10T14:10:00.000Z',
-        },
-        {
-          id: 'wtx_seed_002',
-          cardId: dylanCard.id,
-          cardNumber: dylanCard.cardNumber,
-          userId: dylanCard.userId,
-          chipUid: dylanChipUid,
-          type: 'debit_purchase',
-          amount: 45000,
-          currency: 'FCFA',
-          balanceBefore: 250000,
-          balanceAfter: 205000,
-          locationOrService: 'Bar Privé VIP Lounge · Bouteille & Amuse-bouches',
-          terminalId: 'POS-BAR-VIP-01',
-          operatorName: 'Kouassi A. (Chef Barman VIP)',
-          status: 'completed',
-          reference: 'POS-TX-202611-948',
-          createdAt: '2026-11-10T22:30:00.000Z',
-        },
-      ];
-    }
 
     this.saveToDisk();
   }

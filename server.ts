@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -7,6 +8,7 @@ import multer from 'multer';
 import crypto from 'crypto';
 import QRCode from 'qrcode';
 import { db, isAdminEmail } from './src/server/db';
+import { validateRealEmail, canonicalizeEmail } from './src/server/emailValidator';
 import { membershipService } from './src/server/membershipService';
 import { jekopayService, JekoPayChannel } from './src/server/jekopayService';
 import { lumareelTvService } from './src/server/tvService';
@@ -15,14 +17,15 @@ import {
   getResendFromAddress,
   isResendConfigured,
   sendBlackCardActivationEmail,
+  sendPasswordResetEmail,
   sendResendEmail,
   sendTicketConfirmationEmail,
   sendTicketTransferEmail,
 } from './api/_lib/emailService';
 import { createClient } from '@supabase/supabase-js';
 
-
-dotenv.config();
+// Load optional .env.local without overriding real host environment variables
+dotenv.config({ path: '.env.local', override: false });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,23 +84,178 @@ function verifyLocalAuthToken(token: string): LocalTokenPayload | null {
 }
 
 function getSupabaseServerConfig() {
-  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
-  const anonKey =
+  const url = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
+  const anonKey = (
     process.env.VITE_SUPABASE_ANON_KEY ||
     process.env.SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     process.env.SUPABASE_PUBLISHABLE_KEY ||
-    '';
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    ''
+  ).trim();
+  const serviceKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    ''
+  ).trim();
   return { url, anonKey, serviceKey };
 }
 
-// Verified member session (accepts signed LUMARÉEL local Bearer token OR Supabase JWT).
+const SESSION_COOKIE_NAME = 'lumareel_session';
+
+function parseCookies(req: Request): Record<string, string> {
+  const raw = String(req.headers.cookie || '');
+  const out: Record<string, string> = {};
+  if (!raw) return out;
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function setSessionCookie(res: Response, token: string): void {
+  const maxAgeSec = Math.floor(LOCAL_TOKEN_TTL_MS / 1000);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Secure',
+    'SameSite=None',
+    'Partitioned',
+    'Path=/',
+    `Max-Age=${maxAgeSec}`,
+  ];
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res: Response): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'HttpOnly',
+    'Secure',
+    'SameSite=None',
+    'Partitioned',
+    'Path=/',
+    'Max-Age=0',
+  ];
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function isOriginAllowed(origin: string | undefined): boolean {
+  if (!origin) return false;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === 'lumareel.co' ||
+      host.endsWith('.lumareel.co') ||
+      host.endsWith('.run.app') ||
+      host.endsWith('.vercel.app')
+    ) {
+      return true;
+    }
+    const configured = [
+      process.env.APP_PUBLIC_URL || '',
+      process.env.APP_URL || '',
+      ...(process.env.ALLOWED_ORIGINS || '').split(','),
+    ]
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const entry of configured) {
+      try {
+        const allowedUrl = new URL(entry.startsWith('http') ? entry : `https://${entry}`);
+        if (allowedUrl.origin.toLowerCase() === parsed.origin.toLowerCase()) {
+          return true;
+        }
+      } catch {
+        // ignore invalid origin config entry
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function verifyCsrfForCookieMutation(req: Request): boolean {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return true;
+  }
+  // Custom header cannot be sent cross-origin without a CORS preflight approval
+  const xRequestedWith = String(req.headers['x-requested-with'] || '').trim();
+  if (xRequestedWith.toLowerCase() === 'xmlhttprequest') {
+    return true;
+  }
+  const origin = String(req.headers.origin || '').trim();
+  const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  if (origin && hostHeader) {
+    try {
+      const parsedOrigin = new URL(origin);
+      if (parsedOrigin.host.toLowerCase() === hostHeader) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function createAuthRateLimiter(options: { windowMs: number; max: number; keyPrefix: string }) {
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+  return (req: Request, res: Response, next: () => void) => {
+    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    const ip = forwarded || req.ip || req.socket?.remoteAddress || 'unknown';
+    const key = `${options.keyPrefix}:${ip}`;
+    const now = Date.now();
+    const entry = buckets.get(key);
+    if (!entry || entry.resetAt <= now) {
+      buckets.set(key, { count: 1, resetAt: now + options.windowMs });
+      if (buckets.size > 5000) {
+        for (const [k, v] of buckets.entries()) {
+          if (v.resetAt <= now) buckets.delete(k);
+        }
+      }
+      return next();
+    }
+    entry.count += 1;
+    if (entry.count > options.max) {
+      const retrySec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retrySec));
+      return res.status(429).json({
+        success: false,
+        error: `Trop de tentatives. Veuillez réessayer dans ${Math.ceil(retrySec / 60)} minute(s).`,
+      });
+    }
+    return next();
+  };
+}
+
+// Verified member session (accepts Authorization: Bearer token OR HttpOnly lumareel_session cookie).
 async function requireMemberSession(req: Request, res: Response) {
   const bearer = String(req.headers.authorization || '');
-  const token = bearer.startsWith('Bearer ') ? bearer.slice(7).trim() : '';
+  const bearerToken = bearer.startsWith('Bearer ') ? bearer.slice(7).trim() : '';
+  const cookieToken = !bearerToken ? parseCookies(req)[SESSION_COOKIE_NAME] || '' : '';
+  const token = bearerToken || cookieToken;
+  const usedCookie = !bearerToken && Boolean(cookieToken);
+
   if (!token) {
     res.status(401).json({ success: false, error: 'Authentification requise.' });
+    return null;
+  }
+
+  if (usedCookie && !verifyCsrfForCookieMutation(req)) {
+    res.status(403).json({ success: false, error: 'Requête refusée (vérification d’origine).' });
     return null;
   }
 
@@ -208,16 +366,28 @@ async function startServer() {
   );
   app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-  // CORS configuration for cross-environment sync
+  // Explicit CORS allowlist + safe response headers (iframe-compatible: no X-Frame-Options)
   app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*');
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-member-email, x-admin-key');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    const origin = req.headers.origin;
+    if (origin && isOriginAllowed(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-member-email, x-admin-key');
     if (req.method === 'OPTIONS') {
-      return res.sendStatus(200);
+      return res.sendStatus(204);
     }
     next();
   });
+
+  const loginRateLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, keyPrefix: 'login' });
+  const registerRateLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, max: 8, keyPrefix: 'register' });
+  const forgotRateLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, max: 5, keyPrefix: 'forgot' });
+  const resetRateLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, keyPrefix: 'reset' });
 
   // Ensure public/uploads and public/uploads/videos directories exist
   const uploadsDir = path.join(__dirname, 'public', 'uploads');
@@ -676,7 +846,65 @@ async function startServer() {
     }
   });
 
-  app.post('/api/auth/login', async (req: Request, res: Response) => {
+  app.post('/api/auth/email-available', async (req: Request, res: Response) => {
+    try {
+      const rawEmail = String(req.body?.email || '').trim().toLowerCase();
+      const validation = await validateRealEmail(rawEmail, { checkMx: true });
+      if (!validation.valid) {
+        return res.json({
+          success: true,
+          valid: false,
+          available: false,
+          reason: validation.reason || 'invalid',
+          error: validation.error,
+          suggestion: validation.suggestion,
+        });
+      }
+
+      if (db.getUserByEmail(validation.normalizedEmail)) {
+        return res.json({
+          success: true,
+          valid: true,
+          available: false,
+          reason: 'taken',
+          error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
+        });
+      }
+
+      const { url, serviceKey } = getSupabaseServerConfig();
+      if (url && serviceKey) {
+        try {
+          const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data } = await adminClient
+            .from('users')
+            .select('id,email')
+            .ilike('email', validation.normalizedEmail)
+            .limit(1);
+          if (data && data.length > 0) {
+            return res.json({
+              success: true,
+              valid: true,
+              available: false,
+              reason: 'taken',
+              error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
+            });
+          }
+        } catch {
+          // rely on local check if Supabase unreachable
+        }
+      }
+
+      return res.json({
+        success: true,
+        valid: true,
+        available: true,
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.post('/api/auth/login', loginRateLimiter, async (req: Request, res: Response) => {
     try {
       const identifier = String(req.body?.identifier || req.body?.email || req.body?.username || '').trim().toLowerCase();
       const password = String(req.body?.password || '');
@@ -709,6 +937,7 @@ async function startServer() {
           }
         }
 
+        setSessionCookie(res, localToken);
         return res.json({
           success: true,
           user: localResult.user,
@@ -759,6 +988,7 @@ async function startServer() {
                 createdAt: data.user.created_at,
               };
               const localToken = createLocalAuthToken(safeUser);
+              setSessionCookie(res, localToken);
               return res.json({
                 success: true,
                 user: safeUser,
@@ -781,7 +1011,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/auth/register', async (req: Request, res: Response) => {
+  app.post('/api/auth/register', registerRateLimiter, async (req: Request, res: Response) => {
     try {
       const cleanUsername = String(req.body?.username || req.body?.name || '').trim().toLowerCase();
       const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
@@ -794,23 +1024,37 @@ async function startServer() {
           error: 'Nom d’utilisateur invalide : 3 à 20 caractères, lettres minuscules, chiffres ou tirets bas.',
         });
       }
-      if (!AUTH_EMAIL_RE.test(cleanEmail)) {
+
+      // Mode réel strict : vérification syntaxe, domaine, faute Gmail, jetables et enregistrements DNS MX réels
+      const emailCheck = await validateRealEmail(cleanEmail, { checkMx: true });
+      if (!emailCheck.valid) {
         return res.status(400).json({
           success: false,
-          error: 'Veuillez saisir une adresse e-mail valide.',
-        });
-      }
-      if (password.length < 8 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
-        return res.status(400).json({
-          success: false,
-          error: 'Le mot de passe doit contenir au moins 8 caractères, avec une majuscule, une minuscule et un chiffre.',
+          error: emailCheck.error || 'Veuillez saisir une adresse e-mail réelle et valide.',
+          suggestion: emailCheck.suggestion,
+          reason: emailCheck.reason,
         });
       }
 
-      if (db.getUserByEmail(cleanEmail)) {
+      if (
+        password.length < 8 ||
+        !/[a-z]/.test(password) ||
+        !/[A-Z]/.test(password) ||
+        !/[0-9]/.test(password) ||
+        !/[^A-Za-z0-9\s]/.test(password)
+      ) {
+        return res.status(400).json({
+          success: false,
+          error:
+            'Le mot de passe doit contenir au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un caractère spécial.',
+        });
+      }
+
+      // Unicité stricte (exacte + canonique Gmail/alias) : un e-mail déjà utilisé ne peut plus jamais être réutilisé
+      if (db.getUserByEmail(emailCheck.normalizedEmail)) {
         return res.status(409).json({
           success: false,
-          error: 'Un compte existe déjà avec cette adresse e-mail. Veuillez vous connecter.',
+          error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
         });
       }
       if (db.getUserByUsername(cleanUsername)) {
@@ -820,51 +1064,86 @@ async function startServer() {
         });
       }
 
-      const assignedRole = isAdminEmail(cleanEmail) ? 'super_admin' : 'customer';
+      const assignedRole = isAdminEmail(emailCheck.normalizedEmail) ? 'super_admin' : 'customer';
       let supaSession: { access_token: string; refresh_token: string } | undefined;
 
       // Sync with Supabase Auth if service role key is configured
       const { url, anonKey, serviceKey } = getSupabaseServerConfig();
       if (url && serviceKey) {
-        try {
-          const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-          const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
-            email: cleanEmail,
-            password,
-            email_confirm: true,
-            user_metadata: {
-              username: cleanUsername,
-              name: cleanUsername,
-              role: assignedRole,
-              referral_code: referral.length >= 5 ? referral : null,
-            },
+        const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: existingSupaUsers } = await adminClient
+          .from('users')
+          .select('id,email')
+          .limit(500);
+        const canonicalTarget = canonicalizeEmail(emailCheck.normalizedEmail);
+        if (
+          Array.isArray(existingSupaUsers) &&
+          existingSupaUsers.some((row: any) => canonicalizeEmail(String(row?.email || '')) === canonicalTarget)
+        ) {
+          return res.status(409).json({
+            success: false,
+            error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
           });
-          if (!createErr && created?.user) {
-            await adminClient.from('users').upsert(
-              {
-                id: created.user.id,
-                email: cleanEmail,
-                name: cleanUsername,
-                username: cleanUsername,
-                role: assignedRole,
-                email_verified: true,
-                updated_at: new Date().toISOString(),
-              },
-              { onConflict: 'id' }
-            );
-            if (anonKey) {
-              const pubClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
-              const { data: signInData } = await pubClient.auth.signInWithPassword({ email: cleanEmail, password });
-              if (signInData?.session) {
-                supaSession = {
-                  access_token: signInData.session.access_token,
-                  refresh_token: signInData.session.refresh_token,
-                };
-              }
+        }
+
+        const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
+          email: emailCheck.normalizedEmail,
+          password,
+          email_confirm: true,
+          user_metadata: {
+            username: cleanUsername,
+            name: cleanUsername,
+            role: assignedRole,
+            referral_code: referral.length >= 5 ? referral : null,
+          },
+        });
+        if (createErr) {
+          const msg = String(createErr.message || '').toLowerCase();
+          if (
+            createErr.code === '23505' ||
+            msg.includes('already') ||
+            msg.includes('exists') ||
+            msg.includes('registered') ||
+            msg.includes('duplicate')
+          ) {
+            return res.status(409).json({
+              success: false,
+              error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
+            });
+          }
+          if (msg.includes('invalid') || msg.includes('email')) {
+            return res.status(400).json({
+              success: false,
+              error: 'Adresse e-mail refusée par le service d’authentification. Utilisez une adresse e-mail réelle.',
+            });
+          }
+          console.warn('[auth/register] Supabase createUser warning:', createErr.message);
+        } else if (created?.user) {
+          await adminClient.from('users').upsert(
+            {
+              id: created.user.id,
+              email: emailCheck.normalizedEmail,
+              name: cleanUsername,
+              username: cleanUsername,
+              role: assignedRole,
+              email_verified: true,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'id' }
+          );
+          if (anonKey) {
+            const pubClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+            const { data: signInData } = await pubClient.auth.signInWithPassword({
+              email: emailCheck.normalizedEmail,
+              password,
+            });
+            if (signInData?.session) {
+              supaSession = {
+                access_token: signInData.session.access_token,
+                refresh_token: signInData.session.refresh_token,
+              };
             }
           }
-        } catch (supaErr) {
-          console.warn('[auth/register] Supabase sync skipped:', supaErr);
         }
       }
 
@@ -883,6 +1162,23 @@ async function startServer() {
         // non-blocking
       }
 
+      // Journal d'audit en lecture seule : nouvelle inscription
+      db.recordActivityLog({
+        type: 'user_registered',
+        target: safeUser.email,
+        actor: `@${safeUser.username || safeUser.name}`,
+        summary:
+          safeUser.role === 'super_admin'
+            ? `Inscription compte Administrateur (@${safeUser.username || safeUser.name})`
+            : `Inscription nouveau membre (@${safeUser.username || safeUser.name})`,
+        metadata: {
+          userId: safeUser.id,
+          username: safeUser.username || safeUser.name,
+          role: safeUser.role,
+        },
+      });
+
+      setSessionCookie(res, localToken);
       return res.status(201).json({
         success: true,
         user: safeUser,
@@ -893,6 +1189,115 @@ async function startServer() {
       const msg = String(error?.message || 'Erreur lors de la création du compte.');
       const status = msg.includes('déjà utilisé') ? 409 : 500;
       return res.status(status).json({ success: false, error: msg });
+    }
+  });
+
+  app.post('/api/auth/logout', (_req: Request, res: Response) => {
+    clearSessionCookie(res);
+    return res.json({ success: true });
+  });
+
+  app.post('/api/auth/forgot-password', forgotRateLimiter, async (req: Request, res: Response) => {
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      if (!email || !AUTH_EMAIL_RE.test(email)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Veuillez saisir une adresse e-mail valide.',
+        });
+      }
+
+      const reset = db.createPasswordResetCode(email);
+      if (reset) {
+        if (isResendConfigured()) {
+          await sendPasswordResetEmail({
+            to: reset.user.email,
+            username: reset.user.username || reset.user.name,
+            resetCode: reset.code,
+            expiresMinutes: reset.expiresMinutes,
+          });
+        } else {
+          console.warn(`[auth/forgot-password] RESEND_API_KEY manquante — impossible d'envoyer le code par e-mail à ${reset.user.email}.`);
+        }
+      }
+
+      // Réponse générique anti-énumération : ne révèle jamais si un compte existe ou non
+      return res.json({
+        success: true,
+        emailServiceReady: isResendConfigured(),
+        message: isResendConfigured()
+          ? 'Si un compte correspond à cette adresse, un code de réinitialisation à 6 chiffres vient d’être envoyé par e-mail.'
+          : 'Demande enregistrée. Note : le service d’envoi d’e-mails (RESEND_API_KEY) doit être configuré sur le serveur pour expédier le code.',
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message || 'Erreur lors de la demande.' });
+    }
+  });
+
+  app.post('/api/auth/reset-password', resetRateLimiter, async (req: Request, res: Response) => {
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const code = String(req.body?.code || '').trim();
+      const newPassword = String(req.body?.newPassword || req.body?.password || '');
+
+      if (!email || !code || !newPassword) {
+        return res.status(400).json({
+          success: false,
+          error: 'Adresse e-mail, code de vérification et nouveau mot de passe requis.',
+        });
+      }
+
+      if (
+        newPassword.length < 8 ||
+        !/[a-z]/.test(newPassword) ||
+        !/[A-Z]/.test(newPassword) ||
+        !/[0-9]/.test(newPassword) ||
+        !/[^A-Za-z0-9\s]/.test(newPassword)
+      ) {
+        return res.status(400).json({
+          success: false,
+          error:
+            'Le mot de passe doit contenir au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un caractère spécial.',
+        });
+      }
+
+      const result = db.verifyAndResetPassword(email, code, newPassword);
+      if (!result.success || !result.user) {
+        return res.status(400).json({
+          success: false,
+          error: result.error || 'Code de réinitialisation invalide ou expiré.',
+        });
+      }
+
+      // Synchronise également dans Supabase Auth si configuré
+      const { url, serviceKey } = getSupabaseServerConfig();
+      if (url && serviceKey) {
+        try {
+          const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data: listed } = await adminClient.auth.admin.listUsers({ perPage: 200 });
+          const target = listed?.users?.find((u) => (u.email || '').toLowerCase() === result.user!.email.toLowerCase());
+          if (target?.id) {
+            await adminClient.auth.admin.updateUserById(target.id, { password: newPassword });
+          }
+        } catch {
+          // non-blocking mirror
+        }
+      }
+
+      db.recordActivityLog({
+        type: 'password_reset',
+        target: result.user.email,
+        actor: `@${result.user.username || result.user.name}`,
+        summary: `Mot de passe réinitialisé avec succès (@${result.user.username || result.user.name})`,
+        metadata: { userId: result.user.id },
+      });
+
+      return res.json({
+        success: true,
+        message: 'Mot de passe mis à jour. Vous pouvez maintenant vous connecter.',
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message || 'Erreur lors de la réinitialisation.' });
     }
   });
 
@@ -922,6 +1327,73 @@ async function startServer() {
     }
   });
 
+  // Statut de mise en production (Super Administrateur uniquement — aucune valeur de secret exposée)
+  app.get('/api/admin/production-readiness', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const { url, anonKey, serviceKey } = getSupabaseServerConfig();
+    const jekoReady = jekopayService.isConfigured() && jekopayService.hasWebhookSecret();
+    const publicDomain = (
+      process.env.APP_PUBLIC_URL ||
+      process.env.APP_URL ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '')
+    ).trim();
+    const resendReady = isResendConfigured();
+    const sessionSecretFixed = Boolean((process.env.SESSION_SECRET || '').trim());
+
+    const checks = [
+      {
+        id: 'database',
+        label: 'Base de données Cloud (Supabase)',
+        ready: Boolean(url && anonKey && serviceKey),
+        detail:
+          url && anonKey && serviceKey
+            ? 'Connectée (persistance cloud active)'
+            : 'Mode disque local — renseignez VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY et SUPABASE_SERVICE_ROLE_KEY',
+      },
+      {
+        id: 'payments',
+        label: 'Paiements réels (JekoPay)',
+        ready: jekoReady,
+        detail: jekoReady
+          ? 'Clés API et signature webhook configurées'
+          : 'Renseignez JEKOPAY_API_KEY_ID, JEKOPAY_API_KEY_SECRET, JEKOPAY_STORE_ID et JEKOPAY_WEBHOOK_SECRET',
+      },
+      {
+        id: 'emails',
+        label: 'E-mails transactionnels (Resend)',
+        ready: resendReady,
+        detail: resendReady
+          ? `Expéditeur actif : ${getResendFromAddress()}`
+          : 'Renseignez RESEND_API_KEY et RESEND_FROM_EMAIL pour les billets & réinitialisations',
+      },
+      {
+        id: 'domain',
+        label: 'Domaine public (APP_PUBLIC_URL)',
+        ready: Boolean(publicDomain),
+        detail: publicDomain ? publicDomain : 'Renseignez APP_PUBLIC_URL (ex. https://lumareel.co) pour les liens de retour',
+      },
+      {
+        id: 'sessions',
+        label: 'Sessions persistantes & sécurité',
+        ready: true,
+        detail: sessionSecretFixed
+          ? 'Cookies sécurisés + clé de session dédiée + protection anti-abus actifs'
+          : 'Cookies sécurisés + protection anti-abus actifs (clé de session générée automatiquement)',
+      },
+    ];
+
+    const readyCount = checks.filter((c) => c.ready).length;
+    return res.json({
+      success: true,
+      readyCount,
+      totalCount: checks.length,
+      allReady: readyCount === checks.length,
+      usersCount: db.getAllUsers().length,
+      checks,
+    });
+  });
+
   // Suppression de son propre compte par un utilisateur authentifié
   app.delete('/api/auth/account', async (req: Request, res: Response) => {
     const session = await requireMemberSession(req, res);
@@ -941,27 +1413,221 @@ async function startServer() {
     }
   });
 
-  // Administration : Liste des comptes utilisateurs enregistrés
+  // Administration : Liste des comptes utilisateurs enregistrés (avec statut de validité e-mail)
   app.get('/api/admin/users', async (req: Request, res: Response) => {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
-      const users = db.getAllUsers().map((u) => db.sanitizeUser(u));
+      const rawUsers = db.getAllUsers();
+      const users = await Promise.all(
+        rawUsers.map(async (u) => {
+          const check = await validateRealEmail(u.email || '', { checkMx: false });
+          return {
+            ...db.sanitizeUser(u),
+            emailValid: check.valid,
+            emailInvalidReason: check.valid ? undefined : check.error,
+          };
+        })
+      );
       res.json({ success: true, users });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }
   });
 
-  // Administration : Suppression d'un compte utilisateur
+  // Administration : Purge automatique de tous les utilisateurs ayant une adresse e-mail invalide (format, jetable, faute ou domaine sans MX)
+  app.post('/api/admin/users/purge-invalid', async (req: Request, res: Response) => {
+    const adminSession = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!adminSession) return;
+    try {
+      const deletedUsers: Array<{ id: string; email: string; reason: string }> = [];
+      const localUsers = db.getAllUsers();
+
+      for (const u of localUsers) {
+        if (isAdminEmail(u.email)) continue;
+        const check = await validateRealEmail(u.email || '', { checkMx: true });
+        if (!check.valid) {
+          const del = db.deleteUser(u.id);
+          if (del.success) {
+            ecosystemService.deleteMemberByEmail(u.email || '');
+            deletedUsers.push({
+              id: u.id,
+              email: u.email || '',
+              reason: check.error || 'Adresse e-mail invalide',
+            });
+          }
+        }
+      }
+
+      // Nettoyer également les profils membres orphelins dont l'e-mail est invalide
+      for (const memberEmail of ecosystemService.getMemberEmails()) {
+        if (isAdminEmail(memberEmail)) continue;
+        const check = await validateRealEmail(memberEmail, { checkMx: true });
+        if (!check.valid) {
+          ecosystemService.deleteMemberByEmail(memberEmail);
+          if (!deletedUsers.some((d) => d.email.toLowerCase() === memberEmail.toLowerCase())) {
+            deletedUsers.push({
+              id: `profile:${memberEmail}`,
+              email: memberEmail,
+              reason: check.error || 'Adresse e-mail invalide',
+            });
+          }
+        }
+      }
+
+      // Si Supabase serviceKey est configuré, supprimer aussi les comptes à e-mail invalide dans Supabase
+      const { url, serviceKey } = getSupabaseServerConfig();
+      if (url && serviceKey) {
+        try {
+          const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data: authList } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
+          for (const au of authList?.users || []) {
+            if (isAdminEmail(au.email)) continue;
+            const check = await validateRealEmail(au.email || '', { checkMx: true });
+            if (!check.valid) {
+              try {
+                await adminClient.auth.admin.deleteUser(au.id);
+              } catch {
+                // ignore individual Supabase Auth delete failure
+              }
+              try {
+                await adminClient.from('users').delete().eq('id', au.id);
+              } catch {
+                // ignore individual Supabase profile delete failure
+              }
+              if (!deletedUsers.some((d) => d.email.toLowerCase() === (au.email || '').toLowerCase())) {
+                deletedUsers.push({
+                  id: au.id,
+                  email: au.email || '',
+                  reason: check.error || 'Adresse e-mail invalide',
+                });
+              }
+            }
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+
+      if (deletedUsers.length > 0) {
+        db.recordActivityLog({
+          type: 'users_purged_invalid',
+          target: `${deletedUsers.length} compte(s) invalide(s)`,
+          actor: adminSession.user.email || 'Administrateur',
+          summary: `Purge de ${deletedUsers.length} compte(s) à e-mail invalide (${deletedUsers.slice(0, 3).map((d) => d.email).join(', ')}${deletedUsers.length > 3 ? '…' : ''})`,
+          metadata: {
+            deletedCount: deletedUsers.length,
+          },
+        });
+      }
+
+      res.json({
+        success: true,
+        deletedCount: deletedUsers.length,
+        deletedUsers,
+        message:
+          deletedUsers.length > 0
+            ? `${deletedUsers.length} utilisateur(s) avec e-mail invalide supprimé(s).`
+            : 'Aucun utilisateur avec e-mail invalide détecté.',
+      });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  // Administration : Suppression manuelle d'un compte utilisateur
   app.delete('/api/admin/users/:id', async (req: Request, res: Response) => {
-    if(!await requireMemberAdmin(req,res,['super_admin']))return;
+    const adminSession = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!adminSession) return;
     try {
       const { id } = req.params;
+      const targetUser = db.getAllUsers().find((u) => u.id === id || u.email === id.toLowerCase());
       const result = db.deleteUser(id);
       if (!result.success) {
         return res.status(400).json(result);
       }
+      if (result.deletedEmail) {
+        ecosystemService.deleteMemberByEmail(result.deletedEmail);
+      }
+      db.recordActivityLog({
+        type: 'user_deleted',
+        target: result.deletedEmail || id,
+        actor: adminSession.user.email || 'Administrateur',
+        summary: `Suppression manuelle du compte ${targetUser?.username ? `@${targetUser.username} (${result.deletedEmail})` : result.deletedEmail || id}`,
+        metadata: {
+          deletedUserId: id,
+          deletedEmail: result.deletedEmail,
+        },
+      });
       res.json({ success: true, message: 'Utilisateur supprimé.' });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  // Administration : Purge de tous les autres utilisateurs (hors administrateur principal)
+  app.delete('/api/admin/users', async (req: Request, res: Response) => {
+    const adminSession = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!adminSession) return;
+    try {
+      const purged = db.deleteAllNonAdminUsers();
+      const adminEmails = db.getAllUsers().filter((u) => isAdminEmail(u.email)).map((u) => u.email);
+      ecosystemService.purgeNonAdminMembers(adminEmails);
+
+      // Si Supabase serviceKey est configuré, supprimer aussi les comptes non-admin dans Supabase
+      const { url, serviceKey } = getSupabaseServerConfig();
+      if (url && serviceKey) {
+        try {
+          const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data: authList } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
+          for (const au of authList?.users || []) {
+            if (!isAdminEmail(au.email)) {
+              try {
+                await adminClient.auth.admin.deleteUser(au.id);
+              } catch {
+                // ignore individual Supabase Auth delete failure
+              }
+              try {
+                await adminClient.from('users').delete().eq('id', au.id);
+              } catch {
+                // ignore individual Supabase profile delete failure
+              }
+            }
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+
+      if (purged.deletedCount > 0) {
+        db.recordActivityLog({
+          type: 'users_purged',
+          target: `${purged.deletedCount} compte(s)`,
+          actor: adminSession.user.email || 'Administrateur',
+          summary: `Suppression groupée de ${purged.deletedCount} compte(s) non-administrateur(s)`,
+          metadata: {
+            deletedCount: purged.deletedCount,
+          },
+        });
+      }
+
+      res.json({
+        success: true,
+        deletedCount: purged.deletedCount,
+        message: `${purged.deletedCount} autre(s) utilisateur(s) supprimé(s).`,
+      });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  // Administration : Journal d'activité critique en lecture seule (inscriptions, achats billets, suppressions)
+  app.get('/api/admin/activity-logs', async (req: Request, res: Response) => {
+    if (!await requireMemberAdmin(req, res, ['super_admin'])) return;
+    try {
+      const type = typeof req.query.type === 'string' ? req.query.type : 'all';
+      const limit = Number(req.query.limit || 200);
+      const logs = db.getActivityLogs({ type, limit });
+      res.json({ success: true, readOnly: true, logs });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }
@@ -1634,6 +2300,7 @@ async function startServer() {
           eventVenue: result.newTicket.eventVenue,
           categoryName: result.newTicket.categoryName,
           serialNumber: result.newTicket.serialNumber,
+          ticketToken: result.newTicket.token,
         });
       }
 
@@ -2853,6 +3520,28 @@ async function startServer() {
     try {
       const emails = db.getEmails();
       res.json({ success: true, emails });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  // Paramètres publics non sensibles pour synchronisation temps réel Administration -> App Publique
+  app.get('/api/settings/public', (_req: Request, res: Response) => {
+    try {
+      const settings = db.getSettings();
+      res.json({
+        success: true,
+        settings: {
+          platformName: settings.platformName || 'LUMARÉEL',
+          tagline: settings.tagline || 'CO.',
+          logoMonogram: settings.logoMonogram || 'LR',
+          logoUrl: settings.logoUrl || '',
+          currency: settings.currency || 'FCFA',
+          infoline: settings.infoline || '+225 01 53 508 210',
+          githubRepoUrl: settings.githubRepoUrl || '',
+          socialLinks: settings.socialLinks || {},
+        },
+      });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }

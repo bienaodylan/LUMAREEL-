@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { User, ConcertEvent, Order, Ticket, ArchiveProduction, PlatformSettings } from '../types';
-import { INITIAL_EVENTS, INITIAL_ORDERS, INITIAL_ARCHIVES } from '../data/initialData';
+import { User, ConcertEvent, Order, Ticket, ArchiveProduction, PlatformSettings, NewsArticle } from '../types';
+import { INITIAL_EVENTS, INITIAL_ORDERS, INITIAL_ARCHIVES, INITIAL_NEWS } from '../data/initialData';
+import type { DiscoverDetailPayload } from '../utils/discoverCatalog';
 import { convertToYouTubeEmbed } from '../utils/mediaUtils';
 import { supabase, isSupabaseConfigured, configureSupabase, testSupabaseConnection } from '../lib/supabaseClient';
 import {
@@ -21,6 +22,10 @@ export type PageView =
   | 'splash'
   | 'home'
   | 'discover'
+  | 'explore'
+  | 'discover_detail'
+  | 'privileged_access'
+  | 'lumareel_tv'
   | 'event_detail'
   | 'client_space'
   | 'profile'
@@ -39,6 +44,7 @@ export type PageView =
   | 'contact'
   | 'about'
   | 'partners'
+  | 'archive'
   | 'archives'
   | 'news';
 
@@ -56,6 +62,15 @@ interface AppContextType {
   setCurrentUser: (user: User | null) => void;
   selectedEventSlug: string | null;
   setSelectedEventSlug: (slug: string | null) => void;
+  selectedArchiveId: string | null;
+  setSelectedArchiveId: (id: string | null) => void;
+  selectedMediaId: string | null;
+  setSelectedMediaId: (id: string | null) => void;
+  selectedMemoryAlbumId: string | null;
+  setSelectedMemoryAlbumId: (id: string | null) => void;
+  selectedDiscoverItem: DiscoverDetailPayload | null;
+  setSelectedDiscoverItem: (item: DiscoverDetailPayload | null) => void;
+  news: NewsArticle[];
   events: ConcertEvent[];
   featuredEvent: ConcertEvent | null;
   saveEvent: (event: ConcertEvent) => Promise<void>;
@@ -321,6 +336,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const canGoBack = currentPage !== 'home' && currentPage !== 'discover' && currentPage !== 'splash';
 
   const [selectedEventSlug, setSelectedEventSlug] = useState<string | null>(null);
+  const [selectedArchiveId, setSelectedArchiveId] = useState<string | null>(null);
+  const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
+  const [selectedMemoryAlbumId, setSelectedMemoryAlbumId] = useState<string | null>(null);
+  const [selectedDiscoverItem, setSelectedDiscoverItem] = useState<DiscoverDetailPayload | null>(null);
+  const [news] = useState<NewsArticle[]>(INITIAL_NEWS);
 
   // Storage keys pour persistance indestructible (résout le problème d'images qui quittent)
   const STORAGE_KEYS = {
@@ -584,14 +604,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     const clearStaleLocalUser = () => {
-      // Do not clear an active Express local authenticated session
+      // Do not clear if an active Express session token or HttpOnly cookie is present
       if (getLocalAuthToken()) return;
-      setCurrentUserState(null);
-      try {
-        localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-      } catch {
-        /* ignore */
-      }
+      void fetch('/api/auth/me', {
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active) return;
+          if (data?.success && data.user?.email) {
+            setCurrentUserState(data.user);
+            writeLocal(STORAGE_KEYS.CURRENT_USER, data.user);
+            return;
+          }
+          setCurrentUserState(null);
+          try {
+            localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+          } catch {
+            /* ignore */
+          }
+        })
+        .catch(() => {
+          if (!active) return;
+          setCurrentUserState(null);
+          try {
+            localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+          } catch {
+            /* ignore */
+          }
+        });
     };
 
     // Listen for OAuth popup callback bridge messages (/auth/callback)
@@ -633,6 +675,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  // Hydratation fiable de la session serveur (cookie HttpOnly persistant après rechargement F5)
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const headers = await getAuthHeaders();
+        const res = await fetch('/api/auth/me', {
+          credentials: 'include',
+          headers,
+          cache: 'no-store',
+        });
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (data?.success && data.user?.email) {
+            const hydrated: User = {
+              id: data.user.id,
+              email: String(data.user.email).toLowerCase(),
+              name: data.user.name || data.user.username || String(data.user.email).split('@')[0],
+              username: data.user.username || data.user.name,
+              role:
+                String(data.user.email).toLowerCase() === 'bienaodylan428@gmail.com'
+                  ? 'super_admin'
+                  : data.user.role || 'customer',
+              emailVerified: Boolean(data.user.emailVerified ?? true),
+              createdAt: data.user.createdAt || new Date().toISOString(),
+            };
+            setCurrentUserState(hydrated);
+            writeLocal(STORAGE_KEYS.CURRENT_USER, hydrated);
+          }
+        } else if (res.status === 401 && !isSupabaseConfigured) {
+          setLocalAuthToken(null);
+          setCurrentUserState(null);
+          try {
+            localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+          } catch {
+            /* ignore */
+          }
+        }
+      } catch {
+        // Keep current state offline/transient error
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const setCurrentUser = (user: User | null) => {
     setCurrentUserState(user);
     if (user) {
@@ -645,6 +735,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           supabase.auth.signOut().catch(() => {});
         }
       } catch {}
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      }).catch(() => {});
     }
   };
 
@@ -691,8 +786,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const fetchTask = async () => {
       setIsLoadingEvents(true);
       try {
+        // 1. Source prioritaire : API Express (base synchronisée en direct avec l'Administration)
+        const loadedFromBackend = await fetchEventsFromBackend();
+        if (loadedFromBackend) {
+          setCloudSyncError(null);
+          return;
+        }
+
+        // 2. Fallback Supabase si l'API Express est indisponible
         if (isSupabaseConfigured) {
-          // Requête directe PostgreSQL haute performance via le Connection Pooler Supabase
           const { data, error } = await supabase
             .from('events')
             .select('*')
@@ -701,28 +803,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (error) {
             console.warn('[Supabase] Erreur lecture events:', error.message);
             setCloudSyncError(`Supabase: ${error.message}`);
-            // Fallback vers l'API Express si configurée
-            await fetchEventsFromBackend();
-          } else if (data && data.length > 0) {
+          } else if (data) {
             const mapped = data.map(mapDbRowToEvent);
             setEvents(mapped);
-            const feat = mapped.find((e) => e.isFeatured) || mapped[0];
+            writeLocal(STORAGE_KEYS.EVENTS, mapped);
+            const feat = mapped.find((e) => e.isFeatured && e.status === 'published') || mapped.find((e) => e.status === 'published') || mapped[0];
             setFeaturedEvent(feat || null);
             cacheTimestamps.current.events = Date.now();
             setIsCloudDbActive(true);
             setCloudSyncError(null);
-          } else {
-            // La base Cloud est la source de vérité, même lorsqu'elle ne contient aucun événement.
-            setEvents([]);
-            setFeaturedEvent(null);
-            writeLocal(STORAGE_KEYS.EVENTS, []);
-            cacheTimestamps.current.events = Date.now();
-            setIsCloudDbActive(true);
-            setCloudSyncError(null);
           }
-        } else {
-          // Supabase non configuré pour le moment : requête l'API Express
-          await fetchEventsFromBackend();
         }
       } catch (err: any) {
         console.warn('[Events] Erreur réseau:', err.message);
@@ -736,21 +826,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return inFlightPromises.current.events;
   }, [events.length]);
 
-  const fetchEventsFromBackend = async () => {
+  const fetchEventsFromBackend = async (): Promise<boolean> => {
     try {
-      const res = await fetch('/api/events');
-      if (!res.ok) return;
+      const res = await fetch('/api/events?all=true', { cache: 'no-store' });
+      if (!res.ok) return false;
       const data = await res.json();
       if (data.success && Array.isArray(data.events)) {
-        // Ne jamais fusionner avec le cache local : les données serveur font autorité.
         const serverEvents = data.events as ConcertEvent[];
         setEvents(serverEvents);
         writeLocal(STORAGE_KEYS.EVENTS, serverEvents);
-        const feat = serverEvents.find((e) => e.isFeatured && e.status === 'published') || serverEvents.find((e) => e.status === 'published');
+        const feat =
+          serverEvents.find((e) => e.isFeatured && e.status === 'published') ||
+          serverEvents.find((e) => e.status === 'published') ||
+          serverEvents[0];
         setFeaturedEvent(feat || null);
         cacheTimestamps.current.events = Date.now();
+        return true;
       }
-    } catch {}
+      return false;
+    } catch {
+      return false;
+    }
   };
 
   const seedInitialEventsToSupabase = async () => {
@@ -777,31 +873,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       let confirmedEvent: ConcertEvent | null = null;
 
+      // 1. Persistance prioritaire sur le serveur Express (source partagée Administration <-> App publique)
+      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      const response = await fetch(`/api/events/${encodeURIComponent(updatedEvent.id)}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: authHeaders,
+        body: JSON.stringify(updatedEvent),
+      });
+      if (response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        confirmedEvent = (payload?.event as ConcertEvent) || updatedEvent;
+      } else if (!isSupabaseConfigured) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload?.error || `API événements : HTTP ${response.status}`);
+      }
+
+      // 2. Miroir optionnel vers Supabase (non bloquant si Express a confirmé)
       if (isSupabaseConfigured) {
-        const dbRow = mapEventToDbRow(updatedEvent);
-        const { data, error } = await supabase
-          .from('events')
-          .upsert(dbRow, { onConflict: 'id' })
-          .select('*')
-          .single();
-        if (!error && data) {
-          confirmedEvent = mapDbRowToEvent(data);
+        try {
+          const dbRow = mapEventToDbRow(confirmedEvent || updatedEvent);
+          const { data, error } = await supabase
+            .from('events')
+            .upsert(dbRow, { onConflict: 'id' })
+            .select('*')
+            .single();
+          if (!error && data && !confirmedEvent) {
+            confirmedEvent = mapDbRowToEvent(data);
+          }
+        } catch {
+          // non-blocking mirror
         }
       }
 
       if (!confirmedEvent) {
-        const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
-        const response = await fetch(`/api/events/${updatedEvent.id}`, {
-          method: 'PUT',
-          headers: authHeaders,
-          body: JSON.stringify(updatedEvent),
-        });
-        if (!response.ok) {
-          const payload = await response.json().catch(() => ({}));
-          throw new Error(payload?.error || `API événements : HTTP ${response.status}`);
-        }
         const payload = await response.json().catch(() => ({}));
-        confirmedEvent = (payload?.event as ConcertEvent) || updatedEvent;
+        throw new Error(payload?.error || `API événements : HTTP ${response.status}`);
       }
 
       const next = previousEvents.some((event) => event.id === confirmedEvent!.id)
@@ -813,7 +920,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         confirmedEvent.isFeatured
           ? confirmedEvent
           : previousFeatured?.id === confirmedEvent.id
-            ? next.find((event) => event.isFeatured) || null
+            ? next.find((event) => event.isFeatured && event.status === 'published') || next.find((event) => event.status === 'published') || null
             : previousFeatured
       );
       setCloudSyncError(null);
@@ -831,27 +938,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteEvent = async (eventId: string) => {
     const previousEvents = events;
-    let deletedInSupabase = false;
+    const authHeaders = await getAuthHeaders();
+    const response = await fetch(`/api/events/${encodeURIComponent(eventId)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: authHeaders,
+    });
+    let deleted = response.ok;
+
     if (isSupabaseConfigured) {
-      const { error } = await supabase.from('events').delete().eq('id', eventId);
-      if (!error) deletedInSupabase = true;
-    }
-    if (!deletedInSupabase) {
-      const authHeaders = await getAuthHeaders();
-      const response = await fetch(`/api/events/${eventId}`, {
-        method: 'DELETE',
-        headers: authHeaders,
-      });
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        throw new Error(payload?.error || `API événements : HTTP ${response.status}`);
+      try {
+        const { error } = await supabase.from('events').delete().eq('id', eventId);
+        if (!error) deleted = true;
+      } catch {
+        // non-blocking mirror
       }
     }
+
+    if (!deleted) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload?.error || `API événements : HTTP ${response.status}`);
+    }
+
     const next = previousEvents.filter((event) => event.id !== eventId);
     setEvents(next);
     writeLocal(STORAGE_KEYS.EVENTS, next);
     if (featuredEvent?.id === eventId) setFeaturedEvent(next.find((event) => event.isFeatured) || next[0] || null);
-    cacheTimestamps.current.events = 0;
+    cacheTimestamps.current.events = Date.now();
     notifyCrossTabSync('events');
   };
 
@@ -871,6 +984,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const task = async () => {
       try {
+        // 1. Source prioritaire : API Express (synchronisée en direct avec l'Administration)
+        const loadedFromBackend = await fetchArchivesFromBackend();
+        if (loadedFromBackend) return;
+
+        // 2. Fallback Supabase
         if (isSupabaseConfigured) {
           const { data, error } = await supabase
             .from('archives')
@@ -880,17 +998,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (error) {
             console.warn('[Supabase] Erreur lecture archives:', error.message);
             setCloudSyncError(`Supabase archives: ${error.message}`);
-            throw new Error(error.message);
+            return;
           }
 
-          // Supabase est la source de vérité, y compris si la liste est vide.
           const mappedArchives = (data || []).map(mapDbRowToArchive);
           setArchives(mappedArchives);
           writeLocal(STORAGE_KEYS.ARCHIVES, mappedArchives);
           cacheTimestamps.current.archives = Date.now();
           setIsCloudDbActive(true);
-        } else {
-          await fetchArchivesFromBackend();
         }
       } catch (err) {
         console.warn('[Archives] Fetch error:', err);
@@ -903,16 +1018,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return inFlightPromises.current.archives;
   }, [archives.length]);
 
-  const fetchArchivesFromBackend = async () => {
+  const fetchArchivesFromBackend = async (): Promise<boolean> => {
     try {
-      const res = await fetch('/api/archives');
-      if (!res.ok) return;
+      const res = await fetch('/api/archives?all=true', { cache: 'no-store' });
+      if (!res.ok) return false;
       const data = await res.json();
-      if (data.success && data.archives && data.archives.length > 0) {
+      if (data.success && Array.isArray(data.archives)) {
         setArchives(data.archives);
+        writeLocal(STORAGE_KEYS.ARCHIVES, data.archives);
         cacheTimestamps.current.archives = Date.now();
+        return true;
       }
-    } catch {}
+      return false;
+    } catch {
+      return false;
+    }
   };
 
   const saveArchive = async (archiveData: Partial<ArchiveProduction> & { title: string; coverImage: string }) => {
@@ -943,43 +1063,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     cacheTimestamps.current.archives = 0;
 
     try {
-      if (isSupabaseConfigured) {
-        const row = mapArchiveToDbRow(newArchive);
-        const { data, error } = await supabase
-          .from('archives')
-          .upsert(row, { onConflict: 'id' })
-          .select('*')
-          .single();
-
-        if (error) throw new Error(error.message);
-        const confirmed = mapDbRowToArchive(data);
-        setArchives((prev) => {
-          const next = [confirmed, ...prev.filter((a) => a.id !== confirmed.id)];
-          writeLocal(STORAGE_KEYS.ARCHIVES, next);
-          return next;
-        });
-        setCloudSyncError(null);
-        setIsCloudDbActive(true);
-        showToast('Archive enregistrée et confirmée dans Supabase.', 'success');
-      } else {
-        const response = await fetch('/api/archives', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newArchive),
-        });
-        if (!response.ok) throw new Error(`API archives : HTTP ${response.status}`);
-        const data = await response.json();
-        if (data.success === false) throw new Error(data.error || 'Échec de sauvegarde de l’archive.');
-        setArchives((prev) => {
-          const next = [newArchive, ...prev.filter((a) => a.id !== id)];
-          writeLocal(STORAGE_KEYS.ARCHIVES, next);
-          return next;
-        });
-        showToast('Archive enregistrée.', 'success');
+      let confirmedArchive: ArchiveProduction | null = null;
+      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      const response = await fetch('/api/archives', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders,
+        body: JSON.stringify(newArchive),
+      });
+      if (response.ok) {
+        const data = await response.json().catch(() => ({}));
+        if (data.success !== false) {
+          confirmedArchive = (data.archive as ArchiveProduction) || newArchive;
+        }
       }
 
+      if (isSupabaseConfigured) {
+        try {
+          const row = mapArchiveToDbRow(confirmedArchive || newArchive);
+          const { data, error } = await supabase
+            .from('archives')
+            .upsert(row, { onConflict: 'id' })
+            .select('*')
+            .single();
+          if (!error && data && !confirmedArchive) {
+            confirmedArchive = mapDbRowToArchive(data);
+          }
+        } catch {
+          // non-blocking mirror
+        }
+      }
+
+      if (!confirmedArchive) {
+        const errPayload = await response.json().catch(() => ({}));
+        throw new Error(errPayload?.error || `API archives : HTTP ${response.status}`);
+      }
+
+      setArchives((prev) => {
+        const next = [confirmedArchive!, ...prev.filter((a) => a.id !== confirmedArchive!.id)];
+        writeLocal(STORAGE_KEYS.ARCHIVES, next);
+        return next;
+      });
+      setCloudSyncError(null);
+      showToast('Archive enregistrée et synchronisée.', 'success');
       cacheTimestamps.current.archives = Date.now();
-      notifyCrossTabSync();
+      notifyCrossTabSync('archives');
     } catch (err: any) {
       setArchives(previousArchives);
       writeLocal(STORAGE_KEYS.ARCHIVES, previousArchives);
@@ -995,15 +1123,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     cacheTimestamps.current.archives = 0;
 
     try {
+      const authHeaders = await getAuthHeaders();
+      const response = await fetch(`/api/archives/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: authHeaders,
+      });
+      let deleted = response.ok;
+
       if (isSupabaseConfigured) {
-        const { error } = await supabase.from('archives').delete().eq('id', id);
-        if (error) throw new Error(error.message);
-        setCloudSyncError(null);
-        showToast('Archive supprimée de Supabase.', 'success');
-      } else {
-        const response = await fetch(`/api/archives/${id}`, { method: 'DELETE' });
-        if (!response.ok) throw new Error(`API archives : HTTP ${response.status}`);
-        showToast('Archive supprimée.', 'success');
+        try {
+          const { error } = await supabase.from('archives').delete().eq('id', id);
+          if (!error) deleted = true;
+        } catch {
+          // non-blocking mirror
+        }
+      }
+
+      if (!deleted) {
+        const errPayload = await response.json().catch(() => ({}));
+        throw new Error(errPayload?.error || `API archives : HTTP ${response.status}`);
       }
 
       setArchives((prev) => {
@@ -1011,8 +1150,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         writeLocal(STORAGE_KEYS.ARCHIVES, next);
         return next;
       });
+      showToast('Archive supprimée.', 'success');
       cacheTimestamps.current.archives = Date.now();
-      notifyCrossTabSync();
+      notifyCrossTabSync('archives');
     } catch (err: any) {
       setArchives(previousArchives);
       writeLocal(STORAGE_KEYS.ARCHIVES, previousArchives);
@@ -1253,6 +1393,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const task = async () => {
       try {
+        // 1. Source prioritaire : API publique Express (reflète immédiatement les réglages Admin)
+        const loadedFromBackend = await fetchSettingsFromBackend();
+        if (loadedFromBackend) return;
+
+        // 2. Fallback Supabase
         if (isSupabaseConfigured) {
           const { data, error } = await supabase
             .from('platform_settings')
@@ -1273,11 +1418,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               socialLinks: data.social_links || {},
             });
             cacheTimestamps.current.settings = Date.now();
-          } else {
-            await fetchSettingsFromBackend();
           }
-        } else {
-          await fetchSettingsFromBackend();
         }
       } catch (e) {
         console.warn('[Settings] Fetch error:', e);
@@ -1290,22 +1431,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return inFlightPromises.current.settings;
   }, []);
 
-  const fetchSettingsFromBackend = async () => {
+  const fetchSettingsFromBackend = async (): Promise<boolean> => {
     try {
-      const res = await fetch('/api/admin/settings');
-      if (!res.ok) return;
+      const res = await fetch('/api/settings/public', { cache: 'no-store' });
+      if (!res.ok) return false;
       const data = await res.json();
       if (data.success && data.settings) {
-        setPlatformSettings((prev) => ({ ...prev, ...data.settings }));
+        setPlatformSettings((prev) => {
+          const merged = { ...prev, ...data.settings };
+          writeLocal(STORAGE_KEYS.SETTINGS, merged);
+          return merged;
+        });
         cacheTimestamps.current.settings = Date.now();
-
-        // Si des identifiants Supabase sont trouvés dans les paramètres, les configurer automatiquement
-        if (data.settings.supabaseUrl && data.settings.supabaseAnonKey && !isSupabaseConfigured) {
-          configureSupabase(data.settings.supabaseUrl, data.settings.supabaseAnonKey);
-          setIsCloudDbActive(true);
-        }
+        return true;
       }
-    } catch {}
+      return false;
+    } catch {
+      return false;
+    }
   };
 
   const updatePlatformSettings = async (newSettings: Partial<PlatformSettings>) => {
@@ -1316,18 +1459,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPlatformSettings(mergedSettings);
     writeLocal(STORAGE_KEYS.SETTINGS, mergedSettings);
 
-    // 2. Sauvegarde sur le serveur Node.js et disque data/settings.json
+    // 2. Sauvegarde authentifiée sur le serveur Express et disque data/settings.json
     try {
-      await fetch('/api/admin/settings', {
+      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/settings', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: authHeaders,
         body: JSON.stringify(mergedSettings),
       });
+      if (!res.ok) {
+        const errPayload = await res.json().catch(() => ({}));
+        console.warn('[Settings Disk Save Warning]', errPayload?.error || res.status);
+      }
     } catch (serverErr) {
       console.warn('[Settings Disk Save Warning]', serverErr);
     }
 
-    // 3. Synchronisation optionnelle avec la base de données Supabase
+    // 3. Synchronisation optionnelle avec Supabase
     if (isSupabaseConfigured) {
       try {
         const dbRow: any = {
@@ -1351,7 +1500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     cacheTimestamps.current.settings = Date.now();
-    notifyCrossTabSync();
+    notifyCrossTabSync('settings');
   };
 
   // Connexion directe à Supabase en 1 clic
@@ -1484,6 +1633,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCurrentUser,
         selectedEventSlug,
         setSelectedEventSlug,
+        selectedArchiveId,
+        setSelectedArchiveId,
+        selectedMediaId,
+        setSelectedMediaId,
+        selectedMemoryAlbumId,
+        setSelectedMemoryAlbumId,
+        selectedDiscoverItem,
+        setSelectedDiscoverItem,
+        news,
         events,
         featuredEvent,
         saveEvent,

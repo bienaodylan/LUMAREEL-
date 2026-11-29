@@ -800,3 +800,22 @@ export interface UnifiedAccessScanResult {
   operatorId: string;
   flaggedAnomaly?: boolean;
 }
+
+export type AdminActivityLogType =
+  | 'user_registered'
+  | 'ticket_purchased'
+  | 'user_deleted'
+  | 'users_purged'
+  | 'users_purged_invalid'
+  | 'password_reset';
+
+export interface AdminActivityLog {
+  id: string;
+  type: AdminActivityLogType;
+  timestamp: string;
+  target: string;
+  actor?: string;
+  summary: string;
+  metadata?: Record<string, string | number | boolean | undefined>;
+}
+

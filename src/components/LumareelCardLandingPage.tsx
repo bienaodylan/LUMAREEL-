@@ -912,16 +912,35 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
 
   useEffect(() => {
     let active = true;
-    fetch('/api/cms/public')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data?.blackCard) {
-          setCmsConfig(data.blackCard);
-        }
-      })
-      .catch(() => {});
+    const loadBlackCardCms = () => {
+      fetch('/api/cms/public', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (active && data?.blackCard) {
+            setCmsConfig(data.blackCard);
+          }
+        })
+        .catch(() => {});
+    };
+    loadBlackCardCms();
+    const onSync = () => loadBlackCardCms();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadBlackCardCms();
+    };
+    window.addEventListener('lumareel-store-sync', onSync);
+    document.addEventListener('visibilitychange', onVisible);
+    let bc: BroadcastChannel | null = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        bc = new BroadcastChannel('lumareel_live_sync');
+        bc.onmessage = () => loadBlackCardCms();
+      }
+    } catch {}
     return () => {
       active = false;
+      window.removeEventListener('lumareel-store-sync', onSync);
+      document.removeEventListener('visibilitychange', onVisible);
+      if (bc) bc.close();
     };
   }, []);
 

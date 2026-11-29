@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ConcertEvent, Order, AdminStats } from '../../../types';
+import { apiFetchJson } from '../../../lib/apiClient';
 import { 
   TrendingUp, 
   Ticket, 
@@ -12,8 +13,25 @@ import {
   CheckCircle2, 
   Clock, 
   Plus, 
+  RefreshCw,
+  ShieldCheck,
   Sparkles 
 } from 'lucide-react';
+
+interface ProductionReadinessCheck {
+  id: string;
+  label: string;
+  ready: boolean;
+  detail: string;
+}
+
+interface ProductionReadinessReport {
+  readyCount: number;
+  totalCount: number;
+  allReady: boolean;
+  usersCount: number;
+  checks: ProductionReadinessCheck[];
+}
 
 interface AdminOverviewViewProps {
   events: ConcertEvent[];
@@ -32,6 +50,35 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
   onNavigateSection,
   onCreateEvent,
 }) => {
+  const [readiness, setReadiness] = useState<ProductionReadinessReport | null>(null);
+  const [loadingReadiness, setLoadingReadiness] = useState(false);
+
+  const loadReadiness = useCallback(async () => {
+    setLoadingReadiness(true);
+    try {
+      const data = await apiFetchJson<ProductionReadinessReport & { success: boolean }>(
+        '/api/admin/production-readiness'
+      );
+      if (data?.success && Array.isArray(data.checks)) {
+        setReadiness({
+          readyCount: data.readyCount,
+          totalCount: data.totalCount,
+          allReady: data.allReady,
+          usersCount: data.usersCount,
+          checks: data.checks,
+        });
+      }
+    } catch {
+      // Non-blocking if non-super-admin or offline
+    } finally {
+      setLoadingReadiness(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadReadiness();
+  }, [loadReadiness]);
+
   // Calculations based strictly on actual data
   const totalRevenue = events.reduce((acc, evt) => {
     return acc + (evt.categories || []).reduce((catAcc, cat) => catAcc + (cat.sold * cat.price), 0);
@@ -346,6 +393,71 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
         </div>
 
       </div>
+
+      {/* Statut Mise en Production (Services externes & sécurité serveur) */}
+      {readiness && (
+        <div className="bg-[#0c0c0c] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
+                  readiness.allReady
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                }`}
+              >
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-xs font-agrandir-extrabold text-white uppercase tracking-wider">
+                  STATUT MISE EN PRODUCTION ({readiness.readyCount}/{readiness.totalCount})
+                </h2>
+                <p className="text-[11px] text-[#888]">
+                  {readiness.allReady
+                    ? 'Tous les services externes et protections serveur sont opérationnels.'
+                    : 'Complétez les clés restantes dans les variables d’environnement pour activer tous les services réels.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadReadiness()}
+              disabled={loadingReadiness}
+              className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white font-agrandir-semibold flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingReadiness ? 'animate-spin' : ''}`} />
+              <span>Actualiser</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {readiness.checks.map((item) => (
+              <div
+                key={item.id}
+                className={`p-3.5 rounded-2xl border ${
+                  item.ready
+                    ? 'bg-emerald-500/[0.06] border-emerald-500/20'
+                    : 'bg-amber-500/[0.06] border-amber-500/20'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-xs font-agrandir-bold text-white">{item.label}</span>
+                  <span
+                    className={`text-[10px] font-agrandir-extrabold uppercase px-2 py-0.5 rounded-full ${
+                      item.ready
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-amber-500/20 text-amber-300'
+                    }`}
+                  >
+                    {item.ready ? 'Actif' : 'À configurer'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#999] leading-relaxed">{item.detail}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
     </div>
   );

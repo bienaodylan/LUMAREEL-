@@ -937,6 +937,63 @@ class EcosystemService {
     return profile;
   }
 
+  public deleteMemberByEmail(email: string): void {
+    const clean = normalizeEmail(email);
+    if (!clean) return;
+    this.store.memberProfiles = this.store.memberProfiles.filter(
+      (p) => normalizeEmail(p.email) !== clean && normalizeEmail(p.userKey) !== clean
+    );
+    this.store.loyaltyTransactions = this.store.loyaltyTransactions.filter(
+      (t) => normalizeEmail(t.userEmail) !== clean && normalizeEmail(t.userKey) !== clean
+    );
+    this.store.loyaltyReferrals = this.store.loyaltyReferrals.filter(
+      (r) =>
+        normalizeEmail(r.referrerEmail) !== clean &&
+        normalizeEmail(r.refereeEmail) !== clean
+    );
+    this.store.loyaltyRedemptions = this.store.loyaltyRedemptions.filter(
+      (r) => normalizeEmail(r.userEmail) !== clean && normalizeEmail(r.userKey) !== clean
+    );
+    this.store.notifications = this.store.notifications.filter(
+      (n) => normalizeEmail(n.userEmail) !== clean && normalizeEmail(n.userKey) !== clean
+    );
+    this.persist();
+  }
+
+  public purgeNonAdminMembers(keepEmails: string[]): number {
+    const keepSet = new Set(keepEmails.map((e) => normalizeEmail(e)).filter(Boolean));
+    const before = this.store.memberProfiles.length;
+    this.store.memberProfiles = this.store.memberProfiles.filter((p) =>
+      keepSet.has(normalizeEmail(p.email))
+    );
+    this.store.loyaltyTransactions = this.store.loyaltyTransactions.filter((t) =>
+      keepSet.has(normalizeEmail(t.userEmail))
+    );
+    this.store.loyaltyReferrals = this.store.loyaltyReferrals.filter(
+      (r) =>
+        keepSet.has(normalizeEmail(r.referrerEmail)) &&
+        keepSet.has(normalizeEmail(r.refereeEmail))
+    );
+    this.store.loyaltyRedemptions = this.store.loyaltyRedemptions.filter((r) =>
+      keepSet.has(normalizeEmail(r.userEmail))
+    );
+    this.store.notifications = this.store.notifications.filter((n) =>
+      keepSet.has(normalizeEmail(n.userEmail))
+    );
+    this.persist();
+    return Math.max(0, before - this.store.memberProfiles.length);
+  }
+
+  public getMemberEmails(): string[] {
+    return Array.from(
+      new Set(
+        this.store.memberProfiles
+          .map((p) => normalizeEmail(p.email || p.userKey))
+          .filter(Boolean)
+      )
+    );
+  }
+
   public pushNotification(params: {
     email: string;
     type: MemberNotification['type'];

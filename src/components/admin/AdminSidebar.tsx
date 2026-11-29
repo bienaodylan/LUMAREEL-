@@ -16,11 +16,15 @@ import {
   Sliders,
   FolderOpen,
   Images,
-  Gift
+  Gift,
+  Users,
+  ScrollText
 } from 'lucide-react';
 
 export type AdminSection =
   | 'overview'
+  | 'users'
+  | 'activity_logs'
   | 'cms'
   | 'media_library'
   | 'events'
@@ -76,6 +80,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       heading: 'PILOTAGE',
       items: [
         { id: 'overview', label: 'Tableau de bord', icon: LayoutDashboard, badge: null },
+        { id: 'users', label: 'Comptes & Utilisateurs', icon: Users, badge: null },
+        { id: 'activity_logs', label: 'Journal d’activité', icon: ScrollText, badge: 'AUDIT' },
         { id: 'events', label: 'Concerts & Billetterie', icon: Ticket, badge: eventsCount > 0 ? String(eventsCount) : null },
         { id: 'orders', label: 'Commandes & Ventes', icon: ShoppingBag, badge: ordersCount > 0 ? String(ordersCount) : null },
       ],

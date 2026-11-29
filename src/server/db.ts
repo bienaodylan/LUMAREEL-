@@ -16,8 +16,11 @@ import {
   NewsArticle,
   ScannerToken,
   PlatformSettings,
+  AdminActivityLog,
+  AdminActivityLogType,
 } from '../types';
 import { generatePersonalizedTicketEmail } from '../utils/emailTemplate';
+import { canonicalizeEmail } from './emailValidator';
 
 // Disk persistence data directory
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -35,12 +38,13 @@ export const FOUNDER_ADMIN_EMAIL = 'bienaodylan428@gmail.com';
 export function isAdminEmail(email?: string | null): boolean {
   const clean = String(email || '').trim().toLowerCase();
   if (!clean) return false;
-  if (clean === FOUNDER_ADMIN_EMAIL) return true;
+  const canonical = canonicalizeEmail(clean);
+  if (clean === FOUNDER_ADMIN_EMAIL || canonical === canonicalizeEmail(FOUNDER_ADMIN_EMAIL)) return true;
   const extra = String(process.env.ADMIN_EMAILS || '')
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  return extra.includes(clean);
+  return extra.some((item) => item === clean || canonicalizeEmail(item) === canonical);
 }
 
 // Password Security & Verification (scrypt with per-user random salt + constant-time comparison)
@@ -112,6 +116,7 @@ class LumareelDatabase {
     result: string;
     timestamp: string;
   }> = [];
+  private activityLogs: AdminActivityLog[] = [];
 
   constructor() {
     this.seedInitialData();
@@ -123,6 +128,7 @@ class LumareelDatabase {
     this.loadScannerTokensFromDisk();
     this.loadSettingsFromDisk();
     this.loadPrintTicketsFromDisk(); // Modification A1
+    this.loadActivityLogsFromDisk();
   }
 
   // --- DISK PERSISTENCE ENGINE ---
@@ -160,6 +166,7 @@ class LumareelDatabase {
             }
             this.users.set(u.id, u);
             this.users.set(cleanEmail, u);
+            this.users.set(`canon:${canonicalizeEmail(cleanEmail)}`, u);
             if (u.username) {
               this.users.set(`uname:${u.username.trim().toLowerCase()}`, u);
             }
@@ -734,7 +741,8 @@ class LumareelDatabase {
   public getUserByEmail(email: string): User | undefined {
     const clean = String(email || '').trim().toLowerCase();
     if (!clean) return undefined;
-    const user = this.users.get(clean);
+    const canonical = canonicalizeEmail(clean);
+    const user = this.users.get(clean) || this.users.get(`canon:${canonical}`);
     if (user && isAdminEmail(user.email)) {
       user.role = 'super_admin';
     }
@@ -833,9 +841,69 @@ class LumareelDatabase {
     };
     this.users.set(user.id, user);
     this.users.set(cleanEmail, user);
+    this.users.set(`canon:${canonicalizeEmail(cleanEmail)}`, user);
     this.users.set(`uname:${cleanUsername}`, user);
     this.saveUsersToDisk();
     return user;
+  }
+
+  private passwordResetCodes: Map<string, { codeHash: string; expiresAt: number; attempts: number }> = new Map();
+
+  public createPasswordResetCode(email: string): { user: User; code: string; expiresMinutes: number } | null {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const user = this.getUserByEmail(cleanEmail);
+    if (!user) return null;
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = crypto.createHash('sha256').update(`${user.email}:${code}`).digest('hex');
+    const expiresMinutes = 15;
+    this.passwordResetCodes.set(user.email.toLowerCase(), {
+      codeHash,
+      expiresAt: Date.now() + expiresMinutes * 60 * 1000,
+      attempts: 0,
+    });
+    return { user: this.sanitizeUser(user), code, expiresMinutes };
+  }
+
+  public verifyAndResetPassword(
+    email: string,
+    code: string,
+    newPassword: string
+  ): { success: boolean; user?: User; error?: string } {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanCode = String(code || '').trim().replace(/\s+/g, '');
+    const user = this.getUserByEmail(cleanEmail);
+    if (!user) {
+      return { success: false, error: 'Code de réinitialisation invalide ou expiré.' };
+    }
+
+    const key = user.email.toLowerCase();
+    const entry = this.passwordResetCodes.get(key);
+    if (!entry || entry.expiresAt < Date.now()) {
+      this.passwordResetCodes.delete(key);
+      return { success: false, error: 'Code de réinitialisation invalide ou expiré.' };
+    }
+
+    if (entry.attempts >= 5) {
+      this.passwordResetCodes.delete(key);
+      return { success: false, error: 'Trop de tentatives incorrectes. Veuillez demander un nouveau code.' };
+    }
+
+    const candidateHash = crypto.createHash('sha256').update(`${user.email}:${cleanCode}`).digest('hex');
+    const a = Buffer.from(candidateHash, 'utf8');
+    const b = Buffer.from(entry.codeHash, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      entry.attempts += 1;
+      if (entry.attempts >= 5) {
+        this.passwordResetCodes.delete(key);
+      }
+      return { success: false, error: 'Code de réinitialisation incorrect.' };
+    }
+
+    user.passwordHash = hashPassword(newPassword);
+    this.passwordResetCodes.delete(key);
+    this.saveUsersToDisk();
+    return { success: true, user: this.sanitizeUser(user) };
   }
 
   public getAllUsers(): User[] {
@@ -855,16 +923,42 @@ class LumareelDatabase {
     this.saveUsersToDisk();
   }
 
-  public deleteUser(idOrEmail: string): { success: boolean; error?: string } {
+  public deleteAllNonAdminUsers(): { deletedCount: number; deletedEmails: string[] } {
+    const all = this.getAllUsers();
+    const deletedEmails: string[] = [];
+    for (const u of all) {
+      if (isAdminEmail(u.email)) continue;
+      this.users.delete(u.id);
+      this.users.delete(u.email.toLowerCase());
+      this.users.delete(`canon:${canonicalizeEmail(u.email)}`);
+      if (u.username) {
+        this.users.delete(`uname:${u.username.toLowerCase()}`);
+      }
+      deletedEmails.push(u.email.toLowerCase());
+    }
+    this.saveUsersToDisk();
+    return { deletedCount: deletedEmails.length, deletedEmails };
+  }
+
+  public deleteUser(idOrEmail: string): { success: boolean; deletedEmail?: string; error?: string } {
     if (!idOrEmail) {
       return { success: false, error: 'Identifiant ou e-mail manquant.' };
     }
     const clean = idOrEmail.trim().toLowerCase();
+    const canonical = clean.includes('@') ? canonicalizeEmail(clean) : '';
     let targetUser: User | undefined =
-      this.users.get(idOrEmail) || this.users.get(clean) || this.users.get(`uname:${clean}`);
+      this.users.get(idOrEmail) ||
+      this.users.get(clean) ||
+      (canonical ? this.users.get(`canon:${canonical}`) : undefined) ||
+      this.users.get(`uname:${clean}`);
     if (!targetUser) {
       for (const u of this.users.values()) {
-        if (u.id === idOrEmail || u.email.toLowerCase() === clean || u.username?.toLowerCase() === clean) {
+        if (
+          u.id === idOrEmail ||
+          u.email.toLowerCase() === clean ||
+          (canonical && canonicalizeEmail(u.email) === canonical) ||
+          u.username?.toLowerCase() === clean
+        ) {
           targetUser = u;
           break;
         }
@@ -879,13 +973,15 @@ class LumareelDatabase {
       return { success: false, error: 'Le compte administrateur principal ne peut pas être supprimé.' };
     }
 
+    const deletedEmail = targetUser.email.toLowerCase();
     this.users.delete(targetUser.id);
-    this.users.delete(targetUser.email.toLowerCase());
+    this.users.delete(deletedEmail);
+    this.users.delete(`canon:${canonicalizeEmail(deletedEmail)}`);
     if (targetUser.username) {
       this.users.delete(`uname:${targetUser.username.toLowerCase()}`);
     }
     this.saveUsersToDisk();
-    return { success: true };
+    return { success: true, deletedEmail };
   }
 
   // Events
@@ -1270,6 +1366,24 @@ class LumareelDatabase {
     this.emails.unshift(personalizedEmail);
     this.saveEmailsToDisk();
     this.saveOrdersToDisk();
+
+    this.recordActivityLog({
+      type: 'ticket_purchased',
+      target: order.customerEmail || order.reference,
+      actor: order.customerName || order.customerEmail || 'Client',
+      summary: `Achat de ${issuedTickets.length} billet(s) · ${event.title} (${order.categoryName}) — ${Number(order.totalAmount || 0).toLocaleString('fr-FR')} ${order.currency || 'FCFA'}`,
+      metadata: {
+        orderId: order.id,
+        reference: order.reference,
+        eventTitle: event.title,
+        categoryName: order.categoryName,
+        quantity: issuedTickets.length,
+        totalAmount: Number(order.totalAmount || 0),
+        currency: order.currency || 'FCFA',
+        paymentProvider: order.paymentProvider || 'jekopay',
+      },
+    });
+
     return { success: true, order, tickets: issuedTickets };
   }
 
@@ -1831,6 +1945,68 @@ class LumareelDatabase {
       batchRef,
       tickets: created.map((t) => ({ id: t.id, serialNumber: t.serialNumber, token: t.token })),
     };
+  }
+
+  // --- READ-ONLY ADMIN AUDIT LOGS (APPEND-ONLY ON DISK) ---
+  private saveActivityLogsToDisk() {
+    try {
+      if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(
+        path.join(DATA_DIR, 'activity_logs.json'),
+        JSON.stringify(this.activityLogs.slice(0, 500), null, 2),
+        'utf-8'
+      );
+    } catch (e) {
+      console.warn('Failed to save activity logs to disk', e);
+    }
+  }
+
+  private loadActivityLogsFromDisk() {
+    try {
+      const file = path.join(DATA_DIR, 'activity_logs.json');
+      if (fs.existsSync(file)) {
+        const raw = fs.readFileSync(file, 'utf-8');
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          this.activityLogs = list.slice(0, 500);
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to load activity logs from disk', e);
+    }
+  }
+
+  public recordActivityLog(entry: {
+    type: AdminActivityLogType;
+    target: string;
+    actor?: string;
+    summary: string;
+    metadata?: Record<string, string | number | boolean | undefined>;
+  }): AdminActivityLog {
+    const record: AdminActivityLog = {
+      id: `log_${crypto.randomBytes(6).toString('hex')}`,
+      type: entry.type,
+      timestamp: new Date().toISOString(),
+      target: String(entry.target || '').trim(),
+      actor: entry.actor ? String(entry.actor).trim() : undefined,
+      summary: String(entry.summary || '').trim(),
+      metadata: entry.metadata,
+    };
+    this.activityLogs.unshift(record);
+    if (this.activityLogs.length > 500) {
+      this.activityLogs = this.activityLogs.slice(0, 500);
+    }
+    this.saveActivityLogsToDisk();
+    return record;
+  }
+
+  public getActivityLogs(options?: { type?: string; limit?: number }): AdminActivityLog[] {
+    const filterType = String(options?.type || '').trim();
+    const limit = Math.min(500, Math.max(1, Number(options?.limit || 200)));
+    const source = filterType && filterType !== 'all'
+      ? this.activityLogs.filter((item) => item.type === filterType)
+      : this.activityLogs;
+    return source.slice(0, limit);
   }
 }
 

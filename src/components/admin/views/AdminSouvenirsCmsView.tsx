@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Image as ImageIcon, Layers, Check, Loader2, Camera } from 'lucide-react';
-import { apiFetchJson } from '../../../lib/apiClient';
+import { apiFetchJson, emitStoreSync } from '../../../lib/apiClient';
 import { MediaPickerModal } from '../MediaPickerModal';
 
 interface SouvenirPhoto {
@@ -106,6 +106,7 @@ export const AdminSouvenirsCmsView: React.FC<AdminSouvenirsCmsViewProps> = ({ sh
       setPhotoUrl('');
       setPhotoTitle('');
       setPhotoArtist('');
+      emitStoreSync('souvenirs');
       showToast('Photo ajoutée à la galerie Souvenirs.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de l’ajout.', 'error');
@@ -118,6 +119,7 @@ export const AdminSouvenirsCmsView: React.FC<AdminSouvenirsCmsViewProps> = ({ sh
     try {
       await apiFetchJson(`/api/admin/souvenirs/photos/${photoId}`, { method: 'DELETE' });
       setPhotos((prev) => prev.filter((p) => p.id !== photoId));
+      emitStoreSync('souvenirs');
       showToast('Photo retirée des souvenirs.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Suppression impossible.', 'error');
@@ -181,6 +183,7 @@ export const AdminSouvenirsCmsView: React.FC<AdminSouvenirsCmsViewProps> = ({ sh
           : [...prev, data.collection];
       });
       resetCollectionForm();
+      emitStoreSync('souvenirs');
       showToast(editingCollectionId ? 'Collection éditoriale mise à jour.' : 'Collection éditoriale créée.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Impossible d’enregistrer la collection.', 'error');
@@ -194,6 +197,7 @@ export const AdminSouvenirsCmsView: React.FC<AdminSouvenirsCmsViewProps> = ({ sh
       await apiFetchJson(`/api/admin/souvenirs/collections/${id}`, { method: 'DELETE' });
       setCollections((prev) => prev.filter((c) => c.id !== id));
       if (editingCollectionId === id) resetCollectionForm();
+      emitStoreSync('souvenirs');
       showToast('Collection éditoriale supprimée.', 'success');
     } catch (err: any) {
       showToast(err.message || 'Suppression impossible.', 'error');

@@ -34,24 +34,47 @@ export function emitStoreSync(reason = 'update'): void {
   }
 }
 
-/**
- * Retrieves authenticated request headers carrying either the live Supabase JWT
- * or the signed in-memory LUMARÉEL Bearer token so the backend verifies identity server-side.
- */
-export async function getAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
-  const headers: Record<string, string> = { ...extra };
+const PUBLIC_AUTH_ENDPOINTS = [
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/logout',
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
+  '/api/auth/username-available',
+  '/api/auth/email-available',
+];
+
+async function getSupabaseTokenWithTimeout(timeoutMs = 1200): Promise<string | null> {
   try {
-    const { data } = await supabase.auth.getSession();
-    const supabaseToken = data.session?.access_token;
-    if (supabaseToken) {
-      headers.Authorization = `Bearer ${supabaseToken}`;
-    } else if (inMemoryLocalAuthToken) {
-      headers.Authorization = `Bearer ${inMemoryLocalAuthToken}`;
+    const result = await Promise.race([
+      supabase.auth.getSession(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+    if (result && 'data' in result && result.data?.session?.access_token) {
+      return result.data.session.access_token;
     }
   } catch {
-    if (inMemoryLocalAuthToken) {
-      headers.Authorization = `Bearer ${inMemoryLocalAuthToken}`;
-    }
+    // ignore Supabase lock or network errors
+  }
+  return null;
+}
+
+/**
+ * Retrieves authenticated request headers carrying either the signed in-memory LUMARÉEL Bearer token
+ * or the live Supabase JWT so the backend verifies identity server-side without ever hanging.
+ */
+export async function getAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'XMLHttpRequest',
+    ...extra,
+  };
+  if (inMemoryLocalAuthToken) {
+    headers.Authorization = `Bearer ${inMemoryLocalAuthToken}`;
+    return headers;
+  }
+  const supabaseToken = await getSupabaseTokenWithTimeout(1200);
+  if (supabaseToken) {
+    headers.Authorization = `Bearer ${supabaseToken}`;
   }
   return headers;
 }
@@ -61,19 +84,38 @@ export async function apiFetchJson<T = any>(
   options: RequestInit = {}
 ): Promise<T> {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
-  const authHeaders = await getAuthHeaders(
-    isFormData ? {} : { 'Content-Type': 'application/json' }
-  );
+  const isPublicAuth = PUBLIC_AUTH_ENDPOINTS.some((prefix) => url.startsWith(prefix));
+  const baseHeaders: Record<string, string> = isFormData
+    ? { 'X-Requested-With': 'XMLHttpRequest' }
+    : { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+  const authHeaders = isPublicAuth ? baseHeaders : await getAuthHeaders(baseHeaders);
   const mergedHeaders = {
     ...authHeaders,
     ...(options.headers as Record<string, string> | undefined),
   };
-  const res = await fetch(url, { ...options, headers: mergedHeaders });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data?.error || `Erreur serveur (${res.status})`);
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(url, {
+      ...options,
+      credentials: options.credentials ?? 'include',
+      headers: mergedHeaders,
+      signal: options.signal || controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || `Erreur serveur (${res.status})`);
+    }
+    return data as T;
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Le serveur met trop de temps à répondre. Réessaie dans un instant.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return data as T;
 }
 
 const REFERRAL_STORAGE_KEY = 'lumareel_pending_referral_code';

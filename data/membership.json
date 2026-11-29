@@ -6,7 +6,7 @@
       "editionCode": "FOUNDERS_2026",
       "description": "Adhésion 3 ans limitée à 100 membres. Carte noire officielle avec 8 avantages VIP & partenaires.",
       "quota": 100,
-      "allocatedCount": 3,
+      "allocatedCount": 0,
       "startsAt": "2026-11-10T14:09:28.858Z",
       "endsAt": "2029-11-10T14:09:28.859Z",
       "status": "active",
@@ -31,200 +31,9 @@
     }
   ],
   "applications": [],
-  "orders": [
-    {
-      "id": "mord_ce68103f30802d57",
-      "userId": "usr_814a4ba4f57b",
-      "orderReference": "LMR-MBR-MWARO15K-5710",
-      "amount": 150000,
-      "currency": "FCFA",
-      "paymentProvider": "geniuspay",
-      "paymentStatus": "completed",
-      "paidAt": "2026-11-10T14:09:37.496Z",
-      "metadata": {
-        "planName": "Adhésion Annuelle Founders",
-        "editionCode": "FOUNDERS_2026"
-      },
-      "createdAt": "2026-11-10T14:09:37.496Z"
-    },
-    {
-      "id": "mord_b55d9ae3a3ca6844",
-      "userId": "usr_16074d33a4a8",
-      "planId": "plan_founders_annual",
-      "editionId": "ed_founders_2026",
-      "amount": 150000,
-      "currency": "FCFA",
-      "orderReference": "PAY-WAVE-1794437174784",
-      "paymentProvider": "wave",
-      "paymentMethod": "wave",
-      "paymentStatus": "completed",
-      "paymentReference": "PAY-WAVE-1794437174784",
-      "orderStatus": "completed",
-      "completedAt": "2026-11-11T22:46:14.784Z",
-      "createdAt": "2026-11-11T22:46:14.784Z",
-      "updatedAt": "2026-11-11T22:46:14.784Z"
-    },
-    {
-      "id": "mord_cce8bc9ee91fa554",
-      "userId": "usr_ff9dd119966e",
-      "planId": "plan_founders_annual",
-      "editionId": "ed_founders_2026",
-      "amount": 50000,
-      "currency": "FCFA",
-      "orderReference": "pmt_preview_1795393628980",
-      "paymentProvider": "wave",
-      "paymentMethod": "wave",
-      "paymentStatus": "completed",
-      "paymentReference": "pmt_preview_1795393628980",
-      "orderStatus": "completed",
-      "completedAt": "2026-11-23T00:27:08.981Z",
-      "createdAt": "2026-11-23T00:27:08.981Z",
-      "updatedAt": "2026-11-23T00:27:08.981Z"
-    }
-  ],
-  "cards": [
-    {
-      "id": "crd_aa7c4e8bf41f26df",
-      "userId": "usr_814a4ba4f57b",
-      "planId": "plan_founders_annual",
-      "editionId": "ed_founders_2026",
-      "membershipOrderId": "mord_ce68103f30802d57",
-      "cardNumber": "LMR-2026-0001",
-      "cardSequence": 1,
-      "cardholderName": "Dylan Bienao",
-      "cardholderEmail": "bienaodylan428@gmail.com",
-      "cardStatus": "active",
-      "issuedAt": "2026-11-10T14:09:37.496Z",
-      "validFrom": "2026-11-10T14:09:37.496Z",
-      "expiresAt": "2027-11-11T14:09:37.496Z",
-      "physicalCardStatus": "ready_for_dispatch",
-      "chipUid": "04:A2:8F:12:9C:5E:80",
-      "chipType": "NXP_DESFire_EV3",
-      "chipEncodedAt": "2026-11-11T13:57:40.578Z",
-      "chipEncodedBy": "Atelier Encodage LUMARÉEL (Vérifié)",
-      "chipLockStatus": "locked_aes128",
-      "walletBalance": 190000,
-      "walletCurrency": "FCFA",
-      "clubVipLevel": "FOUNDERS_BLACK_ELITE",
-      "createdAt": "2026-11-10T14:09:37.496Z",
-      "updatedAt": "2026-11-11T22:04:55.856Z"
-    },
-    {
-      "id": "crd_pending_marc_002",
-      "userId": "usr_marc_kouassi_2026",
-      "planId": "plan_founders_annual",
-      "editionId": "ed_founders_2026",
-      "cardNumber": "LMR-2026-0002",
-      "cardSequence": 2,
-      "cardholderName": "Marc-Antoine Kouassi",
-      "cardholderEmail": "marc.kouassi@example.com",
-      "cardStatus": "pending",
-      "issuedAt": "2026-11-11T09:15:00.000Z",
-      "validFrom": "2026-11-11T09:15:00.000Z",
-      "expiresAt": "2027-11-11T09:15:00.000Z",
-      "physicalCardStatus": "in_production",
-      "walletBalance": 150000,
-      "walletCurrency": "FCFA",
-      "clubVipLevel": "FOUNDERS_MEMBER",
-      "createdAt": "2026-11-11T09:15:00.000Z",
-      "updatedAt": "2026-11-11T09:15:00.000Z"
-    },
-    {
-      "id": "crd_active_sarah_003",
-      "userId": "usr_sarah_toure_2026",
-      "planId": "plan_founders_annual",
-      "editionId": "ed_founders_2026",
-      "cardNumber": "LMR-2026-0003",
-      "cardSequence": 3,
-      "cardholderName": "Sarah Touré",
-      "cardholderEmail": "sarah.toure@example.com",
-      "cardStatus": "active",
-      "issuedAt": "2026-11-11T10:30:00.000Z",
-      "validFrom": "2026-11-11T10:30:00.000Z",
-      "expiresAt": "2027-11-11T10:30:00.000Z",
-      "physicalCardStatus": "ready_for_dispatch",
-      "chipUid": "04:B1:33:9A:2C:18:80",
-      "chipType": "NXP_DESFire_EV3",
-      "chipEncodedAt": "2026-11-11T11:00:00.000Z",
-      "chipEncodedBy": "Atelier Encodage LUMARÉEL (Vérifié)",
-      "chipLockStatus": "locked_aes128",
-      "walletBalance": 320000,
-      "walletCurrency": "FCFA",
-      "clubVipLevel": "FOUNDERS_GOLD",
-      "createdAt": "2026-11-11T10:30:00.000Z",
-      "updatedAt": "2026-11-11T11:00:00.000Z"
-    },
-    {
-      "id": "crd_0e5c897fd878946e",
-      "userId": "usr_16074d33a4a8",
-      "planId": "plan_founders_annual",
-      "editionId": "ed_founders_2026",
-      "membershipOrderId": "mord_b55d9ae3a3ca6844",
-      "cardNumber": "LMR-2026-0004",
-      "cardSequence": 4,
-      "cardholderName": "Dylan Tester",
-      "cardholderEmail": "test.admission@lumareel.ci",
-      "cardStatus": "active",
-      "issuedAt": "2026-11-11T22:46:14.784Z",
-      "validFrom": "2026-11-11T22:46:14.784Z",
-      "expiresAt": "2027-11-12T22:46:14.784Z",
-      "physicalCardStatus": "approved",
-      "qrToken": "LMR_SEC_3f5a16cb2b4bee2b0c5504e5357a03bc233ed834f2879b25c3b0e77074af83fa",
-      "createdAt": "2026-11-11T22:46:14.784Z",
-      "updatedAt": "2026-11-11T22:46:14.786Z",
-      "walletBalance": 210000
-    },
-    {
-      "id": "crd_24ee623053525d77",
-      "userId": "usr_ff9dd119966e",
-      "planId": "plan_founders_annual",
-      "editionId": "ed_founders_2026",
-      "membershipOrderId": "mord_cce8bc9ee91fa554",
-      "cardNumber": "LMR-2026-0005",
-      "cardSequence": 5,
-      "cardholderName": "TEST LUMAREEL",
-      "cardholderEmail": "test.bc@lumareel.ci",
-      "cardStatus": "active",
-      "issuedAt": "2026-11-23T00:27:08.981Z",
-      "validFrom": "2026-11-23T00:27:08.981Z",
-      "expiresAt": "2029-11-25T00:27:08.981Z",
-      "physicalCardStatus": "approved",
-      "qrToken": "LMR_SEC_1870289384d59a2957be1400128652d15c5c23c2700137c647e9e42a73121b4a",
-      "createdAt": "2026-11-23T00:27:08.981Z",
-      "updatedAt": "2026-11-23T00:27:08.981Z"
-    }
-  ],
-  "qrTokens": [
-    {
-      "id": "qrt_7c9bca0005e52098",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "tokenHash": "8f18d606211298c30fdcb6d64cf4426f97bb3047df00b97e7fead2fa25cf3c09",
-      "tokenVersion": 1,
-      "createdAt": "2026-11-10T14:09:37.496Z"
-    },
-    {
-      "id": "qrt_84106e7ccd01426d",
-      "cardId": "crd_0e5c897fd878946e",
-      "tokenHash": "66e95d2c1dcf57cc929a5c7c8d39523fa4d41222f88489862bc052faadcb4423",
-      "tokenPrefix": "LMR_SEC_",
-      "tokenVersion": 1,
-      "isCurrent": true,
-      "status": "active",
-      "issuedAt": "2026-11-11T22:46:14.785Z",
-      "verificationCount": 0
-    },
-    {
-      "id": "qrt_7896b265f75ec6aa",
-      "cardId": "crd_24ee623053525d77",
-      "tokenHash": "cc6d4ce4eca224cee386001cf098f6044ac5f36ebe0c63016af70fe68d5f2fac",
-      "tokenPrefix": "LMR_SEC_",
-      "tokenVersion": 1,
-      "isCurrent": true,
-      "status": "active",
-      "issuedAt": "2026-11-23T00:27:08.982Z",
-      "verificationCount": 0
-    }
-  ],
+  "orders": [],
+  "cards": [],
+  "qrTokens": [],
   "benefits": [
     {
       "name": "Prévente Privée Exclusive",
@@ -305,292 +114,9 @@
       "updatedAt": "2026-11-10T14:09:28.858Z"
     }
   ],
-  "entitlements": [
-    {
-      "id": "ent_78633710be9d",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "benefitId": "ben_cd8d804bb7c9",
-      "benefitName": "Prévente Privée Exclusive",
-      "benefitType": "private_presale",
-      "quantity": 10,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-10T14:09:37.496Z",
-      "validUntil": "2027-11-11T14:09:37.496Z",
-      "status": "available",
-      "createdAt": "2026-11-10T14:09:37.496Z"
-    },
-    {
-      "id": "ent_1cc052c10f6a",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "benefitId": "ben_29e64741a179",
-      "benefitName": "Coupe-File & Accueil Prioritaire",
-      "benefitType": "priority_access",
-      "quantity": 50,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-10T14:09:37.496Z",
-      "validUntil": "2027-11-11T14:09:37.496Z",
-      "status": "available",
-      "createdAt": "2026-11-10T14:09:37.496Z"
-    },
-    {
-      "id": "ent_656fd7d3d2d2",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "benefitId": "ben_76eaadf625ca",
-      "benefitName": "Accès VIP & Espaces Réservés",
-      "benefitType": "vip_lounge",
-      "quantity": 20,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-10T14:09:37.496Z",
-      "validUntil": "2027-11-11T14:09:37.496Z",
-      "status": "available",
-      "createdAt": "2026-11-10T14:09:37.496Z"
-    },
-    {
-      "id": "ent_10c58f49b978",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "benefitId": "ben_da9fe6d59dd4",
-      "benefitName": "Expérience Rencontre Artistes & Immersion Scénique",
-      "benefitType": "artist_experience",
-      "quantity": 2,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-10T14:09:37.496Z",
-      "validUntil": "2027-11-11T14:09:37.496Z",
-      "status": "available",
-      "createdAt": "2026-11-10T14:09:37.496Z"
-    },
-    {
-      "id": "ent_a7339a75940e",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "benefitId": "ben_644ffed3123a",
-      "benefitName": "Tarif Préférentiel Membre (-15%)",
-      "benefitType": "preferential_rate",
-      "quantity": 100,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-10T14:09:37.496Z",
-      "validUntil": "2027-11-11T14:09:37.496Z",
-      "status": "available",
-      "createdAt": "2026-11-10T14:09:37.496Z"
-    },
-    {
-      "id": "ent_06b128e9a624",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "benefitId": "ben_e4a5bd35b601",
-      "benefitName": "Coffret Physique Collector & Surprise Annuelle",
-      "benefitType": "gift_surprise",
-      "quantity": 1,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-10T14:09:37.496Z",
-      "validUntil": "2027-11-11T14:09:37.496Z",
-      "status": "available",
-      "createdAt": "2026-11-10T14:09:37.496Z"
-    },
-    {
-      "id": "ent_7466e9a703dd",
-      "cardId": "crd_0e5c897fd878946e",
-      "benefitId": "ben_cd8d804bb7c9",
-      "benefitName": "Prévente Privée Exclusive",
-      "benefitType": "private_presale",
-      "quantity": 10,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-11T22:46:14.784Z",
-      "validUntil": "2027-11-12T22:46:14.784Z",
-      "status": "available",
-      "createdAt": "2026-11-11T22:46:14.784Z"
-    },
-    {
-      "id": "ent_470230c7b5b5",
-      "cardId": "crd_0e5c897fd878946e",
-      "benefitId": "ben_29e64741a179",
-      "benefitName": "Coupe-File & Accueil Prioritaire",
-      "benefitType": "priority_access",
-      "quantity": 50,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-11T22:46:14.784Z",
-      "validUntil": "2027-11-12T22:46:14.784Z",
-      "status": "available",
-      "createdAt": "2026-11-11T22:46:14.784Z"
-    },
-    {
-      "id": "ent_550ec20935dc",
-      "cardId": "crd_0e5c897fd878946e",
-      "benefitId": "ben_76eaadf625ca",
-      "benefitName": "Accès VIP & Espaces Réservés",
-      "benefitType": "vip_lounge",
-      "quantity": 20,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-11T22:46:14.784Z",
-      "validUntil": "2027-11-12T22:46:14.784Z",
-      "status": "available",
-      "createdAt": "2026-11-11T22:46:14.784Z"
-    },
-    {
-      "id": "ent_8d0ef51634c9",
-      "cardId": "crd_0e5c897fd878946e",
-      "benefitId": "ben_da9fe6d59dd4",
-      "benefitName": "Expérience Rencontre Artistes & Immersion Scénique",
-      "benefitType": "artist_experience",
-      "quantity": 2,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-11T22:46:14.784Z",
-      "validUntil": "2027-11-12T22:46:14.784Z",
-      "status": "available",
-      "createdAt": "2026-11-11T22:46:14.784Z"
-    },
-    {
-      "id": "ent_98fc0f489f47",
-      "cardId": "crd_0e5c897fd878946e",
-      "benefitId": "ben_644ffed3123a",
-      "benefitName": "Tarif Préférentiel Membre (-15%)",
-      "benefitType": "preferential_rate",
-      "quantity": 100,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-11T22:46:14.784Z",
-      "validUntil": "2027-11-12T22:46:14.784Z",
-      "status": "available",
-      "createdAt": "2026-11-11T22:46:14.784Z"
-    },
-    {
-      "id": "ent_d879d1d1204c",
-      "cardId": "crd_0e5c897fd878946e",
-      "benefitId": "ben_e4a5bd35b601",
-      "benefitName": "Coffret Physique Collector & Surprise Annuelle",
-      "benefitType": "gift_surprise",
-      "quantity": 1,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-11T22:46:14.784Z",
-      "validUntil": "2027-11-12T22:46:14.784Z",
-      "status": "available",
-      "createdAt": "2026-11-11T22:46:14.784Z"
-    },
-    {
-      "id": "ent_5ab205e7e491",
-      "cardId": "crd_24ee623053525d77",
-      "benefitId": "ben_cd8d804bb7c9",
-      "benefitName": "Prévente Privée Exclusive",
-      "benefitType": "private_presale",
-      "quantity": 10,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-23T00:27:08.981Z",
-      "validUntil": "2029-11-25T00:27:08.981Z",
-      "status": "available",
-      "createdAt": "2026-11-23T00:27:08.981Z"
-    },
-    {
-      "id": "ent_5b6cafd7b4ed",
-      "cardId": "crd_24ee623053525d77",
-      "benefitId": "ben_29e64741a179",
-      "benefitName": "Coupe-File & Accueil Prioritaire",
-      "benefitType": "priority_access",
-      "quantity": 50,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-23T00:27:08.981Z",
-      "validUntil": "2029-11-25T00:27:08.981Z",
-      "status": "available",
-      "createdAt": "2026-11-23T00:27:08.981Z"
-    },
-    {
-      "id": "ent_4fe52478af43",
-      "cardId": "crd_24ee623053525d77",
-      "benefitId": "ben_76eaadf625ca",
-      "benefitName": "Accès VIP & Espaces Réservés",
-      "benefitType": "vip_lounge",
-      "quantity": 20,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-23T00:27:08.981Z",
-      "validUntil": "2029-11-25T00:27:08.981Z",
-      "status": "available",
-      "createdAt": "2026-11-23T00:27:08.981Z"
-    },
-    {
-      "id": "ent_687353cde02d",
-      "cardId": "crd_24ee623053525d77",
-      "benefitId": "ben_da9fe6d59dd4",
-      "benefitName": "Expérience Rencontre Artistes & Immersion Scénique",
-      "benefitType": "artist_experience",
-      "quantity": 2,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-23T00:27:08.981Z",
-      "validUntil": "2029-11-25T00:27:08.981Z",
-      "status": "available",
-      "createdAt": "2026-11-23T00:27:08.981Z"
-    },
-    {
-      "id": "ent_0a04a39aedb3",
-      "cardId": "crd_24ee623053525d77",
-      "benefitId": "ben_644ffed3123a",
-      "benefitName": "Tarif Préférentiel Membre (-15%)",
-      "benefitType": "preferential_rate",
-      "quantity": 100,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-23T00:27:08.981Z",
-      "validUntil": "2029-11-25T00:27:08.981Z",
-      "status": "available",
-      "createdAt": "2026-11-23T00:27:08.981Z"
-    },
-    {
-      "id": "ent_188c605e522b",
-      "cardId": "crd_24ee623053525d77",
-      "benefitId": "ben_e4a5bd35b601",
-      "benefitName": "Coffret Physique Collector & Surprise Annuelle",
-      "benefitType": "gift_surprise",
-      "quantity": 1,
-      "usedQuantity": 0,
-      "validFrom": "2026-11-23T00:27:08.981Z",
-      "validUntil": "2029-11-25T00:27:08.981Z",
-      "status": "available",
-      "createdAt": "2026-11-23T00:27:08.981Z"
-    }
-  ],
+  "entitlements": [],
   "redemptions": [],
-  "invitations": [
-    {
-      "id": "inv_founders_gala_01",
-      "title": "Gala d’Inauguration & Acoustic Showcase",
-      "subtitle": "Célébration des 100 Membres Fondateurs LUMARÉEL",
-      "description": "Soirée privée exclusive sous les étoiles d’Abidjan avec showcase acoustique privé, dégustation de champagne et remise des coffrets collector Founders Edition.",
-      "category": "exclusive_gala",
-      "host": "Direction Générale LUMARÉEL & AREEL GROUPE",
-      "eventDate": "2026-12-18",
-      "eventTime": "19:30",
-      "venue": "Hôtel Ivoire · Salon d’Honneur & Terrasse Lagunaire",
-      "city": "Abidjan",
-      "recipientEmail": "bienaodylan428@gmail.com",
-      "recipientName": "Dylan Bienao",
-      "membershipRequired": true,
-      "editionCode": "FOUNDERS_2026",
-      "status": "accepted",
-      "qrToken": "INV_9EAA75536C4199A833AE5AB35C50EDD0",
-      "dressCode": "Black Tie & Golden Touch",
-      "plusOnesAllowed": 1,
-      "expiresAt": "2026-12-18T23:59:59Z",
-      "acceptedAt": "2026-11-10T14:54:36.988Z",
-      "createdAt": "2026-11-10T14:54:36.988Z",
-      "updatedAt": "2026-11-10T14:54:36.988Z"
-    },
-    {
-      "id": "inv_backstage_reception_02",
-      "title": "Cocktail Secret & Rencontre Intime Artistes",
-      "subtitle": "Session d’Écoute Privée Avant-Concert",
-      "description": "Accès ultra-confidentiel au studio acoustique éphémère. Écoute exclusive en avant-première des morceaux inédits avec les artistes et les producteurs de la saison.",
-      "category": "artist_meet",
-      "host": "LUMARÉEL Music Studio",
-      "eventDate": "2026-11-28",
-      "eventTime": "18:00",
-      "venue": "LUMARÉEL Creative Studio · Cocody Danga",
-      "city": "Abidjan",
-      "recipientEmail": "bienaodylan428@gmail.com",
-      "recipientName": "Dylan Bienao",
-      "membershipRequired": true,
-      "editionCode": "FOUNDERS_2026",
-      "status": "pending",
-      "qrToken": "INV_F1B78A5E0C72787F10F2367CBCBEDD5C",
-      "dressCode": "Smart Casual Élégant",
-      "plusOnesAllowed": 0,
-      "expiresAt": "2026-11-28T22:00:00Z",
-      "createdAt": "2026-11-10T14:54:36.988Z",
-      "updatedAt": "2026-11-10T14:54:36.988Z"
-    }
-  ],
+  "invitations": [],
   "readers": [
     {
       "id": "rdr_default_mobile_01",
@@ -606,78 +132,15 @@
     }
   ],
   "accessPoints": [],
-  "physicalOrders": [
-    {
-      "id": "pord_d174c9451c08444d",
-      "cardId": "crd_0e5c897fd878946e",
-      "userId": "usr_16074d33a4a8",
-      "orderNumber": "ORD-PVC-0004",
-      "cardNumber": "LMR-2026-0004",
-      "cardholderName": "Dylan Tester",
-      "cardholderEmail": "test.admission@lumareel.ci",
-      "cardholderPhone": "+2250700000000",
-      "editionName": "LUMARÉEL FOUNDERS EDITION",
-      "shippingAddress": {
-        "street": "Retrait en main propre / Salon VIP",
-        "city": "Abidjan",
-        "country": "Côte d’Ivoire"
-      },
-      "productionStatus": "approved",
-      "reprintCount": 0,
-      "reprintReasons": [],
-      "historyNotes": [
-        {
-          "timestamp": "2026-11-11T22:46:14.784Z",
-          "operator": "Système Billetterie LUMARÉEL",
-          "status": "approved",
-          "note": "Paiement confirmé. Carte physique approuvée pour production immédiate en atelier."
-        }
-      ],
-      "requestedAt": "2026-11-11T22:46:14.784Z",
-      "approvedAt": "2026-11-11T22:46:14.784Z",
-      "createdAt": "2026-11-11T22:46:14.784Z",
-      "updatedAt": "2026-11-11T22:46:14.784Z"
-    },
-    {
-      "id": "pord_3e9e04e12bde4514",
-      "cardId": "crd_24ee623053525d77",
-      "userId": "usr_ff9dd119966e",
-      "orderNumber": "ORD-PVC-0005",
-      "cardNumber": "LMR-2026-0005",
-      "cardholderName": "TEST LUMAREEL",
-      "cardholderEmail": "test.bc@lumareel.ci",
-      "cardholderPhone": "+2250700000000",
-      "editionName": "LUMARÉEL FOUNDERS EDITION",
-      "shippingAddress": {
-        "street": "Retrait en main propre / Salon VIP",
-        "city": "Abidjan",
-        "country": "Côte d’Ivoire"
-      },
-      "productionStatus": "approved",
-      "reprintCount": 0,
-      "reprintReasons": [],
-      "historyNotes": [
-        {
-          "timestamp": "2026-11-23T00:27:08.981Z",
-          "operator": "Système Billetterie LUMARÉEL",
-          "status": "approved",
-          "note": "Paiement confirmé. Carte physique approuvée pour production immédiate en atelier."
-        }
-      ],
-      "requestedAt": "2026-11-23T00:27:08.981Z",
-      "approvedAt": "2026-11-23T00:27:08.981Z",
-      "createdAt": "2026-11-23T00:27:08.981Z",
-      "updatedAt": "2026-11-23T00:27:08.981Z"
-    }
-  ],
+  "physicalOrders": [],
   "inventory": [
     {
       "itemName": "Cartes PVC Noires Mates CR-80 (0.76mm)",
       "itemType": "blank_pvc_card",
       "sku": "PVC-CR80-BLK-MATTE",
       "totalQuantity": 250,
-      "reservedQuantity": 3,
-      "availableQuantity": 247,
+      "reservedQuantity": 0,
+      "availableQuantity": 250,
       "minThresholdAlert": 20,
       "unit": "cartes",
       "notes": "PVC vierge noir mat teinté dans la masse pour gravure & impression recto/verso.",
@@ -746,8 +209,8 @@
       "itemType": "collector_box",
       "sku": "BOX-FOUNDERS-LUX-01",
       "totalQuantity": 100,
-      "reservedQuantity": 1,
-      "availableQuantity": 99,
+      "reservedQuantity": 0,
+      "availableQuantity": 100,
       "minThresholdAlert": 10,
       "unit": "coffrets",
       "notes": "Écrin rigide soft-touch avec fermeture aimantée et marquage à chaud or.",
@@ -764,13 +227,9 @@
       "batchNumber": "LOT-NXP-2026-B1",
       "chipUid": "04:A2:8F:12:9C:5E:80",
       "chipType": "NXP_DESFire_EV3",
-      "status": "assigned",
-      "assignedCardId": "crd_aa7c4e8bf41f26df",
-      "assignedCardNumber": "LMR-2026-0001",
-      "assignedMemberName": "Dylan Bienao",
+      "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "assignedAt": "2026-11-10T14:09:37.496Z",
-      "notes": "Puce physique NXP DESFire EV3 scellée - Adhésion inaugurale Founders"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     },
     {
       "id": "chip_inv_002",
@@ -779,7 +238,7 @@
       "chipType": "NXP_DESFire_EV3",
       "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "notes": "Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     },
     {
       "id": "chip_inv_003",
@@ -788,7 +247,7 @@
       "chipType": "NXP_DESFire_EV3",
       "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "notes": "Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     },
     {
       "id": "chip_inv_004",
@@ -797,7 +256,7 @@
       "chipType": "NXP_DESFire_EV3",
       "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "notes": "Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     },
     {
       "id": "chip_inv_005",
@@ -806,7 +265,7 @@
       "chipType": "NXP_DESFire_EV3",
       "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "notes": "Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     },
     {
       "id": "chip_inv_006",
@@ -815,7 +274,7 @@
       "chipType": "NXP_DESFire_EV3",
       "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "notes": "Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     },
     {
       "id": "chip_inv_007",
@@ -824,7 +283,7 @@
       "chipType": "NXP_DESFire_EV3",
       "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "notes": "Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     },
     {
       "id": "chip_inv_008",
@@ -833,7 +292,7 @@
       "chipType": "NXP_DESFire_EV3",
       "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "notes": "Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     },
     {
       "id": "chip_inv_009",
@@ -842,7 +301,7 @@
       "chipType": "NXP_DESFire_EV3",
       "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "notes": "Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     },
     {
       "id": "chip_inv_010",
@@ -851,163 +310,11 @@
       "chipType": "NXP_DESFire_EV3",
       "status": "in_stock",
       "receivedAt": "2026-11-10T10:00:00.000Z",
-      "notes": "Puce vierge NXP DESFire EV3 8K - Lot Fabricant #1 (Testée usine)"
+      "notes": "Puce vierge NXP DESFire EV3 8K — En stock atelier"
     }
   ],
-  "walletTransactions": [
-    {
-      "id": "wtx_96ee92a50a5f",
-      "cardId": "crd_0e5c897fd878946e",
-      "cardNumber": "LMR-2026-0004",
-      "userId": "usr_16074d33a4a8",
-      "type": "credit_recharge",
-      "amount": 5000,
-      "currency": "FCFA",
-      "balanceBefore": 205000,
-      "balanceAfter": 210000,
-      "locationOrService": "Admission Founders Edition",
-      "terminalId": "TPE-RECHARGE-ADMIN",
-      "operatorName": "LUMARÉEL Conciergerie",
-      "status": "completed",
-      "reference": "RCH-174786",
-      "createdAt": "2026-11-11T22:46:14.786Z"
-    },
-    {
-      "id": "wtx_0a57d6db0d58",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "cardNumber": "LMR-2026-0001",
-      "userId": "usr_814a4ba4f57b",
-      "chipUid": "04:A2:8F:12:9C:5E:80",
-      "type": "debit_purchase",
-      "amount": 15000,
-      "currency": "FCFA",
-      "balanceBefore": 205000,
-      "balanceAfter": 190000,
-      "locationOrService": "Bar Privé VIP Lounge",
-      "terminalId": "TPE-BAR-VIP-01",
-      "operatorName": "Service Bar / Restauration Club",
-      "status": "completed",
-      "reference": "DEBIT-POS-695856",
-      "createdAt": "2026-11-11T22:04:55.856Z"
-    },
-    {
-      "id": "wtx_seed_001",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "cardNumber": "LMR-2026-0001",
-      "userId": "usr_814a4ba4f57b",
-      "chipUid": "04:A2:8F:12:9C:5E:80",
-      "type": "credit_recharge",
-      "amount": 250000,
-      "currency": "FCFA",
-      "balanceBefore": 0,
-      "balanceAfter": 250000,
-      "locationOrService": "Dotation Membre Fondateur (Bienvenue Club Privé)",
-      "operatorName": "Direction LUMARÉEL Conciergerie",
-      "status": "completed",
-      "reference": "RECHARGE-INIT-001",
-      "createdAt": "2026-11-10T14:10:00.000Z"
-    },
-    {
-      "id": "wtx_seed_002",
-      "cardId": "crd_aa7c4e8bf41f26df",
-      "cardNumber": "LMR-2026-0001",
-      "userId": "usr_814a4ba4f57b",
-      "chipUid": "04:A2:8F:12:9C:5E:80",
-      "type": "debit_purchase",
-      "amount": 45000,
-      "currency": "FCFA",
-      "balanceBefore": 250000,
-      "balanceAfter": 205000,
-      "locationOrService": "Bar Privé VIP Lounge · Bouteille & Amuse-bouches",
-      "terminalId": "POS-BAR-VIP-01",
-      "operatorName": "Kouassi A. (Chef Barman VIP)",
-      "status": "completed",
-      "reference": "POS-TX-202611-948",
-      "createdAt": "2026-11-10T22:30:00.000Z"
-    }
-  ],
+  "walletTransactions": [],
   "scanLogs": [],
-  "eventLogs": [
-    {
-      "actorId": "SYSTEM",
-      "actionType": "CARD_ISSUED",
-      "entityType": "membership_card",
-      "entityId": "crd_24ee623053525d77",
-      "details": {
-        "cardNumber": "LMR-2026-0005",
-        "cardholderName": "TEST LUMAREEL",
-        "sequence": 5
-      },
-      "id": "mev_48c34ccb79f8",
-      "createdAt": "2026-11-23T00:27:08.982Z"
-    },
-    {
-      "actorId": "SYSTEM",
-      "actionType": "CARD_ISSUED",
-      "entityType": "membership_card",
-      "entityId": "crd_0e5c897fd878946e",
-      "details": {
-        "cardNumber": "LMR-2026-0004",
-        "cardholderName": "Dylan Tester",
-        "sequence": 4
-      },
-      "id": "mev_a98dc9e55763",
-      "createdAt": "2026-11-11T22:46:14.785Z"
-    },
-    {
-      "actorId": "Atelier Encodage LUMARÉEL (Vérifié)",
-      "actionType": "CHIP_ENCODED",
-      "entityType": "membership_card",
-      "entityId": "crd_aa7c4e8bf41f26df",
-      "details": {
-        "cardNumber": "LMR-2026-0001",
-        "cardholderName": "Dylan Bienao",
-        "cardholderEmail": "bienaodylan428@gmail.com",
-        "chipUid": "04:A2:8F:12:9C:5E:80",
-        "chipType": "NXP_DESFire_EV3",
-        "previousChipUid": "04:A2:8F:12:9C:5E:80",
-        "lockStatus": "locked_aes128",
-        "action": "ASSOCIATION_INITIALE",
-        "terminal": "Lecteur NFC/RFID Bureau (Atelier LUMARÉEL)",
-        "verificationStatus": "VERIFIED_ACTIVE",
-        "editionCode": "FOUNDERS_2026"
-      },
-      "id": "mev_d92343565057",
-      "createdAt": "2026-11-11T13:57:40.578Z"
-    },
-    {
-      "id": "mev_chip_seed_001",
-      "actorId": "Atelier Encodage LUMARÉEL (Vérifié)",
-      "actionType": "CHIP_ENCODED",
-      "entityType": "membership_card",
-      "entityId": "crd_aa7c4e8bf41f26df",
-      "details": {
-        "cardNumber": "LMR-2026-0001",
-        "cardholderName": "Dylan Bienao",
-        "cardholderEmail": "bienaodylan428@gmail.com",
-        "chipUid": "04:A2:8F:12:9C:5E:80",
-        "chipType": "NXP_DESFire_EV3",
-        "lockStatus": "locked_aes128",
-        "action": "ASSOCIATION_INITIALE",
-        "terminal": "Lecteur NFC USB Desk 01 (Atelier Abidjan)",
-        "verificationStatus": "VERIFIED_ACTIVE",
-        "editionCode": "FOUNDERS_2026"
-      },
-      "createdAt": "2026-11-10T14:09:37.496Z"
-    },
-    {
-      "id": "mev_d806d44067f3",
-      "actorId": "SYSTEM",
-      "actionType": "CARD_ISSUED",
-      "entityType": "membership_card",
-      "entityId": "crd_aa7c4e8bf41f26df",
-      "details": {
-        "cardNumber": "LMR-2026-0001",
-        "cardholderName": "Dylan Bienao",
-        "sequence": 1
-      },
-      "createdAt": "2026-11-10T14:09:37.497Z"
-    }
-  ],
-  "lastAssignedSequence": 5
+  "eventLogs": [],
+  "lastAssignedSequence": 0
 }

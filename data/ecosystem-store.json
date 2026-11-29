@@ -588,26 +588,15 @@
   "loyaltyRedemptions": [],
   "memberProfiles": [
     {
-      "userKey": "client.test@example.com",
-      "userId": "usr_3f4015b21755",
-      "email": "client.test@example.com",
-      "name": "client_test",
-      "phone": "",
-      "city": "Abidjan",
-      "referralCode": "LMR-0C66277B",
-      "createdAt": "2026-11-29T08:21:38.636Z",
-      "updatedAt": "2026-11-29T08:21:38.636Z"
-    },
-    {
       "userKey": "bienaodylan428@gmail.com",
-      "userId": "usr_ee76e319feac",
+      "userId": "usr_0d07e047d4fc",
       "email": "bienaodylan428@gmail.com",
-      "name": "dylan_test",
+      "name": "dylan_admin",
       "phone": "",
       "city": "Abidjan",
-      "referralCode": "LMR-9C3D44F5",
-      "createdAt": "2026-11-29T08:21:38.422Z",
-      "updatedAt": "2026-11-29T08:21:38.422Z"
+      "referralCode": "LMR-DF577766",
+      "createdAt": "2026-11-29T09:24:56.134Z",
+      "updatedAt": "2026-11-29T09:24:56.134Z"
     }
   ],
   "notifications": [],

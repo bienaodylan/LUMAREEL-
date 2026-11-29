@@ -347,43 +347,6 @@ export const INITIAL_ARCHIVES: ArchiveProduction[] = [
   },
 ];
 
-const sampleTicketJeuneLion: Ticket = {
-  id: 'tkt_jl_demo_01',
-  orderId: 'ord_demo_jl',
-  orderRef: 'LMR-JL-9912',
-  eventId: 'evt_jeune_lion',
-  eventTitle: 'JEUNE LION EN CONCERT',
-  eventDate: '2026-12-19',
-  eventTime: '15:00',
-  eventVenue: 'Esplanade du Palais de la Culture · Abidjan',
-  categoryId: 'cat_jl_vip',
-  categoryName: 'PASS VIP',
-  serialNumber: 'LR-2026-JLN-042',
-  token: 'LUMAREEL:TKT:LR-2026-JLN-042:HASH_GOLD991',
-  holderName: 'Alexandre V.',
-  holderEmail: 'bienaodylan428@gmail.com',
-  status: 'valid',
-  issuedAt: '2026-10-26T14:32:00Z',
-};
-
-const sampleTicketTiakola: Ticket = {
-  id: 'tkt_tk_demo_02',
-  orderId: 'ord_demo_tk',
-  orderRef: 'LMR-TK-8841',
-  eventId: 'evt_tiakola',
-  eventTitle: 'TIAKOLA — M’POINT M ABIDJAN',
-  eventDate: '2026-12-20',
-  eventTime: '14:00',
-  eventVenue: 'Parc des Expositions d’Abidjan',
-  categoryId: 'cat_tiakola_or',
-  categoryName: 'CARRÉ OR',
-  serialNumber: 'LR-2026-TKL-108',
-  token: 'LUMAREEL:TKT:LR-2026-TKL-108:HASH_TKLA88',
-  holderName: 'Alexandre V.',
-  holderEmail: 'bienaodylan428@gmail.com',
-  status: 'valid',
-  issuedAt: '2026-10-27T11:15:00Z',
-};
-
 export const INITIAL_ORDERS: Order[] = [];
+
 

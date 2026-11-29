@@ -25,6 +25,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     switch (currentSection) {
       case 'overview':
         return 'Tableau de bord';
+      case 'users':
+        return 'Comptes & Utilisateurs';
+      case 'activity_logs':
+        return 'Journal d’activité (Lecture seule)';
       case 'cms':
         return 'CMS · Accueil & LUMARÉEL Black Card';
       case 'media_library':

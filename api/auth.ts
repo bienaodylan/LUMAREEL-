@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyCors, isSupabasePublicConfigured, isSupabaseServiceConfigured, publicDb, serviceDb } from './_lib/supabase.js';
+import { validateRealEmail, canonicalizeEmail } from './_lib/emailValidator.js';
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9_]{2,19}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESERVED = new Set(['admin','administrator','lumareel','support','help','security','official','staff','moderator','root','system','null','undefined']);
 const SUPER_ADMIN_EMAIL = 'bienaodylan428@gmail.com';
 
@@ -45,15 +45,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (route === 'register') {
     const username = String(body.username ?? '').trim().toLowerCase();
-    const email = String(body.email ?? '').trim().toLowerCase();
+    const rawEmail = String(body.email ?? '').trim().toLowerCase();
     if (!USERNAME_RE.test(username) || RESERVED.has(username)) {
       return jsonError(res, 400, 'Nom d’utilisateur invalide : 3 à 20 caractères, lettres minuscules, chiffres ou tirets bas.');
     }
-    if (!EMAIL_RE.test(email)) {
-      return jsonError(res, 400, 'Adresse e-mail invalide.');
+    const emailCheck = await validateRealEmail(rawEmail, { checkMx: true });
+    if (!emailCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        error: emailCheck.error || 'Adresse e-mail invalide ou inexistante.',
+        suggestion: emailCheck.suggestion,
+      });
     }
-    if (password.length < 8 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
-      return jsonError(res, 400, 'Utilise au moins 8 caractères avec une majuscule, une minuscule et un chiffre.');
+    const email = emailCheck.normalizedEmail;
+    if (
+      password.length < 8 ||
+      !/[a-z]/.test(password) ||
+      !/[A-Z]/.test(password) ||
+      !/[0-9]/.test(password) ||
+      !/[^A-Za-z0-9\s]/.test(password)
+    ) {
+      return jsonError(
+        res,
+        400,
+        'Le mot de passe doit contenir au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un caractère spécial.'
+      );
     }
 
     const { data: existingUsername, error: usernameLookupError } = await adminDb
@@ -64,13 +80,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     if (existingUsername) return jsonError(res, 409, 'Ce nom d’utilisateur est déjà utilisé.');
 
-    const { data: existingEmail, error: emailLookupError } = await adminDb
-      .from('users').select('id').eq('email', email).maybeSingle();
+    const { data: existingEmails, error: emailLookupError } = await adminDb
+      .from('users').select('id,email').limit(1000);
     if (emailLookupError) {
       console.error('[auth/register] email lookup:', emailLookupError.message);
       return jsonError(res, 500, 'Vérification de l’adresse e-mail indisponible.');
     }
-    if (existingEmail) return jsonError(res, 409, 'Cette adresse e-mail est déjà utilisée.');
+    const canonicalTarget = canonicalizeEmail(email);
+    if (
+      Array.isArray(existingEmails) &&
+      existingEmails.some((row: any) => canonicalizeEmail(String(row?.email || '')) === canonicalTarget)
+    ) {
+      return jsonError(res, 409, 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.');
+    }
 
     const assignedRole = isAdminEmail(email) ? 'super_admin' : 'customer';
 

@@ -187,7 +187,7 @@ class JekoPayService {
   }
 
   private get apiKeySecret(): string {
-    return (process.env.JEKOPAY_API_KEY_SECRET || '').trim();
+    return (process.env.JEKOPAY_API_KEY_SECRET || process.env.JEKOPAY_API_KEY || '').trim();
   }
 
   private get configuredStoreId(): string {

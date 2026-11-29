@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../../context/AppContext';
+import { emitStoreSync, getAuthHeaders } from '../../../lib/apiClient';
 import {
   MembershipCard,
   MembershipEdition,
@@ -71,9 +72,10 @@ export const AdminMembershipView: React.FC = () => {
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
+      const authHeaders = await getAuthHeaders();
       const [ovRes, cardsRes, plansRes, benefitsRes] = await Promise.all([
-        fetch('/api/membership/admin/overview'),
-        fetch('/api/membership/admin/cards'),
+        fetch('/api/membership/admin/overview', { headers: authHeaders }),
+        fetch('/api/membership/admin/cards', { headers: authHeaders }),
         fetch('/api/membership/plans'),
         fetch('/api/membership/benefits'),
       ]);
@@ -102,13 +104,15 @@ export const AdminMembershipView: React.FC = () => {
 
   const handleUpdateCardStatus = async (cardId: string, newStatus: 'active' | 'suspended' | 'revoked') => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/membership/admin/cards/${cardId}/status`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ status: newStatus, reason: actionReason || 'Décision administrative' }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Erreur de mise à jour.');
+      emitStoreSync('membership');
       showToast(`Statut de la carte mis à jour : ${newStatus.toUpperCase()}`, 'success');
       setSelectedCard(null);
       setActionReason('');
@@ -120,13 +124,15 @@ export const AdminMembershipView: React.FC = () => {
 
   const handleUpdatePhysicalStatus = async (cardId: string, physicalStatus: 'in_production' | 'shipped' | 'delivered') => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/membership/admin/cards/${cardId}/physical-status`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ physicalStatus, trackingNumber: physicalTrackingInput.trim() }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Erreur de mise à jour physique.');
+      emitStoreSync('membership');
       showToast('Statut de fabrication et livraison mis à jour.', 'success');
       setSelectedCard(null);
       setPhysicalTrackingInput('');
@@ -138,13 +144,15 @@ export const AdminMembershipView: React.FC = () => {
 
   const handleRotateQrToken = async (cardId: string) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/membership/admin/cards/${cardId}/rotate-token`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ actorId: 'ADMIN' }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Erreur de rotation du jeton.');
+      emitStoreSync('membership');
       showToast('Nouveau jeton QR généré. L’ancien jeton a été révoqué avec succès.', 'success');
       setSelectedCard(null);
       fetchDashboardData();

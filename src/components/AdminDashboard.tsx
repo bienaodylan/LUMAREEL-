@@ -16,6 +16,8 @@ import { AdminCmsView } from './admin/views/AdminCmsView';
 import { AdminMediaLibraryView } from './admin/views/AdminMediaLibraryView';
 import { AdminSouvenirsCmsView } from './admin/views/AdminSouvenirsCmsView';
 import { AdminLoyaltyView } from './admin/views/AdminLoyaltyView';
+import { AdminUsersView } from './admin/views/AdminUsersView';
+import { AdminActivityLogsView } from './admin/views/AdminActivityLogsView';
 import { TicketBatchPrintModal } from './TicketBatchPrintModal';
 import { getAuthHeaders } from '../lib/apiClient';
 import { Plus, Shield, X, ArrowLeft, Lock } from 'lucide-react';
@@ -347,6 +349,10 @@ const AdminDashboardContent: React.FC = () => {
                 />
               )}
 
+              {currentSection === 'users' && (
+                <AdminUsersView showToast={showToast} />
+              )}
+
               {currentSection === 'cms' && (
                 <AdminCmsView showToast={showToast} />
               )}
@@ -395,6 +401,10 @@ const AdminDashboardContent: React.FC = () => {
                   onDeleteArchive={deleteArchive}
                   showToast={showToast}
                 />
+              )}
+
+              {currentSection === 'activity_logs' && (
+                <AdminActivityLogsView showToast={showToast} />
               )}
 
               {currentSection === 'emails' && (
