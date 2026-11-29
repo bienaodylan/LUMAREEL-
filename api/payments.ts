@@ -40,6 +40,13 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PAYMENT_REF_REGEX = /^(JEKO|PMT)-[A-Z0-9_-]{4,64}$/i;
 let cachedJekoStoreId: string | null = null;
 
+function normalizeIvoryCoastPhone(value: unknown): string | null {
+  const digits = String(value ?? '').replace(/\\D/g, '');
+  const local = digits.startsWith('225') ? digits.slice(3) : digits;
+  if (!/^0[157]\\d{8}$/.test(local)) return null;
+  return `+225${local}`;
+}
+
 function resolvePublicBaseUrl(req: VercelRequest): string {
   const explicit = (
     process.env.APP_PUBLIC_URL ||
@@ -583,10 +590,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       channels: [
         { id: 'wave', label: 'Wave', type: 'mobile_money' },
         { id: 'orange_money', label: 'Orange Money', type: 'mobile_money' },
-        { id: 'mtn_momo', label: 'MTN MoMo', type: 'mobile_money' },
-        { id: 'moov_money', label: 'Moov Money', type: 'mobile_money' },
-        { id: 'djamo', label: 'Djamo', type: 'mobile_money' },
-        { id: 'card', label: 'Visa / Mastercard', type: 'card' },
       ],
     });
   }
@@ -838,7 +841,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const cleanName = String(customerName || '').trim();
       const cleanEmail = String(customerEmail || '').trim().toLowerCase();
       const cleanPhone = String(customerPhone || '').trim();
-      const safeChannel = VALID_CHANNELS.has(String(channel)) ? String(channel) : 'wave';
+      const safeChannel = String(channel || 'wave');
+
+      if (!['wave', 'orange_money'].includes(safeChannel)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Pour le moment, seuls Wave et Orange Money sont disponibles en paiement direct sur LUMARÉEL.',
+        });
+      }
+      const payerPhone = normalizeIvoryCoastPhone(cleanPhone);
+      if (!payerPhone) {
+        return res.status(400).json({
+          success: false,
+          error: 'Saisissez un numéro ivoirien valide au format 01, 05 ou 07 suivi de 8 chiffres.',
+        });
+      }
 
       if (kind === 'membership_card' && (!cleanName || !EMAIL_REGEX.test(cleanEmail))) {
         return res.status(400).json({ success: false, error: 'Nom complet et e-mail valide requis.' });
@@ -906,6 +923,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               type: 'redirect',
               data: {
                 paymentMethod: jekoMethod,
+                forceProviderDirect: true,
+                payerPhone,
                 successUrl: `${baseUrl}/?payment_status=success&ref=${encodeURIComponent(reference)}`,
                 errorUrl: `${baseUrl}/?payment_status=cancelled&ref=${encodeURIComponent(reference)}`,
               },
@@ -1030,12 +1049,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // on ne fait confiance qu'au statut relu directement auprès de l'API JekoPay.
     let confirmedByApi: 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'PENDING' | null = null;
     if (!verifyJekoPaySignature(raw, sigHeader, envName)) {
-      const candidateId = String(payload?.id || payload?.paymentRequestId || payload?.data?.id || '').trim();
+      const candidateId = String(
+        payload?.transactionDetails?.id || payload?.id || payload?.paymentRequestId || payload?.data?.id || ''
+      ).trim();
       const lookup = isLiveConfigured && candidateId
         ? await fetchJekoPaymentStatus(apiBase, apiKeyId, apiKeySecret, candidateId)
         : null;
-      const lookupRef = String(lookup?.raw?.reference || lookup?.raw?.data?.reference || '').trim();
-      const payloadRef = String(payload?.reference || payload?.merchantReference || payload?.data?.reference || '').trim();
+      const lookupRef = String(
+        lookup?.raw?.reference || lookup?.raw?.transactionDetails?.reference || lookup?.raw?.data?.reference || ''
+      ).trim();
+      const payloadRef = String(
+        payload?.transactionDetails?.reference || payload?.reference || payload?.merchantReference || payload?.data?.reference || ''
+      ).trim();
       if (!lookup || (lookupRef && lookupRef !== payloadRef)) {
         console.warn('[webhook] Signature JekoPay invalide et statut non confirmable via l’API.');
         return res.status(401).json({ success: false, error: 'Signature webhook JekoPay invalide.' });
@@ -1044,7 +1069,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const reference = String(
-      payload?.reference || payload?.merchantReference || payload?.data?.reference || ''
+      payload?.transactionDetails?.reference ||
+      payload?.reference ||
+      payload?.merchantReference ||
+      payload?.data?.reference ||
+      ''
     ).trim();
     if (!PAYMENT_REF_REGEX.test(reference)) {
       return res.status(400).json({ success: false, error: 'Référence de transaction invalide.' });
@@ -1055,7 +1084,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       normalizeJekoPayStatus(
         payload?.status ?? payload?.transaction?.status ?? payload?.data?.status ?? req.headers['jeko-event']
       );
-    const providerTxId = String(payload?.transaction?.id || payload?.id || reference);
+    const providerTxId = String(
+      payload?.transactionDetails?.id || payload?.transaction?.id || payload?.id || reference
+    );
 
     if (!db) {
       return res.status(200).json({
