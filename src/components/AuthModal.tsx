@@ -26,14 +26,19 @@ import {
   clearStoredPendingReferralCode,
   emitStoreSync,
   getStoredPendingReferralCode,
+  setAdminApiKey,
   setLocalAuthToken,
 } from '../lib/apiClient';
 import { lockBodyScroll } from '../utils/scrollLock';
-import { validateRegistrationEmail } from '../utils/emailValidation';
 import {
   evaluatePasswordStrength,
   evaluateUsernameStrength,
 } from '../utils/credentialValidation';
+import {
+  auditEmailSecurity,
+  auditPasswordSecurity,
+  runRegistrationSecurityAudit,
+} from '../utils/authSecurityAudit';
 
 function buildEffectiveUser(params: {
   id?: string;
@@ -129,6 +134,26 @@ export const AuthModal: React.FC = () => {
   const isValidUsername = (value: string) => evaluateUsernameStrength(value).valid;
   const usernameStrength = evaluateUsernameStrength(name);
   const passwordStrength = evaluatePasswordStrength(mode === 'forgot' ? resetNewPassword : password);
+  const isEn = language === 'en';
+  const registrationAudit = runRegistrationSecurityAudit({
+    username: name,
+    email,
+    password,
+    language: isEn ? 'en' : 'fr',
+  });
+  const extraPasswordAuditWarnings =
+    mode === 'register' && password.length > 0
+      ? registrationAudit.password.checks
+          .filter(
+            (c) =>
+              !c.passed &&
+              (c.id === 'not_common' ||
+                c.id === 'no_sequence_or_repeat' ||
+                c.id === 'no_personal_info' ||
+                c.id === 'max_length_and_chars')
+          )
+          .map((c) => c.detail || c.label)
+      : [];
 
   useEffect(() => {
     if (!isAuthModalOpen || mode !== 'register') {
@@ -159,9 +184,7 @@ export const AuthModal: React.FC = () => {
     return () => window.clearTimeout(timeout);
   }, [name, mode, isAuthModalOpen]);
 
-  const isEn = language === 'en';
-
-  // Vérification temps réel de l'adresse e-mail (regex stricte + anti-jetables instantanée puis MX DNS & unicité serveur)
+  // Vérification temps réel de l'adresse e-mail (audit de sécurité strict + anti-jetables/placeholder puis MX DNS & unicité serveur)
   useEffect(() => {
     if (!isAuthModalOpen || mode !== 'register') {
       setEmailStatus('idle');
@@ -177,15 +200,16 @@ export const AuthModal: React.FC = () => {
       return;
     }
 
-    // 1. Validation locale immédiate : regex stricte, blocage jetables/fictifs et détection fautes de domaine
-    const localCheck = validateRegistrationEmail(candidate, isEn ? 'en' : 'fr');
-    if (!localCheck.valid) {
-      setEmailStatus(localCheck.reason === 'typo' ? 'typo' : 'invalid');
+    // 1. Audit de sécurité immédiat : regex stricte, blocage jetables/fictifs/placeholder et fautes de domaine
+    const emailAudit = auditEmailSecurity(candidate, isEn ? 'en' : 'fr');
+    if (!emailAudit.passed) {
+      setEmailStatus(emailAudit.validation.reason === 'typo' ? 'typo' : 'invalid');
       setEmailFeedback(
-        localCheck.error ||
+        emailAudit.blockingIssues[0] ||
+          emailAudit.validation.error ||
           (isEn ? 'Please enter a real personal or professional email address.' : 'Veuillez saisir une adresse e-mail réelle ou professionnelle.')
       );
-      setEmailSuggestion(localCheck.suggestion || null);
+      setEmailSuggestion(emailAudit.suggestion || null);
       return;
     }
 
@@ -382,34 +406,29 @@ export const AuthModal: React.FC = () => {
     const cleanReferral = referralCodeInput.trim().toUpperCase();
 
     if (mode === 'register') {
-      if (!isValidUsername(identifier)) {
-        const msg = isEn
-          ? 'Username: 3–20 characters, lowercase letters, numbers or underscores.'
-          : 'Nom d’utilisateur : 3 à 20 caractères, lettres minuscules, chiffres ou tirets bas.';
-        setFormError(msg);
-        showToast(msg, 'error');
-        return;
-      }
-      const emailValidation = validateRegistrationEmail(cleanEmail, isEn ? 'en' : 'fr');
-      if (!emailValidation.valid) {
-        const msg =
-          emailValidation.error ||
+      // Porte d'audit de sécurité complète (format e-mail, anti-jetables/placeholder, robustesse mot de passe, identifiant)
+      const securityAudit = runRegistrationSecurityAudit({
+        username: identifier,
+        email: cleanEmail,
+        password,
+        language: isEn ? 'en' : 'fr',
+      });
+
+      if (!securityAudit.allowed) {
+        const primaryError =
+          securityAudit.blockingErrors[0] ||
           (isEn
-            ? 'Invalid email format. Please use a real personal or professional email address.'
-            : 'Format d’e-mail invalide. Utilisez une adresse e-mail réelle ou professionnelle.');
-        setEmailStatus(emailValidation.reason === 'typo' ? 'typo' : 'invalid');
-        setEmailFeedback(msg);
-        setEmailSuggestion(emailValidation.suggestion || null);
-        setFormError(msg);
-        showToast(msg, 'error');
-        return;
-      }
-      if (!passwordStrength.valid) {
-        const msg = isEn
-          ? 'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a special character.'
-          : 'Le mot de passe doit contenir au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un caractère spécial.';
-        setFormError(msg);
-        showToast(msg, 'error');
+            ? 'Registration blocked by security audit: please check your email and password.'
+            : 'Inscription bloquée par l’audit de sécurité : veuillez corriger votre e-mail ou votre mot de passe.');
+
+        if (!securityAudit.email.passed) {
+          setEmailStatus(securityAudit.email.validation.reason === 'typo' ? 'typo' : 'invalid');
+          setEmailFeedback(securityAudit.email.blockingIssues[0] || primaryError);
+          setEmailSuggestion(securityAudit.email.suggestion || null);
+        }
+
+        setFormError(primaryError);
+        showToast(primaryError, 'error');
         return;
       }
     } else if (!identifier || !password) {
@@ -447,6 +466,7 @@ export const AuthModal: React.FC = () => {
           success: boolean;
           user: User & { username?: string };
           localToken?: string;
+          adminApiKey?: string;
           session?: { access_token: string; refresh_token: string };
         }>('/api/auth/register', {
           method: 'POST',
@@ -460,6 +480,9 @@ export const AuthModal: React.FC = () => {
 
         if (result.localToken) {
           setLocalAuthToken(result.localToken);
+        }
+        if (result.adminApiKey) {
+          setAdminApiKey(result.adminApiKey);
         }
         if (result.session?.access_token && result.session?.refresh_token) {
           // Non-blocking sync so Supabase client never stalls the confirmation screen
@@ -503,6 +526,7 @@ export const AuthModal: React.FC = () => {
         success: boolean;
         user: User & { username?: string };
         localToken?: string;
+        adminApiKey?: string;
         session?: { access_token: string; refresh_token: string };
       }>('/api/auth/login', {
         method: 'POST',
@@ -511,6 +535,9 @@ export const AuthModal: React.FC = () => {
 
       if (result.localToken) {
         setLocalAuthToken(result.localToken);
+      }
+      if (result.adminApiKey) {
+        setAdminApiKey(result.adminApiKey);
       }
       if (result.session?.access_token && result.session?.refresh_token) {
         void supabase.auth
@@ -581,12 +608,16 @@ export const AuthModal: React.FC = () => {
       setFormError(isEn ? 'Please enter the 6-digit code received by email.' : 'Veuillez saisir le code à 6 chiffres reçu par e-mail.');
       return;
     }
-    const strength = evaluatePasswordStrength(resetNewPassword);
-    if (!strength.valid) {
+    const pwAudit = auditPasswordSecurity(resetNewPassword, {
+      email: targetEmail,
+      language: isEn ? 'en' : 'fr',
+    });
+    if (!pwAudit.passed) {
       setFormError(
-        isEn
-          ? 'Password must contain at least 8 characters, with uppercase, lowercase, a number and a special character.'
-          : 'Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.'
+        pwAudit.blockingIssues[0] ||
+          (isEn
+            ? 'Password must contain at least 8 characters, with uppercase, lowercase, a number and a special character.'
+            : 'Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.')
       );
       return;
     }
@@ -1122,9 +1153,11 @@ export const AuthModal: React.FC = () => {
                     placeholder="••••••••••••"
                     className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-12 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
                       mode === 'register' && password.length > 0
-                        ? passwordStrength.valid
+                        ? registrationAudit.password.passed
                           ? 'border-emerald-500/60 focus:border-emerald-500'
-                          : 'border-amber-500/60 focus:border-amber-500'
+                          : extraPasswordAuditWarnings.length > 0
+                            ? 'border-rose-500/70 focus:border-rose-500'
+                            : 'border-amber-500/60 focus:border-amber-500'
                         : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
                     }`}
                   />
@@ -1242,6 +1275,17 @@ export const AuthModal: React.FC = () => {
                         </span>
                       ))}
                     </div>
+
+                    {extraPasswordAuditWarnings.length > 0 && (
+                      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 space-y-1">
+                        {extraPasswordAuditWarnings.map((issue) => (
+                          <p key={issue} className="text-[10px] leading-snug text-rose-600 dark:text-rose-400 flex items-start gap-1.5">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                            <span>{issue}</span>
+                          </p>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

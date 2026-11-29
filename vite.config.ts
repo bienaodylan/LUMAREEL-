@@ -1,11 +1,54 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+function isValidPublicUrl(v?: string): boolean {
+  const s = String(v || '').trim().toLowerCase();
+  return (
+    s.startsWith('https://') &&
+    !s.includes('your-project-id') &&
+    !s.includes('placeholder') &&
+    !s.includes('example.com')
+  );
+}
+
+function isValidPublicKey(v?: string): boolean {
+  const s = String(v || '').trim();
+  if (s.length < 25 || s.includes('...') || s.toLowerCase().includes('placeholder') || s.startsWith('sb_secret_')) {
+    return false;
+  }
+  try {
+    const parts = s.split('.');
+    if (parts.length === 3) {
+      const payload = JSON.parse(Buffer.from(parts[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+      if (payload?.role === 'service_role') return false;
+    }
+  } catch {
+    // non-JWT publishable key
+  }
+  return true;
+}
+
+export default defineConfig(({ mode }) => {
+  const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
+  const resolvedUrl =
+    [env.VITE_SUPABASE_URL, env.SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_URL].find(isValidPublicUrl) || '';
+  const resolvedAnonKey =
+    [
+      env.VITE_SUPABASE_ANON_KEY,
+      env.SUPABASE_ANON_KEY,
+      env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+      env.SUPABASE_PUBLISHABLE_KEY,
+    ].find(isValidPublicKey) || '';
+
   return {
+    define: {
+      ...(resolvedUrl ? { 'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(resolvedUrl.trim()) } : {}),
+      ...(resolvedAnonKey ? { 'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(resolvedAnonKey.trim()) } : {}),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -46,7 +89,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {

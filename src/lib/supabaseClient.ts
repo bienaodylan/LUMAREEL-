@@ -20,21 +20,48 @@ export function sanitizeSupabaseUrl(url: string): string {
   return url.trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
 }
 
-// Récupération des variables d'environnement Vite / Vercel (avec identifiants officiels LUMARÉEL)
-const DEFAULT_SUPABASE_URL = 'https://kupznytxykaesfqnngtb.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt1cHpueXR4eWthZXNmcW5uZ3RiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzNjE1MTEsImV4cCI6MjEwODkzNzUxMX0.xDUs9eDtrGe6-coE9t8y2NXZYpaBB3X7wOL1YyzeLTI';
+export function isPlaceholderSupabaseUrl(url: string): boolean {
+  const clean = sanitizeSupabaseUrl(url).toLowerCase();
+  if (!clean || !clean.startsWith('https://')) return true;
+  if (
+    clean.includes('your-project-id') ||
+    clean.includes('placeholder') ||
+    clean.includes('example.com') ||
+    clean.includes('<') ||
+    clean.includes('>')
+  ) {
+    return true;
+  }
+  try {
+    const parsed = new URL(clean);
+    return !parsed.hostname || !parsed.hostname.includes('.');
+  } catch {
+    return true;
+  }
+}
 
-const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL).trim();
+export function isPlaceholderSupabaseKey(key: string): boolean {
+  const clean = (key || '').trim();
+  if (!clean || clean.length < 25) return true;
+  const lower = clean.toLowerCase();
+  return (
+    clean.endsWith('...') ||
+    clean.includes('...') ||
+    lower.includes('your-anon-key') ||
+    lower.includes('your_anon_key') ||
+    lower.includes('placeholder') ||
+    clean.includes('<') ||
+    clean.includes('>')
+  );
+}
+
+const rawSupabaseUrl = String(import.meta.env.VITE_SUPABASE_URL || '').trim();
 const supabaseUrl = sanitizeSupabaseUrl(rawSupabaseUrl);
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY).trim();
+const supabaseAnonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
-// Vérification de validité (évite les URLs d'exemple ou manquantes)
+// Vérification stricte de validité (rejette les URLs ou clés d'exemple / placeholder)
 export let isSupabaseConfigured = Boolean(
-  supabaseUrl &&
-  supabaseAnonKey &&
-  supabaseUrl.startsWith('https://') &&
-  !supabaseUrl.includes('your-project-id') &&
-  supabaseAnonKey.length > 20
+  !isPlaceholderSupabaseUrl(supabaseUrl) && !isPlaceholderSupabaseKey(supabaseAnonKey)
 );
 
 /**
@@ -128,18 +155,45 @@ export function configureSupabase(newUrl: string, newKey: string): SupabaseClien
   const cleanUrl = sanitizeSupabaseUrl(newUrl);
   const cleanKey = newKey.trim();
 
-  currentUrl = cleanUrl;
-  currentKey = cleanKey;
-  isSupabaseConfigured = Boolean(
-    cleanUrl &&
-    cleanKey &&
-    cleanUrl.startsWith('https://') &&
-    !cleanUrl.includes('your-project-id') &&
-    cleanKey.length > 20
-  );
+  const valid = !isPlaceholderSupabaseUrl(cleanUrl) && !isPlaceholderSupabaseKey(cleanKey);
+  isSupabaseConfigured = valid;
 
-  supabase = createSupabaseInstance(cleanUrl, cleanKey);
+  if (valid) {
+    currentUrl = cleanUrl;
+    currentKey = cleanKey;
+    supabase = createSupabaseInstance(cleanUrl, cleanKey);
+  }
   return supabase;
+}
+
+let serverHydrationPromise: Promise<boolean> | null = null;
+
+/**
+ * Hydrate automatiquement le client Supabase frontend depuis /api/public-config
+ * lorsque les variables d'environnement côté serveur (SUPABASE_URL / SUPABASE_ANON_KEY)
+ * sont configurées sans préfixe VITE_.
+ */
+export async function hydrateSupabaseClientFromServer(): Promise<boolean> {
+  if (isSupabaseConfigured) return true;
+  if (typeof window === 'undefined') return false;
+  if (serverHydrationPromise) return serverHydrationPromise;
+
+  serverHydrationPromise = (async () => {
+    try {
+      const res = await fetch('/api/public-config', { cache: 'no-store' });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data?.supabaseConfigured && data?.supabaseUrl && data?.supabaseAnonKey) {
+        configureSupabase(String(data.supabaseUrl), String(data.supabaseAnonKey));
+        return isSupabaseConfigured;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  })();
+
+  return serverHydrationPromise;
 }
 
 /**

@@ -425,11 +425,34 @@ async function issueOrGetSupabaseBlackCard(
 async function isAdminAuthorized(req: VercelRequest): Promise<boolean> {
   const adminKey = (process.env.ADMIN_API_KEY || '').trim();
   const providedKey = String(req.headers['x-admin-api-key'] || '').trim();
-  if (adminKey && providedKey && safeEqual(adminKey, providedKey)) {
+  if (!providedKey) {
+    return false;
+  }
+  if (adminKey && safeEqual(adminKey, providedKey)) {
     return true;
   }
-  const roleCheck = await requireRole(req, ['super_admin']);
-  return roleCheck.ok;
+  // Accept signed session-scoped admin key only when paired with a verified super_admin session
+  if (adminKey && providedKey.startsWith('lmr_adm_')) {
+    const rest = providedKey.slice('lmr_adm_'.length);
+    const dotIdx = rest.indexOf('.');
+    if (dotIdx > 0) {
+      const payloadB64 = rest.slice(0, dotIdx);
+      const providedSig = rest.slice(dotIdx + 1);
+      const expectedSig = crypto.createHmac('sha256', adminKey).update(payloadB64).digest('hex');
+      if (safeEqual(providedSig, expectedSig)) {
+        try {
+          const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+          if (Number(payload?.exp || 0) > Date.now()) {
+            const roleCheck = await requireRole(req, ['super_admin']);
+            return roleCheck.ok;
+          }
+        } catch {
+          return false;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 async function fetchJekoPaymentStatus(

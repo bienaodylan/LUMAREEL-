@@ -1,14 +1,70 @@
 import { supabase } from './supabaseClient';
 
-// Keep Express local Bearer token strictly in JavaScript memory (never in localStorage/sessionStorage).
+// Keep Express local Bearer token & session-scoped x-admin-api-key strictly in JavaScript memory (never in localStorage/sessionStorage).
 let inMemoryLocalAuthToken: string | null = null;
+let inMemoryAdminApiKey: string | null = null;
+let pendingAdminKeyPromise: Promise<string | null> | null = null;
 
 export function setLocalAuthToken(token: string | null): void {
   inMemoryLocalAuthToken = token && token.trim() ? token.trim() : null;
+  if (!inMemoryLocalAuthToken) {
+    inMemoryAdminApiKey = null;
+  }
 }
 
 export function getLocalAuthToken(): string | null {
   return inMemoryLocalAuthToken;
+}
+
+export function setAdminApiKey(key: string | null): void {
+  inMemoryAdminApiKey = key && key.trim() ? key.trim() : null;
+}
+
+export function getAdminApiKey(): string | null {
+  return inMemoryAdminApiKey;
+}
+
+/**
+ * Retrieves or lazily refreshes the short-lived HMAC-signed x-admin-api-key for an
+ * authenticated Super Admin session (kept strictly in JS memory).
+ */
+export async function ensureAdminApiKey(forceRefresh = false): Promise<string | null> {
+  if (!forceRefresh && inMemoryAdminApiKey) return inMemoryAdminApiKey;
+  if (typeof window === 'undefined') return null;
+  if (!forceRefresh && pendingAdminKeyPromise) return pendingAdminKeyPromise;
+
+  pendingAdminKeyPromise = (async () => {
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (inMemoryLocalAuthToken) {
+        headers.Authorization = `Bearer ${inMemoryLocalAuthToken}`;
+      } else {
+        const supabaseToken = await getSupabaseTokenWithTimeout(1200);
+        if (supabaseToken) headers.Authorization = `Bearer ${supabaseToken}`;
+      }
+      const res = await fetch('/api/admin/session-key', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      if (data?.success && typeof data.adminApiKey === 'string' && data.adminApiKey.trim()) {
+        inMemoryAdminApiKey = data.adminApiKey.trim();
+        return inMemoryAdminApiKey;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      pendingAdminKeyPromise = null;
+    }
+  })();
+
+  return pendingAdminKeyPromise;
 }
 
 /**
@@ -44,6 +100,35 @@ const PUBLIC_AUTH_ENDPOINTS = [
   '/api/auth/email-available',
 ];
 
+function isAdminProtectedEndpoint(url: string, method = 'GET'): boolean {
+  const cleanUrl = url.split('?')[0];
+  if (cleanUrl === '/api/admin/session-key') return false;
+  if (
+    cleanUrl === '/api/admin' ||
+    cleanUrl.startsWith('/api/admin/') ||
+    cleanUrl.startsWith('/api/payments/admin/') ||
+    cleanUrl.startsWith('/api/club/admin/') ||
+    cleanUrl.startsWith('/api/membership/admin/') ||
+    cleanUrl.startsWith('/api/workshop/')
+  ) {
+    return true;
+  }
+  const upperMethod = method.toUpperCase();
+  const isMutation = upperMethod === 'POST' || upperMethod === 'PUT' || upperMethod === 'PATCH' || upperMethod === 'DELETE';
+  if (
+    isMutation &&
+    (cleanUrl === '/api/events' ||
+      cleanUrl.startsWith('/api/events/') ||
+      cleanUrl === '/api/archives' ||
+      cleanUrl.startsWith('/api/archives/') ||
+      cleanUrl === '/api/settings' ||
+      cleanUrl.startsWith('/api/tickets/batch-print'))
+  ) {
+    return true;
+  }
+  return false;
+}
+
 async function getSupabaseTokenWithTimeout(timeoutMs = 1200): Promise<string | null> {
   try {
     const result = await Promise.race([
@@ -60,22 +145,34 @@ async function getSupabaseTokenWithTimeout(timeoutMs = 1200): Promise<string | n
 }
 
 /**
- * Retrieves authenticated request headers carrying either the signed in-memory LUMARÉEL Bearer token
- * or the live Supabase JWT so the backend verifies identity server-side without ever hanging.
+ * Retrieves authenticated request headers carrying the signed in-memory LUMARÉEL Bearer token
+ * (or live Supabase JWT) plus the session-scoped `x-admin-api-key` when an admin session is active.
  */
-export async function getAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
+export async function getAuthHeaders(
+  extra: Record<string, string> = {},
+  options: { requireAdminKey?: boolean } = {}
+): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'X-Requested-With': 'XMLHttpRequest',
     ...extra,
   };
   if (inMemoryLocalAuthToken) {
     headers.Authorization = `Bearer ${inMemoryLocalAuthToken}`;
-    return headers;
+  } else {
+    const supabaseToken = await getSupabaseTokenWithTimeout(1200);
+    if (supabaseToken) {
+      headers.Authorization = `Bearer ${supabaseToken}`;
+    }
   }
-  const supabaseToken = await getSupabaseTokenWithTimeout(1200);
-  if (supabaseToken) {
-    headers.Authorization = `Bearer ${supabaseToken}`;
+
+  let adminKey = inMemoryAdminApiKey;
+  if (!adminKey && options.requireAdminKey) {
+    adminKey = await ensureAdminApiKey();
   }
+  if (adminKey && !headers['x-admin-api-key']) {
+    headers['x-admin-api-key'] = adminKey;
+  }
+
   return headers;
 }
 
@@ -85,10 +182,13 @@ export async function apiFetchJson<T = any>(
 ): Promise<T> {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const isPublicAuth = PUBLIC_AUTH_ENDPOINTS.some((prefix) => url.startsWith(prefix));
+  const needsAdminKey = isAdminProtectedEndpoint(url, options.method || 'GET');
   const baseHeaders: Record<string, string> = isFormData
     ? { 'X-Requested-With': 'XMLHttpRequest' }
     : { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
-  const authHeaders = isPublicAuth ? baseHeaders : await getAuthHeaders(baseHeaders);
+  const authHeaders = isPublicAuth
+    ? baseHeaders
+    : await getAuthHeaders(baseHeaders, { requireAdminKey: needsAdminKey });
   const mergedHeaders = {
     ...authHeaders,
     ...(options.headers as Record<string, string> | undefined),
@@ -97,12 +197,25 @@ export async function apiFetchJson<T = any>(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
-    const res = await fetch(url, {
+    let res = await fetch(url, {
       ...options,
       credentials: options.credentials ?? 'include',
       headers: mergedHeaders,
       signal: options.signal || controller.signal,
     });
+
+    // If the short-lived session x-admin-api-key expired, refresh once and retry seamlessly
+    if ((res.status === 401 || res.status === 403) && needsAdminKey && !isPublicAuth) {
+      const refreshedKey = await ensureAdminApiKey(true);
+      if (refreshedKey) {
+        res = await fetch(url, {
+          ...options,
+          credentials: options.credentials ?? 'include',
+          headers: { ...mergedHeaders, 'x-admin-api-key': refreshedKey },
+          signal: options.signal || controller.signal,
+        });
+      }
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data?.error || `Erreur serveur (${res.status})`);

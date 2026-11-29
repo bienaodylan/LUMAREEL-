@@ -10,14 +10,38 @@ import {
   AlertTriangle,
   ShieldAlert,
   CheckCircle2,
+  Database,
   Loader2,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react';
 
 interface AdminUserRow extends User {
   emailValid?: boolean;
   emailInvalidReason?: string;
+  hasPlaceholderData?: boolean;
+  placeholderReason?: string;
+}
+
+interface SanitizationCandidate {
+  id: string;
+  email: string;
+  username?: string;
+  name?: string;
+  emailVerified: boolean;
+  sources: Array<'local' | 'supabase_db' | 'supabase_auth' | 'profile'>;
+  reasonCodes: Array<'invalid_email' | 'placeholder_data' | 'unverified_account'>;
+  reasons: string[];
+  createdAt?: string;
+}
+
+interface SanitizationPreview {
+  scannedCount: number;
+  verifiedCount: number;
+  flaggedCount: number;
+  supabaseConnected: boolean;
+  flagged: SanitizationCandidate[];
 }
 
 interface AdminUsersViewProps {
@@ -32,6 +56,15 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [purging, setPurging] = useState(false);
   const [purgingInvalid, setPurgingInvalid] = useState(false);
+
+  // Utilitaire d'assainissement utilisateurs (User Sanitization)
+  const [sanitizerOpen, setSanitizerOpen] = useState(false);
+  const [checkInvalidEmail, setCheckInvalidEmail] = useState(true);
+  const [checkPlaceholderData, setCheckPlaceholderData] = useState(true);
+  const [checkUnverified, setCheckUnverified] = useState(true);
+  const [scanningSanitizer, setScanningSanitizer] = useState(false);
+  const [executingSanitizer, setExecutingSanitizer] = useState(false);
+  const [sanitizationPreview, setSanitizationPreview] = useState<SanitizationPreview | null>(null);
 
   const loadUsers = async () => {
     setLoading(true);
@@ -107,8 +140,73 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
     }
   };
 
+  const handlePreviewSanitization = async () => {
+    setScanningSanitizer(true);
+    setSanitizerOpen(true);
+    try {
+      const res = await apiFetchJson<SanitizationPreview & { success: boolean }>(
+        '/api/admin/users/sanitize/preview',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            checkInvalidEmail,
+            checkPlaceholderData,
+            checkUnverified,
+            checkMx: true,
+          }),
+        }
+      );
+      setSanitizationPreview({
+        scannedCount: res.scannedCount,
+        verifiedCount: res.verifiedCount,
+        flaggedCount: res.flaggedCount,
+        supabaseConnected: res.supabaseConnected,
+        flagged: Array.isArray(res.flagged) ? res.flagged : [],
+      });
+      if (res.flaggedCount === 0) {
+        showToast('Analyse terminée : tous les comptes sont valides et vérifiés.', 'success');
+      } else {
+        showToast(`${res.flaggedCount} compte(s) invalide(s) ou fictif(s) détecté(s).`, 'info');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Échec de l’analyse d’assainissement.', 'error');
+    } finally {
+      setScanningSanitizer(false);
+    }
+  };
+
+  const handleExecuteSanitization = async () => {
+    setExecutingSanitizer(true);
+    try {
+      const res = await apiFetchJson<{
+        success: boolean;
+        deletedCount: number;
+        remainingVerifiedCount: number;
+        message: string;
+      }>('/api/admin/users/sanitize', {
+        method: 'POST',
+        body: JSON.stringify({
+          checkInvalidEmail,
+          checkPlaceholderData,
+          checkUnverified,
+          checkMx: true,
+        }),
+      });
+      setSanitizationPreview(null);
+      await loadUsers();
+      emitStoreSync('users_sanitized');
+      showToast(res.message || 'Assainissement exécuté.', res.deletedCount > 0 ? 'success' : 'info');
+    } catch (err: any) {
+      showToast(err?.message || 'Erreur lors de l’assainissement.', 'error');
+    } finally {
+      setExecutingSanitizer(false);
+    }
+  };
+
   const nonAdminCount = users.filter((u) => u.role !== 'super_admin').length;
-  const invalidEmailCount = users.filter((u) => u.role !== 'super_admin' && u.emailValid === false).length;
+  const invalidEmailCount = users.filter(
+    (u) => u.role !== 'super_admin' && (u.emailValid === false || u.hasPlaceholderData)
+  ).length;
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -149,22 +247,29 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
 
           <button
             type="button"
+            onClick={() => setSanitizerOpen((v) => !v)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-agrandir-bold text-amber-300 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>
+              {invalidEmailCount > 0
+                ? `Assainissement utilisateurs (${invalidEmailCount})`
+                : 'Assainissement utilisateurs'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => void handlePurgeInvalidEmails()}
             disabled={purgingInvalid}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-agrandir-bold text-amber-300 cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-agrandir-semibold text-neutral-200 cursor-pointer disabled:opacity-50"
           >
             {purgingInvalid ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <ShieldAlert className="w-3.5 h-3.5" />
+              <ShieldAlert className="w-3.5 h-3.5 text-amber-300" />
             )}
-            <span>
-              {purgingInvalid
-                ? 'Vérification MX & purge…'
-                : invalidEmailCount > 0
-                  ? `Supprimer les e-mails invalides (${invalidEmailCount})`
-                  : 'Nettoyer les e-mails invalides'}
-            </span>
+            <span>{purgingInvalid ? 'Vérification MX…' : 'Purge rapide MX'}</span>
           </button>
 
           {nonAdminCount > 0 && !confirmPurge && (
@@ -179,6 +284,167 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
           )}
         </div>
       </div>
+
+      {/* Utilitaire d'Assainissement Utilisateurs (User Sanitization — Local + Supabase) */}
+      {sanitizerOpen && (
+        <div className="bg-[#0b0b0b] border border-amber-500/30 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+            <div>
+              <div className="flex items-center gap-2 text-[10px] font-agrandir-extrabold uppercase tracking-[0.2em] text-amber-300">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>ASSAINISSEMENT BASE UTILISATEURS</span>
+              </div>
+              <h3 className="text-sm font-agrandir-extrabold text-white mt-1">
+                Identifier et supprimer les comptes invalides, fictifs ou non vérifiés
+              </h3>
+              <p className="text-xs text-neutral-400 mt-0.5">
+                Analyse complète sur la base locale et Supabase (Auth + table users). Votre compte Super Administrateur est toujours protégé.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSanitizerOpen(false)}
+              aria-label="Fermer l’utilitaire d’assainissement"
+              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-400 hover:text-white cursor-pointer self-start sm:self-auto"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs text-neutral-200">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checkInvalidEmail}
+                onChange={(e) => setCheckInvalidEmail(e.target.checked)}
+                className="rounded border-white/20 bg-black accent-amber-400"
+              />
+              <span>E-mails invalides / jetables / sans MX</span>
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checkPlaceholderData}
+                onChange={(e) => setCheckPlaceholderData(e.target.checked)}
+                className="rounded border-white/20 bg-black accent-amber-400"
+              />
+              <span>Données fictives / placeholder (test, demo, fake…)</span>
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checkUnverified}
+                onChange={(e) => setCheckUnverified(e.target.checked)}
+                className="rounded border-white/20 bg-black accent-amber-400"
+              />
+              <span>Comptes e-mail non vérifiés</span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handlePreviewSanitization()}
+              disabled={scanningSanitizer || (!checkInvalidEmail && !checkPlaceholderData && !checkUnverified)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-black hover:bg-neutral-200 text-xs font-agrandir-extrabold cursor-pointer disabled:opacity-50"
+            >
+              {scanningSanitizer ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Search className="w-3.5 h-3.5" />
+              )}
+              <span>{scanningSanitizer ? 'Analyse DNS & Supabase…' : 'Lancer l’analyse (aperçu)'}</span>
+            </button>
+
+            {sanitizationPreview && sanitizationPreview.flaggedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleExecuteSanitization()}
+                disabled={executingSanitizer}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-agrandir-extrabold cursor-pointer disabled:opacity-50"
+              >
+                {executingSanitizer ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {executingSanitizer
+                    ? 'Assainissement en cours…'
+                    : `Supprimer les ${sanitizationPreview.flaggedCount} compte(s) détecté(s)`}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {sanitizationPreview && (
+            <div className="space-y-3 pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                  <div className="text-[10px] uppercase tracking-wider text-neutral-400">Analysés</div>
+                  <div className="text-lg font-agrandir-extrabold text-white">{sanitizationPreview.scannedCount}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                  <div className="text-[10px] uppercase tracking-wider text-emerald-300">Vérifiés & sains</div>
+                  <div className="text-lg font-agrandir-extrabold text-emerald-300">{sanitizationPreview.verifiedCount}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                  <div className="text-[10px] uppercase tracking-wider text-amber-300">À supprimer</div>
+                  <div className="text-lg font-agrandir-extrabold text-amber-300">{sanitizationPreview.flaggedCount}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                  <div className="text-[10px] uppercase tracking-wider text-neutral-400 flex items-center gap-1">
+                    <Database className="w-3 h-3" />
+                    <span>Supabase</span>
+                  </div>
+                  <div className={`text-xs font-agrandir-bold mt-1.5 ${sanitizationPreview.supabaseConnected ? 'text-emerald-400' : 'text-amber-300'}`}>
+                    {sanitizationPreview.supabaseConnected ? 'Synchronisé' : 'Mode local'}
+                  </div>
+                </div>
+              </div>
+
+              {sanitizationPreview.flaggedCount === 0 ? (
+                <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Aucun compte invalide, fictif ou non vérifié détecté. Seuls des utilisateurs vérifiés sont présents.</span>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-white/10 overflow-hidden divide-y divide-white/10 max-h-64 overflow-y-auto">
+                  {sanitizationPreview.flagged.map((item) => (
+                    <div key={`${item.id}-${item.email}`} className="p-3 bg-black/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-agrandir-bold text-white truncate">
+                          {item.email || '(e-mail manquant)'}{' '}
+                          {item.username ? <span className="text-neutral-400 font-normal">(@{item.username})</span> : null}
+                        </div>
+                        <div className="text-[11px] text-amber-300/90 mt-0.5">
+                          {item.reasons.join(' · ')}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                        {item.sources.map((src) => (
+                          <span
+                            key={src}
+                            className="px-2 py-0.5 rounded-md bg-white/10 text-[10px] uppercase tracking-wider text-neutral-300"
+                          >
+                            {src === 'supabase_auth'
+                              ? 'Supabase Auth'
+                              : src === 'supabase_db'
+                                ? 'Supabase DB'
+                                : src === 'profile'
+                                  ? 'Profil'
+                                  : 'Local'}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Barre de recherche par e-mail ou nom d'utilisateur */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -293,6 +559,15 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
                           <ShieldAlert className="w-3 h-3" />
                           E-mail invalide
                         </span>
+                      ) : u.hasPlaceholderData ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-agrandir-bold uppercase tracking-wider">
+                          <AlertTriangle className="w-3 h-3" />
+                          Données fictives
+                        </span>
+                      ) : !u.emailVerified ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-agrandir-bold uppercase tracking-wider">
+                          Non vérifié
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-agrandir-semibold">
                           <CheckCircle2 className="w-3 h-3" />
@@ -304,11 +579,11 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
                       <Mail className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{u.email}</span>
                     </div>
-                    {isInvalid && u.emailInvalidReason && (
+                    {(isInvalid && u.emailInvalidReason) || u.placeholderReason ? (
                       <p className="text-[11px] text-amber-300/85 leading-snug">
-                        {u.emailInvalidReason}
+                        {u.emailInvalidReason || u.placeholderReason}
                       </p>
-                    )}
+                    ) : null}
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">

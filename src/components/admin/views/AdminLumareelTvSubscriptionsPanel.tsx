@@ -14,7 +14,10 @@ import { emitStoreSync, getAuthHeaders } from '../../../lib/apiClient';
 import type { TvCardEligibilityClient, TvPassPlanClient, TvSubscriptionStatus } from '../../../utils/tvAccess';
 
 async function getAdminAuthHeaders(withJson = false): Promise<Record<string, string>> {
-  return getAuthHeaders(withJson ? { 'Content-Type': 'application/json' } : {});
+  return getAuthHeaders(
+    withJson ? { 'Content-Type': 'application/json' } : {},
+    { requireAdminKey: true }
+  );
 }
 
 interface AdminTvSubscriptionRow {

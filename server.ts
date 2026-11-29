@@ -22,6 +22,29 @@ import {
   sendTicketConfirmationEmail,
   sendTicketTransferEmail,
 } from './api/_lib/emailService';
+import {
+  checkSupabaseHealth,
+  deleteArchiveFromSupabase,
+  deleteEventFromSupabase,
+  deleteUserFromSupabase,
+  getPublicSupabaseClientConfig,
+  hydrateBackendFromSupabase,
+  listUsersFromSupabase,
+  syncArchiveToSupabase,
+  syncEventToSupabase,
+  syncOrderAndTicketsToSupabase,
+  syncSettingsToSupabase,
+} from './src/server/supabaseBackend';
+import {
+  detectPlaceholderData,
+  executeUserSanitization,
+  previewUserSanitization,
+} from './src/server/userSanitizer';
+import {
+  createAdminApiKeyMiddleware,
+  issueAdminSessionApiKey,
+  verifyAdminApiKeyHeader,
+} from './src/server/adminApiKeyMiddleware';
 import { createClient } from '@supabase/supabase-js';
 
 // Load optional .env.local without overriding real host environment variables
@@ -95,6 +118,7 @@ function getSupabaseServerConfig() {
   const serviceKey = (
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_KEY ||
     ''
   ).trim();
   return { url, anonKey, serviceKey };
@@ -311,17 +335,46 @@ async function requireMemberSession(req: Request, res: Response) {
 }
 
 async function requireMemberAdmin(req: Request, res: Response, roles: string[] = ['super_admin']) {
-  // Optional server-to-server admin key when explicitly configured in env
-  const configuredAdminKey = process.env.ADMIN_API_KEY;
-  const providedAdminKey = String(req.headers['x-admin-key'] || '');
-  if (configuredAdminKey && providedAdminKey && providedAdminKey.length === configuredAdminKey.length) {
-    if (crypto.timingSafeEqual(Buffer.from(providedAdminKey), Buffer.from(configuredAdminKey))) {
-      return { user: { id: 'usr_admin_key', email: 'bienaodylan428@gmail.com', role: 'super_admin' }, client: null as any };
+  // 1. Validate x-admin-api-key (verified by middleware or directly checked here)
+  const keyCheck = (req as any).adminApiKeyAuth || verifyAdminApiKeyHeader(req);
+  if (keyCheck?.valid && keyCheck.mode === 'master_key') {
+    return {
+      user: { id: 'usr_admin_key', email: 'bienaodylan428@gmail.com', role: 'super_admin' },
+      client: null as any,
+      source: 'admin_api_key' as const,
+    };
+  }
+
+  // Backward-compatible legacy x-admin-key header check for server-to-server scripts
+  const configuredAdminKey = String(process.env.ADMIN_API_KEY || '').trim();
+  const legacyKey = String(req.headers['x-admin-key'] || '').trim();
+  if (configuredAdminKey && legacyKey && legacyKey.length === configuredAdminKey.length) {
+    if (crypto.timingSafeEqual(Buffer.from(legacyKey), Buffer.from(configuredAdminKey))) {
+      return {
+        user: { id: 'usr_admin_key', email: 'bienaodylan428@gmail.com', role: 'super_admin' },
+        client: null as any,
+        source: 'admin_api_key' as const,
+      };
     }
   }
 
   const session = await requireMemberSession(req, res);
   if (!session) {
+    return null;
+  }
+
+  // Defense-in-depth: if a session-scoped x-admin-api-key is attached, verify it belongs to this exact admin user
+  if (
+    keyCheck?.valid &&
+    keyCheck.mode === 'session_key' &&
+    keyCheck.email &&
+    String(session.user.email || '').toLowerCase() !== keyCheck.email.toLowerCase()
+  ) {
+    res.status(403).json({
+      success: false,
+      code: 'ADMIN_API_KEY_SESSION_MISMATCH',
+      error: 'Clé x-admin-api-key non associée à cette session administrateur.',
+    });
     return null;
   }
 
@@ -377,17 +430,57 @@ async function startServer() {
       res.setHeader('Vary', 'Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-member-email, x-admin-key');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-member-email, x-admin-key, x-admin-api-key'
+    );
     if (req.method === 'OPTIONS') {
       return res.sendStatus(204);
     }
     next();
   });
 
+  // Strict x-admin-api-key validation middleware on all sensitive Admin Dashboard operations
+  app.use(createAdminApiKeyMiddleware());
+
   const loginRateLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, keyPrefix: 'login' });
   const registerRateLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, max: 8, keyPrefix: 'register' });
   const forgotRateLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, max: 5, keyPrefix: 'forgot' });
   const resetRateLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, keyPrefix: 'reset' });
+
+  // Hydrate Express backend from Supabase on startup whenever Supabase credentials are configured
+  void hydrateBackendFromSupabase();
+
+  // Public non-sensitive health endpoint verifying live Supabase Auth & Database connectivity
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    const supabaseHealth = await checkSupabaseHealth();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      timestamp: new Date().toISOString(),
+      supabase: {
+        configured: supabaseHealth.configured,
+        serviceConfigured: supabaseHealth.serviceConfigured,
+        connected: supabaseHealth.connected,
+        authConnected: supabaseHealth.authConnected,
+        dbConnected: supabaseHealth.dbConnected,
+        authLatencyMs: supabaseHealth.authLatencyMs,
+        dbLatencyMs: supabaseHealth.dbLatencyMs,
+        latencyMs: supabaseHealth.latencyMs,
+      },
+    });
+  });
+
+  // Public non-secret client config (strictly limited to public Supabase URL + anon/publishable key)
+  app.get('/api/public-config', (_req: Request, res: Response) => {
+    const pub = getPublicSupabaseClientConfig();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      supabaseConfigured: pub.configured,
+      supabaseUrl: pub.supabaseUrl,
+      supabaseAnonKey: pub.supabaseAnonKey,
+    });
+  });
 
   // Ensure public/uploads and public/uploads/videos directories exist
   const uploadsDir = path.join(__dirname, 'public', 'uploads');
@@ -661,6 +754,7 @@ async function startServer() {
         payload.title = `${payload.artist.toUpperCase()} EN CONCERT`;
       }
       const event = db.saveEvent(payload);
+      await syncEventToSupabase(event);
       res.status(201).json({ success: true, event });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
@@ -676,6 +770,7 @@ async function startServer() {
       if (!updated) {
         updated = db.saveEvent({ ...payload, id: req.params.id });
       }
+      await syncEventToSupabase(updated);
       res.json({ success: true, event: updated });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
@@ -687,6 +782,7 @@ async function startServer() {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
       const deleted = db.deleteEvent(req.params.id);
+      await deleteEventFromSupabase(req.params.id);
       if (!deleted) {
         return res.status(404).json({ success: false, error: 'Concert introuvable.' });
       }
@@ -767,6 +863,7 @@ async function startServer() {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
       const archive = db.saveArchive(req.body);
+      await syncArchiveToSupabase(archive);
       res.status(201).json({ success: true, archive });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
@@ -777,6 +874,7 @@ async function startServer() {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
       const archive = db.saveArchive({ ...req.body, id: req.params.id });
+      await syncArchiveToSupabase(archive);
       res.json({ success: true, archive });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
@@ -787,6 +885,7 @@ async function startServer() {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
       const deleted = db.deleteArchive(req.params.id);
+      await deleteArchiveFromSupabase(req.params.id);
       res.json({ success: true, deleted });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
@@ -938,10 +1037,16 @@ async function startServer() {
         }
 
         setSessionCookie(res, localToken);
+        const adminApiKey = issueAdminSessionApiKey({
+          id: localResult.user.id,
+          email: localResult.user.email,
+          role: localResult.user.role,
+        });
         return res.json({
           success: true,
           user: localResult.user,
           localToken,
+          ...(adminApiKey ? { adminApiKey } : {}),
           session: supaSession,
         });
       }
@@ -989,10 +1094,16 @@ async function startServer() {
               };
               const localToken = createLocalAuthToken(safeUser);
               setSessionCookie(res, localToken);
+              const adminApiKey = issueAdminSessionApiKey({
+                id: safeUser.id,
+                email: safeUser.email,
+                role: safeUser.role,
+              });
               return res.json({
                 success: true,
                 user: safeUser,
                 localToken,
+                ...(adminApiKey ? { adminApiKey } : {}),
                 session: {
                   access_token: data.session.access_token,
                   refresh_token: data.session.refresh_token,
@@ -1179,10 +1290,16 @@ async function startServer() {
       });
 
       setSessionCookie(res, localToken);
+      const adminApiKey = issueAdminSessionApiKey({
+        id: safeUser.id,
+        email: safeUser.email,
+        role: safeUser.role,
+      });
       return res.status(201).json({
         success: true,
         user: safeUser,
         localToken,
+        ...(adminApiKey ? { adminApiKey } : {}),
         session: supaSession,
       });
     } catch (error: any) {
@@ -1307,24 +1424,55 @@ async function startServer() {
     try {
       const email = (session.user.email || '').toLowerCase();
       const stored = db.getUserByEmail(email);
-      if (stored) {
-        return res.json({ success: true, user: db.sanitizeUser(stored) });
-      }
+      const effectiveUser = stored
+        ? db.sanitizeUser(stored)
+        : {
+            id: session.user.id,
+            email,
+            username: (session.user as any).username || email.split('@')[0],
+            name: (session.user as any).name || email.split('@')[0],
+            role: isAdminEmail(email) ? 'super_admin' : (session.user as any).role || 'customer',
+            emailVerified: true,
+            createdAt: new Date().toISOString(),
+          };
+      const adminApiKey = issueAdminSessionApiKey({
+        id: effectiveUser.id,
+        email: effectiveUser.email,
+        role: effectiveUser.role,
+      });
       return res.json({
         success: true,
-        user: {
-          id: session.user.id,
-          email,
-          username: (session.user as any).username || email.split('@')[0],
-          name: (session.user as any).name || email.split('@')[0],
-          role: isAdminEmail(email) ? 'super_admin' : (session.user as any).role || 'customer',
-          emailVerified: true,
-          createdAt: new Date().toISOString(),
-        },
+        user: effectiveUser,
+        ...(adminApiKey ? { adminApiKey } : {}),
       });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error.message });
     }
+  });
+
+  // Émet une clé x-admin-api-key éphémère signée HMAC pour une session Super Admin déjà authentifiée
+  app.post('/api/admin/session-key', async (req: Request, res: Response) => {
+    const session = await requireMemberSession(req, res);
+    if (!session) return;
+    const email = String(session.user.email || '').toLowerCase();
+    const role = isAdminEmail(email) ? 'super_admin' : String((session.user as any).role || 'customer');
+    const adminApiKey = issueAdminSessionApiKey({
+      id: String(session.user.id || email),
+      email,
+      role,
+    });
+    if (!adminApiKey) {
+      return res.status(403).json({
+        success: false,
+        error: 'Droits administrateur requis pour obtenir une clé de session x-admin-api-key.',
+      });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      success: true,
+      adminApiKey,
+      expiresInSeconds: 7200,
+    });
   });
 
   // Statut de mise en production (Super Administrateur uniquement — aucune valeur de secret exposée)
@@ -1332,6 +1480,7 @@ async function startServer() {
     const admin = await requireMemberAdmin(req, res, ['super_admin']);
     if (!admin) return;
     const { url, anonKey, serviceKey } = getSupabaseServerConfig();
+    const supabaseHealth = await checkSupabaseHealth();
     const jekoReady = jekopayService.isConfigured() && jekopayService.hasWebhookSecret();
     const publicDomain = (
       process.env.APP_PUBLIC_URL ||
@@ -1345,11 +1494,13 @@ async function startServer() {
       {
         id: 'database',
         label: 'Base de données Cloud (Supabase)',
-        ready: Boolean(url && anonKey && serviceKey),
+        ready: Boolean(url && (serviceKey || anonKey) && supabaseHealth.connected),
         detail:
-          url && anonKey && serviceKey
-            ? 'Connectée (persistance cloud active)'
-            : 'Mode disque local — renseignez VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY et SUPABASE_SERVICE_ROLE_KEY',
+          supabaseHealth.connected
+            ? `Connectée en direct (${supabaseHealth.latencyMs ?? 0} ms${serviceKey ? ' · clé serveur active' : ' · clé publique'})`
+            : url && (serviceKey || anonKey)
+              ? `Variables présentes mais connexion en échec : ${supabaseHealth.error || 'vérifiez les tables SQL'}`
+              : 'Mode disque local — renseignez VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY et SUPABASE_SERVICE_ROLE_KEY',
       },
       {
         id: 'payments',
@@ -1404,8 +1555,11 @@ async function startServer() {
         return res.status(400).json({ success: false, error: 'Compte introuvable.' });
       }
       const result = db.deleteUser(email);
+      ecosystemService.deleteMemberByEmail(email);
+      await deleteUserFromSupabase(email);
+      clearSessionCookie(res);
       if (!result.success) {
-        return res.status(400).json(result);
+        return res.json({ success: true, message: 'Votre compte a été supprimé avec succès.' });
       }
       return res.json({ success: true, message: 'Votre compte a été supprimé avec succès.' });
     } catch (error: any) {
@@ -1413,24 +1567,80 @@ async function startServer() {
     }
   });
 
-  // Administration : Liste des comptes utilisateurs enregistrés (avec statut de validité e-mail)
+  // Administration : Liste des comptes utilisateurs enregistrés (synchronisée avec Supabase + statut de validité e-mail)
   app.get('/api/admin/users', async (req: Request, res: Response) => {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
+      const supaUsers = await listUsersFromSupabase();
+      for (const su of supaUsers) {
+        db.upsertExternalUser(su);
+      }
       const rawUsers = db.getAllUsers();
       const users = await Promise.all(
         rawUsers.map(async (u) => {
           const check = await validateRealEmail(u.email || '', { checkMx: false });
+          const placeholderReason = isAdminEmail(u.email)
+            ? null
+            : detectPlaceholderData({
+                email: u.email,
+                username: u.username,
+                name: u.name,
+              });
           return {
             ...db.sanitizeUser(u),
             emailValid: check.valid,
             emailInvalidReason: check.valid ? undefined : check.error,
+            hasPlaceholderData: Boolean(placeholderReason),
+            placeholderReason: placeholderReason || undefined,
           };
         })
       );
       res.json({ success: true, users });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  // Administration : Prévisualisation d'assainissement utilisateurs (e-mails invalides, données fictives, comptes non vérifiés)
+  app.post('/api/admin/users/sanitize/preview', async (req: Request, res: Response) => {
+    const adminSession = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!adminSession) return;
+    try {
+      const options = {
+        checkInvalidEmail: req.body?.checkInvalidEmail !== false,
+        checkPlaceholderData: req.body?.checkPlaceholderData !== false,
+        checkUnverified: req.body?.checkUnverified !== false,
+        checkMx: req.body?.checkMx !== false,
+      };
+      const report = await previewUserSanitization(options);
+      res.json({ success: true, ...report });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message || 'Échec de l’analyse d’assainissement.' });
+    }
+  });
+
+  // Administration : Exécution de l'assainissement utilisateurs (local + Supabase Auth + public.users)
+  app.post('/api/admin/users/sanitize', async (req: Request, res: Response) => {
+    const adminSession = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!adminSession) return;
+    try {
+      const options = {
+        checkInvalidEmail: req.body?.checkInvalidEmail !== false,
+        checkPlaceholderData: req.body?.checkPlaceholderData !== false,
+        checkUnverified: req.body?.checkUnverified !== false,
+        checkMx: req.body?.checkMx !== false,
+      };
+      const result = await executeUserSanitization(adminSession.user.email || 'Administrateur', options);
+      res.json({
+        success: true,
+        ...result,
+        message:
+          result.deletedCount > 0
+            ? `Assainissement terminé : ${result.deletedCount} compte(s) invalide(s) ou fictif(s) supprimé(s).`
+            : 'Base utilisateurs saine : aucun compte invalide ou fictif détecté.',
+      });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message || 'Échec de l’assainissement.' });
     }
   });
 
@@ -1542,23 +1752,25 @@ async function startServer() {
       const { id } = req.params;
       const targetUser = db.getAllUsers().find((u) => u.id === id || u.email === id.toLowerCase());
       const result = db.deleteUser(id);
-      if (!result.success) {
+      const emailToRemove = result.deletedEmail || targetUser?.email || (id.includes('@') ? id.toLowerCase() : '');
+      const supaDeleted = await deleteUserFromSupabase(emailToRemove || id);
+      if (!result.success && !supaDeleted) {
         return res.status(400).json(result);
       }
-      if (result.deletedEmail) {
-        ecosystemService.deleteMemberByEmail(result.deletedEmail);
+      if (emailToRemove) {
+        ecosystemService.deleteMemberByEmail(emailToRemove);
       }
       db.recordActivityLog({
         type: 'user_deleted',
-        target: result.deletedEmail || id,
+        target: emailToRemove || id,
         actor: adminSession.user.email || 'Administrateur',
-        summary: `Suppression manuelle du compte ${targetUser?.username ? `@${targetUser.username} (${result.deletedEmail})` : result.deletedEmail || id}`,
+        summary: `Suppression manuelle du compte ${targetUser?.username ? `@${targetUser.username} (${emailToRemove})` : emailToRemove || id}`,
         metadata: {
           deletedUserId: id,
-          deletedEmail: result.deletedEmail,
+          deletedEmail: emailToRemove || undefined,
         },
       });
-      res.json({ success: true, message: 'Utilisateur supprimé.' });
+      res.json({ success: true, message: 'Utilisateur supprimé (local et Supabase).' });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }
@@ -1657,6 +1869,9 @@ async function startServer() {
       if (!result.success) {
         return res.status(400).json(result);
       }
+      if (result.order) {
+        void syncOrderAndTicketsToSupabase(result.order, []);
+      }
 
       res.json(result);
     } catch (error: any) {
@@ -1682,6 +1897,7 @@ async function startServer() {
     if (tx.kind === 'ticket_order') {
       const confirmed = db.confirmPaymentAndIssueTickets(tx.orderId, providerTxId || tx.reference);
       if (confirmed?.success && confirmed.order) {
+        void syncOrderAndTicketsToSupabase(confirmed.order, confirmed.tickets || confirmed.order.tickets || []);
         try {
           ecosystemService.onOrderCompleted({
             customerEmail: confirmed.order.customerEmail,
@@ -3561,6 +3777,7 @@ async function startServer() {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
       const updated = db.updateSettings(req.body);
+      await syncSettingsToSupabase(updated);
       res.json({ success: true, settings: updated });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });

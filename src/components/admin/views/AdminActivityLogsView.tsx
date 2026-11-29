@@ -8,6 +8,7 @@ import {
   RefreshCw,
   ScrollText,
   Search,
+  ShieldAlert,
   Ticket,
   Trash2,
   UserPlus,
@@ -52,6 +53,11 @@ const EVENT_BADGE_MAP: Record<
     label: 'Mot de passe réinitialisé',
     badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
     icon: KeyRound,
+  },
+  admin_auth_blocked: {
+    label: 'Accès admin bloqué',
+    badgeClass: 'bg-red-500/15 text-red-300 border-red-500/30',
+    icon: ShieldAlert,
   },
 };
 

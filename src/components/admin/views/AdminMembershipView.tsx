@@ -72,10 +72,10 @@ export const AdminMembershipView: React.FC = () => {
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
-      const authHeaders = await getAuthHeaders();
+      const authHeaders = await getAuthHeaders({}, { requireAdminKey: true });
       const [ovRes, cardsRes, plansRes, benefitsRes] = await Promise.all([
-        fetch('/api/membership/admin/overview', { headers: authHeaders }),
-        fetch('/api/membership/admin/cards', { headers: authHeaders }),
+        fetch('/api/membership/admin/overview', { credentials: 'include', headers: authHeaders }),
+        fetch('/api/membership/admin/cards', { credentials: 'include', headers: authHeaders }),
         fetch('/api/membership/plans'),
         fetch('/api/membership/benefits'),
       ]);

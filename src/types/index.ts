@@ -807,7 +807,8 @@ export type AdminActivityLogType =
   | 'user_deleted'
   | 'users_purged'
   | 'users_purged_invalid'
-  | 'password_reset';
+  | 'password_reset'
+  | 'admin_auth_blocked';
 
 export interface AdminActivityLog {
   id: string;

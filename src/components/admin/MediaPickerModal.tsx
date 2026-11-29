@@ -92,9 +92,10 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
       formData.append('file', file);
       formData.append('title', file.name.replace(/\.[^.]+$/, ''));
       formData.append('folder', folder === 'all' ? defaultFolder : folder);
-      const authHeaders = await getAuthHeaders();
+      const authHeaders = await getAuthHeaders({}, { requireAdminKey: true });
       const res = await fetch('/api/admin/media/upload', {
         method: 'POST',
+        credentials: 'include',
         headers: authHeaders,
         body: formData,
       });

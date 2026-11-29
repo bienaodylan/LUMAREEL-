@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { ConcertEvent, Order, TransactionalEmail, AdminStats, ArchiveProduction } from '../types';
 import { AdminSidebar, AdminSection } from './admin/AdminSidebar';
 import { AdminHeader } from './admin/AdminHeader';
+import { AdminSystemStatusBar } from './admin/AdminSystemStatusBar';
 import { AdminOverviewView } from './admin/views/AdminOverviewView';
 import { AdminEventsListView } from './admin/views/AdminEventsListView';
 import { AdminEventWorkspace } from './admin/views/AdminEventWorkspace';
@@ -78,11 +79,11 @@ const AdminDashboardContent: React.FC = () => {
   // Fetch admin stats, orders, and emails
   const fetchAdminData = async () => {
     try {
-      const headers = await getAuthHeaders();
+      const headers = await getAuthHeaders({}, { requireAdminKey: true });
       const [resStats, resOrders, resEmails] = await Promise.all([
-        fetch('/api/admin/overview', { headers }),
-        fetch('/api/admin/orders', { headers }),
-        fetch('/api/admin/emails', { headers }),
+        fetch('/api/admin/overview', { credentials: 'include', headers }),
+        fetch('/api/admin/orders', { credentials: 'include', headers }),
+        fetch('/api/admin/emails', { credentials: 'include', headers }),
       ]);
 
       const [dataStats, dataOrders, dataEmails] = await Promise.all([
@@ -312,6 +313,9 @@ const AdminDashboardContent: React.FC = () => {
           onNavigatePublic={() => setCurrentPage('home')}
           onOpenBatchPrint={() => handleOpenBatchPrint()}
         />
+
+        {/* Persistent Real-Mode System Status & Supabase Heartbeat Bar */}
+        <AdminSystemStatusBar />
 
         {/* View Router */}
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto pb-20">

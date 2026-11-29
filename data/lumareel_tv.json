@@ -1,0 +1,49 @@
+{
+  "plans": [
+    {
+      "id": "tv_pass_monthly",
+      "name": "LUMARÉEL TV Pass · Mensuel",
+      "nameEn": "LUMARÉEL TV Pass · Monthly",
+      "description": "Accès illimité aux LUMARÉEL Originals, concerts filmés, backstage, interviews et rétrospectives.",
+      "descriptionEn": "Unlimited access to LUMARÉEL Originals, filmed concerts, backstage, interviews, and retrospectives.",
+      "price": 3500,
+      "currency": "FCFA",
+      "durationDays": 30,
+      "billingCycleLabel": "Par mois",
+      "billingCycleLabelEn": "Per month",
+      "autoRenew": true,
+      "renewalPolicy": "Renouvellement mensuel résiliable à tout moment avant l’échéance.",
+      "conditions": "Accès personnel sur tous vos écrans · Sans carte physique requise.",
+      "status": "active",
+      "createdAt": "2026-11-29T08:05:31.091Z",
+      "updatedAt": "2026-11-29T08:05:31.091Z"
+    },
+    {
+      "id": "tv_pass_annual",
+      "name": "LUMARÉEL TV Pass · Annuel",
+      "nameEn": "LUMARÉEL TV Pass · Annual",
+      "description": "Une année complète de streaming exclusif LUMARÉEL TV avec tarif préférentiel.",
+      "descriptionEn": "A full year of exclusive LUMARÉEL TV streaming at a preferential annual rate.",
+      "price": 35000,
+      "currency": "FCFA",
+      "durationDays": 365,
+      "billingCycleLabel": "Par an",
+      "billingCycleLabelEn": "Per year",
+      "autoRenew": true,
+      "renewalPolicy": "Renouvellement annuel sur confirmation · Rappel envoyé avant échéance.",
+      "conditions": "2 mois offerts par rapport au pass mensuel · Sans engagement après période.",
+      "status": "active",
+      "createdAt": "2026-11-29T08:05:31.091Z",
+      "updatedAt": "2026-11-29T08:05:31.091Z"
+    }
+  ],
+  "subscriptions": [],
+  "cardEligibility": {
+    "enabledPlanIds": [
+      "plan_founders_annual"
+    ],
+    "blackCardIncludesVipTier": true,
+    "cardAccessEnabled": true,
+    "updatedAt": "2026-11-29T08:05:31.090Z"
+  }
+}

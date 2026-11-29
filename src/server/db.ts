@@ -918,6 +918,61 @@ class LumareelDatabase {
     return list;
   }
 
+  public upsertExternalUser(incoming: {
+    id: string;
+    email: string;
+    name?: string;
+    username?: string;
+    role?: User['role'];
+    emailVerified?: boolean;
+    createdAt?: string;
+  }): User {
+    const cleanEmail = String(incoming.email || '').trim().toLowerCase();
+    const existing = this.getUserByEmail(cleanEmail) || this.getUserById(incoming.id);
+    const cleanUsername = String(
+      incoming.username || existing?.username || incoming.name || cleanEmail.split('@')[0] || 'membre'
+    )
+      .trim()
+      .toLowerCase();
+    const assignedRole: User['role'] = isAdminEmail(cleanEmail)
+      ? 'super_admin'
+      : incoming.role || existing?.role || 'customer';
+
+    const merged: User = {
+      id: existing?.id || incoming.id,
+      email: cleanEmail,
+      username: cleanUsername,
+      name: incoming.name || existing?.name || cleanUsername,
+      role: assignedRole,
+      emailVerified: Boolean(incoming.emailVerified ?? existing?.emailVerified ?? true),
+      createdAt: incoming.createdAt || existing?.createdAt || new Date().toISOString(),
+      passwordHash: existing?.passwordHash,
+    };
+
+    this.users.set(merged.id, merged);
+    this.users.set(cleanEmail, merged);
+    this.users.set(`canon:${canonicalizeEmail(cleanEmail)}`, merged);
+    if (merged.username) {
+      this.users.set(`uname:${merged.username.toLowerCase()}`, merged);
+    }
+    return merged;
+  }
+
+  public hydrateOrderAndTickets(order: Order, tickets: Ticket[] = []): void {
+    if (!order?.id) return;
+    this.orders.set(order.id, order);
+    if (order.reference) {
+      this.orders.set(order.reference, order);
+    }
+    for (const ticket of tickets) {
+      if (!ticket?.id) continue;
+      this.tickets.set(ticket.id, ticket);
+      if (ticket.token) {
+        this.tickets.set(ticket.token, ticket);
+      }
+    }
+  }
+
   public clearAllUsers(): void {
     this.users.clear();
     this.saveUsersToDisk();

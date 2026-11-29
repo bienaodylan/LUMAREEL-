@@ -586,19 +586,7 @@
   "loyaltyTransactions": [],
   "loyaltyReferrals": [],
   "loyaltyRedemptions": [],
-  "memberProfiles": [
-    {
-      "userKey": "bienaodylan428@gmail.com",
-      "userId": "usr_0d07e047d4fc",
-      "email": "bienaodylan428@gmail.com",
-      "name": "dylan_admin",
-      "phone": "",
-      "city": "Abidjan",
-      "referralCode": "LMR-DF577766",
-      "createdAt": "2026-11-29T09:24:56.134Z",
-      "updatedAt": "2026-11-29T09:24:56.134Z"
-    }
-  ],
+  "memberProfiles": [],
   "notifications": [],
   "auditLogs": []
 }

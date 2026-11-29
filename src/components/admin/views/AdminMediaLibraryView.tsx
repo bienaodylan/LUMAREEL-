@@ -93,9 +93,10 @@ export const AdminMediaLibraryView: React.FC<AdminMediaLibraryViewProps> = ({ sh
       formData.append('folder', uploadFolder);
       formData.append('tags', uploadTags);
 
-      const authHeaders = await getAuthHeaders();
+      const authHeaders = await getAuthHeaders({}, { requireAdminKey: true });
       const res = await fetch('/api/admin/media/upload', {
         method: 'POST',
+        credentials: 'include',
         headers: authHeaders,
         body: formData,
       });

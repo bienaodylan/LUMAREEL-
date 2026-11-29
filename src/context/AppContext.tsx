@@ -12,6 +12,7 @@ import {
   getAuthHeaders,
   getLocalAuthToken,
   getStoredPendingReferralCode,
+  setAdminApiKey,
   setLocalAuthToken,
 } from '../lib/apiClient';
 import { SupportedLanguage, getTranslation } from '../i18n/translations';
@@ -614,6 +615,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .then((data) => {
           if (!active) return;
           if (data?.success && data.user?.email) {
+            if (typeof data.adminApiKey === 'string' && data.adminApiKey.trim()) {
+              setAdminApiKey(data.adminApiKey);
+            }
             setCurrentUserState(data.user);
             writeLocal(STORAGE_KEYS.CURRENT_USER, data.user);
             return;
@@ -702,11 +706,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               emailVerified: Boolean(data.user.emailVerified ?? true),
               createdAt: data.user.createdAt || new Date().toISOString(),
             };
+            if (typeof data.adminApiKey === 'string' && data.adminApiKey.trim()) {
+              setAdminApiKey(data.adminApiKey);
+            }
             setCurrentUserState(hydrated);
             writeLocal(STORAGE_KEYS.CURRENT_USER, hydrated);
           }
         } else if (res.status === 401 && !isSupabaseConfigured) {
           setLocalAuthToken(null);
+          setAdminApiKey(null);
           setCurrentUserState(null);
           try {
             localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
@@ -729,6 +737,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       writeLocal(STORAGE_KEYS.CURRENT_USER, user);
     } else {
       setLocalAuthToken(null);
+      setAdminApiKey(null);
       try {
         localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
         if (isSupabaseConfigured) {
@@ -874,7 +883,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let confirmedEvent: ConcertEvent | null = null;
 
       // 1. Persistance prioritaire sur le serveur Express (source partagée Administration <-> App publique)
-      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      const authHeaders = await getAuthHeaders(
+        { 'Content-Type': 'application/json' },
+        { requireAdminKey: true }
+      );
       const response = await fetch(`/api/events/${encodeURIComponent(updatedEvent.id)}`, {
         method: 'PUT',
         credentials: 'include',
@@ -938,7 +950,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteEvent = async (eventId: string) => {
     const previousEvents = events;
-    const authHeaders = await getAuthHeaders();
+    const authHeaders = await getAuthHeaders({}, { requireAdminKey: true });
     const response = await fetch(`/api/events/${encodeURIComponent(eventId)}`, {
       method: 'DELETE',
       credentials: 'include',
@@ -1064,7 +1076,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     try {
       let confirmedArchive: ArchiveProduction | null = null;
-      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      const authHeaders = await getAuthHeaders(
+        { 'Content-Type': 'application/json' },
+        { requireAdminKey: true }
+      );
       const response = await fetch('/api/archives', {
         method: 'POST',
         credentials: 'include',
@@ -1123,7 +1138,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     cacheTimestamps.current.archives = 0;
 
     try {
-      const authHeaders = await getAuthHeaders();
+      const authHeaders = await getAuthHeaders({}, { requireAdminKey: true });
       const response = await fetch(`/api/archives/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         credentials: 'include',
@@ -1461,7 +1476,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // 2. Sauvegarde authentifiée sur le serveur Express et disque data/settings.json
     try {
-      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      const authHeaders = await getAuthHeaders(
+        { 'Content-Type': 'application/json' },
+        { requireAdminKey: true }
+      );
       const res = await fetch('/api/admin/settings', {
         method: 'PUT',
         credentials: 'include',
@@ -1509,9 +1527,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanKey = key.trim();
 
     try {
+      const authHeaders = await getAuthHeaders(
+        { 'Content-Type': 'application/json' },
+        { requireAdminKey: true }
+      );
       const res = await fetch('/api/admin/supabase-config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: authHeaders,
         body: JSON.stringify({ supabaseUrl: cleanUrl, supabaseAnonKey: cleanKey }),
       });
       const data = await res.json();
