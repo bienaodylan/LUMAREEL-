@@ -89,8 +89,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     claimedOrderId = order.id;
 
-    const { data: tickets, error: ticketError } = await db.from('tickets').select('*')
-      .eq('order_id', order.id).eq('status', 'valid');
+    const [{ data: tickets, error: ticketError }, { data: event }] = await Promise.all([
+      db.from('tickets').select('*').eq('order_id', order.id).eq('status', 'valid'),
+      order.event_id ? db.from('events').select('artist,categories').eq('id', order.event_id).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
     if (ticketError) throw ticketError;
     const originalActiveTickets = (tickets || []).filter((t: any) => !String(t.serial_number || '').includes('-TRF-'));
     if (!originalActiveTickets.length) {
@@ -102,6 +105,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(409).json({ success: false, error: 'Aucun billet actif à envoyer pour ce destinataire.' });
     }
 
+    const categories = Array.isArray(event?.categories) ? event.categories : [];
+    const category = categories.find((item: any) => String(item?.id) === String(order.category_id));
+    const rawDesignUrl = String(category?.ticketImageUrl || '').trim();
     const result = await sendTicketDeliveryEmail({
       to: recipient,
       customerName: order.customer_name || 'Client',
@@ -114,6 +120,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       tickets: originalActiveTickets.map((t: any) => ({
         serialNumber: t.serial_number, holderName: t.holder_name, token: t.token,
       })),
+      ticketDesignUrl: /^https?:\/\//i.test(rawDesignUrl) ? rawDesignUrl : undefined,
+      artistName: event?.artist || order.event_title,
+      categoryPrice: Number.isFinite(Number(category?.price)) ? Number(category.price) : undefined,
       db,
     });
     if (result.sent) {
