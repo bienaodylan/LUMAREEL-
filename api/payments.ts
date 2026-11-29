@@ -559,7 +559,7 @@ async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTx
     categoryPrice: Number.isFinite(Number(orderCategory?.price)) ? Number(orderCategory.price) : undefined,
   }).catch((error: any) => {
     console.error('[email] ticket PDF delivery failed:', error?.message || error);
-    return { sent: false, provider: 'none' as const, reason: error?.message || 'Erreur de livraison PDF.' };
+    return { sent: false, provider: 'none' as const, reason: error?.message || 'Erreur de livraison PDF.', id: undefined };
   });
   if (deliveryResult.sent) {
     const { error: deliveryLogError } = await db.from('ticket_delivery_log').upsert({
