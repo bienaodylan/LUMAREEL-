@@ -1207,7 +1207,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           .order('created_at', { ascending: false });
 
         if (!ordersErr && ordersData) {
-          // Récupère les billets associés pour chaque commande
+          if (ordersData.length === 0) {
+            setCustomerOrders([]);
+            cacheTimestamps.current.orders = Date.now();
+            return;
+          }
+
+          // Récupère uniquement les billets des commandes payées appartenant à ce compte.
           const orderIds = ordersData.map((o) => o.id);
           const { data: ticketsData } = await supabase
             .from('tickets')
@@ -1276,7 +1282,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setIsLoadingOrders(false);
     }
-  }, [currentUser?.email]);
+  }, [currentUser?.id]);
 
   const fetchCustomerOrdersFromBackend = async () => {
     try {
