@@ -978,7 +978,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ) {
           return res.status(502).json({
             success: false,
-            error: initData?.message || initData?.error || 'Impossible d’initialiser le paiement JekoPay.',
+            error: initData?.message || initData?.error || 'Impossible d’initialiser le paiement sécurisé.',
           });
         }
 
@@ -1061,7 +1061,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (error: any) {
       return res.status(500).json({
         success: false,
-        error: error?.message || 'Impossible d’initialiser le paiement JekoPay.',
+        error: error?.message || 'Impossible d’initialiser le paiement sécurisé.',
       });
     }
   }
@@ -1099,7 +1099,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ).trim();
       if (!lookup || !lookupRef || !payloadRef || lookupRef !== payloadRef) {
         console.warn('[webhook] Signature JekoPay invalide et statut non confirmable via l’API.');
-        return res.status(401).json({ success: false, error: 'Signature webhook JekoPay invalide.' });
+        return res.status(401).json({ success: false, error: 'Signature de notification de paiement invalide.' });
       }
       confirmedByApi = lookup.status;
     }
@@ -1209,7 +1209,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ success: true, reference, status });
     } catch (err: any) {
       console.error('[webhook] Processing error:', err);
-      return res.status(500).json({ success: false, error: 'Erreur traitement webhook JekoPay.' });
+      return res.status(500).json({ success: false, error: 'Erreur lors du traitement de la notification de paiement.' });
     }
   }
 
@@ -1385,7 +1385,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (isLiveConfigured || process.env.NODE_ENV === 'production') {
       return res.status(403).json({
         success: false,
-        error: 'Mode live actif : la validation passe uniquement par JekoPay.',
+        error: 'En production, la validation passe uniquement par la confirmation sécurisée du prestataire de paiement.',
       });
     }
     try {
