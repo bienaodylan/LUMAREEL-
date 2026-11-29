@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveMx, resolve4 } from 'node:dns/promises';
 
 export interface EmailSendResult {
   sent: boolean;
