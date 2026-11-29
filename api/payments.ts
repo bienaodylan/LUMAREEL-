@@ -555,6 +555,41 @@ async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTx
     console.error('[email] ticket PDF delivery failed:', error?.message || error);
     return { sent: false, provider: 'none' as const, reason: error?.message || 'Erreur de livraison PDF.' };
   });
+  if (deliveryResult.sent) {
+    const { error: deliveryLogError } = await db.from('ticket_delivery_log').upsert({
+      order_id: orderRow.id,
+      status: 'sent',
+      recipient: String(recipient || '').trim().toLowerCase(),
+      initiated_by: 'payment_webhook',
+      initiated_at: new Date().toISOString(),
+      sent_at: new Date().toISOString(),
+      provider_message_id: deliveryResult.id || null,
+      last_error: null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'order_id' });
+    if (deliveryLogError) console.error('[email] Could not persist automatic delivery status:', deliveryLogError.message);
+  } else if (deliveryResult.provider === 'none' || /HTTP\\s+\\d{3}/i.test(String(deliveryResult.reason || ''))) {
+    const { error: deliveryLogError } = await db.from('ticket_delivery_log').upsert({
+      order_id: orderRow.id,
+      status: 'failed',
+      recipient: String(recipient || '').trim().toLowerCase(),
+      initiated_by: 'payment_webhook',
+      last_error: deliveryResult.reason || 'Échec de livraison.',
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'order_id' });
+    if (deliveryLogError) console.error('[email] Could not persist failed delivery status:', deliveryLogError.message);
+  } else {
+    // En cas d'état réseau incertain, bloquer tout renvoi automatique ou manuel.
+    const { error: deliveryLogError } = await db.from('ticket_delivery_log').upsert({
+      order_id: orderRow.id,
+      status: 'sending',
+      recipient: String(recipient || '').trim().toLowerCase(),
+      initiated_by: 'payment_webhook',
+      last_error: deliveryResult.reason || 'État de livraison incertain.',
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'order_id' });
+    if (deliveryLogError) console.error('[email] Could not persist uncertain delivery status:', deliveryLogError.message);
+  }
   if (!confirmationResult.sent || !deliveryResult.sent) {
     console.warn('[email] Order emails incomplete', {
       orderReference: orderRow.reference,
