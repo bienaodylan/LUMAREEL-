@@ -75,6 +75,9 @@ export const CustomerSpace: React.FC = () => {
   const [transferSuccessToken, setTransferSuccessToken] = useState<string | null>(null);
   const [transferredToSummary, setTransferredToSummary] = useState<{ name: string; email: string } | null>(null);
   const [copiedTransferToken, setCopiedTransferToken] = useState<boolean>(false);
+  const [transferEmailSent, setTransferEmailSent] = useState<boolean>(true);
+  const [transferCreatedTicketId, setTransferCreatedTicketId] = useState<string>('');
+  const [isResendingTransferEmail, setIsResendingTransferEmail] = useState<boolean>(false);
 
   useEffect(() => {
     refreshCustomerOrders();
@@ -134,6 +137,8 @@ export const CustomerSpace: React.FC = () => {
   const openTransferModal = (ticket?: Ticket) => {
     setTransferSuccessToken(null);
     setTransferredToSummary(null);
+    setTransferEmailSent(true);
+    setTransferCreatedTicketId('');
     setRecipientName('');
     setRecipientContact('');
     setTransferTicketId(ticket?.id || activeTickets[0]?.id || '');
@@ -196,14 +201,20 @@ export const CustomerSpace: React.FC = () => {
       }
 
       setTransferSuccessToken(data.transferToken);
+      setTransferCreatedTicketId(String(data.ticket?.id || ''));
+      setTransferEmailSent(Boolean(data.emailSent));
       setTransferredToSummary({ name: cleanName, email: cleanRecipient });
       setTransferTicketId('');
+      setActiveTab('transferred');
       showToast(
         t('orders.transferSuccessToast')
           .replace('{name}', cleanName)
           .replace('{token}', data.transferToken),
         'success'
       );
+      if (!data.emailSent) {
+        showToast(data.emailWarning || (isEn ? 'Transfer complete, but the recipient email failed. Use the resend button.' : 'Transfert effectué, mais le mail du destinataire a échoué. Utilise le bouton de renvoi.'), 'error');
+      }
       await refreshCustomerOrders();
     } catch (err: any) {
       showToast(
@@ -507,6 +518,33 @@ export const CustomerSpace: React.FC = () => {
                     : 'Ton ancien QR code est désactivé et un nouveau billet valide est prêt dans le compte du destinataire.'}
                 </p>
               </div>
+            {!transferEmailSent && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-3">
+                <p className="text-xs text-[#111111] dark:text-white">
+                  {isEn ? 'The ticket transfer is complete, but the recipient email was not accepted. You can resend the same active ticket PDF without transferring it again.' : 'Le transfert est terminé, mais le mail du destinataire n’a pas été envoyé. Tu peux renvoyer le PDF du même billet sans refaire le transfert.'}
+                </p>
+                <button type="button" disabled={isResendingTransferEmail || !transferCreatedTicketId} onClick={async () => {
+                  setIsResendingTransferEmail(true);
+                  try {
+                    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+                    if (isSupabaseConfigured) {
+                      const { data: sessionData } = await supabase.auth.getSession();
+                      if (sessionData.session?.access_token) headers.Authorization = `Bearer ${sessionData.session.access_token}`;
+                    }
+                    const response = await fetch('/api/tickets/resend-transfer', { method: 'POST', headers, body: JSON.stringify({ ticketId: transferCreatedTicketId }) });
+                    const result = await response.json();
+                    if (!response.ok || !result?.emailSent) throw new Error(result?.error || (isEn ? 'Email resend failed.' : 'Le renvoi du mail a échoué.'));
+                    setTransferEmailSent(true);
+                    showToast(isEn ? 'Ticket PDF email accepted for sending.' : 'Le mail avec le PDF a été accepté pour envoi.', 'success');
+                  } catch (error: any) {
+                    showToast(error?.message || (isEn ? 'Email resend failed.' : 'Le renvoi du mail a échoué.'), 'error');
+                  } finally { setIsResendingTransferEmail(false); }
+                }} className="w-full min-h-[42px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold disabled:opacity-50">
+                  {isResendingTransferEmail ? (isEn ? 'Sending…' : 'Envoi…') : (isEn ? 'Resend ticket PDF by email' : 'Renvoyer le billet PDF par e-mail')}
+                </button>
+              </div>
+            )}
+
             </div>
 
             <div className="rounded-xl bg-[#F5F5F7] dark:bg-black border border-black/10 dark:border-white/[0.14] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-mono text-[#111111] dark:text-white">
