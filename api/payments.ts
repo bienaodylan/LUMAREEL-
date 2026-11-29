@@ -1608,7 +1608,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!auth?.user?.email) {
       return res.status(401).json({ success: false, error: 'Authentification requise.', orders: [] });
     }
-    const targetEmail = auth.user.email.trim().toLowerCase();
     if (!db) {
       return res.status(200).json({ success: true, orders: [] });
     }
