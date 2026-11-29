@@ -26,10 +26,17 @@ export function isSupabasePublicConfigured(): boolean {
   return Boolean(url && key);
 }
 
+/**
+ * Clé serveur Supabase : la clé secrète récente (SUPABASE_SECRET_KEY, sb_secret_…) est prioritaire,
+ * l'ancienne clé service_role (posée par l'intégration Vercel) sert de repli.
+ */
+function serverSecretKey(): string {
+  return (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+}
+
 export function isSupabaseServiceConfigured(): boolean {
   const url = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
-  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  return Boolean(url && serviceKey);
+  return Boolean(url && serverSecretKey());
 }
 
 export function publicDb(): SupabaseClient {
@@ -44,7 +51,7 @@ export function publicDb(): SupabaseClient {
  */
 export function serviceDb(): SupabaseClient | null {
   const url = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const serviceKey = serverSecretKey();
   if (!url || !serviceKey) return null;
   return createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
