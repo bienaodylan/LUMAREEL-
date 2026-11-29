@@ -1283,6 +1283,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               reference: refParam,
               status: 'SUCCESS',
               paidAt: orderRow.paid_at,
+              channel: orderRow.payment_provider,
             },
             fulfillment: cardRow
               ? { kind: 'membership_card', card: mapCardRowToFrontend(cardRow) }
@@ -1343,7 +1344,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           );
           return res.status(200).json({
             success: true,
-            transaction: { reference: refParam, status: 'SUCCESS', paidAt: new Date().toISOString() },
+            transaction: {
+              reference: refParam,
+              status: 'SUCCESS',
+              paidAt: new Date().toISOString(),
+              channel: ticketOrderForVerify.payment_provider,
+            },
             fulfillment: { kind: 'ticket_order', orderId: ticketOrderForVerify.id },
           });
         }
