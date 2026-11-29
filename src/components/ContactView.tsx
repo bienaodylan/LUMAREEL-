@@ -85,7 +85,7 @@ export const ContactView: React.FC = () => {
               <Mail className="w-3.5 h-3.5 text-neutral-300" />
               <span>{isEn ? 'Direct Desk' : 'Correspondance directe'}</span>
             </p>
-            <p className="text-white font-agrandir-semibold">contact@lumareel.co</p>
+            <p className="text-white font-agrandir-semibold">support@lumareel.co</p>
             <p className="text-white font-agrandir-semibold">billetterie@lumareel.co</p>
             <p className="text-neutral-500 text-[11px] pt-1">
               {isEn ? 'Average response time: 48 business hours' : 'Délai moyen de réponse : 48 heures ouvrées'}
