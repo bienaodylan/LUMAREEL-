@@ -27,13 +27,15 @@ function buildEffectiveUser(params: {
   role?: User['role'];
   createdAt?: string;
   emailVerified?: boolean;
+  username?: string;
 }): User {
   const cleanEmail = params.email.trim().toLowerCase();
   const isSuperAdmin = cleanEmail === 'bienaodylan428@gmail.com';
   return {
     id: params.id || '',
     email: cleanEmail,
-    name: params.name.trim() || cleanEmail.split('@')[0] || 'Membre LUMARÉEL',
+    name: params.username || params.name.trim() || cleanEmail.split('@')[0] || 'Membre LUMARÉEL',
+    username: params.username || params.name.trim() || cleanEmail.split('@')[0] || 'membre',
     role: isSuperAdmin ? 'super_admin' : params.role || 'customer',
     emailVerified: Boolean(params.emailVerified),
     createdAt: params.createdAt || new Date().toISOString(),
@@ -83,6 +85,9 @@ export const AuthModal: React.FC = () => {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [registrationSuccess, setRegistrationSuccess] = useState<User | null>(null);
+  const [usernameAvailability, setUsernameAvailability] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
   const [referralCodeInput, setReferralCodeInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
@@ -102,6 +107,38 @@ export const AuthModal: React.FC = () => {
 
   const isEn = language === 'en';
   const logoSrc = platformSettings?.logoUrl || '/assets/logo-lumareel.png';
+
+  if (registrationSuccess) {
+    return (
+      <div className="fixed inset-0 z-[110] h-[100dvh] w-full overflow-hidden bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex items-center justify-center px-6 font-agrandir-regular">
+        <div className="w-full max-w-md text-center flex flex-col items-center gap-6">
+          <div className="w-16 h-16 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+            <ShieldCheck className="w-8 h-8" strokeWidth={1.6} />
+          </div>
+          <div className="space-y-3">
+            <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45">LUMARÉEL · CLUB</p>
+            <h1 className="text-3xl sm:text-4xl font-agrandir-extrabold uppercase tracking-tight">
+              {isEn ? 'Account created' : 'Compte créé'}
+            </h1>
+            <p className="text-sm leading-relaxed text-black/60 dark:text-white/60">
+              {isEn
+                ? 'Your LUMARÉEL account has been created successfully. You can now access your personal space.'
+                : 'Votre compte LUMARÉEL a bien été créé. Votre inscription est confirmée : vous pouvez maintenant accéder à votre espace personnel.'}
+            </p>
+            <p className="text-xs text-black/45 dark:text-white/45">@{registrationSuccess.username || registrationSuccess.name}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => completeUserLogin(registrationSuccess)}
+            className="w-full min-h-[52px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold uppercase tracking-wider text-xs"
+          >
+            {isEn ? 'Enter my space' : 'Accéder à mon espace'}
+            <ArrowRight className="inline-block w-4 h-4 ml-2" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const completeUserLogin = (authenticatedUser: User) => {
     setCurrentUser(authenticatedUser);
@@ -192,15 +229,41 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  const isValidNameInput = (value: string) => {
-    const cleaned = value.trim().replace(/\s+/g, ' ');
-    return cleaned.length >= 2 && cleaned.length <= 80;
-  };
+  const isValidUsername = (value: string) =>
+    /^[a-z0-9][a-z0-9_]{2,19}$/.test(value) &&
+    !['admin', 'administrator', 'lumareel', 'support', 'help', 'security', 'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined'].includes(value);
+
+  useEffect(() => {
+    if (!isAuthModalOpen || mode !== 'register') {
+      setUsernameAvailability('idle');
+      return;
+    }
+    const candidate = name.trim().toLowerCase();
+    if (!candidate) {
+      setUsernameAvailability('idle');
+      return;
+    }
+    if (!isValidUsername(candidate)) {
+      setUsernameAvailability('invalid');
+      return;
+    }
+    setUsernameAvailability('checking');
+    const timeout = window.setTimeout(async () => {
+      try {
+        const { data, error } = await supabase.rpc('is_lumareel_username_available', { p_username: candidate });
+        if (error) throw error;
+        setUsernameAvailability(data ? 'available' : 'taken');
+      } catch {
+        setUsernameAvailability('idle');
+      }
+    }, 350);
+    return () => window.clearTimeout(timeout);
+  }, [name, mode, isAuthModalOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
-    const cleanName = name.trim().replace(/\s+/g, ' ');
+    const cleanUsername = name.trim().toLowerCase();
     const cleanReferral = referralCodeInput.trim().toUpperCase();
 
     if (!cleanEmail || !isValidRealEmail(cleanEmail)) {
@@ -208,19 +271,21 @@ export const AuthModal: React.FC = () => {
       return;
     }
 
-    if (!password || password.length < 6) {
+    if (!password || password.length < 8 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
       showToast(
         isEn
-          ? 'Password must contain at least 6 characters.'
-          : 'Le mot de passe doit contenir au moins 6 caractères.',
+          ? 'Use at least 8 characters, including an uppercase letter, a lowercase letter and a number.'
+          : 'Utilise au moins 8 caractères avec une majuscule, une minuscule et un chiffre.',
         'error'
       );
       return;
     }
 
-    if (mode === 'register' && !isValidNameInput(cleanName)) {
+    if (mode === 'register' && !isValidUsername(cleanUsername)) {
       showToast(
-        isEn ? 'Please enter your full name.' : 'Écris ton nom complet pour continuer.',
+        isEn
+          ? 'Username: 3–20 characters, lowercase letters, numbers or underscores. It cannot be reserved.'
+          : 'Nom d’utilisateur : 3 à 20 caractères, lettres minuscules, chiffres ou tirets bas. Certains noms sont réservés.',
         'error'
       );
       return;
@@ -232,16 +297,24 @@ export const AuthModal: React.FC = () => {
       let authSession: any = null;
 
       if (mode === 'register') {
+        const { data: availability, error: availabilityError } = await supabase.rpc(
+          'is_lumareel_username_available',
+          { p_username: cleanUsername }
+        );
+        if (availabilityError) throw availabilityError;
+        if (!availability) {
+          throw new Error(isEn ? 'This username is already taken.' : 'Ce nom d’utilisateur est déjà utilisé.');
+        }
+
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
           options: {
             data: {
-              name: cleanName,
-              full_name: cleanName,
+              username: cleanUsername,
+              name: cleanUsername,
               referral_code: cleanReferral.length >= 5 ? cleanReferral : null,
             },
-            emailRedirectTo: window.location.origin,
           },
         });
         if (error) throw error;
@@ -258,17 +331,19 @@ export const AuthModal: React.FC = () => {
         }
         authUser = data.user;
         authSession = data.session;
-        if (!authSession) {
-          if (cleanReferral.length >= 5) persistReferralBeforeOAuth();
-          setIsAuthModalOpen(false);
-          showToast(
+        if (!authUser?.id || !authSession) {
+          throw new Error(
             isEn
-              ? 'Account created. Check your email to confirm your address, then sign in.'
-              : 'Ton compte est créé ! Vérifie ton e-mail pour confirmer ton adresse, puis connecte-toi.',
-            'success'
+              ? 'Email confirmation is still enabled in Supabase. Disable “Confirm email” in Authentication → Sign In / Providers → Email, then retry.'
+              : 'La confirmation par e-mail est encore activée dans Supabase. Désactive « Confirm email » dans Authentication → Sign In / Providers → Email, puis réessaie.'
           );
-          return;
         }
+
+        const { error: profileError } = await supabase.rpc('create_lumareel_member_profile', {
+          p_username: cleanUsername,
+          p_name: cleanUsername,
+        });
+        if (profileError) throw profileError;
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
@@ -286,18 +361,25 @@ export const AuthModal: React.FC = () => {
       }
 
       const resolvedEmail = (authUser.email || cleanEmail).toLowerCase();
-      const resolvedName = String(
-        authUser.user_metadata?.full_name ||
-          authUser.user_metadata?.name ||
-          cleanName ||
-          resolvedEmail.split('@')[0]
+      const { data: savedProfile } = await supabase
+        .from('users')
+        .select('username,name,role')
+        .eq('email', resolvedEmail)
+        .maybeSingle();
+      const resolvedUsername = String(
+        mode === 'register'
+          ? cleanUsername
+          : authUser.user_metadata?.username || savedProfile?.username || resolvedEmail.split('@')[0]
       );
+      const resolvedName = String(savedProfile?.name || resolvedUsername);
       const authenticatedUser = buildEffectiveUser({
         id: authUser.id,
         email: resolvedEmail,
         name: resolvedName,
+        username: resolvedUsername,
+        role: savedProfile?.role,
         createdAt: authUser.created_at,
-        emailVerified: Boolean(authUser.email_confirmed_at),
+        emailVerified: Boolean(authUser.email_confirmed_at) || mode === 'register',
       });
 
       const pendingCode = cleanReferral || getStoredPendingReferralCode() || '';
@@ -326,6 +408,10 @@ export const AuthModal: React.FC = () => {
         }
       }
 
+      if (mode === 'register') {
+        setRegistrationSuccess(authenticatedUser);
+        return;
+      }
       completeUserLogin(authenticatedUser);
     } catch (err: any) {
       showToast(err?.message || t('auth.loginFailed'), 'error');
@@ -439,7 +525,7 @@ export const AuthModal: React.FC = () => {
             {mode === 'register' && (
               <div className="space-y-1.5">
                 <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
-                  {t('auth.fullName')}
+                  {isEn ? 'Username' : 'Nom d’utilisateur'}
                 </label>
                 <div className="relative">
                   <UserIcon className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
@@ -447,11 +533,22 @@ export const AuthModal: React.FC = () => {
                     type="text"
                     required
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={t('auth.fullNamePlaceholder')}
+                    onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                    placeholder="ex. dylan_22"
                     className="w-full min-h-[48px] bg-white dark:bg-[#121212] border border-black/15 dark:border-white/[0.14] rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none focus:border-black dark:focus:border-white text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors"
                   />
                 </div>
+                <p className={`text-[10px] ${usernameAvailability === 'available' ? 'text-emerald-500' : usernameAvailability === 'taken' || usernameAvailability === 'invalid' ? 'text-rose-500' : 'text-black/40 dark:text-white/40'}`}>
+                  {usernameAvailability === 'checking'
+                    ? (isEn ? 'Checking availability…' : 'Vérification de la disponibilité…')
+                    : usernameAvailability === 'available'
+                      ? (isEn ? 'Username available' : 'Nom d’utilisateur disponible')
+                      : usernameAvailability === 'taken'
+                        ? (isEn ? 'This username is already taken' : 'Ce nom d’utilisateur est déjà pris')
+                        : usernameAvailability === 'invalid'
+                          ? (isEn ? '3–20 characters: lowercase letters, numbers, underscores' : '3 à 20 caractères : minuscules, chiffres, tirets bas')
+                          : ''}
+                </p>
               </div>
             )}
 
@@ -491,16 +588,29 @@ export const AuthModal: React.FC = () => {
               <div className="relative">
                 <Lock className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={8}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full min-h-[48px] bg-white dark:bg-[#121212] border border-black/15 dark:border-white/[0.14] rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none focus:border-black dark:focus:border-white text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors"
+                  className="w-full min-h-[48px] bg-white dark:bg-[#121212] border border-black/15 dark:border-white/[0.14] rounded-2xl pl-11 pr-12 text-[#111111] dark:text-white focus:outline-none focus:border-black dark:focus:border-white text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((value) => !value)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-black/45 dark:text-white/45"
+                  aria-label={showPassword ? (isEn ? 'Hide password' : 'Masquer le mot de passe') : (isEn ? 'Show password' : 'Afficher le mot de passe')}
+                >
+                  {showPassword ? <Lock className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
+                </button>
               </div>
+              {mode === 'register' && (
+                <p className="text-[10px] text-black/40 dark:text-white/40">
+                  {isEn ? '8 characters minimum, uppercase, lowercase and number.' : '8 caractères minimum, avec majuscule, minuscule et chiffre.'}
+                </p>
+              )}
             </div>
 
             {mode === 'register' && (
