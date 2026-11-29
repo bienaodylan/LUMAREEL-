@@ -524,15 +524,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const isSuperAdmin = email === 'bienaodylan428@gmail.com';
         const { data: profile } = await supabase
           .from('users')
-          .select('id,email,name,role,email_verified')
+          .select('id,email,name,username,role,email_verified')
           .eq('email', email)
           .maybeSingle();
         if (!active) return;
 
         const role = isSuperAdmin ? 'super_admin' : profile?.role || 'customer';
+        const username =
+          profile?.username ||
+          (authUser.user_metadata?.username as string) ||
+          email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20) ||
+          'membre';
         const displayName =
+          username ||
           profile?.name ||
-          (authUser.user_metadata?.full_name as string) ||
           (authUser.user_metadata?.name as string) ||
           (isSuperAdmin ? 'Dylan B.' : email.split('@')[0]);
 
@@ -540,6 +545,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           id: authUser.id,
           email,
           name: displayName,
+          username,
           role,
           emailVerified: Boolean(authUser.email_confirmed_at) || isSuperAdmin,
           createdAt: authUser.created_at,
