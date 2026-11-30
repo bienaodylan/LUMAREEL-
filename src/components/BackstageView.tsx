@@ -84,7 +84,7 @@ const PREVIEW_BACKSTAGE_ITEMS: DisplayMedia[] = [
     thumbnail_path: null,
     external_url: null,
     duration: '04:12',
-    artist_name: 'LUMARÉEL Crew',
+    artist_name: 'LUMAREEL Crew',
     event_id: null,
     access_tier: 'free',
     access_note: null,
@@ -150,7 +150,7 @@ const PREVIEW_BACKSTAGE_ITEMS: DisplayMedia[] = [
     artist_name: 'Club Privé',
     event_id: null,
     access_tier: 'card',
-    access_note: 'LUMARÉEL Black Card',
+    access_note: 'LUMAREEL Black Card',
     is_featured: false,
     published_at: '2026-11-16T18:00:00Z',
     sourceUrl: vipMezzanineImg,
@@ -224,7 +224,7 @@ const PREVIEW_BACKSTAGE_ITEMS: DisplayMedia[] = [
     id: 'demo-bs-studio-4',
     collection_id: null,
     title: 'Mixage final · Inédit',
-    description: 'Extrait réservé aux détenteurs de la LUMARÉEL Black Card.',
+    description: 'Extrait réservé aux détenteurs de la LUMAREEL Black Card.',
     category: 'session_studio',
     media_type: 'image',
     storage_path: null,
@@ -234,7 +234,7 @@ const PREVIEW_BACKSTAGE_ITEMS: DisplayMedia[] = [
     artist_name: 'Jeune Lion',
     event_id: null,
     access_tier: 'card',
-    access_note: 'LUMARÉEL Black Card',
+    access_note: 'LUMAREEL Black Card',
     is_featured: false,
     published_at: '2026-11-17T20:00:00Z',
     sourceUrl: stageBeamsImg,
@@ -308,7 +308,7 @@ const PREVIEW_BACKSTAGE_ITEMS: DisplayMedia[] = [
     id: 'demo-bs-excl-4',
     collection_id: null,
     title: 'After-show · Salon VIP',
-    description: 'Rencontre privée réservée aux membres LUMARÉEL Black Card.',
+    description: 'Rencontre privée réservée aux membres LUMAREEL Black Card.',
     category: 'exclusives',
     media_type: 'image',
     storage_path: null,
@@ -318,7 +318,7 @@ const PREVIEW_BACKSTAGE_ITEMS: DisplayMedia[] = [
     artist_name: 'Accès Privé',
     event_id: null,
     access_tier: 'card',
-    access_note: 'LUMARÉEL Black Card',
+    access_note: 'LUMAREEL Black Card',
     is_featured: false,
     published_at: '2026-11-15T23:30:00Z',
     sourceUrl: vipMezzanineImg,
@@ -329,8 +329,8 @@ const PREVIEW_BACKSTAGE_ITEMS: DisplayMedia[] = [
 
 const getAccessLabel = (item: DisplayMedia, isEn: boolean) => {
   if (item.access_note) return item.access_note;
-  if (item.access_tier === 'card') return 'LUMARÉEL Black Card';
-  if (item.access_tier === 'tv_pass') return 'LUMARÉEL TV Pass';
+  if (item.access_tier === 'card') return 'LUMAREEL Black Card';
+  if (item.access_tier === 'tv_pass') return 'LUMAREEL TV Pass';
   if (item.access_tier === 'vip') return isEn ? 'VIP or Ticket' : 'Accès VIP ou billet';
   if (item.access_tier === 'club') return isEn ? 'Club Members' : 'Membres du Club';
   return '';
