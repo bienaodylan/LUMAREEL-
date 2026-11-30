@@ -285,12 +285,14 @@ export async function createOfficialTicketPdf(params: {
   artistName?: string; categoryPrice?: number;
 }): Promise<string> {
   const qrDataUrl = await QRCode.toDataURL(params.ticketToken, { errorCorrectionLevel: 'H', margin: 1, width: 900 });
-  const w = 180, h = 100;
+  const logoBuffer = await loadOfficialLogo();
+  const logoDataUrl = 'data:image/png;base64,' + logoBuffer.toString('base64');
+  const w = 180, h = 112;
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [w, h], compress: true });
   pdf.setFillColor(255,255,255); pdf.rect(0,0,w,h,'F');
   pdf.setDrawColor(0,0,0); pdf.setLineWidth(0.35); pdf.rect(4,4,w-8,h-8,'S');
-  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','bold'); pdf.setFontSize(9); pdf.text('LUMAREEL CO.',9,13);
-  pdf.setFont('helvetica','normal'); pdf.setFontSize(6.5); pdf.text('BILLET OFFICIEL · ACCÈS ÉVÉNEMENT',9,19);
+  pdf.addImage(logoDataUrl,'PNG',9,7,35,9);
+  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','normal'); pdf.setFontSize(6.5); pdf.text('BILLET OFFICIEL · ACCÈS ÉVÉNEMENT',9,20);
   pdf.setFont('helvetica','bold'); pdf.setFontSize(15);
   const titleLines = pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMAREEL',112).slice(0,2);
   pdf.text(titleLines,9,30);
@@ -301,13 +303,13 @@ export async function createOfficialTicketPdf(params: {
     pdf.setFont('helvetica','normal'); pdf.setFontSize(7); pdf.setTextColor(0,0,0);
     pdf.text(pdf.splitTextToSize(String(value),105).slice(0,1),9,y+3.5); y += 8;
   }
-  pdf.setDrawColor(170,170,170); pdf.line(9,82,125,82);
-  pdf.setFont('helvetica','bold'); pdf.setFontSize(5.5); pdf.setTextColor(90,90,90); pdf.text('TITULAIRE',9,88);
-  pdf.setFont('helvetica','bold'); pdf.setFontSize(8); pdf.setTextColor(0,0,0); pdf.text(pdf.splitTextToSize(params.holderName || 'INVITÉ',72).slice(0,1),9,94);
-  pdf.setFont('courier','bold'); pdf.setFontSize(6.5); pdf.text(String(params.serialNumber || ''),125,94,{align:'right',maxWidth:45});
-  pdf.addImage(qrDataUrl,'PNG',133,29,37,37);
-  pdf.setFont('helvetica','bold'); pdf.setFontSize(5.5); pdf.setTextColor(0,0,0); pdf.text('QR CODE D’ACCÈS',151.5,70,{align:'center'});
-  pdf.setFont('helvetica','normal'); pdf.setFontSize(5); pdf.setTextColor(90,90,90); pdf.text('Billet individuel · QR code à présenter à l’entrée',151.5,75,{align:'center',maxWidth:42});
+  pdf.setDrawColor(170,170,170); pdf.line(9,88,125,88);
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(5.5); pdf.setTextColor(90,90,90); pdf.text('TITULAIRE',9,95);
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(8); pdf.setTextColor(0,0,0); pdf.text(pdf.splitTextToSize(params.holderName || 'INVITÉ',72).slice(0,1),9,101);
+  pdf.setFont('courier','bold'); pdf.setFontSize(6.5); pdf.text(String(params.serialNumber || ''),125,101,{align:'right',maxWidth:45});
+  pdf.addImage(qrDataUrl,'PNG',133,31,37,37);
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(5.5); pdf.setTextColor(0,0,0); pdf.text('QR CODE D’ACCÈS',151.5,72,{align:'center'});
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(5); pdf.setTextColor(90,90,90); pdf.text('Billet individuel · QR code à présenter à l’entrée',151.5,77,{align:'center',maxWidth:42});
   return Buffer.from(pdf.output('arraybuffer')).toString('base64');
 }
 function wrapTicketTransferEmailLayout(title: string, bodyHtml: string): string {
