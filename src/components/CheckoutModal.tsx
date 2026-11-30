@@ -282,6 +282,105 @@ export const CheckoutModal: React.FC = () => {
     }
   }, [checkoutEvent?.id, step]);
 
+  const resetCheckoutState = () => {
+    setCheckoutEvent(null);
+    setCreatedOrder(null);
+    setIssuedTickets([]);
+    setStep(1);
+    setJekopayTx(null);
+    setPendingOrderRef('');
+  };
+
+  const applyConfirmedOrder = (order: Order, tickets: Ticket[]) => {
+    setCreatedOrder(order);
+    setIssuedTickets(tickets);
+    addLocalOrder(order);
+    setJekopayTx(null);
+    showToast(
+      isEn
+        ? 'Payment confirmed! Certified tickets issued.'
+        : 'Paiement confirmé ! Vos billets certifiés sont émis.',
+      'success'
+    );
+    refreshEvents();
+    refreshCustomerOrders();
+  };
+
+  const verifyLiveJekoPayPayment = async (silent = false) => {
+    if (!jekopayTx) return;
+    if (!silent) setGatewayProcessing(true);
+    try {
+      const authHeaders = await getAuthHeaders();
+      const res = await fetch(
+        `/api/payments/jekopay/verify/${encodeURIComponent(jekopayTx.reference)}`,
+        { headers: authHeaders, cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        if (!silent) {
+          throw new Error(
+            data?.error ||
+              (isEn ? 'Unable to verify payment status.' : 'Impossible de vérifier le statut du paiement.')
+          );
+        }
+        return;
+      }
+
+      const txStatus = String(data.transaction?.status || '').toUpperCase();
+      if (txStatus === 'SUCCESS' && data.fulfillment?.order) {
+        applyConfirmedOrder(
+          data.fulfillment.order,
+          data.fulfillment.tickets || data.fulfillment.order.tickets || []
+        );
+        return;
+      }
+
+      if (txStatus === 'SUCCESS') {
+        await refreshCustomerOrders();
+        await refreshEvents();
+        showToast(
+          isEn
+            ? 'Payment confirmed! Your tickets have been sent by email and added to your space.'
+            : 'Paiement confirmé ! Vos billets ont été envoyés par e-mail et ajoutés à votre espace.',
+          'success'
+        );
+        resetCheckoutState();
+        setCurrentPage('client_space');
+        return;
+      }
+
+      if ((txStatus === 'FAILED' || txStatus === 'EXPIRED') && !silent) {
+        showToast(
+          isEn
+            ? 'Payment was not completed or expired. Please try again.'
+            : 'Le paiement n’a pas abouti ou a expiré. Veuillez réessayer.',
+          'error'
+        );
+      } else if (!silent) {
+        showToast(
+          isEn
+            ? 'Payment still awaiting confirmation from JekoPay.'
+            : 'Paiement toujours en attente de confirmation JekoPay.',
+          'info'
+        );
+      }
+    } catch (err: any) {
+      if (!silent) {
+        showToast(err?.message || t('checkout.errUnexpected'), 'error');
+      }
+    } finally {
+      if (!silent) setGatewayProcessing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!checkoutEvent || step !== 4 || !jekopayTx || createdOrder) return;
+    const poll = setInterval(() => {
+      void verifyLiveJekoPayPayment(true);
+    }, 4000);
+    return () => clearInterval(poll);
+  }, [checkoutEvent, step, jekopayTx?.reference, createdOrder]);
+
   if (!checkoutEvent) return null;
 
   const categories = checkoutEvent.categories || [];
@@ -580,106 +679,7 @@ export const CheckoutModal: React.FC = () => {
     }
   };
 
-  const applyConfirmedOrder = (order: Order, tickets: Ticket[]) => {
-    setCreatedOrder(order);
-    setIssuedTickets(tickets);
-    addLocalOrder(order);
-    setJekopayTx(null);
-    showToast(
-      isEn
-        ? 'Payment confirmed! Certified tickets issued.'
-        : 'Paiement confirmé ! Vos billets certifiés sont émis.',
-      'success'
-    );
-    refreshEvents();
-    refreshCustomerOrders();
-  };
-
-  const verifyLiveJekoPayPayment = async (silent = false) => {
-    if (!jekopayTx) return;
-    if (!silent) setGatewayProcessing(true);
-    try {
-      const authHeaders = await getAuthHeaders();
-      const res = await fetch(
-        `/api/payments/jekopay/verify/${encodeURIComponent(jekopayTx.reference)}`,
-        { headers: authHeaders, cache: 'no-store' }
-      );
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.success) {
-        if (!silent) {
-          throw new Error(
-            data?.error ||
-              (isEn ? 'Unable to verify payment status.' : 'Impossible de vérifier le statut du paiement.')
-          );
-        }
-        return;
-      }
-
-      const txStatus = String(data.transaction?.status || '').toUpperCase();
-      if (txStatus === 'SUCCESS' && data.fulfillment?.order) {
-        applyConfirmedOrder(
-          data.fulfillment.order,
-          data.fulfillment.tickets || data.fulfillment.order.tickets || []
-        );
-        return;
-      }
-
-      if (txStatus === 'SUCCESS') {
-        await refreshCustomerOrders();
-        await refreshEvents();
-        showToast(
-          isEn
-            ? 'Payment confirmed! Your tickets have been sent by email and added to your space.'
-            : 'Paiement confirmé ! Vos billets ont été envoyés par e-mail et ajoutés à votre espace.',
-          'success'
-        );
-        resetCheckoutState();
-        setCurrentPage('client_space');
-        return;
-      }
-
-      if ((txStatus === 'FAILED' || txStatus === 'EXPIRED') && !silent) {
-        showToast(
-          isEn
-            ? 'Payment was not completed or expired. Please try again.'
-            : 'Le paiement n’a pas abouti ou a expiré. Veuillez réessayer.',
-          'error'
-        );
-      } else if (!silent) {
-        showToast(
-          isEn
-            ? 'Payment still awaiting confirmation from JekoPay.'
-            : 'Paiement toujours en attente de confirmation JekoPay.',
-          'info'
-        );
-      }
-    } catch (err: any) {
-      if (!silent) {
-        showToast(err?.message || t('checkout.errUnexpected'), 'error');
-      }
-    } finally {
-      if (!silent) setGatewayProcessing(false);
-    }
-  };
-
-  useEffect(() => {
-    if (step !== 4 || !jekopayTx || createdOrder) return;
-    const poll = setInterval(() => {
-      void verifyLiveJekoPayPayment(true);
-    }, 4000);
-    return () => clearInterval(poll);
-  }, [step, jekopayTx?.reference, createdOrder]);
-
-
-
-  const resetCheckoutState = () => {
-    setCheckoutEvent(null);
-    setCreatedOrder(null);
-    setIssuedTickets([]);
-    setStep(1);
-    setJekopayTx(null);
-    setPendingOrderRef('');
-  };
+  // Handlers de paiement et réinitialisation déplacés avant le rendu conditionnel (Rules of Hooks)
 
   const handleClose = () => {
     resetCheckoutState();
