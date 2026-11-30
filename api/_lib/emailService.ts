@@ -153,7 +153,10 @@ export async function sendResendEmail(params: {
         subject: params.subject,
         html: params.html,
         text: params.text,
-        ...(params.attachments?.length ? { attachments: params.attachments } : {}),
+        attachments: [
+          { filename: 'logo-lumareel.png', content: (await loadOfficialLogo()).toString('base64'), content_id: 'lumareel-logo' },
+          ...(params.attachments || []),
+        ],
       }),
     });
 
@@ -223,7 +226,7 @@ function wrapLumareelEmailLayout(title: string, bodyHtml: string): string {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid rgba(0,0,0,0.18);border-radius:0;overflow:hidden;">
           <tr>
             <td style="padding:28px 24px 18px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.08);">
-              <div style="font-size:18px;font-weight:800;letter-spacing:.16em;color:#111;">LUMAREEL CO.</div><div style="font-size:11px;letter-spacing:0.2em;color:#555555;text-transform:uppercase;margin-top:6px;">LUMAREEL CO.</div>
+              <img src="cid:lumareel-logo" alt="LUMAREEL CO." width="190" style="display:block;width:190px;max-width:100%;height:auto;margin:0 auto;"><div style="font-size:11px;letter-spacing:0.2em;color:#555555;text-transform:uppercase;margin-top:6px;">LUMAREEL CO.</div>
               <div style="font-size:11px;letter-spacing:0.2em;color:#555555;text-transform:uppercase;margin-top:6px;">Billetterie &amp; Expériences Live</div>
             </td>
           </tr>
@@ -251,7 +254,7 @@ function wrapOrderConfirmationEmailLayout(title: string, bodyHtml: string): stri
 <span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Votre réservation LUMAREEL est confirmée. Le rendez-vous est pris.</span>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:24px 12px;"><tr><td align="center">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;background:#fff;">
-<tr><td style="padding:22px 28px 18px;border-bottom:1px solid #e7e7e4;"><div style="font-size:18px;font-weight:800;letter-spacing:.16em;color:#111;">LUMAREEL CO.</div><div style="font-size:9px;letter-spacing:.22em;color:#777;margin-top:12px;">OFFICIAL EVENT CONFIRMATION</div></td></tr>
+<tr><td style="padding:22px 28px 18px;border-bottom:1px solid #e7e7e4;"><img src="cid:lumareel-logo" alt="LUMAREEL CO." width="190" style="display:block;width:190px;max-width:100%;height:auto;"><div style="font-size:9px;letter-spacing:.22em;color:#777;margin-top:12px;">OFFICIAL EVENT CONFIRMATION</div></td></tr>
 <tr><td style="padding:0;">${bodyHtml}</td></tr>
 <tr><td style="padding:24px 28px 28px;background:#ffffff;color:#fff;"><div style="font-size:10px;letter-spacing:.18em;color:#aaa;margin-bottom:10px;">LUMAREEL CO.</div><div style="font-family:Georgia,serif;font-size:19px;line-height:1.35;">Certaines expériences ne se racontent pas. Elles se vivent.</div><div style="font-size:11px;line-height:1.7;color:#aaa;margin-top:16px;">Assistance : +225 01 53 508 210<br>Abidjan, Côte d’Ivoire</div></td></tr>
 </table></td></tr></table></body></html>`;
@@ -263,7 +266,7 @@ function wrapTicketDeliveryEmailLayout(title: string, bodyHtml: string): string 
 <span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Vos billets officiels sont disponibles en ligne.</span>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:24px 12px;"><tr><td align="center">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #dddddd;">
-<tr><td style="padding:20px 24px;border-bottom:1px solid #dddddd;"><div style="font-size:18px;font-weight:800;letter-spacing:.16em;color:#111;">LUMAREEL CO.</div></td></tr>
+<tr><td style="padding:20px 24px;border-bottom:1px solid #dddddd;"><img src="cid:lumareel-logo" alt="LUMAREEL CO." width="190" style="display:block;width:190px;max-width:100%;height:auto;"></td></tr>
 <tr><td style="padding:28px 24px;color:#333;font-size:14px;line-height:1.7;">${bodyHtml}</td></tr>
 <tr><td style="padding:17px 24px;text-align:center;border-top:1px solid #dddddd;font-size:11px;line-height:1.6;color:#85827c;">LUMAREEL CO. · Abidjan, Côte d’Ivoire<br>Assistance : +225 01 53 508 210</td></tr>
 </table></td></tr></table></body></html>`;
@@ -309,7 +312,7 @@ function wrapTicketTransferEmailLayout(title: string, bodyHtml: string): string 
 <body style="margin:0;padding:0;background:#ffffff;color:#202020;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:28px 14px;"><tr><td align="center">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #dddddd;border-radius:0;overflow:hidden;">
-<tr><td style="padding:22px 24px;background:#ffffff;text-align:center;"><div style="font-size:18px;font-weight:800;letter-spacing:.16em;color:#111;">LUMAREEL CO.</div></td></tr>
+<tr><td style="padding:22px 24px;background:#ffffff;text-align:center;"><img src="cid:lumareel-logo" alt="LUMAREEL CO." width="190" style="display:block;width:190px;max-width:100%;height:auto;"></td></tr>
 <tr><td style="padding:30px 28px 26px;color:#333;font-size:14px;line-height:1.7;">${bodyHtml}</td></tr>
 <tr><td style="padding:18px 24px;text-align:center;border-top:1px solid #dddddd;font-size:11px;line-height:1.6;color:#85827c;">LUMAREEL CO. · Abidjan, Côte d’Ivoire<br/>Infoline : +225 01 53 508 210</td></tr>
 </table><div style="max-width:560px;padding:14px 8px 0;font-size:10px;line-height:1.5;color:#99958e;text-align:center;">Cet e-mail concerne exclusivement le transfert d’un billet LUMAREEL.</div>
@@ -394,8 +397,8 @@ export async function sendTicketDeliveryEmail(params: {
   const cards = validTickets.map((ticket,index)=>{
     const token = encodeURIComponent(ticket.token);
     const online = `https://ticket.lumareel.co/api/tickets/online?token=${token}`;
-    const pdf = `https://ticket.lumareel.co/api/tickets/pdf?token=${token}`;
-    return `<div style="border:1px solid #dddddd;background:#fff;padding:14px 16px;margin:10px 0;"><div style="font-size:10px;letter-spacing:.12em;color:#555555;font-weight:700;">BILLET ${index+1}</div><div style="font-size:14px;font-weight:700;color:#222;margin:5px 0;">${escapeHtml(params.eventTitle)}</div><div style="font-size:12px;color:#777;">${escapeHtml(ticket.holderName||params.customerName)} · ${escapeHtml(ticket.serialNumber)}</div><a href="${online}" style="display:inline-block;margin:12px 7px 0 0;padding:12px 18px;background:#171717;color:#fff;text-decoration:none;font-size:11px;font-weight:700;">VOIR MON BILLET</a><a href="${pdf}" style="display:inline-block;margin-top:12px;padding:12px 18px;border:1px solid #555555;color:#555555;text-decoration:none;font-size:11px;font-weight:700;">OUVRIR LE PDF</a></div>`;
+    const pdf = `https://ticket.lumareel.co/api/tickets/pdf?token=${token}&download=1`;
+    return `<div style="border:1px solid #dddddd;background:#fff;padding:14px 16px;margin:10px 0;"><div style="font-size:10px;letter-spacing:.12em;color:#555555;font-weight:700;">BILLET ${index+1}</div><div style="font-size:14px;font-weight:700;color:#222;margin:5px 0;">${escapeHtml(params.eventTitle)}</div><div style="font-size:12px;color:#777;">${escapeHtml(ticket.holderName||params.customerName)} · ${escapeHtml(ticket.serialNumber)}</div><a href="${online}" style="display:inline-block;margin:12px 7px 0 0;padding:12px 18px;background:#171717;color:#fff;text-decoration:none;font-size:11px;font-weight:700;">VOIR MON BILLET</a><a href="${pdf}" style="display:inline-block;margin-top:12px;padding:12px 18px;border:1px solid #555555;color:#555555;text-decoration:none;font-size:11px;font-weight:700;">TÉLÉCHARGER LE BILLET EN PDF</a></div>`;
   }).join('');
   const body = `<div style="font-size:10px;letter-spacing:.16em;color:#555555;font-weight:700;margin-bottom:12px;">BILLETTERIE OFFICIELLE</div><h1 style="font-size:25px;line-height:1.2;color:#171717;margin:0 0 18px;">Vos billets sont prêts.</h1><p>Bonjour <strong>${escapeHtml(firstName)}</strong>,</p><p style="color:#555;">Votre commande est confirmée. Vos billets sont accessibles depuis les liens sécurisés ci-dessous. Vous pouvez consulter chaque billet ou ouvrir directement son PDF personnalisé.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rows}</table><div style="margin:22px 0 10px;font-size:11px;letter-spacing:.12em;color:#555555;font-weight:700;">VOS BILLETS — ACCÈS EN LIGNE</div>${cards}<p style="font-size:13px;line-height:1.7;color:#555;">Ouvrez le PDF personnalisé depuis chaque billet en ligne. Présentez le QR code correspondant lors de votre arrivée.</p><p style="font-size:12px;color:#777;">Assistance : +225 01 53 508 210</p><p style="font-weight:600;color:#333;">L’équipe LUMAREEL CO.</p>`;
   const text = [`Bonjour ${firstName},`,`Votre commande ${params.orderReference} est confirmée. Vos billets pour ${params.eventTitle} sont disponibles en ligne.`,...validTickets.map((t,i)=>`Billet ${i+1} : https://ticket.lumareel.co/api/tickets/online?token=${encodeURIComponent(t.token)}`),'Ouvrez le PDF depuis chaque billet en ligne. Présentez le QR code à votre arrivée.','Assistance : +225 01 53 508 210'].join('\n');
