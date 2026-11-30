@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 
 /**
- * Navbar.tsx — En-tête mobile épuré LUMARÉEL.
+ * Navbar.tsx — En-tête mobile épuré LUMAREEL.
  * - À droite : icône compacte de langue (menu FR/EN) + icône Favoris (liste des concerts enregistrés).
  * - Sur le web mobile (!isStandalone) : tiroir latéral avec Mode Clair/Sombre et Langue en bas.
  */
@@ -105,8 +105,8 @@ export const Navbar: React.FC = () => {
   const pageTitleMap: Partial<Record<PageView, string>> = {
     client_space: isEn ? 'My tickets' : 'Mes billets',
     event_detail: isEn ? 'Event details' : 'Détails du concert',
-    member_card: 'LUMARÉEL Black Card',
-    card: 'LUMARÉEL Black Card',
+    member_card: 'LUMAREEL Black Card',
+    card: 'LUMAREEL Black Card',
     profile: t('nav.account'),
     rewards: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage',
     flash_drops: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage',
@@ -124,7 +124,7 @@ export const Navbar: React.FC = () => {
   }> = [
     { label: t('nav.home'), page: 'home', icon: Home },
     { label: isEn ? 'My tickets' : 'Mes billets', page: 'client_space', icon: Ticket },
-    { label: 'LUMARÉEL Black Card', page: 'member_card', icon: CreditCard },
+    { label: 'LUMAREEL Black Card', page: 'member_card', icon: CreditCard },
     { label: t('nav.account'), page: 'profile', icon: User },
   ];
 
@@ -199,11 +199,11 @@ export const Navbar: React.FC = () => {
                 type="button"
                 onClick={() => setCurrentPage('home')}
                 className="flex items-center cursor-pointer focus:outline-none"
-                aria-label={`${platformSettings.platformName || 'LUMARÉEL'} ${t('nav.home')}`}
+                aria-label={`${platformSettings.platformName || 'LUMAREEL'} ${t('nav.home')}`}
               >
                 <img
                   src="/assets/logo-lumareel.png"
-                  alt={platformSettings.platformName || 'LUMARÉEL CO.'}
+                  alt={platformSettings.platformName || 'LUMAREEL CO.'}
                   className="h-7 w-auto object-contain invert dark:invert-0"
                 />
               </button>
@@ -217,11 +217,11 @@ export const Navbar: React.FC = () => {
                 type="button"
                 onClick={() => setCurrentPage('home')}
                 className="flex items-center cursor-pointer focus:outline-none"
-                aria-label={`${platformSettings.platformName || 'LUMARÉEL'} ${t('nav.home')}`}
+                aria-label={`${platformSettings.platformName || 'LUMAREEL'} ${t('nav.home')}`}
               >
                 <img
                   src="/assets/logo-lumareel.png"
-                  alt={platformSettings.platformName || 'LUMARÉEL CO.'}
+                  alt={platformSettings.platformName || 'LUMAREEL CO.'}
                   className="h-7 w-auto object-contain invert dark:invert-0"
                 />
               </button>
@@ -523,7 +523,7 @@ export const Navbar: React.FC = () => {
                 <div className="flex items-center justify-between pb-4 border-b border-black/[0.08] dark:border-white/10">
                   <img
                     src="/assets/logo-lumareel.png"
-                    alt="LUMARÉEL CO."
+                    alt="LUMAREEL CO."
                     className="h-7 w-auto object-contain invert dark:invert-0"
                   />
                   <button
@@ -568,10 +568,10 @@ export const Navbar: React.FC = () => {
                   })}
                 </nav>
 
-                {/* Club LUMARÉEL */}
+                {/* Club LUMAREEL */}
                 <nav className="space-y-1 pt-3 border-t border-black/[0.08] dark:border-white/10">
                   <div className="px-3 pb-1 text-[10px] font-agrandir-bold tracking-[0.18em] text-[#86868B] uppercase">
-                    {isEn ? 'LUMARÉEL Club' : 'Club LUMARÉEL'}
+                    {isEn ? 'LUMAREEL Club' : 'Club LUMAREEL'}
                   </div>
                   {clubDrawerItems.map((item) => {
                     const Icon = item.icon;
