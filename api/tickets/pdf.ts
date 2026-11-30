@@ -35,7 +35,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
     const pdf = Buffer.from(pdfBase64, 'base64');
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="Billet-LUMAREEL-${String(ticket.serial_number).replace(/[^a-zA-Z0-9_-]/g,'')}.pdf"`);
+    const disposition = String(Array.isArray(req.query.download) ? req.query.download[0] : req.query.download || '') === '1' ? 'attachment' : 'inline';
+    res.setHeader('Content-Disposition', `${disposition}; filename="Billet-LUMAREEL-${String(ticket.serial_number).replace(/[^a-zA-Z0-9_-]/g,'')}.pdf"`);
     res.setHeader('Content-Length', String(pdf.length));
     return res.status(200).send(pdf);
   } catch (error: any) {
