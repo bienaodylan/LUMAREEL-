@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Order } from '../../../types';
-import { Search, ShoppingBag, Download, Eye, CheckCircle2, Clock, XCircle } from 'lucide-react';
+import { Search } from 'lucide-react';
 
 interface AdminOrdersViewProps {
   orders: Order[];

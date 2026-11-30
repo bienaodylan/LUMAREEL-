@@ -64,5 +64,5 @@ app.post('/print-batch', (req, res) => {
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`[LUMARÉEL Print Bridge] En écoute sur le port ${PORT}`);
+  console.log(`[LUMAREEL Print Bridge] En écoute sur le port ${PORT}`);
 });

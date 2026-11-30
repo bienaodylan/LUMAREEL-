@@ -88,7 +88,7 @@ export const FloatingAppNavbar: React.FC = () => {
     {
       id: 'club',
       label: isEn ? 'Club' : 'Club',
-      ariaLabel: isEn ? 'LUMARÉEL Club' : 'Club LUMARÉEL',
+      ariaLabel: isEn ? 'LUMAREEL Club' : 'Club LUMAREEL',
       isActive: isClubActive,
       icon: Compass,
       onClick: () => {
@@ -99,7 +99,7 @@ export const FloatingAppNavbar: React.FC = () => {
       id: 'card',
       page: 'member_card',
       label: isEn ? 'Card' : 'Carte',
-      ariaLabel: 'LUMARÉEL Black Card',
+      ariaLabel: 'LUMAREEL Black Card',
       isActive: (currentPage === 'member_card' || currentPage === 'card'),
       icon: CreditCard,
       onClick: () => {
@@ -125,11 +125,11 @@ export const FloatingAppNavbar: React.FC = () => {
     <>
       {/* Barre de navigation flottante façon Instagram : icônes épurées + pilule uniquement derrière l'élément actif */}
       {clubOpen && (
-        <div className="fixed inset-0 z-[40] flex items-end justify-center overscroll-none md:items-center" role="dialog" aria-modal="true" aria-label="LUMARÉEL Club">
+        <div className="fixed inset-0 z-[40] flex items-end justify-center overscroll-none md:items-center" role="dialog" aria-modal="true" aria-label="LUMAREEL Club">
           <button type="button" className="absolute inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-md" onClick={() => setClubOpen(false)} aria-label="Fermer le Club" />
           <motion.section initial={{ y: 36, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 36, opacity: 0 }} className="relative z-[45] mb-[calc(5.4rem+env(safe-area-inset-bottom,0px))] max-h-[calc(100svh-7.5rem-env(safe-area-inset-bottom,0px))] w-[calc(100%-1.25rem)] max-w-[520px] overflow-y-auto overscroll-contain rounded-[24px] border border-black/[0.08] dark:border-white/15 bg-white dark:bg-[#101010] px-4 pb-3 pt-4 shadow-2xl md:mb-0">
             <div className="mb-2 flex items-center justify-between border-b border-black/[0.08] dark:border-white/10 pb-3">
-              <h2 className="text-[12px] font-agrandir-extrabold uppercase tracking-[0.14em] text-[#111111] dark:text-white">LUMARÉEL CLUB</h2>
+              <h2 className="text-[12px] font-agrandir-extrabold uppercase tracking-[0.14em] text-[#111111] dark:text-white">LUMAREEL CLUB</h2>
               <button type="button" onClick={() => setClubOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.06] dark:bg-[#242424] text-[#111111] dark:text-white" aria-label="Fermer"><X className="h-4 w-4" /></button>
             </div>
             {[

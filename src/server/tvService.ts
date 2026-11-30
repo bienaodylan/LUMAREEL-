@@ -58,11 +58,11 @@ export interface TvSubscription {
 }
 
 export interface TvCardEligibilityConfig {
-  /** Plan IDs or club VIP levels eligible for LUMARÉEL TV access */
+  /** Plan IDs or club VIP levels eligible for LUMAREEL TV access */
   enabledPlanIds: string[];
-  /** Whether active LUMARÉEL Black Cards include VIP TV tier automatically */
+  /** Whether active LUMAREEL Black Cards include VIP TV tier automatically */
   blackCardIncludesVipTier: boolean;
-  /** Global toggle for card-based LUMARÉEL TV access */
+  /** Global toggle for card-based LUMAREEL TV access */
   cardAccessEnabled: boolean;
   updatedAt: string;
 }
@@ -172,12 +172,12 @@ class LumareelTvService {
     const defaults: TvPassPlan[] = [
       {
         id: 'tv_pass_monthly',
-        name: 'LUMARÉEL TV Pass · Mensuel',
-        nameEn: 'LUMARÉEL TV Pass · Monthly',
+        name: 'LUMAREEL TV Pass · Mensuel',
+        nameEn: 'LUMAREEL TV Pass · Monthly',
         description:
-          'Accès illimité aux LUMARÉEL Originals, concerts filmés, backstage, interviews et rétrospectives.',
+          'Accès illimité aux LUMAREEL Originals, concerts filmés, backstage, interviews et rétrospectives.',
         descriptionEn:
-          'Unlimited access to LUMARÉEL Originals, filmed concerts, backstage, interviews, and retrospectives.',
+          'Unlimited access to LUMAREEL Originals, filmed concerts, backstage, interviews, and retrospectives.',
         price: 3500,
         currency: 'FCFA',
         durationDays: 30,
@@ -192,12 +192,12 @@ class LumareelTvService {
       },
       {
         id: 'tv_pass_annual',
-        name: 'LUMARÉEL TV Pass · Annuel',
-        nameEn: 'LUMARÉEL TV Pass · Annual',
+        name: 'LUMAREEL TV Pass · Annuel',
+        nameEn: 'LUMAREEL TV Pass · Annual',
         description:
-          'Une année complète de streaming exclusif LUMARÉEL TV avec tarif préférentiel.',
+          'Une année complète de streaming exclusif LUMAREEL TV avec tarif préférentiel.',
         descriptionEn:
-          'A full year of exclusive LUMARÉEL TV streaming at a preferential annual rate.',
+          'A full year of exclusive LUMAREEL TV streaming at a preferential annual rate.',
         price: 35000,
         currency: 'FCFA',
         durationDays: 365,
@@ -268,7 +268,7 @@ class LumareelTvService {
       conditions: String(
         input.conditions ??
           existing?.conditions ??
-          'Accès personnel LUMARÉEL TV sans carte physique requise.'
+          'Accès personnel LUMAREEL TV sans carte physique requise.'
       ).trim(),
       status: input.status || existing?.status || 'active',
       createdAt: existing?.createdAt || now,
@@ -356,7 +356,7 @@ class LumareelTvService {
   }): TvSubscription {
     const plan = this.plans.get(params.planId);
     if (!plan || plan.status !== 'active') {
-      throw new Error('Formule LUMARÉEL TV Pass indisponible.');
+      throw new Error('Formule LUMAREEL TV Pass indisponible.');
     }
 
     const now = new Date().toISOString();
@@ -364,7 +364,7 @@ class LumareelTvService {
       id: `tvsub_${crypto.randomBytes(6).toString('hex')}`,
       userId: params.userId,
       userEmail: params.userEmail.trim().toLowerCase(),
-      userName: params.userName.trim() || 'Membre LUMARÉEL',
+      userName: params.userName.trim() || 'Membre LUMAREEL',
       planId: plan.id,
       planName: plan.name,
       status: 'pending_payment',
@@ -428,7 +428,7 @@ class LumareelTvService {
     }
     const plan = this.plans.get(params.planId) || this.getActivePlans()[0];
     if (!plan) {
-      throw new Error('Aucune formule LUMARÉEL TV Pass disponible.');
+      throw new Error('Aucune formule LUMAREEL TV Pass disponible.');
     }
 
     const days = Math.max(1, Math.round(Number(params.durationDays) || plan.durationDays));
@@ -470,7 +470,7 @@ class LumareelTvService {
 
     if (status === 'revoked' || status === 'cancelled') {
       sub.revokedAt = now.toISOString();
-      sub.revocationReason = reason?.trim() || 'Révoqué par l’administration LUMARÉEL.';
+      sub.revocationReason = reason?.trim() || 'Révoqué par l’administration LUMAREEL.';
     } else if (status === 'active') {
       const plan = this.plans.get(sub.planId);
       const days = plan?.durationDays || 30;
@@ -508,15 +508,15 @@ class LumareelTvService {
       };
     }
 
-    // 1. Check LUMARÉEL Card real status & plan eligibility
+    // 1. Check LUMAREEL Card real status & plan eligibility
     const card = membershipService.getCardByEmail(cleanEmail);
     let cardEligible = false;
     let cardReason: string | undefined;
 
     if (!this.cardEligibility.cardAccessEnabled) {
-      cardReason = 'L’accès LUMARÉEL TV par carte est temporairement désactivé.';
+      cardReason = 'L’accès LUMAREEL TV par carte est temporairement désactivé.';
     } else if (!card) {
-      cardReason = 'Aucune LUMARÉEL Card associée à ce compte.';
+      cardReason = 'Aucune LUMAREEL Card associée à ce compte.';
     } else {
       const cardExpiresMs = card.expiresAt ? Date.parse(card.expiresAt) : NaN;
       const isCardExpired = !Number.isNaN(cardExpiresMs) && cardExpiresMs <= Date.now();
@@ -527,15 +527,15 @@ class LumareelTvService {
       if (card.cardStatus !== 'active') {
         cardReason = `Carte au statut « ${card.cardStatus} ».`;
       } else if (isCardExpired) {
-        cardReason = 'LUMARÉEL Card expirée.';
+        cardReason = 'LUMAREEL Card expirée.';
       } else if (!isPlanAllowed) {
-        cardReason = 'Cette formule de carte n’inclut pas LUMARÉEL TV.';
+        cardReason = 'Cette formule de carte n’inclut pas LUMAREEL TV.';
       } else {
         cardEligible = true;
       }
     }
 
-    // 2. Check LUMARÉEL TV Pass real subscription status
+    // 2. Check LUMAREEL TV Pass real subscription status
     const userSubs = this.getSubscriptionsByEmail(cleanEmail);
     const activeSub = userSubs.find(
       (s) =>
@@ -548,12 +548,12 @@ class LumareelTvService {
     const subReason = subActive
       ? undefined
       : latestSub?.status === 'expired'
-      ? 'Votre LUMARÉEL TV Pass a expiré.'
+      ? 'Votre LUMAREEL TV Pass a expiré.'
       : latestSub?.status === 'revoked'
-      ? latestSub.revocationReason || 'Votre LUMARÉEL TV Pass a été révoqué.'
+      ? latestSub.revocationReason || 'Votre LUMAREEL TV Pass a été révoqué.'
       : latestSub?.status === 'pending_payment'
       ? 'Paiement en attente de confirmation.'
-      : 'Aucun abonnement LUMARÉEL TV Pass actif.';
+      : 'Aucun abonnement LUMAREEL TV Pass actif.';
 
     // 3. Combine into unified source & max access tier
     const source: TvAccessSource =

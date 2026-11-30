@@ -241,7 +241,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
 );
 
 /* ============================================================================
-   7. StatusBadge — Statuts exacts de la charte LUMARÉEL
+   7. StatusBadge — Statuts exacts de la charte LUMAREEL
    ============================================================================ */
 export type LumareelStatusVariant =
   | 'valid'

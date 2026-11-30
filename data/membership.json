@@ -2,7 +2,7 @@
   "editions": [
     {
       "id": "ed_founders_2026",
-      "name": "LUMARÉEL FOUNDERS EDITION",
+      "name": "LUMAREEL FOUNDERS EDITION",
       "editionCode": "FOUNDERS_2026",
       "description": "Adhésion 3 ans limitée à 100 membres. Carte noire officielle avec 8 avantages VIP & partenaires.",
       "quota": 100,
@@ -19,7 +19,7 @@
       "id": "plan_founders_annual",
       "editionId": "ed_founders_2026",
       "name": "Black Card 3 Ans",
-      "description": "Accès complet 3 ans : carte noire officielle LUMARÉEL, accès prioritaire, parking réservé, placement VIP aux premiers rangs, rafraîchissement offert, préventes, Meet & Greet et réductions partenaires.",
+      "description": "Accès complet 3 ans : carte noire officielle LUMAREEL, accès prioritaire, parking réservé, placement VIP aux premiers rangs, rafraîchissement offert, préventes, Meet & Greet et réductions partenaires.",
       "price": 50000,
       "currency": "FCFA",
       "durationMonths": 36,
@@ -37,7 +37,7 @@
   "benefits": [
     {
       "name": "Prévente Privée Exclusive",
-      "description": "Accès prioritaire 48 heures avant l’ouverture de la billetterie générale pour tous les concerts officiels LUMARÉEL.",
+      "description": "Accès prioritaire 48 heures avant l’ouverture de la billetterie générale pour tous les concerts officiels LUMAREEL.",
       "benefitType": "private_presale",
       "editionId": "ed_founders_2026",
       "startsAt": "2026-11-10T14:09:28.858Z",
@@ -50,7 +50,7 @@
     },
     {
       "name": "Coupe-File & Accueil Prioritaire",
-      "description": "Accès dédié par la voie rapide lors de chaque événement LUMARÉEL pour le titulaire et un accompagnant.",
+      "description": "Accès dédié par la voie rapide lors de chaque événement LUMAREEL pour le titulaire et un accompagnant.",
       "benefitType": "priority_access",
       "editionId": "ed_founders_2026",
       "startsAt": "2026-11-10T14:09:28.858Z",

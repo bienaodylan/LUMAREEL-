@@ -156,7 +156,7 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
       <div className="py-16 text-center text-neutral-400 space-y-3">
         <RefreshCw className="w-8 h-8 animate-spin mx-auto text-white" />
         <p className="text-xs">
-          {isEn ? 'Loading your LUMARÉEL CARD identity...' : 'Chargement de votre identité LUMARÉEL CARD...'}
+          {isEn ? 'Loading your LUMAREEL CARD identity...' : 'Chargement de votre identité LUMAREEL CARD...'}
         </p>
       </div>
     );
@@ -175,7 +175,7 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
             {isEn ? 'PRIVILEGED MEMBERSHIP' : 'MEMBERSHIP PRIVILÉGIÉ'}
           </span>
           <h2 className="text-2xl sm:text-3xl font-agrandir-extrabold uppercase text-white">
-            {isEn ? 'YOU DO NOT HAVE A LUMARÉEL CARD YET' : "VOUS N'AVEZ PAS ENCORE DE LUMARÉEL CARD"}
+            {isEn ? 'YOU DO NOT HAVE A LUMAREEL CARD YET' : "VOUS N'AVEZ PAS ENCORE DE LUMAREEL CARD"}
           </h2>
           <p className="text-xs text-neutral-400 font-light leading-relaxed">
             {isEn ? (
@@ -234,11 +234,11 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
             <p className="text-xs text-neutral-400 mt-1">
               {isEn ? (
                 <>
-                  Edition: <strong>LUMARÉEL FOUNDERS EDITION</strong> (Seat #{card.cardSequence} / 100)
+                  Edition: <strong>LUMAREEL FOUNDERS EDITION</strong> (Seat #{card.cardSequence} / 100)
                 </>
               ) : (
                 <>
-                  Édition : <strong>LUMARÉEL FOUNDERS EDITION</strong> (Place #{card.cardSequence} / 100)
+                  Édition : <strong>LUMAREEL FOUNDERS EDITION</strong> (Place #{card.cardSequence} / 100)
                 </>
               )}
             </p>

@@ -60,7 +60,6 @@ export const ConcertDetailView: React.FC = () => {
           <button type="button" onClick={goBack} className="absolute left-5 top-6 inline-flex items-center gap-2 text-xs text-white/80 hover:text-white sm:left-10">
             <ArrowLeft className="h-4 w-4" /> {isEn ? 'Back' : 'Retour'}
           </button>
-          <p className="mb-3 text-[10px] uppercase tracking-[0.24em] text-neutral-300">{event.genre}</p>
           <h1 className="max-w-4xl text-4xl font-agrandir-extrabold leading-[0.98] tracking-tight sm:text-6xl">{event.title}</h1>
           <p className="mt-3 text-sm text-neutral-300 sm:text-base">{event.artist}</p>
         </div>

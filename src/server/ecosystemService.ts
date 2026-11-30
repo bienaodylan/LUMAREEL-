@@ -275,8 +275,8 @@ function createDefaultStore(): EcosystemStore {
   const defaultMedia: CmsMediaItem[] = [
     {
       id: 'med_bc_front',
-      title: 'LUMARÉEL Black Card — Recto officiel',
-      altText: 'Face avant officielle de la LUMARÉEL Black Card',
+      title: 'LUMAREEL Black Card — Recto officiel',
+      altText: 'Face avant officielle de la LUMAREEL Black Card',
       fileUrl: '/assets/aistudio/IMG_6112_896cf3ce.png',
       mimeType: 'image/png',
       mediaType: 'image',
@@ -288,8 +288,8 @@ function createDefaultStore(): EcosystemStore {
     },
     {
       id: 'med_bc_back',
-      title: 'LUMARÉEL Black Card — Verso officiel',
-      altText: 'Face arrière officielle de la LUMARÉEL Black Card',
+      title: 'LUMAREEL Black Card — Verso officiel',
+      altText: 'Face arrière officielle de la LUMAREEL Black Card',
       fileUrl: '/assets/aistudio/IMG_6111_952dcd49.png',
       mimeType: 'image/png',
       mediaType: 'image',
@@ -302,7 +302,7 @@ function createDefaultStore(): EcosystemStore {
     {
       id: 'med_souv_1',
       title: 'Foule et lumières — Concert Abidjan',
-      altText: 'Foule et lumière de scène au concert LUMARÉEL',
+      altText: 'Foule et lumière de scène au concert LUMAREEL',
       fileUrl: '/media-assets/concert_memories_crowd_1795735706315.jpg',
       mimeType: 'image/jpeg',
       mediaType: 'image',
@@ -315,7 +315,7 @@ function createDefaultStore(): EcosystemStore {
     {
       id: 'med_souv_2',
       title: 'Faisceaux de scène — Palais de la Culture',
-      altText: 'Faisceaux lumineux sur la grande scène LUMARÉEL',
+      altText: 'Faisceaux lumineux sur la grande scène LUMAREEL',
       fileUrl: '/media-assets/backstage_stage_beams_1795857146120.jpg',
       mimeType: 'image/jpeg',
       mediaType: 'image',
@@ -413,7 +413,7 @@ function createDefaultStore(): EcosystemStore {
       photoKey: 'souv_04',
       photoUrl: '/media-assets/black_card_concerts_crowd_1794694902084.jpg',
       title: 'Premiers rangs en fusion',
-      caption: 'Proximité absolue entre la scène et la communauté LUMARÉEL.',
+      caption: 'Proximité absolue entre la scène et la communauté LUMAREEL.',
       artist: 'Josey',
       eventId: 'evt-josey-symphonique-2026',
       eventTitle: 'JOSEY — SOIRÉE SIGNATURE',
@@ -449,7 +449,7 @@ function createDefaultStore(): EcosystemStore {
       photoKey: 'souv_06',
       photoUrl: '/media-assets/black_card_hero_night_tall_1794694902515.jpg',
       title: 'Après-concert — Nuit blanche',
-      caption: 'Ambiance feutrée entre membres LUMARÉEL Black Card après la dernière note.',
+      caption: 'Ambiance feutrée entre membres LUMAREEL Black Card après la dernière note.',
       artist: 'Himra',
       eventId: 'evt-himra-palais-2026',
       eventTitle: 'HIMRA — NUIT NOIRE AU PALAIS',
@@ -585,15 +585,15 @@ function createDefaultStore(): EcosystemStore {
       validityLabelFr: '12 mois',
       validityLabelEn: '12 months',
       heroTitleFr: 'Les concerts. Mais autrement.',
-      heroSubFr: 'Plus qu’une présence. Une expérience privilégiée dans l’univers LUMARÉEL.',
+      heroSubFr: 'Plus qu’une présence. Une expérience privilégiée dans l’univers LUMAREEL.',
       heroTitleEn: 'Concerts. Done differently.',
-      heroSubEn: 'More than attendance. A privileged way into the LUMARÉEL universe.',
-      ctaOrderFr: 'Obtenir ma LUMARÉEL Black Card',
-      ctaOrderEn: 'Get my LUMARÉEL Black Card',
+      heroSubEn: 'More than attendance. A privileged way into the LUMAREEL universe.',
+      ctaOrderFr: 'Obtenir ma LUMAREEL Black Card',
+      ctaOrderEn: 'Get my LUMAREEL Black Card',
       climaxTitleFr: 'La carte. L’entrée. Les premiers rangs.',
-      climaxSubFr: 'Présentez simplement votre LUMARÉEL Black Card et vivez chaque instant.',
+      climaxSubFr: 'Présentez simplement votre LUMAREEL Black Card et vivez chaque instant.',
       climaxTitleEn: 'The card. The entrance. The front row.',
-      climaxSubEn: 'Simply present your LUMARÉEL Black Card and step into the night.',
+      climaxSubEn: 'Simply present your LUMAREEL Black Card and step into the night.',
       benefits: [
         {
           id: 'priority_queue',
@@ -640,9 +640,9 @@ function createDefaultStore(): EcosystemStore {
         {
           id: 'partner_discount',
           titleFr: 'Réduction sur les articles de nos partenaires',
-          descFr: 'L’univers LUMARÉEL se prolonge au-delà du concert, avec des tarifs préférentiels sur les articles de nos marques et boutiques partenaires.',
+          descFr: 'L’univers LUMAREEL se prolonge au-delà du concert, avec des tarifs préférentiels sur les articles de nos marques et boutiques partenaires.',
           titleEn: 'Discounts on partner items',
-          descEn: 'The LUMARÉEL universe extends beyond concert night with preferential rates across our partner brands and shops.',
+          descEn: 'The LUMAREEL universe extends beyond concert night with preferential rates across our partner brands and shops.',
         },
       ],
       updatedAt: now,
@@ -653,7 +653,7 @@ function createDefaultStore(): EcosystemStore {
       {
         key: 'referral_referrer',
         label: 'Parrainage validé (Parrain)',
-        description: 'Crédité automatiquement dès le premier achat billet ou activation LUMARÉEL Black Card du filleul.',
+        description: 'Crédité automatiquement dès le premier achat billet ou activation LUMAREEL Black Card du filleul.',
         points: 500,
         validationTrigger: 'first_paid_order_or_card',
         maxPerUser: 50,
@@ -692,8 +692,8 @@ function createDefaultStore(): EcosystemStore {
       },
       {
         key: 'black_card_activation',
-        label: 'Activation LUMARÉEL Black Card',
-        description: 'Crédité automatiquement lors de l’activation de votre LUMARÉEL Black Card.',
+        label: 'Activation LUMAREEL Black Card',
+        description: 'Crédité automatiquement lors de l’activation de votre LUMAREEL Black Card.',
         points: 500,
         validationTrigger: 'black_card_active',
         maxPerUser: 1,
@@ -715,7 +715,7 @@ function createDefaultStore(): EcosystemStore {
       {
         id: 'camp_summer_ref_2026',
         title: 'Saison Concerts 2026 · Parrainage accéléré',
-        description: 'Invitez vos proches sur LUMARÉEL : chaque premier billet validé débloque vos Gift Points automatiquement.',
+        description: 'Invitez vos proches sur LUMAREEL : chaque premier billet validé débloque vos Gift Points automatiquement.',
         ruleKey: 'referral_referrer',
         bonusPoints: 100,
         multiplier: 1,
@@ -731,13 +731,13 @@ function createDefaultStore(): EcosystemStore {
       {
         id: 'rew_drink_concert',
         title: 'Rafraîchissement offert au concert',
-        description: 'Présente ton bon membre au bar officiel LUMARÉEL lors de ton prochain concert.',
+        description: 'Présente ton bon membre au bar officiel LUMAREEL lors de ton prochain concert.',
         benefitLabel: '1 boisson offerte',
         pointsCost: 250,
         stockLimit: 200,
         redeemedCount: 0,
         coverUrl: '',
-        conditions: 'Valable sur les concerts officiels LUMARÉEL, hors alcool fort.',
+        conditions: 'Valable sur les concerts officiels LUMAREEL, hors alcool fort.',
         isActive: true,
         sortOrder: 1,
         createdAt: now,
@@ -772,14 +772,14 @@ function createDefaultStore(): EcosystemStore {
       },
       {
         id: 'rew_black_card_credit',
-        title: 'Remise 15 000 FCFA sur la LUMARÉEL Black Card',
-        description: 'Réduis le montant de ton adhésion annuelle LUMARÉEL Black Card.',
-        benefitLabel: '-15 000 FCFA LUMARÉEL Black Card',
+        title: 'Remise 15 000 FCFA sur la LUMAREEL Black Card',
+        description: 'Réduis le montant de ton adhésion annuelle LUMAREEL Black Card.',
+        benefitLabel: '-15 000 FCFA LUMAREEL Black Card',
         pointsCost: 1500,
         stockLimit: 50,
         redeemedCount: 0,
         coverUrl: '/assets/aistudio/IMG_6112_896cf3ce.png',
-        conditions: 'Non cumulable avec d’autres offres LUMARÉEL Black Card.',
+        conditions: 'Non cumulable avec d’autres offres LUMAREEL Black Card.',
         isActive: true,
         sortOrder: 4,
         createdAt: now,
@@ -894,7 +894,7 @@ class EcosystemService {
         userKey: email,
         userId: params.userId,
         email,
-        name: (params.name || email.split('@')[0] || 'Membre LUMARÉEL').trim(),
+        name: (params.name || email.split('@')[0] || 'Membre LUMAREEL').trim(),
         phone: (params.phone || '').trim(),
         city: (params.city || 'Abidjan').trim(),
         referralCode: code,
@@ -1282,7 +1282,7 @@ class EcosystemService {
       email: referrerProfile.email,
       type: 'referral',
       title: 'Nouvel invité inscrit via ton lien',
-      body: `${refereeProfile.name} vient de rejoindre LUMARÉEL. Tes ${expectedReward} Gift Points seront crédités automatiquement dès son premier achat qualifiant.`,
+      body: `${refereeProfile.name} vient de rejoindre LUMAREEL. Tes ${expectedReward} Gift Points seront crédités automatiquement dès son premier achat qualifiant.`,
       linkPage: 'rewards',
       metadata: { referralId: referral.id },
     });
@@ -1291,7 +1291,7 @@ class EcosystemService {
     return {
       applied: true,
       referral,
-      message: 'Code de parrainage enregistré ! Il sera validé automatiquement après ton premier billet ou ta LUMARÉEL Black Card.',
+      message: 'Code de parrainage enregistré ! Il sera validé automatiquement après ton premier billet ou ta LUMAREEL Black Card.',
     };
   }
 
@@ -1346,7 +1346,7 @@ class EcosystemService {
       points: finalPoints,
       reason:
         params.triggerType === 'black_card'
-          ? `Parrainage validé · ${pending.refereeName} a activé sa LUMARÉEL Black Card`
+          ? `Parrainage validé · ${pending.refereeName} a activé sa LUMAREEL Black Card`
           : `Parrainage validé · Premier concert de ${pending.refereeName}`,
       source: 'referral',
       triggerRef: pending.id,
@@ -1395,7 +1395,7 @@ class EcosystemService {
       this.awardPoints({
         email,
         points: pts,
-        reason: `Achat ${qty} billet${qty > 1 ? 's' : ''} · ${params.eventTitle || 'Concert LUMARÉEL'}`,
+        reason: `Achat ${qty} billet${qty > 1 ? 's' : ''} · ${params.eventTitle || 'Concert LUMAREEL'}`,
         source: 'ticket_purchase',
         triggerRef: params.orderId,
         idempotencyKey: `ticket_order:${params.orderId}`,
@@ -1429,7 +1429,7 @@ class EcosystemService {
         email,
         userId: params.userId,
         points: pts,
-        reason: `Activation LUMARÉEL Black Card (${params.cardNumber})`,
+        reason: `Activation LUMAREEL Black Card (${params.cardNumber})`,
         source: 'black_card_activation',
         triggerRef: params.cardNumber,
         idempotencyKey: `black_card:${params.cardNumber}`,
@@ -1441,7 +1441,7 @@ class EcosystemService {
     this.pushNotification({
       email,
       type: 'card',
-      title: 'Ta LUMARÉEL Black Card est active',
+      title: 'Ta LUMAREEL Black Card est active',
       body: `Référence ${params.cardNumber}. Tes 7 privilèges sont disponibles immédiatement.`,
       linkPage: 'member_card',
     });
@@ -1672,11 +1672,11 @@ class EcosystemService {
       id,
       photoKey: id,
       photoUrl: String(input.photoUrl || '').trim(),
-      title: String(input.title || 'Instant concert LUMARÉEL').trim(),
+      title: String(input.title || 'Instant concert LUMAREEL').trim(),
       caption: String(input.caption || '').trim(),
-      artist: String(input.artist || 'LUMARÉEL').trim(),
+      artist: String(input.artist || 'LUMAREEL').trim(),
       eventId: String(input.eventId || 'evt-general').trim(),
-      eventTitle: String(input.eventTitle || 'Concert LUMARÉEL').trim(),
+      eventTitle: String(input.eventTitle || 'Concert LUMAREEL').trim(),
       eventDate: String(input.eventDate || new Date().toISOString().slice(0, 10)).trim(),
       eventVenue: String(input.eventVenue || 'Abidjan').trim(),
       albumId: String(input.albumId || `alb-${makeSlug(input.eventTitle || 'general')}`),

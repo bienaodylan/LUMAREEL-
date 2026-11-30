@@ -1,4 +1,4 @@
--- LUMARÉEL CO. — authentification JWT pour les RPC de billetterie
+-- LUMAREEL CO. — authentification JWT pour les RPC de billetterie
 -- Les API Vercel valident la session de l'utilisateur avec la clé publique.
 -- Les RPC de création vérifient auth.uid() et public.users avant toute écriture.
 
@@ -20,7 +20,7 @@ drop function if exists public.create_physical_ticket_batch(text,text,text,text,
 create or replace function public.create_physical_ticket_batch(
  p_request_id text,p_event_id text,p_event_title text,p_event_artist text,p_event_date text,
  p_event_time text,p_event_venue text,p_category_id text,p_category_name text,p_quantity integer,
- p_created_by text default 'LUMARÉEL CO.'
+ p_created_by text default 'LUMAREEL CO.'
 ) returns jsonb language plpgsql security definer set search_path=public,extensions
 as $$
 declare v_ref text; v_year integer:=extract(year from now())::integer; v_start integer;
@@ -71,8 +71,8 @@ begin
  v_exp:=now()+make_interval(hours=>least(72,greatest(1,coalesce(p_duration_hours,24))));
  v_token:='LMR_GATE_'||upper(encode(gen_random_bytes(32),'hex'));
  insert into public.scanner_tokens(token,event_id,event_title,artist,venue,event_date,event_time,created_by,expires_at)
- values(v_token,p_event_id,p_event_title,coalesce(p_artist,''),coalesce(p_venue,''),coalesce(p_event_date,''),coalesce(p_event_time,''),coalesce(v_email,'Direction LUMARÉEL'),v_exp);
- return jsonb_build_object('token',v_token,'eventId',p_event_id,'eventTitle',p_event_title,'artistName',coalesce(p_artist,''),'createdAt',now(),'expiresAt',v_exp,'revoked',false,'createdBy',coalesce(v_email,'Direction LUMARÉEL'));
+ values(v_token,p_event_id,p_event_title,coalesce(p_artist,''),coalesce(p_venue,''),coalesce(p_event_date,''),coalesce(p_event_time,''),coalesce(v_email,'Direction LUMAREEL'),v_exp);
+ return jsonb_build_object('token',v_token,'eventId',p_event_id,'eventTitle',p_event_title,'artistName',coalesce(p_artist,''),'createdAt',now(),'expiresAt',v_exp,'revoked',false,'createdBy',coalesce(v_email,'Direction LUMAREEL'));
 end;
 $$;
 

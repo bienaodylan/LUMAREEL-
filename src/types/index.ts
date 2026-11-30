@@ -48,7 +48,7 @@ export interface ConcertEvent {
   organizerType: 'lumareel' | 'partner';
   organizerName: string;
   organizerId?: string;
-  genre: string; // 'Rap / Hip-Hop' | 'Électro & Expérimental' | 'Afrobeats / Live' | etc.
+  genre?: string;
   platformFeePercent?: number; // Configurable commission
   infoline?: string; // Contact phone for ticketing
   categories: TicketCategory[];
@@ -234,7 +234,7 @@ export interface PlatformSettings {
 }
 
 // ============================================================================
-// LUMARÉEL CARD — TYPES DU SYSTÈME DE MEMBERSHIP & CONTRÔLE D'ACCÈS HYBRIDE
+// LUMAREEL CARD — TYPES DU SYSTÈME DE MEMBERSHIP & CONTRÔLE D'ACCÈS HYBRIDE
 // ============================================================================
 
 export type MembershipCardStatus = 'pending' | 'active' | 'suspended' | 'revoked' | 'expired';
@@ -689,7 +689,7 @@ export interface MemberAccessCheckResult {
 }
 
 // ============================================================================
-// LUMARÉEL WALLET, INVITATIONS & UNIFIED ACCESS CONTROL
+// LUMAREEL WALLET, INVITATIONS & UNIFIED ACCESS CONTROL
 // ============================================================================
 
 export type InvitationStatus = 'pending' | 'accepted' | 'declined' | 'used' | 'cancelled' | 'expired';

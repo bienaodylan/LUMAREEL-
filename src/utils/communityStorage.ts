@@ -30,7 +30,7 @@ export const COMMUNITY_MEDIA = {
 };
 
 // ============================================================================
-// BARÈME OFFICIEL DES POINTS LUMARÉEL
+// BARÈME OFFICIEL DES POINTS LUMAREEL
 // ============================================================================
 
 export const POINTS_RULES = {
@@ -563,7 +563,7 @@ const CURATED_ARCHIVE_ALBUMS: ConcertMemoryAlbum[] = [
       { url: backstageSoundcheckImg, captionFr: 'Derniers réglages avant l’ouverture des portes', captionEn: 'Final soundcheck before doors open' },
       { url: blackCardHeroNightImg, captionFr: 'Atmosphère nocturne en mezzanine', captionEn: 'Late-night atmosphere from the mezzanine' },
       { url: vipMezzanineImg, captionFr: 'Vue panoramique depuis l’espace VIP', captionEn: 'Panoramic view from the VIP terrace' },
-      { url: loungeStageImg, captionFr: 'Scénographie LUMARÉEL avant le rappel', captionEn: 'LUMARÉEL lighting design before the encore' },
+      { url: loungeStageImg, captionFr: 'Scénographie LUMAREEL avant le rappel', captionEn: 'LUMAREEL lighting design before the encore' },
     ],
   },
   {
@@ -635,7 +635,7 @@ const CURATED_ARCHIVE_ALBUMS: ConcertMemoryAlbum[] = [
     officialPhotos: [
       { url: blackCardHeroPortraitImg, captionFr: 'Interprétation intimiste en ouverture', captionEn: 'Intimate opening vocal performance' },
       { url: loungeStageImg, captionFr: 'Scène épurée pour le set acoustique', captionEn: 'Minimalist staging for the acoustic set' },
-      { url: blackCardHeroLoungeImg, captionFr: 'Accueil des membres LUMARÉEL', captionEn: 'LUMARÉEL member reception' },
+      { url: blackCardHeroLoungeImg, captionFr: 'Accueil des membres LUMAREEL', captionEn: 'LUMAREEL member reception' },
       { url: backstageSoundcheckImg, captionFr: 'Réglage voix et piano à queue', captionEn: 'Vocal and grand piano calibration' },
       { url: vipMezzanineImg, captionFr: 'Ovation debout à la fin du concert', captionEn: 'Standing ovation at the end of the concert' },
     ],
@@ -678,7 +678,7 @@ export function buildConcertMemoryAlbums(archives: ArchiveProduction[]): Concert
       return {
         id: a.id,
         title: a.title,
-        artist: (a.artists && a.artists.join(' · ')) || a.title || 'LUMARÉEL Live',
+        artist: (a.artists && a.artists.join(' · ')) || a.title || 'LUMAREEL Live',
         date: a.date || a.year,
         venue: a.venue,
         city: a.city,
@@ -750,9 +750,9 @@ const SEED_SUGGESTIONS: CommunitySuggestion[] = [
   {
     id: 'sug_4',
     type: 'general_event',
-    title: 'Festival Afro-Électro & Scénographie Lumière',
+    title: 'Festival & Scénographie Lumière',
     cityOrVenue: 'Dakar · Grand Théâtre',
-    description: 'Deux nuits dédiées aux DJs et producteurs afro-house avec installations visuelles monumentales.',
+    description: 'Deux nuits dédiées aux performances scéniques avec installations visuelles monumentales.',
     authorName: 'Cheikh N.',
     votes: 74,
     votedByKeys: [],

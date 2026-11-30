@@ -1,5 +1,5 @@
 -- ============================================================================
--- LUMARÉEL CO. — SCHÉMA SQL COMPLET & TABLES SUPABASE CLOUD (POSTGRESQL 15+)
+-- LUMAREEL CO. — SCHÉMA SQL COMPLET & TABLES SUPABASE CLOUD (POSTGRESQL 15+)
 -- Ce fichier regroupe TOUTES les tables requises pour le fonctionnement complet :
 -- 1. users (profils synchronisés avec Supabase Auth)
 -- 2. events (concerts officiels & partenaires)
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS public.events (
     status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('published', 'draft', 'sold_out', 'cancelled', 'completed')),
     is_featured BOOLEAN DEFAULT false,
     organizer_type TEXT DEFAULT 'lumareel' CHECK (organizer_type IN ('lumareel', 'partner')),
-    organizer_name TEXT DEFAULT 'LUMARÉEL CO.',
+    organizer_name TEXT DEFAULT 'LUMAREEL CO.',
     organizer_id TEXT,
     genre TEXT DEFAULT 'Concert Live',
     platform_fee_percent NUMERIC(4,2) DEFAULT 0.00,
@@ -153,7 +153,7 @@ CREATE TABLE IF NOT EXISTS public.news_articles (
     content TEXT NOT NULL,
     cover_image TEXT NOT NULL,
     published_at TIMESTAMPTZ DEFAULT NOW(),
-    author TEXT NOT NULL DEFAULT 'Direction LUMARÉEL',
+    author TEXT NOT NULL DEFAULT 'Direction LUMAREEL',
     category TEXT NOT NULL DEFAULT 'Annonce Officielle',
     is_published BOOLEAN DEFAULT true,
     tags TEXT[] NOT NULL DEFAULT '{}'::text[],
@@ -199,7 +199,7 @@ CREATE TABLE IF NOT EXISTS public.external_organizers (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.platform_settings (
     id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    platform_name TEXT NOT NULL DEFAULT 'LUMARÉEL',
+    platform_name TEXT NOT NULL DEFAULT 'LUMAREEL',
     tagline TEXT NOT NULL DEFAULT 'CO.',
     logo_monogram TEXT NOT NULL DEFAULT 'LR',
     logo_url TEXT DEFAULT '',
@@ -233,7 +233,7 @@ CREATE TABLE IF NOT EXISTS public.physical_ticket_batches (
     category_name TEXT NOT NULL,
     quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10000),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_by TEXT NOT NULL DEFAULT 'LUMARÉEL CO.'
+    created_by TEXT NOT NULL DEFAULT 'LUMAREEL CO.'
 );
 
 CREATE TABLE IF NOT EXISTS public.physical_ticket_serial_counters (
@@ -485,7 +485,7 @@ VALUES ('bienaodylan428@gmail.com', 'Dylan B. (Directeur Artistique & Fondateur)
 ON CONFLICT (email) DO UPDATE SET role = 'super_admin', email_verified = true;
 
 INSERT INTO public.platform_settings (id, platform_name, tagline, logo_monogram, currency, infoline, gate_token)
-VALUES (1, 'LUMARÉEL', 'CO.', 'LR', 'XOF (FCFA)', '+225 01 53 508 210', 'VIGILE_AUTH_LMR_2026')
+VALUES (1, 'LUMAREEL', 'CO.', 'LR', 'XOF (FCFA)', '+225 01 53 508 210', 'VIGILE_AUTH_LMR_2026')
 ON CONFLICT (id) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';

@@ -20,8 +20,8 @@ const SURPRISE_POOL = [
     points: 75,
     titleFr: 'Bonus surprise +75 points fidélité',
     titleEn: 'Surprise bonus +75 loyalty points',
-    detailFr: 'Crédités directement sur votre solde LUMARÉEL.',
-    detailEn: 'Credited straight to your LUMARÉEL balance.',
+    detailFr: 'Crédités directement sur votre solde LUMAREEL.',
+    detailEn: 'Credited straight to your LUMAREEL balance.',
   },
   {
     points: 100,

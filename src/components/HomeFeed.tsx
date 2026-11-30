@@ -65,7 +65,6 @@ export const HomeFeed: React.FC = () => {
         event.subtitle,
         event.venue,
         event.city,
-        event.genre,
       ]
         .filter(Boolean)
         .join(' ')
@@ -193,7 +192,7 @@ export const HomeFeed: React.FC = () => {
   const quickAccessItems = [
     {
       id: 'black-card',
-      title: 'LUMARÉEL BLACK CARD',
+      title: 'LUMAREEL BLACK CARD',
       subtitle: isEn ? 'Your VIP card & perks' : 'Ta carte VIP & tes avantages',
       page: 'member_card' as const,
       icon: CreditCard,
@@ -471,14 +470,14 @@ export const HomeFeed: React.FC = () => {
 
       <footer className="hidden md:flex mx-auto w-full max-w-6xl shrink-0 items-center justify-between gap-3 border-t border-black/[0.08] dark:border-white/10 px-10 py-3.5 text-center">
         <p className="text-[10px] uppercase tracking-[0.18em] text-[#86868B] dark:text-neutral-500">
-          © {new Date().getFullYear()} LUMARÉEL
+          © {new Date().getFullYear()} LUMAREEL
         </p>
         <div className="flex items-center gap-5 text-[#6E6E73] dark:text-neutral-400">
           <a
             href="https://www.instagram.com/lumareelco/"
             target="_blank"
             rel="noreferrer"
-            aria-label="Instagram LUMARÉEL"
+            aria-label="Instagram LUMAREEL"
             className="transition-colors hover:text-[#111111] dark:hover:text-white"
           >
             <Instagram className="h-4 w-4" />
@@ -487,7 +486,7 @@ export const HomeFeed: React.FC = () => {
             href="https://www.facebook.com/share/19oZK7vQvR/?mibextid=wwXIfr"
             target="_blank"
             rel="noreferrer"
-            aria-label="Facebook LUMARÉEL"
+            aria-label="Facebook LUMAREEL"
             className="transition-colors hover:text-[#111111] dark:hover:text-white"
           >
             <Facebook className="h-4 w-4" />
@@ -496,7 +495,7 @@ export const HomeFeed: React.FC = () => {
             href="https://www.tiktok.com/@lumareelco"
             target="_blank"
             rel="noreferrer"
-            aria-label="TikTok LUMARÉEL"
+            aria-label="TikTok LUMAREEL"
             className="text-[11px] font-agrandir-extrabold uppercase tracking-wider transition-colors hover:text-[#111111] dark:hover:text-white"
           >
             TikTok
@@ -505,7 +504,7 @@ export const HomeFeed: React.FC = () => {
             href="https://www.snapchat.com/add/lumareelco"
             target="_blank"
             rel="noreferrer"
-            aria-label="Snapchat LUMARÉEL"
+            aria-label="Snapchat LUMAREEL"
             className="text-[11px] font-agrandir-extrabold uppercase tracking-wider transition-colors hover:text-[#111111] dark:hover:text-white"
           >
             Snapchat

@@ -282,6 +282,105 @@ export const CheckoutModal: React.FC = () => {
     }
   }, [checkoutEvent?.id, step]);
 
+  const resetCheckoutState = () => {
+    setCheckoutEvent(null);
+    setCreatedOrder(null);
+    setIssuedTickets([]);
+    setStep(1);
+    setJekopayTx(null);
+    setPendingOrderRef('');
+  };
+
+  const applyConfirmedOrder = (order: Order, tickets: Ticket[]) => {
+    setCreatedOrder(order);
+    setIssuedTickets(tickets);
+    addLocalOrder(order);
+    setJekopayTx(null);
+    showToast(
+      isEn
+        ? 'Payment confirmed! Certified tickets issued.'
+        : 'Paiement confirmé ! Vos billets certifiés sont émis.',
+      'success'
+    );
+    refreshEvents();
+    refreshCustomerOrders();
+  };
+
+  const verifyLiveJekoPayPayment = async (silent = false) => {
+    if (!jekopayTx) return;
+    if (!silent) setGatewayProcessing(true);
+    try {
+      const authHeaders = await getAuthHeaders();
+      const res = await fetch(
+        `/api/payments/jekopay/verify/${encodeURIComponent(jekopayTx.reference)}`,
+        { headers: authHeaders, cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        if (!silent) {
+          throw new Error(
+            data?.error ||
+              (isEn ? 'Unable to verify payment status.' : 'Impossible de vérifier le statut du paiement.')
+          );
+        }
+        return;
+      }
+
+      const txStatus = String(data.transaction?.status || '').toUpperCase();
+      if (txStatus === 'SUCCESS' && data.fulfillment?.order) {
+        applyConfirmedOrder(
+          data.fulfillment.order,
+          data.fulfillment.tickets || data.fulfillment.order.tickets || []
+        );
+        return;
+      }
+
+      if (txStatus === 'SUCCESS') {
+        await refreshCustomerOrders();
+        await refreshEvents();
+        showToast(
+          isEn
+            ? 'Payment confirmed! Your tickets have been sent by email and added to your space.'
+            : 'Paiement confirmé ! Vos billets ont été envoyés par e-mail et ajoutés à votre espace.',
+          'success'
+        );
+        resetCheckoutState();
+        setCurrentPage('client_space');
+        return;
+      }
+
+      if ((txStatus === 'FAILED' || txStatus === 'EXPIRED') && !silent) {
+        showToast(
+          isEn
+            ? 'Payment was not completed or expired. Please try again.'
+            : 'Le paiement n’a pas abouti ou a expiré. Veuillez réessayer.',
+          'error'
+        );
+      } else if (!silent) {
+        showToast(
+          isEn
+            ? 'Payment still awaiting confirmation from JekoPay.'
+            : 'Paiement toujours en attente de confirmation JekoPay.',
+          'info'
+        );
+      }
+    } catch (err: any) {
+      if (!silent) {
+        showToast(err?.message || t('checkout.errUnexpected'), 'error');
+      }
+    } finally {
+      if (!silent) setGatewayProcessing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!checkoutEvent || step !== 4 || !jekopayTx || createdOrder) return;
+    const poll = setInterval(() => {
+      void verifyLiveJekoPayPayment(true);
+    }, 4000);
+    return () => clearInterval(poll);
+  }, [checkoutEvent, step, jekopayTx?.reference, createdOrder]);
+
   if (!checkoutEvent) return null;
 
   const categories = checkoutEvent.categories || [];
@@ -580,58 +679,7 @@ export const CheckoutModal: React.FC = () => {
     }
   };
 
-  const applyConfirmedOrder = (order: Order, tickets: Ticket[]) => {
-    setCreatedOrder(order);
-    setIssuedTickets(tickets);
-    addLocalOrder(order);
-    setJekopayTx(null);
-    showToast(
-      isEn
-        ? 'Payment confirmed! Certified tickets issued.'
-        : 'Paiement confirmé ! Vos billets certifiés sont émis.',
-      'success'
-    );
-    refreshEvents();
-    refreshCustomerOrders();
-  };
-
-  const handleConfirmJekoPayPreview = async () => {
-    if (!jekopayTx) return;
-    setGatewayProcessing(true);
-    try {
-      const res = await fetch('/api/payments/jekopay/confirm-preview', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reference: jekopayTx.reference }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.success || !data?.fulfillment?.order) {
-        throw new Error(
-          data?.error ||
-            (isEn ? 'Unable to validate payment.' : 'Impossible de valider le paiement.')
-        );
-      }
-      applyConfirmedOrder(
-        data.fulfillment.order,
-        data.fulfillment.tickets || data.fulfillment.order.tickets || []
-      );
-    } catch (err: any) {
-      showToast(err?.message || t('checkout.errUnexpected'), 'error');
-    } finally {
-      setGatewayProcessing(false);
-    }
-  };
-
-
-
-  const resetCheckoutState = () => {
-    setCheckoutEvent(null);
-    setCreatedOrder(null);
-    setIssuedTickets([]);
-    setStep(1);
-    setJekopayTx(null);
-    setPendingOrderRef('');
-  };
+  // Handlers de paiement et réinitialisation déplacés avant le rendu conditionnel (Rules of Hooks)
 
   const handleClose = () => {
     resetCheckoutState();
@@ -700,7 +748,7 @@ export const CheckoutModal: React.FC = () => {
               ) : (
                 <img
                   src="/assets/logo-lumareel.png"
-                  alt="LUMARÉEL"
+                  alt="LUMAREEL"
                   className="h-5 w-auto object-contain"
                 />
               )}
@@ -1184,8 +1232,8 @@ export const CheckoutModal: React.FC = () => {
                     </p>
                     <p className="text-[#9A9A9A] leading-relaxed">
                       {isEn
-                        ? 'Your card details are entered on a secure payment page. LUMARÉEL never stores your card number.'
-                        : 'Vos informations bancaires sont saisies sur une page de paiement sécurisée. LUMARÉEL ne stocke jamais votre numéro de carte.'}
+                        ? 'Your card details are entered on a secure payment page. LUMAREEL never stores your card number.'
+                        : 'Vos informations bancaires sont saisies sur une page de paiement sécurisée. LUMAREEL ne stocke jamais votre numéro de carte.'}
                     </p>
                   </div>
                 </div>
@@ -1244,19 +1292,15 @@ export const CheckoutModal: React.FC = () => {
                     </p>
 
                     <h3 className="font-agrandir-extrabold text-xl uppercase tracking-tight text-white mb-4">
-                      {jekopayTx.mode === 'live'
-                        ? isEn
-                          ? 'Payment pending confirmation'
-                          : 'Paiement en attente de confirmation'
-                        : isEn
-                        ? 'Payment ready'
-                        : 'Validation du règlement'}
+                      {isEn
+                        ? 'Payment pending confirmation'
+                        : 'Paiement réel en attente de confirmation'}
                     </h3>
 
                     <div className="bg-black p-4 rounded-[8px] border border-white/[0.1] mb-5 text-xs space-y-2 text-left">
                       <div className="flex justify-between gap-2">
                         <span className="text-[#9A9A9A]">{t('checkout.merchant')}</span>
-                        <strong className="text-white">LUMARÉEL CO.</strong>
+                        <strong className="text-white">LUMAREEL CO.</strong>
                       </div>
                       <div className="flex justify-between gap-2">
                         <span className="text-[#9A9A9A]">{t('checkout.amountToConfirm')}</span>
@@ -1280,43 +1324,44 @@ export const CheckoutModal: React.FC = () => {
                       )}
                     </div>
 
-                    {jekopayTx.mode === 'live' ? (
+                    <div className="space-y-3">
                       <p className="text-[11px] text-[#9A9A9A] leading-relaxed">
                         {isEn
-                          ? 'Your payment has been submitted. Its confirmation will appear here as soon as it is received.'
-                          : 'Votre paiement a été transmis. Sa confirmation apparaîtra ici dès réception.'}
+                          ? 'Complete your payment via JekoPay. Once confirmed, your official tickets and confirmation emails are sent automatically.'
+                          : 'Finalisez votre règlement sur JekoPay. Dès validation réelle, vos billets officiels et vos e-mails de billetterie sont expédiés automatiquement.'}
                       </p>
-                    ) : (
-                      <div className="space-y-3">
-                        <p className="text-[11px] text-[#9A9A9A] leading-relaxed">
-                          {isEn
-                            ? 'Preview environment active: confirm below to issue your certified QR tickets.'
-                            : 'Mode prévisualisation actif : confirmez ci-dessous pour émettre vos billets QR certifiés.'}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleConfirmJekoPayPreview}
-                          disabled={gatewayProcessing}
-                          className="w-full min-h-[48px] rounded-[8px] bg-[#FFFFFF] hover:bg-[#F2F2F2] text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+
+                      {typeof jekopayTx.paymentUrl === 'string' && /^https:\/\//i.test(jekopayTx.paymentUrl) && (
+                        <a
+                          href={jekopayTx.paymentUrl}
+                          className="w-full min-h-[48px] rounded-[8px] bg-[#FFFFFF] hover:bg-[#F2F2F2] text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer"
                         >
-                          {gatewayProcessing ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              <span>{t('checkout.validatingDebit')}</span>
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span>
-                                {isEn
-                                  ? 'Confirm & issue tickets'
-                                  : 'Confirmer et émettre les billets'}
-                              </span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    )}
+                          <ArrowRight className="w-4 h-4" />
+                          <span>
+                            {isEn ? 'Continue to JekoPay payment' : 'Ouvrir la page de paiement JekoPay'}
+                          </span>
+                        </a>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => void verifyLiveJekoPayPayment(false)}
+                        disabled={gatewayProcessing}
+                        className="w-full min-h-[44px] rounded-[8px] border border-white/25 hover:border-white bg-white/[0.06] hover:bg-white/[0.12] text-white font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      >
+                        {gatewayProcessing ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>{isEn ? 'Checking payment...' : 'Vérification en cours...'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>{isEn ? 'Verify payment status' : 'Vérifier la confirmation du paiement'}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
 
                     <button
                       type="button"

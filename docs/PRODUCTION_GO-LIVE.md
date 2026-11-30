@@ -1,4 +1,4 @@
-# LUMARÉEL production go-live checklist
+# LUMAREEL production go-live checklist
 
 Last audited: 2026-11-23
 

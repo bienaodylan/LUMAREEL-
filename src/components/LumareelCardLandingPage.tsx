@@ -18,9 +18,9 @@ import {
 export const CARD_FRONT_IMG = '/assets/aistudio/IMG_6112_896cf3ce.png';
 export const CARD_BACK_IMG = '/assets/aistudio/IMG_6111_952dcd49.png';
 
-/** Garantit que toute mention « Black Card » affiche toujours « LUMARÉEL Black Card ». */
+/** Garantit que toute mention « Black Card » affiche toujours « LUMAREEL Black Card ». */
 const ensureLumareelBlackCard = (text: string): string =>
-  text.replace(/(?<!LUMAR[EÉ]EL\s)(black\s+card)/gi, 'LUMARÉEL Black Card');
+  text.replace(/(?<!LUMAR[EÉ]EL\s)(black\s+card)/gi, 'LUMAREEL Black Card');
 
 interface LumareelCardLandingPageProps {
   onGoToWallet?: () => void;
@@ -34,20 +34,20 @@ const EASE_CINEMA: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 const CARD_COPY = {
   fr: {
-    brandSignature: 'LUMARÉEL BLACK CARD',
+    brandSignature: 'LUMAREEL BLACK CARD',
     heroTitle: 'Les concerts. Mais autrement.',
     heroSub:
-      'Plus qu’une présence. Une expérience privilégiée dans l’univers LUMARÉEL.',
-    heroCta: 'Découvrir la LUMARÉEL Black Card',
-    ctaOrder: 'Obtenir ma LUMARÉEL Black Card',
-    ctaViewMyCard: 'Voir ma LUMARÉEL Black Card',
+      'Plus qu’une présence. Une expérience privilégiée dans l’univers LUMAREEL.',
+    heroCta: 'Découvrir la LUMAREEL Black Card',
+    ctaOrder: 'Obtenir ma LUMAREEL Black Card',
+    ctaViewMyCard: 'Voir ma LUMAREEL Black Card',
     priceSuffix: '/ an',
 
     // Sticky 3D scroll beats (sans numéros ni titres de chapitres)
     beat1Title: 'Une vraie carte. Entre vos mains.',
     beat1Sub: 'Pensée pour vous accompagner d’une soirée à l’autre.',
     beat2Title: 'We don’t just do concerts. We create memories.',
-    beat2Sub: 'Chaque face porte la signature réelle de la LUMARÉEL Black Card.',
+    beat2Sub: 'Chaque face porte la signature réelle de la LUMAREEL Black Card.',
     beat3Title: 'Remise en main propre. Active dès maintenant.',
     beat3Sub:
       'Votre carte physique est préparée à votre nom et disponible immédiatement dans l’application.',
@@ -86,7 +86,7 @@ const CARD_COPY = {
 
     perkPartnerTitle: 'Réduction sur les articles de nos partenaires',
     perkPartnerDesc:
-      'L’univers LUMARÉEL se prolonge au-delà du concert, avec des tarifs préférentiels sur les articles de nos marques et boutiques partenaires.',
+      'L’univers LUMAREEL se prolonge au-delà du concert, avec des tarifs préférentiels sur les articles de nos marques et boutiques partenaires.',
 
     // Scène produit des 7 avantages
     perksKicker: 'Sept privilèges. Une seule carte.',
@@ -105,10 +105,10 @@ const CARD_COPY = {
 
     // Climax émotionnel
     climaxTitle: 'La carte. L’entrée. Les premiers rangs.',
-    climaxSub: 'Présentez simplement votre LUMARÉEL Black Card et vivez chaque instant.',
+    climaxSub: 'Présentez simplement votre LUMAREEL Black Card et vivez chaque instant.',
 
     // Finale commerciale posée (aucun faux stock ni compte à rebours)
-    offerTitle: 'LUMARÉEL Black Card',
+    offerTitle: 'LUMAREEL Black Card',
     offerSub: 'Une adhésion simple pour toute une année de concerts.',
     offerTerms: [
       {
@@ -129,19 +129,19 @@ const CARD_COPY = {
       {
         label: 'Nature',
         value: 'Carte de membre',
-        detail: 'Dédiée exclusivement à l’univers LUMARÉEL — ce n’est pas une carte bancaire.',
+        detail: 'Dédiée exclusivement à l’univers LUMAREEL — ce n’est pas une carte bancaire.',
       },
     ],
     footnote: 'Activation immédiate dans votre espace dès validation.',
 
     // Tunnel d’adhésion en 4 étapes (conservé intact)
-    wizHeader: 'LUMARÉEL BLACK CARD',
+    wizHeader: 'LUMAREEL BLACK CARD',
     wizTitle: 'Ta carte membre',
     wiz1Label: 'Ton nom complet *',
     wiz1Placeholder: 'TON NOM COMPLET',
     wiz1Hint: 'C’est le nom qui sera lié à ta carte.',
     wiz1Plan: 'Formule',
-    wiz1PlanFallback: 'LUMARÉEL Black Card',
+    wiz1PlanFallback: 'LUMAREEL Black Card',
     wiz1PlanDesc: 'Valable 12 mois · Dans l’app + ta vraie carte',
     wiz1Next: 'Continuer',
     wiz2Title: 'Tes coordonnées',
@@ -161,7 +161,7 @@ const CARD_COPY = {
       { id: 'moov_money', label: 'Moov Money', desc: 'Flooz' },
       { id: 'card', label: 'Carte Bancaire', desc: 'Visa / MC' },
     ],
-    wiz3Membership: 'Ta LUMARÉEL Black Card (1 an)',
+    wiz3Membership: 'Ta LUMAREEL Black Card (1 an)',
     wiz3CardDelivery: 'Ta vraie carte personnelle',
     wiz3Included: 'Incluse',
     wiz3Total: 'Total à payer',
@@ -184,21 +184,21 @@ const CARD_COPY = {
     toastAuth: 'Connecte-toi ou crée ton compte pour prendre ta carte.',
     toastMissing: 'Renseigne ton nom complet et ton e-mail.',
     toastOrderErr: 'Oups, impossible de valider pour le moment. Réessaie.',
-    toastActivated: 'Super ! Ta LUMARÉEL Black Card est active.',
+    toastActivated: 'Super ! Ta LUMAREEL Black Card est active.',
   },
   en: {
-    brandSignature: 'LUMARÉEL BLACK CARD',
+    brandSignature: 'LUMAREEL BLACK CARD',
     heroTitle: 'Concerts. Done differently.',
-    heroSub: 'More than attendance. A privileged way into the LUMARÉEL universe.',
-    heroCta: 'Discover the LUMARÉEL Black Card',
-    ctaOrder: 'Get my LUMARÉEL Black Card',
-    ctaViewMyCard: 'View my LUMARÉEL Black Card',
+    heroSub: 'More than attendance. A privileged way into the LUMAREEL universe.',
+    heroCta: 'Discover the LUMAREEL Black Card',
+    ctaOrder: 'Get my LUMAREEL Black Card',
+    ctaViewMyCard: 'View my LUMAREEL Black Card',
     priceSuffix: '/ year',
 
     beat1Title: 'A real card. In your hands.',
     beat1Sub: 'Designed to stay with you from one live night to the next.',
     beat2Title: 'We don’t just do concerts. We create memories.',
-    beat2Sub: 'Every side carries the authentic signature of the LUMARÉEL Black Card.',
+    beat2Sub: 'Every side carries the authentic signature of the LUMAREEL Black Card.',
     beat3Title: 'Hand-delivered. Active right away.',
     beat3Sub:
       'Your physical card is prepared under your name and ready immediately inside the app.',
@@ -236,7 +236,7 @@ const CARD_COPY = {
 
     perkPartnerTitle: 'Discounts on partner items',
     perkPartnerDesc:
-      'The LUMARÉEL universe extends beyond concert night with preferential rates across our partner brands and shops.',
+      'The LUMAREEL universe extends beyond concert night with preferential rates across our partner brands and shops.',
 
     perksKicker: 'Seven privileges. One card.',
     hlParking: 'Your spot is waiting.',
@@ -252,9 +252,9 @@ const CARD_COPY = {
     walletSub: 'Slip it into your wallet. At the door, show it. That’s it.',
 
     climaxTitle: 'The card. The entrance. The front row.',
-    climaxSub: 'Simply present your LUMARÉEL Black Card and step into the night.',
+    climaxSub: 'Simply present your LUMAREEL Black Card and step into the night.',
 
-    offerTitle: 'LUMARÉEL Black Card',
+    offerTitle: 'LUMAREEL Black Card',
     offerSub: 'One straightforward membership for a full year of concerts.',
     offerTerms: [
       {
@@ -275,18 +275,18 @@ const CARD_COPY = {
       {
         label: 'Type',
         value: 'Member card',
-        detail: 'Exclusive to the LUMARÉEL universe — not a bank card.',
+        detail: 'Exclusive to the LUMAREEL universe — not a bank card.',
       },
     ],
     footnote: 'Instant activation in your space upon confirmation.',
 
-    wizHeader: 'LUMARÉEL BLACK CARD',
+    wizHeader: 'LUMAREEL BLACK CARD',
     wizTitle: 'Your member card',
     wiz1Label: 'Your full name *',
     wiz1Placeholder: 'YOUR FULL NAME',
     wiz1Hint: 'This is the name linked to your card.',
     wiz1Plan: 'Plan',
-    wiz1PlanFallback: 'LUMARÉEL Black Card',
+    wiz1PlanFallback: 'LUMAREEL Black Card',
     wiz1PlanDesc: 'Valid 12 months · In the app + your real card',
     wiz1Next: 'Continue',
     wiz2Title: 'Your contact info',
@@ -306,7 +306,7 @@ const CARD_COPY = {
       { id: 'moov_money', label: 'Moov Money', desc: 'Flooz' },
       { id: 'card', label: 'Bank Card', desc: 'Visa / MC' },
     ],
-    wiz3Membership: 'Your LUMARÉEL Black Card (1 year)',
+    wiz3Membership: 'Your LUMAREEL Black Card (1 year)',
     wiz3CardDelivery: 'Your personal physical card',
     wiz3Included: 'Included',
     wiz3Total: 'Total to pay',
@@ -329,7 +329,7 @@ const CARD_COPY = {
     toastAuth: 'Sign in or create an account to get your card.',
     toastMissing: 'Enter your full name and email address.',
     toastOrderErr: 'Could not complete right now. Please try again.',
-    toastActivated: 'Awesome! Your LUMARÉEL Black Card is active.',
+    toastActivated: 'Awesome! Your LUMAREEL Black Card is active.',
   },
 } as const;
 
@@ -387,7 +387,7 @@ interface VolumetricBlackCardProps {
 }
 
 /**
- * Volumetric 3D hardware stage for the authentic LUMARÉEL Black Card.
+ * Volumetric 3D hardware stage for the authentic LUMAREEL Black Card.
  * Renders real physical depth via stacked preserve-3d core layers, metallic edge highlight,
  * desktop cursor tilt + radial specular highlight, and scroll-synchronized light sweep.
  */
@@ -867,7 +867,7 @@ const WalletPocket: React.FC<{ sheen?: MotionValue<string> }> = ({ sheen }) => (
     />
     <div className="absolute inset-x-[10px] bottom-[10px] top-[12px] rounded-b-[16px] border border-dashed border-white/[0.1] border-t-0" />
     <span className="absolute bottom-[18%] left-1/2 -translate-x-1/2 font-agrandir-semibold text-[9px] sm:text-[11px] tracking-[0.42em] text-white/[0.16] whitespace-nowrap">
-      LUMARÉEL
+      LUMAREEL
     </span>
     {sheen && <motion.div className="pointer-events-none absolute inset-0" style={{ background: sheen }} />}
   </div>
@@ -964,8 +964,8 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
   const bMeet = getBenefit('meet_and_greet', c.perkMeetTitle, c.perkMeetDesc);
   const bPartner = getBenefit('partner_discount', c.perkPartnerTitle, c.perkPartnerDesc);
 
-  const frontAlt = isEn ? 'LUMARÉEL Black Card — Front' : 'LUMARÉEL Black Card — Recto';
-  const backAlt = isEn ? 'LUMARÉEL Black Card — Back' : 'LUMARÉEL Black Card — Verso';
+  const frontAlt = isEn ? 'LUMAREEL Black Card — Front' : 'LUMAREEL Black Card — Recto';
+  const backAlt = isEn ? 'LUMAREEL Black Card — Back' : 'LUMAREEL Black Card — Verso';
 
   // Ordre narratif d’une soirée : arrivée → entrée → scène → pause → avant/après
   const perkBeats = [
@@ -1138,9 +1138,9 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     const nowIso = new Date().toISOString();
     const defaultEdition: MembershipEdition = {
       id: 'edition_founders_2026',
-      name: 'LUMARÉEL Black Card 2026',
+      name: 'LUMAREEL Black Card 2026',
       editionCode: 'FOUNDERS_2026',
-      description: 'Carte membre LUMARÉEL Black Card.',
+      description: 'Carte membre LUMAREEL Black Card.',
       quota: 100,
       allocatedCount: 24,
       startsAt: nowIso,
@@ -1151,8 +1151,8 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     const defaultPlan: MembershipPlan = {
       id: 'plan_founders_annual',
       editionId: 'edition_founders_2026',
-      name: 'LUMARÉEL Black Card — Annuel',
-      description: 'Tes 7 avantages LUMARÉEL pendant 12 mois.',
+      name: 'LUMAREEL Black Card — Annuel',
+      description: 'Tes 7 avantages LUMAREEL pendant 12 mois.',
       price: 50000,
       currency: 'FCFA',
       durationMonths: 12,
@@ -1181,8 +1181,8 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     } else if (!isCardAvailable) {
       showToast(
         isEn
-          ? 'New LUMARÉEL Black Card memberships are temporarily paused.'
-          : 'Les nouvelles adhésions LUMARÉEL Black Card sont temporairement suspendues.',
+          ? 'New LUMAREEL Black Card memberships are temporarily paused.'
+          : 'Les nouvelles adhésions LUMAREEL Black Card sont temporairement suspendues.',
         'info'
       );
     } else {

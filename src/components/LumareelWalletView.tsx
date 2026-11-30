@@ -198,7 +198,7 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
     pdf.setTextColor(255, 255, 255);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(19);
-    pdf.text('LUMARÉEL', 14, 20);
+    pdf.text('LUMAREEL', 14, 20);
     pdf.setFontSize(8);
     pdf.setFont('helvetica', 'normal');
     pdf.text('BILLET DE CONCERT', 14, 28);
@@ -206,7 +206,7 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
     pdf.line(14, 34, 134, 34);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(15);
-    const title = pdf.splitTextToSize(ticket.eventTitle || 'Concert LUMARÉEL', 120);
+    const title = pdf.splitTextToSize(ticket.eventTitle || 'Concert LUMAREEL', 120);
     pdf.text(title, 14, 47);
     let y = 47 + title.length * 7 + 5;
     pdf.setFont('helvetica', 'normal');
@@ -283,12 +283,17 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
       localTickets.push(...ord.tickets);
     }
   });
+  const normalizedWalletEmail = String(currentUser?.email || '').trim().toLowerCase();
   const seenTicketIds = new Set<string>();
-  const tickets: Ticket[] = [...(wallet?.tickets || []), ...localTickets].filter((tkt) => {
+  const allWalletTickets: Ticket[] = [...(wallet?.tickets || []), ...localTickets].filter((tkt) => {
     if (!tkt?.id || seenTicketIds.has(tkt.id)) return false;
+    const holderEmail = String(tkt.holderEmail || '').trim().toLowerCase();
+    if (normalizedWalletEmail && holderEmail && holderEmail !== normalizedWalletEmail) return false;
     seenTicketIds.add(tkt.id);
     return true;
   });
+  const tickets: Ticket[] = allWalletTickets.filter((tkt) => tkt.status !== 'cancelled');
+  const transferredWalletTickets: Ticket[] = allWalletTickets.filter((tkt) => tkt.status === 'cancelled');
 
   const invitations = wallet?.invitations || [];
   const activities =
@@ -298,7 +303,7 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
       ? [
           {
             id: `act_init_${activeCard.id}`,
-            title: isEn ? 'LUMARÉEL Black Card Activated' : 'Ta LUMARÉEL Black Card est active',
+            title: isEn ? 'LUMAREEL Black Card Activated' : 'Ta LUMAREEL Black Card est active',
             description: isEn
               ? `Member reference ${activeCard.cardNumber}.`
               : `Référence ${activeCard.cardNumber}.`,
@@ -404,9 +409,13 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
           ) : (
             <div className="py-12 text-center space-y-4">
               <p className="text-sm text-black/55 dark:text-[#9A9A9A]">
-                {isEn
+                {transferredWalletTickets.length > 0
+                  ? isEn
+                    ? 'No active tickets remaining. Your transferred tickets are listed below.'
+                    : 'Aucun billet actif disponible. Vos billets transférés figurent dans l’historique ci-dessous.'
+                  : isEn
                   ? 'You don’t have any concert tickets yet.'
-                  : 'Tu n’as pas encore de billet de concert.'}
+                  : 'Aucun billet de concert disponible.'}
               </p>
               <button
                 type="button"
@@ -415,6 +424,29 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
               >
                 {isEn ? 'Explore concerts' : 'Voir les concerts'}
               </button>
+            </div>
+          )}
+
+          {transferredWalletTickets.length > 0 && (
+            <div className="mt-6 pt-4 border-t border-black/[0.08] dark:border-white/[0.12]">
+              <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.2em] text-black/45 dark:text-white/45 mb-2">
+                {isEn ? 'Transferred history (revoked)' : 'Historique transféré (révoqués)'}
+              </p>
+              <ul className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+                {transferredWalletTickets.map((tkt) => (
+                  <li key={tkt.id} className="py-3 flex items-center justify-between gap-3 opacity-60">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-agrandir-extrabold text-[#111111] dark:text-white truncate">
+                        {tkt.eventTitle}
+                      </div>
+                      <div className="text-[11px] text-black/55 dark:text-[#9A9A9A] truncate">
+                        {tkt.categoryName} · N° {tkt.serialNumber}
+                      </div>
+                    </div>
+                    <StatusBadge variant="neutral" label={isEn ? 'TRANSFERRED' : 'TRANSFÉRÉ'} />
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </div>

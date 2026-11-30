@@ -37,8 +37,8 @@ function isDirectVideoFile(url?: string): boolean {
 }
 
 /**
- * Fiche de contenu LUMARÉEL TV (Vidéo / Photo / Éditorial).
- * - Utilise le même moteur central de permissions que LUMARÉEL TV (Card + TV Pass).
+ * Fiche de contenu LUMAREEL TV (Vidéo / Photo / Éditorial).
+ * - Utilise le même moteur central de permissions que LUMAREEL TV (Card + TV Pass).
  * - N'expose JAMAIS le flux privé (iframe ou vidéo) lorsqu'un utilisateur n'est pas autorisé.
  * - Enregistre réellement la progression de lecture pour « Reprendre la lecture ».
  */
@@ -118,8 +118,8 @@ export const MediaDetailView: React.FC = () => {
       if (unlocked) {
         showToast(
           isEn
-            ? 'LUMARÉEL TV challenge completed! +50 points earned.'
-            : 'Défi LUMARÉEL TV validé ! +50 points crédités.',
+            ? 'LUMAREEL TV challenge completed! +50 points earned.'
+            : 'Défi LUMAREEL TV validé ! +50 points crédités.',
           'success'
         );
       }
@@ -200,7 +200,7 @@ export const MediaDetailView: React.FC = () => {
           onClick={() => setCurrentPage('lumareel_tv')}
           className="mt-5 min-h-[42px] px-5 rounded-full bg-white text-black text-xs font-agrandir-extrabold cursor-pointer"
         >
-          LUMARÉEL TV
+          LUMAREEL TV
         </button>
       </div>
     );
@@ -243,7 +243,7 @@ export const MediaDetailView: React.FC = () => {
             className="min-h-[38px] px-4 rounded-full border border-white/[0.14] hover:border-white/40 text-xs font-agrandir-semibold text-neutral-300 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Tv className="w-3.5 h-3.5 text-[#D4AF6A]" />
-            <span>LUMARÉEL TV</span>
+            <span>LUMAREEL TV</span>
           </button>
         </div>
       </div>
@@ -265,20 +265,20 @@ export const MediaDetailView: React.FC = () => {
                 </div>
                 <div className="max-w-md space-y-1.5">
                   <p className="text-[11px] font-agrandir-extrabold uppercase tracking-[0.2em] text-[#D4AF6A]">
-                    LUMARÉEL TV · {isEn ? accessEval.labelEn : accessEval.labelFr}
+                    LUMAREEL TV · {isEn ? accessEval.labelEn : accessEval.labelFr}
                   </p>
                   <h2 className="font-agrandir-extrabold text-xl sm:text-2xl text-white">
                     {accessEval.tvTier === 'card'
                       ? isEn
-                        ? 'LUMARÉEL Card Exclusive'
-                        : 'Exclusivité LUMARÉEL Card'
+                        ? 'LUMAREEL Card Exclusive'
+                        : 'Exclusivité LUMAREEL Card'
                       : accessEval.tvTier === 'vip'
                       ? isEn
                         ? 'VIP Access Required'
                         : 'Accès VIP requis'
                       : isEn
-                      ? 'LUMARÉEL TV Pass or Card required'
-                      : 'Abonnement TV Pass ou LUMARÉEL Card requis'}
+                      ? 'LUMAREEL TV Pass or Card required'
+                      : 'Abonnement TV Pass ou LUMAREEL Card requis'}
                   </h2>
                   <p className="text-xs sm:text-sm text-neutral-300">
                     {isEn ? accessEval.requirementEn : accessEval.requirementFr}
@@ -310,7 +310,7 @@ export const MediaDetailView: React.FC = () => {
                     className="min-h-[40px] px-5 rounded-full bg-white text-black hover:bg-neutral-200 text-xs font-agrandir-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <CreditCard className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Discover LUMARÉEL Card' : 'Découvrir la LUMARÉEL Card'}</span>
+                    <span>{isEn ? 'Discover LUMAREEL Card' : 'Découvrir la LUMAREEL Card'}</span>
                   </button>
                 </div>
               </div>
@@ -459,19 +459,19 @@ export const MediaDetailView: React.FC = () => {
         </aside>
       </section>
 
-      {/* Autres titres sur LUMARÉEL TV */}
+      {/* Autres titres sur LUMAREEL TV */}
       {relatedItems.length > 0 && (
         <section className="pt-10">
           <div className="flex items-baseline justify-between mb-5">
             <h2 className="font-agrandir-extrabold text-lg sm:text-xl text-white">
-              {isEn ? 'More on LUMARÉEL TV' : 'À voir aussi sur LUMARÉEL TV'}
+              {isEn ? 'More on LUMAREEL TV' : 'À voir aussi sur LUMAREEL TV'}
             </h2>
             <button
               type="button"
               onClick={() => setCurrentPage('lumareel_tv')}
               className="text-xs font-agrandir-semibold text-neutral-400 hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer"
             >
-              <span>{isEn ? 'All LUMARÉEL TV' : 'Tout LUMARÉEL TV'}</span>
+              <span>{isEn ? 'All LUMAREEL TV' : 'Tout LUMAREEL TV'}</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>

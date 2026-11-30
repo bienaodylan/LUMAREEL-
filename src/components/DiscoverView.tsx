@@ -21,9 +21,6 @@ export const DiscoverView: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [selectedCity, setSelectedCity] = useState('all');
-  const [selectedGenre, setSelectedGenre] = useState('all');
-
-  const genres = ['all', ...Array.from(new Set(events.map((e) => e.genre)))];
 
   // Filter events
   const filteredEvents = events.filter((e) => {
@@ -35,9 +32,8 @@ export const DiscoverView: React.FC = () => {
       e.city.toLowerCase().includes(search.toLowerCase());
 
     const matchesCity = selectedCity === 'all' || e.city.toLowerCase() === selectedCity.toLowerCase();
-    const matchesGenre = selectedGenre === 'all' || e.genre === selectedGenre;
 
-    return matchesSearch && matchesCity && matchesGenre;
+    return matchesSearch && matchesCity;
   });
 
   // Sort chronologically
@@ -132,12 +128,11 @@ export const DiscoverView: React.FC = () => {
               <option value="Paris">PARIS</option>
             </select>
 
-            {(search || selectedCity !== 'all' || selectedGenre !== 'all') && (
+            {(search || selectedCity !== 'all') && (
               <button
                 onClick={() => {
                   setSearch('');
                   setSelectedCity('all');
-                  setSelectedGenre('all');
                 }}
                 className="text-[11px] text-black/60 hover:text-black dark:text-[#aaa] dark:hover:text-white uppercase font-agrandir-semibold px-3 py-1 cursor-pointer"
               >
@@ -163,7 +158,6 @@ export const DiscoverView: React.FC = () => {
               onClick={() => {
                 setSearch('');
                 setSelectedCity('all');
-                setSelectedGenre('all');
               }}
               className="px-6 py-2.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-semibold text-xs uppercase tracking-wider cursor-pointer"
             >

@@ -90,7 +90,7 @@ export const ScannerView: React.FC = () => {
   const [manualTicketInput, setManualTicketInput] = useState('');
   const [isToolsOpen, setIsToolsOpen] = useState(false);
 
-  // Mode de contrôle : Billetterie Concert VS LUMARÉEL CARD (Hybride QR + NFC)
+  // Mode de contrôle : Billetterie Concert VS LUMAREEL CARD (Hybride QR + NFC)
   const [scanMode, setScanMode] = useState<'ticket' | 'membership'>('ticket');
   const [membershipZone, setMembershipZone] = useState<
     'priority_lane' | 'vip_lounge' | 'backstage_artists' | 'main_entrance'
@@ -275,7 +275,7 @@ export const ScannerView: React.FC = () => {
 
     const nowIso = new Date().toISOString();
     const formattedNow = formatLocalTime(nowIso);
-    const agentName = currentUser?.name || 'Agent LUMARÉEL';
+    const agentName = currentUser?.name || 'Agent LUMAREEL';
 
     let responseData: any = null;
     let resStatus = 500;
@@ -414,7 +414,7 @@ export const ScannerView: React.FC = () => {
             serialNumber: ticketCode,
             ticketCode: ticketCode.trim(),
             agentName,
-            reason: 'Billet non reconnu dans la base officielle LUMARÉEL.',
+            reason: 'Billet non reconnu dans la base officielle LUMAREEL.',
           },
           ...prev,
         ]);
@@ -442,7 +442,7 @@ export const ScannerView: React.FC = () => {
 
     const nowIso = new Date().toISOString();
     const formattedNow = formatLocalTime(nowIso);
-    const agentName = currentUser?.name || 'Agent LUMARÉEL';
+    const agentName = currentUser?.name || 'Agent LUMAREEL';
 
     try {
       const res = await fetch('/api/membership/check-access', {
@@ -465,7 +465,7 @@ export const ScannerView: React.FC = () => {
         setScanResult({
           status: 'SUCCESS',
           headline: 'VALIDE',
-          instruction: `LUMARÉEL Black Card · Accès membre autorisé.`,
+          instruction: `LUMAREEL Black Card · Accès membre autorisé.`,
           subline: `${data.cardNumber || identifier.slice(0, 14)} · ${data.cardholderName || 'Membre'}`,
         });
 
@@ -475,9 +475,9 @@ export const ScannerView: React.FC = () => {
             timestamp: nowIso,
             formattedTime: formattedNow,
             status: 'SUCCESS',
-            message: `LUMARÉEL BLACK CARD : Accès autorisé`,
-            holderName: data.cardholderName || 'Membre LUMARÉEL Black Card',
-            categoryName: `LUMARÉEL Black Card`,
+            message: `LUMAREEL BLACK CARD : Accès autorisé`,
+            holderName: data.cardholderName || 'Membre LUMAREEL Black Card',
+            categoryName: `LUMAREEL Black Card`,
             eventTitle: authorizedEvent?.title || 'Concert Live',
             serialNumber: data.cardNumber || identifier.slice(0, 16),
             ticketCode: identifier.slice(0, 16),
@@ -491,7 +491,7 @@ export const ScannerView: React.FC = () => {
         setScanResult({
           status: 'INVALID',
           headline: 'INVALIDE',
-          instruction: `${data.reason || 'Accès LUMARÉEL Black Card non autorisé'}.`,
+          instruction: `${data.reason || 'Accès LUMAREEL Black Card non autorisé'}.`,
           subline: `${data.cardNumber || identifier.slice(0, 16)} · ${data.cardholderName || 'Non identifié'}`,
         });
       }
@@ -500,55 +500,11 @@ export const ScannerView: React.FC = () => {
       setScanResult({
         status: 'ERROR',
         headline: 'ERREUR',
-        instruction: 'Erreur réseau lors du contrôle LUMARÉEL Black Card.',
+        instruction: 'Erreur réseau lors du contrôle LUMAREEL Black Card.',
         subline: `${identifier.slice(0, 16)} · Réessayer`,
       });
     } finally {
       setIsProcessing(false);
-    }
-  };
-
-  // Simulation locale visuelle + sonore pour tester les 4 statuts (maquette 06) sans altérer la base
-  const handleSimulateState = (kind: 'SUCCESS' | 'ALREADY_USED' | 'INVALID' | 'ERROR') => {
-    getAudioContext();
-    isProcessingRef.current = true;
-    const holder = currentUser?.name || 'Kouassi Yao';
-    if (kind === 'SUCCESS') {
-      playSound('success');
-      setScanResult({
-        status: 'SUCCESS',
-        headline: 'VALIDE',
-        instruction: 'Carré Or · 1 personne. Laisser entrer.',
-        subline: `LMR-2026-4812 · ${holder}`,
-        isSimulated: true,
-      });
-    } else if (kind === 'ALREADY_USED') {
-      playSound('error');
-      setScanResult({
-        status: 'ALREADY_USED',
-        headline: 'DÉJÀ UTILISÉ',
-        instruction: `Déjà scanné à ${formatLocalTime()} · Entrée A · Agent ${currentUser?.name?.split(' ')[0] || 'Contrôle'}. Refuser l'entrée.`,
-        subline: `LMR-2026-1094 · ${holder}`,
-        isSimulated: true,
-      });
-    } else if (kind === 'INVALID') {
-      playSound('error');
-      setScanResult({
-        status: 'INVALID',
-        headline: 'INVALIDE',
-        instruction: "Billet non reconnu ou révoqué. Refuser l'entrée.",
-        subline: 'LMR-0000-0000 · Code inconnu',
-        isSimulated: true,
-      });
-    } else {
-      playSound('error');
-      setScanResult({
-        status: 'ERROR',
-        headline: 'ERREUR DE LECTURE',
-        instruction: 'Lecture interrompue ou réseau faible. Réessayer.',
-        subline: 'Connexion contrôle en attente',
-        isSimulated: true,
-      });
     }
   };
 
@@ -586,7 +542,7 @@ export const ScannerView: React.FC = () => {
           escapeCSV(new Date(item.timestamp).toLocaleString('fr-FR')),
           escapeCSV(statusLabel),
           escapeCSV(item.holderName),
-          escapeCSV(item.eventTitle || authorizedEvent?.title || 'LUMARÉEL'),
+          escapeCSV(item.eventTitle || authorizedEvent?.title || 'LUMAREEL'),
           escapeCSV(item.categoryName),
           escapeCSV(item.serialNumber || item.ticketCode),
           escapeCSV(item.agentName),
@@ -732,7 +688,7 @@ export const ScannerView: React.FC = () => {
     authorizedEvent?.artist ||
     authorizedEvent?.title ||
     events.find((e) => e.status === 'published')?.artist ||
-    'LUMARÉEL';
+    'LUMAREEL';
   const agentDisplayName = currentUser?.name?.split(' ')[0] || 'Contrôle';
   const agentBadgeId = (currentUser?.id || '042').slice(-3).toUpperCase();
 
@@ -805,7 +761,7 @@ export const ScannerView: React.FC = () => {
     );
   }
 
-  // Palette plein-cadre exacte de la charte LUMARÉEL (maquette 06)
+  // Palette plein-cadre exacte de la charte LUMAREEL (maquette 06)
   const panelStyle = (() => {
     if (!scanResult) {
       return {
@@ -1027,19 +983,19 @@ export const ScannerView: React.FC = () => {
           ) : (
             <div className="space-y-2.5 pt-2">
               <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.22em] text-[#D4AF6A]">
-                {scanMode === 'membership' ? 'CONTRÔLE LUMARÉEL BLACK CARD' : 'CONTRÔLE BILLETTERIE'}
+                {scanMode === 'membership' ? 'CONTRÔLE LUMAREEL BLACK CARD' : 'CONTRÔLE BILLETTERIE'}
               </p>
               <h2 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white tracking-tight leading-tight">
                 Prêt à scanner
               </h2>
               <p className="text-xs sm:text-sm text-[#9A9A9A] leading-relaxed">
-                Pointez la caméra vers le QR code du billet ou utilisez la simulation ci-dessous pour vérifier les 4 statuts.
+                Pointez la caméra vers le QR code officiel du billet pour le vérifier en temps réel.
               </p>
             </div>
           )}
         </div>
 
-        {/* Bouton plein-largeur (4px) + barre "Simuler : Valide | Utilisé | Invalide | Erreur" */}
+        {/* Bouton plein-largeur (4px) */}
         <div className="max-w-lg w-full mx-auto mt-7 space-y-4">
           <button
             type="button"
@@ -1053,38 +1009,6 @@ export const ScannerView: React.FC = () => {
           >
             Scanner le suivant
           </button>
-
-          <div className={`flex items-center justify-center flex-wrap gap-2 text-xs ${panelStyle.isAmber ? 'text-black' : 'text-white/85'}`}>
-            <span className={panelStyle.isAmber ? 'text-black/75 mr-0.5' : 'text-white/75 mr-0.5'}>Simuler :</span>
-            {(
-              [
-                { id: 'SUCCESS', label: 'Valide' },
-                { id: 'ALREADY_USED', label: 'Utilisé' },
-                { id: 'INVALID', label: 'Invalide' },
-                { id: 'ERROR', label: 'Erreur' },
-              ] as const
-            ).map((item) => {
-              const isSelected = scanResult?.status === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSimulateState(item.id)}
-                  className={`min-h-[32px] px-3.5 rounded-full border text-xs font-agrandir-semibold transition-colors cursor-pointer ${
-                    panelStyle.isAmber
-                      ? isSelected
-                        ? 'bg-black/20 border-black text-black'
-                        : 'border-black/45 text-black hover:bg-black/10'
-                      : isSelected
-                      ? 'bg-white/20 border-white text-white'
-                      : 'border-white/45 text-white/90 hover:bg-white/10'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
       </section>
 
@@ -1140,7 +1064,7 @@ export const ScannerView: React.FC = () => {
                 }`}
               >
                 <Crown className="w-3.5 h-3.5" strokeWidth={1.6} />
-                <span>LUMARÉEL Black Card</span>
+                <span>LUMAREEL Black Card</span>
               </button>
             </div>
 

@@ -1,5 +1,5 @@
 /**
- * Real-time username & password strength evaluation for LUMARÉEL registration.
+ * Real-time username & password strength evaluation for LUMAREEL registration.
  * Enforces modern security standards:
  * - Password: >= 8 chars, 1 uppercase, 1 lowercase, 1 number, 1 special character.
  * - Username: 3–20 chars, starts with alphanumeric, lowercase letters / numbers / underscores, non-reserved.

@@ -92,9 +92,9 @@ export const AdminSouvenirsCmsView: React.FC<AdminSouvenirsCmsViewProps> = ({ sh
         method: 'POST',
         body: JSON.stringify({
           photoUrl: photoUrl.trim(),
-          title: photoTitle.trim() || 'Instant Live LUMARÉEL',
-          artist: photoArtist.trim() || 'LUMARÉEL',
-          eventTitle: photoEventTitle.trim() || 'Concert LUMARÉEL',
+          title: photoTitle.trim() || 'Instant Live LUMAREEL',
+          artist: photoArtist.trim() || 'LUMAREEL',
+          eventTitle: photoEventTitle.trim() || 'Concert LUMAREEL',
           eventVenue: photoVenue.trim(),
           eventDate: photoDate,
           aspectRatio: Number(photoAspect) || 0.8,

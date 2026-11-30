@@ -211,14 +211,14 @@ export const ProfileView: React.FC = () => {
             <UserIcon className="w-6 h-6" />
           </div>
           <div className="space-y-3">
-            <p className="text-[10px] uppercase tracking-[0.24em] text-black/40 dark:text-white/40">LUMARÉEL · CLUB</p>
+            <p className="text-[10px] uppercase tracking-[0.24em] text-black/40 dark:text-white/40">LUMAREEL · CLUB</p>
             <h1 className="font-agrandir-extrabold text-3xl sm:text-4xl tracking-tight">
-              {isEn ? 'My LUMARÉEL Space' : 'Mon espace LUMARÉEL'}
+              {isEn ? 'My LUMAREEL Space' : 'Mon espace LUMAREEL'}
             </h1>
             <p className="text-sm text-black/60 dark:text-white/60 leading-relaxed">
               {isEn
-                ? 'Sign in to access your tickets, LUMARÉEL Black Card, Gift Points, referrals and saved Souvenirs.'
-                : 'Connecte-toi pour retrouver tes billets, ta LUMARÉEL Black Card, tes Gift Points, ton parrainage et tes Souvenirs enregistrés.'}
+                ? 'Sign in to access your tickets, LUMAREEL Black Card, Gift Points, referrals and saved Souvenirs.'
+                : 'Connecte-toi pour retrouver tes billets, ta LUMAREEL Black Card, tes Gift Points, ton parrainage et tes Souvenirs enregistrés.'}
             </p>
           </div>
           <button
@@ -420,7 +420,7 @@ export const ProfileView: React.FC = () => {
             <p className="font-agrandir-extrabold text-base truncate">
               {memberCard ? (isEn ? 'Active' : 'Active') : isEn ? 'Discover' : 'Découvrir'}
             </p>
-            <p className="text-[11px] text-black/55 dark:text-white/55">LUMARÉEL Black Card</p>
+            <p className="text-[11px] text-black/55 dark:text-white/55">LUMAREEL Black Card</p>
           </button>
 
           <button
@@ -445,7 +445,7 @@ export const ProfileView: React.FC = () => {
               onClick: () => setCurrentPage('client_space'),
             },
             {
-              label: 'LUMARÉEL Black Card',
+              label: 'LUMAREEL Black Card',
               sub: memberCard
                 ? `N° ${memberCard.cardNumber}`
                 : isEn

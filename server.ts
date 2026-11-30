@@ -15,12 +15,16 @@ import { lumareelTvService } from './src/server/tvService';
 import { ecosystemService } from './src/server/ecosystemService';
 import {
   getResendFromAddress,
+  isDeliverableEmailAddress,
   isResendConfigured,
+  normalizeLumareelBrand,
   sendBlackCardActivationEmail,
   sendPasswordResetEmail,
   sendResendEmail,
   sendTicketConfirmationEmail,
+  sendTicketDeliveryEmail,
   sendTicketTransferEmail,
+  sendTicketTransferSenderNoticeEmail,
 } from './api/_lib/emailService';
 import {
   checkSupabaseHealth,
@@ -283,7 +287,7 @@ async function requireMemberSession(req: Request, res: Response) {
     return null;
   }
 
-  // 1. Verify signed LUMARÉEL local session token
+  // 1. Verify signed LUMAREEL local session token
   const localPayload = verifyLocalAuthToken(token);
   if (localPayload) {
     const storedUser = db.getUserByEmail(localPayload.email) || db.getUserById(localPayload.sub);
@@ -601,7 +605,7 @@ async function startServer() {
     }
   });
 
-  // Persistent Media Hub / LUMARÉEL TV routes (connected Admin <-> Public)
+  // Persistent Media Hub / LUMAREEL TV routes (connected Admin <-> Public)
   app.get('/api/media-hub', (_req: Request, res: Response) => {
     try {
       const items = readServerMediaHub();
@@ -649,7 +653,7 @@ async function startServer() {
   app.get('/api/events', (req: Request, res: Response) => {
     try {
       let events = db.getAllEvents();
-      const { q, genre, city, status, organizerType } = req.query;
+      const { q, city, status, organizerType } = req.query;
 
       if (q && typeof q === 'string') {
         const query = q.toLowerCase();
@@ -657,13 +661,8 @@ async function startServer() {
           e.title.toLowerCase().includes(query) ||
           e.artist.toLowerCase().includes(query) ||
           e.venue.toLowerCase().includes(query) ||
-          e.city.toLowerCase().includes(query) ||
-          e.genre.toLowerCase().includes(query)
+          e.city.toLowerCase().includes(query)
         );
-      }
-
-      if (genre && typeof genre === 'string' && genre !== 'all') {
-        events = events.filter(e => e.genre.toLowerCase() === genre.toLowerCase());
       }
 
       if (city && typeof city === 'string' && city !== 'all') {
@@ -831,7 +830,7 @@ async function startServer() {
       const organizer = db.registerOrganizer({ companyName, contactName, email, phone, city, country });
       res.json({
         success: true,
-        message: 'Dossier d’organisateur reçu. Votre compte est en attente de vérification par l’équipe LUMARÉEL.',
+        message: 'Dossier d’organisateur reçu. Votre compte est en attente de vérification par l’équipe LUMAREEL.',
         organizer,
       });
     } catch (error: any) {
@@ -910,7 +909,7 @@ async function startServer() {
       }
       res.json({
         success: true,
-        message: 'Votre message a été transmis à la direction artistique de LUMARÉEL CO. Nous reviendrons vers vous sous 48 heures.',
+        message: 'Votre message a été transmis à la direction artistique de LUMAREEL CO. Nous reviendrons vers vous sous 48 heures.',
       });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
@@ -1897,7 +1896,8 @@ async function startServer() {
     if (tx.kind === 'ticket_order') {
       const confirmed = db.confirmPaymentAndIssueTickets(tx.orderId, providerTxId || tx.reference);
       if (confirmed?.success && confirmed.order) {
-        void syncOrderAndTicketsToSupabase(confirmed.order, confirmed.tickets || confirmed.order.tickets || []);
+        const issuedTickets = confirmed.tickets || confirmed.order.tickets || [];
+        void syncOrderAndTicketsToSupabase(confirmed.order, issuedTickets);
         try {
           ecosystemService.onOrderCompleted({
             customerEmail: confirmed.order.customerEmail,
@@ -1910,20 +1910,54 @@ async function startServer() {
         } catch (loyaltyErr) {
           console.warn('[LOYALTY ORDER HOOK WARN]', loyaltyErr);
         }
-        void sendTicketConfirmationEmail({
-          to: confirmed.order.customerEmail,
-          customerName: confirmed.order.customerName,
-          orderReference: confirmed.order.reference,
-          eventTitle: confirmed.order.eventTitle,
-          eventDate: confirmed.order.eventDate,
-          eventVenue: confirmed.order.eventVenue,
-          categoryName: confirmed.order.categoryName,
-          totalAmount: Number(confirmed.order.totalAmount || 0),
-          currency: confirmed.order.currency || 'FCFA',
-          tickets: (confirmed.order.tickets || []).map((t: any) => ({
-            serialNumber: t.serialNumber,
-            holderName: t.holderName,
-          })),
+
+        const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+        const emailDb = sbUrl && sbServiceKey
+          ? createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+          : null;
+        const matchedEvent = db.getEvent(confirmed.order.eventId);
+
+        void (async () => {
+          await sendTicketConfirmationEmail({
+            to: confirmed.order!.customerEmail,
+            customerName: confirmed.order!.customerName,
+            orderReference: confirmed.order!.reference,
+            eventTitle: confirmed.order!.eventTitle,
+            eventDate: confirmed.order!.eventDate,
+            eventTime: matchedEvent?.time || issuedTickets[0]?.eventTime,
+            eventVenue: confirmed.order!.eventVenue,
+            eventDescription: matchedEvent?.description,
+            eventImage: matchedEvent?.officialPoster || matchedEvent?.bannerImage,
+            categoryName: confirmed.order!.categoryName,
+            totalAmount: Number(confirmed.order!.totalAmount || 0),
+            currency: confirmed.order!.currency || 'FCFA',
+            tickets: issuedTickets.map((t: any) => ({
+              serialNumber: t.serialNumber,
+              holderName: t.holderName,
+            })),
+            db: emailDb,
+          });
+
+          await sendTicketDeliveryEmail({
+            to: confirmed.order!.customerEmail,
+            customerName: confirmed.order!.customerName,
+            orderReference: confirmed.order!.reference,
+            eventTitle: confirmed.order!.eventTitle,
+            eventDate: confirmed.order!.eventDate,
+            eventTime: matchedEvent?.time || issuedTickets[0]?.eventTime,
+            eventVenue: confirmed.order!.eventVenue,
+            categoryName: confirmed.order!.categoryName,
+            artistName: matchedEvent?.artist,
+            categoryPrice: Number(confirmed.order!.unitPrice || 0),
+            tickets: issuedTickets.map((t: any) => ({
+              serialNumber: t.serialNumber,
+              holderName: t.holderName,
+              token: t.token,
+            })),
+            db: emailDb,
+          });
+        })().catch((emailErr) => {
+          console.error('[TICKET REAL EMAIL DELIVERY ERROR]', emailErr);
         });
       }
       return confirmed;
@@ -2018,9 +2052,9 @@ async function startServer() {
     const to = String(req.body?.to || '').trim().toLowerCase();
     const result = await sendResendEmail({
       to,
-      subject: 'Test Resend réussi — LUMARÉEL CO.',
-      html: '<div style="background:#050505;color:#fff;padding:24px;font-family:sans-serif;"><h2 style="color:#d4af37;">LUMARÉEL CO.</h2><p>Votre intégration Resend est active et prête à envoyer les billets et confirmations LUMARÉEL Black Card.</p></div>',
-      text: 'LUMARÉEL CO. — Votre intégration Resend est active et prête pour la production.',
+      subject: 'Test Resend réussi — LUMAREEL CO.',
+      html: '<div style="background:#050505;color:#fff;padding:24px;font-family:sans-serif;"><h2 style="color:#d4af37;">LUMAREEL CO.</h2><p>Votre intégration Resend est active et prête à envoyer les billets et confirmations LUMAREEL Black Card.</p></div>',
+      text: 'LUMAREEL CO. — Votre intégration Resend est active et prête pour la production.',
       type: 'system_test',
     });
     return res.status(result.sent ? 200 : 400).json({ success: result.sent, ...result });
@@ -2064,7 +2098,7 @@ async function startServer() {
         }
         amount = order.totalAmount;
         reference = `JEKO-${order.reference}`;
-        description = `LUMARÉEL — ${order.eventTitle} (${order.quantity} billet${order.quantity > 1 ? 's' : ''})`;
+        description = `LUMAREEL — ${order.eventTitle} (${order.quantity} billet${order.quantity > 1 ? 's' : ''})`;
         resolvedOrderId = order.id;
         resolvedName = resolvedName || order.customerName;
         resolvedEmail = resolvedEmail || order.customerEmail;
@@ -2076,12 +2110,12 @@ async function startServer() {
         const activePlans = membershipService.getPlans();
         const plan = planId ? membershipService.getPlanById(String(planId)) : activePlans[0];
         if (!plan) {
-          return res.status(404).json({ success: false, error: 'Formule LUMARÉEL Black Card introuvable.' });
+          return res.status(404).json({ success: false, error: 'Formule LUMAREEL Black Card introuvable.' });
         }
         amount = plan.price;
         resolvedOrderId = `mb_${crypto.randomBytes(6).toString('hex')}`;
         reference = `JEKO-CARD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-        description = `LUMARÉEL Black Card — ${plan.name}`;
+        description = `LUMAREEL Black Card — ${plan.name}`;
         metadata = {
           planId: plan.id,
           userId: userId || `usr_${crypto.randomBytes(6).toString('hex')}`,
@@ -2091,7 +2125,7 @@ async function startServer() {
         if (!resolvedEmail) {
           return res.status(400).json({
             success: false,
-            error: 'Veuillez vous connecter avec votre adresse e-mail pour souscrire au LUMARÉEL TV Pass.',
+            error: 'Veuillez vous connecter avec votre adresse e-mail pour souscrire au LUMAREEL TV Pass.',
           });
         }
         const activeTvPlans = lumareelTvService.getActivePlans();
@@ -2099,7 +2133,7 @@ async function startServer() {
         if (!tvPlan || tvPlan.status !== 'active') {
           return res.status(404).json({
             success: false,
-            error: 'Formule LUMARÉEL TV Pass introuvable ou inactive.',
+            error: 'Formule LUMAREEL TV Pass introuvable ou inactive.',
           });
         }
         amount = tvPlan.price;
@@ -2128,7 +2162,7 @@ async function startServer() {
         amount,
         description,
         channel: safeChannel,
-        customerName: resolvedName || 'Client LUMARÉEL',
+        customerName: resolvedName || 'Client LUMAREEL',
         customerEmail: resolvedEmail,
         customerPhone: resolvedPhone,
         notifyUrl: `${baseUrl}/api/payments/jekopay/webhook`,
@@ -2193,39 +2227,12 @@ async function startServer() {
     }
   });
 
-  // Preview-only confirmation when JekoPay API keys have not been added yet (strictly disabled in production or once keys are configured)
-  app.post('/api/payments/jekopay/confirm-preview', async (req: Request, res: Response) => {
-    try {
-      if (jekopayService.isConfigured() || isProduction) {
-        return res.status(403).json({
-          success: false,
-          error: 'Mode live actif : la validation passe uniquement par JekoPay.',
-        });
-      }
-
-      const { reference } = req.body || {};
-      if (!reference) {
-        return res.status(400).json({ success: false, error: 'Référence de transaction requise.' });
-      }
-
-      const tx = await jekopayService.updateTransactionStatus(
-        String(reference),
-        'SUCCESS',
-        `jeko_preview_${Date.now()}`
-      );
-      if (!tx) {
-        return res.status(404).json({ success: false, error: 'Transaction introuvable.' });
-      }
-
-      const fulfillment = fulfillJekoPayTransaction(tx.reference, tx.providerTransactionId);
-      return res.json({
-        success: true,
-        transaction: tx,
-        fulfillment,
-      });
-    } catch (error: any) {
-      return res.status(500).json({ success: false, error: error.message });
-    }
+  // Mode réel strict : aucune validation simulée / prévisualisation autorisée
+  app.post('/api/payments/jekopay/confirm-preview', (_req: Request, res: Response) => {
+    return res.status(403).json({
+      success: false,
+      error: 'Mode réel strict actif : la validation des billets passe uniquement par le paiement réel JekoPay et son webhook signé.',
+    });
   });
 
   // Authentic JekoPay Webhook (/api/payments/jekopay/webhook) with timing-safe HMAC-SHA256 verification (Jeko-Signature) & idempotent fulfillment
@@ -2275,7 +2282,7 @@ async function startServer() {
   });
 
   // ============================================================================
-  // LUMARÉEL TV — PLANS, CENTRALIZED ENTITLEMENTS & ADMIN MANAGEMENT
+  // LUMAREEL TV — PLANS, CENTRALIZED ENTITLEMENTS & ADMIN MANAGEMENT
   // ============================================================================
 
   app.get('/api/tv/plans', (_req: Request, res: Response) => {
@@ -2455,50 +2462,200 @@ async function startServer() {
     }
   });
 
-  // Real Server-Side Ticket Transfer (revokes old QR token, issues fresh ticket to recipient)
+  // Real Server-Side Ticket Transfer (revokes old QR token, issues fresh ticket to recipient, sends real Resend emails)
   app.post('/api/tickets/transfer', async (req: Request, res: Response) => {
     try {
-      const { ticketId, senderEmail, recipientName, recipientEmail, recipientPhone } = req.body || {};
-      if (!ticketId || !recipientName || !recipientEmail) {
+      const { ticketId, senderEmail, recipientName, recipientEmail, recipientIdentifier, recipientPhone } = req.body || {};
+      const cleanRecipientIdentifier = String(recipientIdentifier || recipientEmail || '').trim().toLowerCase().replace(/^@/, '');
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const usernameRegex = /^(?=.{3,20}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9_])?$/;
+      const isRecipientEmail = emailRegex.test(cleanRecipientIdentifier);
+      const isRecipientUsername =
+        usernameRegex.test(cleanRecipientIdentifier) &&
+        !cleanRecipientIdentifier.includes('..') &&
+        !['admin', 'administrator', 'lumareel', 'support', 'help', 'security', 'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined'].includes(cleanRecipientIdentifier);
+
+      if (!ticketId || !recipientName || (!isRecipientEmail && !isRecipientUsername)) {
         return res.status(400).json({
           success: false,
-          error: 'Billet, nom et adresse e-mail du destinataire requis.',
+          error: 'Billet, nom et e-mail ou nom d’utilisateur valide du destinataire requis.',
         });
       }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(String(recipientEmail).trim())) {
+      const { url: sbUrl, anonKey: sbAnonKey, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      const sbAdmin = sbUrl && sbServiceKey
+        ? createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+        : null;
+
+      // Resolve authenticated email from Supabase Bearer token when present
+      let resolvedSenderEmail = String(senderEmail || '').trim().toLowerCase();
+      const bearer = String(req.headers.authorization || '');
+      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
+      if (token && sbUrl && (sbAnonKey || sbServiceKey)) {
+        try {
+          const client = createClient(sbUrl, sbAnonKey || sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data } = await client.auth.getUser(token);
+          if (data?.user?.email) {
+            resolvedSenderEmail = data.user.email.trim().toLowerCase();
+          }
+        } catch {
+          // fallback handled below
+        }
+      }
+
+      // Real mode Supabase atomic transfer
+      if (sbAdmin) {
+        if (!resolvedSenderEmail) {
+          return res.status(401).json({
+            success: false,
+            error: 'Session utilisateur authentifiée requise pour transférer un billet.',
+          });
+        }
+
+        const { data: ticket } = await sbAdmin
+          .from('tickets')
+          .select('*')
+          .eq('id', String(ticketId))
+          .maybeSingle();
+
+        if (ticket) {
+          if (String(ticket.holder_email || '').trim().toLowerCase() !== resolvedSenderEmail) {
+            return res.status(403).json({ success: false, error: 'Ce billet ne vous appartient pas.' });
+          }
+          if (ticket.status !== 'valid') {
+            return res.status(400).json({ success: false, error: 'Ce billet a déjà été utilisé ou transféré.' });
+          }
+
+          let cleanRecipientEmail = cleanRecipientIdentifier;
+          if (isRecipientUsername) {
+            const { data: recipientUser, error: recipientLookupError } = await sbAdmin
+              .from('users')
+              .select('id,email,username')
+              .eq('username', cleanRecipientIdentifier)
+              .maybeSingle();
+            if (recipientLookupError) throw recipientLookupError;
+            if (!recipientUser?.email) {
+              return res.status(404).json({ success: false, error: 'Aucun compte LUMAREEL ne correspond à ce nom d’utilisateur.' });
+            }
+            cleanRecipientEmail = String(recipientUser.email).trim().toLowerCase();
+          }
+
+          if (cleanRecipientEmail === resolvedSenderEmail) {
+            return res.status(400).json({ success: false, error: 'Vous ne pouvez pas transférer un billet vers votre propre compte.' });
+          }
+
+          if (!(await isDeliverableEmailAddress(cleanRecipientEmail))) {
+            return res.status(400).json({
+              success: false,
+              error: 'Adresse e-mail invalide ou domaine sans serveur de réception vérifiable.',
+            });
+          }
+
+          const cleanRecipientName = String(recipientName).trim();
+          const newTicketId = `tkt_${crypto.randomBytes(6).toString('hex')}`;
+          const newToken = `LMR-TKT-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
+          const newSerial = `${ticket.serial_number}-TRF-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+          const { data: transferResult, error: transferErr } = await sbAdmin.rpc('transfer_lumareel_ticket', {
+            p_ticket_id: String(ticket.id),
+            p_sender_email: resolvedSenderEmail,
+            p_recipient_name: cleanRecipientName,
+            p_recipient_email: cleanRecipientEmail,
+            p_new_ticket_id: newTicketId,
+            p_new_token: newToken,
+            p_new_serial: newSerial,
+          });
+
+          if (transferErr || !transferResult?.ticket) {
+            const conflict = /déjà|appartient|introuvable|état/i.test(String(transferErr?.message || ''));
+            return res.status(conflict ? 409 : 500).json({
+              success: false,
+              error: transferErr?.message || 'Impossible de finaliser le transfert du billet.',
+            });
+          }
+
+          const createdTicket = transferResult.ticket;
+          const revokedTicketId = transferResult.revokedTicketId || ticket.id;
+
+          // Synchroniser la révocation si le billet existait en cache local
+          const localTicket = db.getTicketByToken(String(revokedTicketId));
+          if (localTicket) {
+            localTicket.status = 'cancelled';
+          }
+
+          let recipientEmailResult: any = null;
+          try {
+            recipientEmailResult = await sendTicketTransferEmail({
+              to: cleanRecipientEmail,
+              recipientName: cleanRecipientName,
+              senderName: ticket.holder_name || resolvedSenderEmail,
+              eventTitle: ticket.event_title,
+              eventDate: ticket.event_date,
+              eventVenue: ticket.event_venue,
+              categoryName: ticket.category_name,
+              serialNumber: newSerial,
+              ticketToken: newToken,
+              db: sbAdmin,
+            });
+          } catch (emailErr: any) {
+            console.error('[ticket-transfer] recipient email failed:', emailErr?.message || emailErr);
+          }
+
+          if (resolvedSenderEmail && resolvedSenderEmail !== cleanRecipientEmail) {
+            try {
+              await sendTicketTransferSenderNoticeEmail({
+                to: resolvedSenderEmail,
+                senderName: ticket.holder_name || resolvedSenderEmail,
+                recipientName: cleanRecipientName,
+                recipientEmail: cleanRecipientEmail,
+                eventTitle: ticket.event_title,
+                serialNumber: ticket.serial_number,
+                db: sbAdmin,
+              });
+            } catch (emailErr: any) {
+              console.error('[ticket-transfer] sender notice failed:', emailErr?.message || emailErr);
+            }
+          }
+
+          return res.json({
+            success: true,
+            emailSent: Boolean(recipientEmailResult?.sent),
+            emailWarning: recipientEmailResult?.sent
+              ? undefined
+              : (recipientEmailResult?.reason || 'Le transfert est effectué, mais l’e-mail du destinataire n’a pas été envoyé.'),
+            transferToken: newToken,
+            revokedTicketId,
+            ticket: {
+              id: createdTicket.id,
+              serialNumber: createdTicket.serial_number,
+              token: createdTicket.token,
+              holderName: createdTicket.holder_name,
+              holderEmail: createdTicket.holder_email,
+              status: createdTicket.status,
+            },
+          });
+        }
+      }
+
+      if (!isRecipientEmail) {
         return res.status(400).json({
           success: false,
           error: 'Veuillez saisir une adresse e-mail valide pour le destinataire.',
         });
       }
 
-      // Resolve authenticated email from Supabase Bearer token when present
-      let resolvedSenderEmail = String(senderEmail || '').trim().toLowerCase();
-      const bearer = String(req.headers.authorization || '');
-      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
-      if (token) {
-        try {
-          const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-          const key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
-          if (url && key) {
-            const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-            const { data } = await client.auth.getUser(token);
-            if (data?.user?.email) {
-              resolvedSenderEmail = data.user.email.toLowerCase();
-            }
-          }
-        } catch {
-          // fallback to senderEmail checked against ticket owner in db.transferTicket
-        }
+      if (!(await isDeliverableEmailAddress(cleanRecipientIdentifier))) {
+        return res.status(400).json({
+          success: false,
+          error: 'Adresse e-mail invalide ou domaine sans serveur de réception vérifiable.',
+        });
       }
 
       const result = db.transferTicket({
         ticketId: String(ticketId),
         senderEmail: resolvedSenderEmail,
         recipientName: String(recipientName),
-        recipientEmail: String(recipientEmail),
+        recipientEmail: cleanRecipientIdentifier,
         recipientPhone: recipientPhone ? String(recipientPhone) : undefined,
       });
 
@@ -2506,22 +2663,37 @@ async function startServer() {
         return res.status(400).json(result);
       }
 
+      let recipientEmailResult: any = null;
       if (result.newTicket) {
-        void sendTicketTransferEmail({
-          to: String(recipientEmail),
+        recipientEmailResult = await sendTicketTransferEmail({
+          to: cleanRecipientIdentifier,
           recipientName: String(recipientName),
-          senderName: resolvedSenderEmail || 'Un membre LUMARÉEL',
+          senderName: resolvedSenderEmail || 'Un membre LUMAREEL',
           eventTitle: result.newTicket.eventTitle,
           eventDate: result.newTicket.eventDate,
           eventVenue: result.newTicket.eventVenue,
           categoryName: result.newTicket.categoryName,
           serialNumber: result.newTicket.serialNumber,
           ticketToken: result.newTicket.token,
+          db: sbAdmin,
         });
+        if (resolvedSenderEmail && resolvedSenderEmail !== cleanRecipientIdentifier) {
+          await sendTicketTransferSenderNoticeEmail({
+            to: resolvedSenderEmail,
+            senderName: resolvedSenderEmail,
+            recipientName: String(recipientName),
+            recipientEmail: cleanRecipientIdentifier,
+            eventTitle: result.newTicket.eventTitle,
+            serialNumber: result.newTicket.serialNumber,
+            db: sbAdmin,
+          });
+        }
       }
 
       return res.json({
         success: true,
+        emailSent: Boolean(recipientEmailResult?.sent),
+        emailWarning: recipientEmailResult?.sent ? undefined : recipientEmailResult?.reason,
         transferToken: result.transferToken,
         ticket: result.newTicket,
         revokedTicketId: result.revokedTicketId,
@@ -2531,14 +2703,344 @@ async function startServer() {
     }
   });
 
-  // Customer Space
-  app.get('/api/customer/orders', (req: Request, res: Response) => {
+  // Real resend of an active transferred ticket email via Resend
+  app.post('/api/tickets/resend-transfer', async (req: Request, res: Response) => {
     try {
-      const email = req.query.email as string;
-      if (!email) {
-        return res.status(400).json({ success: false, error: 'Email requis pour afficher vos billets.' });
+      const ticketId = String(req.body?.ticketId || '').trim();
+      if (!ticketId) {
+        return res.status(400).json({ success: false, error: 'Identifiant de billet requis.' });
       }
-      const orders = db.getOrdersForCustomer(email);
+      const { url: sbUrl, anonKey: sbAnonKey, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      if (!sbUrl || !sbServiceKey) {
+        return res.status(503).json({ success: false, error: 'Base Supabase serveur indisponible.' });
+      }
+      const bearer = String(req.headers.authorization || '');
+      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
+      let callerEmail = '';
+      if (token) {
+        const pub = createClient(sbUrl, sbAnonKey || sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data } = await pub.auth.getUser(token);
+        callerEmail = String(data?.user?.email || '').trim().toLowerCase();
+      }
+      if (!callerEmail) {
+        return res.status(401).json({ success: false, error: 'Authentification requise.' });
+      }
+      const sbAdmin = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: ticket, error } = await sbAdmin.from('tickets').select('*').eq('id', ticketId).maybeSingle();
+      if (error) throw error;
+      if (!ticket || ticket.status !== 'valid' || !String(ticket.serial_number || '').includes('-TRF-')) {
+        return res.status(409).json({ success: false, error: 'Seul un billet transféré actif peut recevoir un nouvel e-mail.' });
+      }
+      const { data: parentOrder } = await sbAdmin.from('orders').select('customer_email').eq('id', ticket.order_id).maybeSingle();
+      const isAllowed =
+        String(ticket.holder_email || '').trim().toLowerCase() === callerEmail ||
+        String(parentOrder?.customer_email || '').trim().toLowerCase() === callerEmail;
+      if (!isAllowed) {
+        return res.status(403).json({ success: false, error: 'Accès non autorisé à ce billet.' });
+      }
+      const result = await sendTicketTransferEmail({
+        to: ticket.holder_email,
+        recipientName: ticket.holder_name || ticket.holder_email,
+        senderName: 'LUMAREEL CO.',
+        eventTitle: ticket.event_title,
+        eventDate: ticket.event_date,
+        eventVenue: ticket.event_venue,
+        categoryName: ticket.category_name,
+        serialNumber: ticket.serial_number,
+        ticketToken: ticket.token,
+        db: sbAdmin,
+      });
+      return res.status(result.sent ? 200 : 502).json({
+        success: result.sent,
+        emailSent: result.sent,
+        error: result.sent ? undefined : (result.reason || 'Le renvoi du billet a échoué.'),
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message || 'Impossible de renvoyer le billet.' });
+    }
+  });
+
+  // Real Resend Inbound Email Webhook (/api/webhooks/resend)
+  app.post('/api/webhooks/resend', async (req: Request, res: Response) => {
+    try {
+      const secret = (process.env.RESEND_WEBHOOK_SECRET || '').trim();
+      const svixId = String(req.headers['svix-id'] || '');
+      const svixTimestamp = String(req.headers['svix-timestamp'] || '');
+      const svixSignatures = String(req.headers['svix-signature'] || '');
+      const rawBody = (req as any).rawBody || JSON.stringify(req.body || {});
+
+      if (!secret || !svixId || !svixTimestamp || !svixSignatures) {
+        return res.status(401).json({ success: false, error: 'Signature Resend invalide.' });
+      }
+      const tsNum = Number(svixTimestamp);
+      if (!Number.isFinite(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > 300) {
+        return res.status(401).json({ success: false, error: 'Horodatage Resend expiré.' });
+      }
+      const encodedSecret = secret.startsWith('whsec_') ? secret.slice(6) : secret;
+      const key = Buffer.from(encodedSecret, 'base64');
+      const expected = crypto.createHmac('sha256', key).update(`${svixId}.${svixTimestamp}.${rawBody}`, 'utf8').digest();
+      const verified = svixSignatures.split(' ').some((entry) => {
+        const [version, value] = entry.split(',', 2);
+        if (version !== 'v1' || !value) return false;
+        try {
+          const buf = Buffer.from(value, 'base64');
+          return buf.length === expected.length && crypto.timingSafeEqual(expected, buf);
+        } catch {
+          return false;
+        }
+      });
+      if (!verified) {
+        return res.status(401).json({ success: false, error: 'Signature Resend invalide.' });
+      }
+
+      const event = req.body || {};
+      if (event?.type !== 'email.received') {
+        return res.status(200).json({ received: true, ignored: true, type: event?.type || 'unknown' });
+      }
+
+      const emailId = String(event?.data?.email_id || '').trim();
+      const apiKey = (process.env.RESEND_API_KEY || '').trim();
+      const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      if (!emailId || !apiKey || !sbUrl || !sbServiceKey) {
+        return res.status(503).json({ success: false, error: 'Service de réception Resend/Supabase non configuré.' });
+      }
+
+      const response = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}`, {
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+      });
+      const responseText = await response.text();
+      let received: any = {};
+      try { received = responseText ? JSON.parse(responseText) : {}; } catch { received = {}; }
+      if (!response.ok) {
+        return res.status(502).json({ success: false, error: 'Impossible de récupérer le message reçu auprès de Resend.' });
+      }
+
+      const message = received?.data || received;
+      const metadata = event.data || {};
+      const toStrArray = (v: unknown) =>
+        (Array.isArray(v) ? v : v ? [v] : []).map((item) => normalizeLumareelBrand(String(item))).filter(Boolean);
+
+      const sbAdmin = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { error } = await sbAdmin.from('inbound_emails').upsert({
+        provider_event_id: svixId,
+        provider_email_id: emailId,
+        sender: normalizeLumareelBrand(String(message?.from || metadata?.from || '')),
+        recipients: toStrArray(message?.to || metadata?.to),
+        cc: toStrArray(message?.cc || metadata?.cc),
+        bcc: toStrArray(message?.bcc || metadata?.bcc),
+        subject: normalizeLumareelBrand(String(message?.subject || metadata?.subject || '')),
+        text_body: typeof message?.text === 'string' ? normalizeLumareelBrand(message.text) : null,
+        html_body: typeof message?.html === 'string' ? normalizeLumareelBrand(message.html) : null,
+        message_id: message?.message_id || metadata?.message_id || null,
+        attachments: Array.isArray(message?.attachments) ? message.attachments : (Array.isArray(metadata?.attachments) ? metadata.attachments : []),
+        raw_metadata: metadata,
+        received_at: message?.created_at || event?.created_at || new Date().toISOString(),
+      }, { onConflict: 'provider_event_id', ignoreDuplicates: true });
+
+      if (error) {
+        return res.status(500).json({ success: false, error: 'Enregistrement du message entrant impossible.' });
+      }
+      return res.status(200).json({ received: true, stored: true });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Erreur lors du traitement du message entrant.' });
+    }
+  });
+
+  // Real Admin Inbound Emails Reader (/api/admin/inbound-emails)
+  app.get('/api/admin/inbound-emails', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+    if (!sbUrl || !sbServiceKey) {
+      return res.status(503).json({ success: false, error: 'Connexion serveur à Supabase indisponible.' });
+    }
+    try {
+      const sbAdmin = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const requestedId = typeof req.query.id === 'string' ? req.query.id.trim() : '';
+      const sanitizeRow = (item: Record<string, any>) => ({
+        ...item,
+        ...(typeof item.sender === 'string' ? { sender: normalizeLumareelBrand(item.sender) } : {}),
+        ...(typeof item.subject === 'string' ? { subject: normalizeLumareelBrand(item.subject) } : {}),
+        ...(typeof item.text_body === 'string' ? { text_body: normalizeLumareelBrand(item.text_body) } : {}),
+        ...(typeof item.html_body === 'string' ? { html_body: normalizeLumareelBrand(item.html_body) } : {}),
+        ...(Array.isArray(item.recipients) ? { recipients: item.recipients.map((v: any) => normalizeLumareelBrand(String(v))) } : {}),
+      });
+
+      if (requestedId) {
+        const { data, error } = await sbAdmin
+          .from('inbound_emails')
+          .select('id,sender,recipients,cc,bcc,subject,text_body,html_body,attachments,message_id,received_at')
+          .eq('id', requestedId)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return res.status(404).json({ success: false, error: 'Message introuvable.' });
+        return res.json({ success: true, email: sanitizeRow(data) });
+      }
+
+      const { data, error } = await sbAdmin
+        .from('inbound_emails')
+        .select('id,sender,recipients,subject,received_at')
+        .order('received_at', { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return res.json({ success: true, emails: (data || []).map((row: any) => sanitizeRow(row)) });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Impossible de charger la boîte de réception.' });
+    }
+  });
+
+  // Customer Space (Real Supabase + strict transfer ownership filtering)
+  app.get('/api/customer/orders', async (req: Request, res: Response) => {
+    try {
+      const { url: sbUrl, anonKey: sbAnonKey, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      const bearer = String(req.headers.authorization || '');
+      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
+
+      let authUserId = '';
+      let authEmail = String(req.query.email || '').trim().toLowerCase();
+
+      if (token && sbUrl && (sbAnonKey || sbServiceKey)) {
+        try {
+          const client = createClient(sbUrl, sbAnonKey || sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data } = await client.auth.getUser(token);
+          if (data?.user?.email) {
+            authUserId = String(data.user.id || '');
+            authEmail = data.user.email.trim().toLowerCase();
+          }
+        } catch {
+          // fallback below
+        }
+      }
+
+      if (!authEmail) {
+        return res.status(401).json({ success: false, error: 'Authentification requise pour afficher vos billets.', orders: [] });
+      }
+
+      if (sbUrl && sbServiceKey && authUserId) {
+        const sbAdmin = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: ordersData } = await sbAdmin
+          .from('orders')
+          .select('*')
+          .eq('customer_id', authUserId)
+          .eq('payment_status', 'completed')
+          .order('created_at', { ascending: false });
+
+        const safeOrders = ordersData || [];
+        const orderIds = safeOrders.map((o: any) => o.id);
+        const { data: ticketsData } = orderIds.length
+          ? await sbAdmin.from('tickets').select('*').in('order_id', orderIds)
+          : { data: [] as any[] };
+
+        const ownedTicketsData = (ticketsData || []).filter((ticket: any) => {
+          const holderEmail = String(ticket.holder_email || '').trim().toLowerCase();
+          return !holderEmail || holderEmail === authEmail;
+        });
+
+        const { data: heldTicketsData } = await sbAdmin
+          .from('tickets')
+          .select('*')
+          .eq('holder_email', authEmail)
+          .in('status', ['valid', 'used']);
+
+        const orders = safeOrders.map((row: any) => ({
+          id: row.id,
+          reference: row.reference,
+          customerId: row.customer_id,
+          customerName: row.customer_name,
+          customerEmail: row.customer_email,
+          customerPhone: row.customer_phone,
+          eventId: row.event_id,
+          eventTitle: row.event_title,
+          eventDate: row.event_date,
+          eventVenue: row.event_venue,
+          categoryId: row.category_id,
+          categoryName: row.category_name,
+          quantity: row.quantity,
+          unitPrice: Number(row.unit_price),
+          totalAmount: Number(row.total_amount),
+          currency: row.currency || 'FCFA',
+          paymentStatus: row.payment_status,
+          paymentProvider: row.payment_provider,
+          paymentRef: row.payment_ref,
+          createdAt: row.created_at,
+          paidAt: row.paid_at,
+          tickets: ownedTicketsData
+            .filter((ticket: any) => ticket.order_id === row.id)
+            .map((ticket: any) => ({
+              id: ticket.id,
+              orderId: ticket.order_id,
+              orderRef: ticket.order_ref,
+              eventId: ticket.event_id,
+              eventTitle: ticket.event_title,
+              eventDate: ticket.event_date,
+              eventTime: ticket.event_time,
+              eventVenue: ticket.event_venue,
+              categoryId: ticket.category_id,
+              categoryName: ticket.category_name,
+              serialNumber: ticket.serial_number,
+              token: ticket.token,
+              holderName: ticket.holder_name,
+              holderEmail: ticket.holder_email,
+              status: ticket.status,
+              issuedAt: ticket.issued_at,
+            })),
+        }));
+
+        const ownedTicketIds = new Set(ownedTicketsData.map((ticket: any) => ticket.id));
+        const incomingTransferOrders = (heldTicketsData || [])
+          .filter((ticket: any) => !ownedTicketIds.has(ticket.id))
+          .map((ticket: any) => ({
+            id: `transfer_${ticket.id}`,
+            reference: ticket.order_ref || ticket.serial_number,
+            customerId: authUserId,
+            customerName: ticket.holder_name || authEmail,
+            customerEmail: authEmail,
+            customerPhone: '',
+            eventId: ticket.event_id,
+            eventTitle: ticket.event_title,
+            eventDate: ticket.event_date,
+            eventVenue: ticket.event_venue,
+            categoryId: ticket.category_id,
+            categoryName: ticket.category_name,
+            quantity: 1,
+            unitPrice: 0,
+            totalAmount: 0,
+            currency: 'FCFA',
+            paymentStatus: 'completed',
+            paymentProvider: 'transfer',
+            paymentRef: ticket.order_ref || ticket.serial_number,
+            createdAt: ticket.issued_at,
+            paidAt: ticket.issued_at,
+            tickets: [{
+              id: ticket.id,
+              orderId: ticket.order_id,
+              orderRef: ticket.order_ref,
+              eventId: ticket.event_id,
+              eventTitle: ticket.event_title,
+              eventDate: ticket.event_date,
+              eventTime: ticket.event_time,
+              eventVenue: ticket.event_venue,
+              categoryId: ticket.category_id,
+              categoryName: ticket.category_name,
+              serialNumber: ticket.serial_number,
+              token: ticket.token,
+              holderName: ticket.holder_name,
+              holderEmail: ticket.holder_email,
+              status: ticket.status,
+              issuedAt: ticket.issued_at,
+            }],
+          }));
+
+        return res.json({ success: true, orders: [...incomingTransferOrders, ...orders] });
+      }
+
+      const orders = db.getOrdersForCustomer(authEmail).map((ord) => ({
+        ...ord,
+        tickets: (ord.tickets || []).filter((t) => {
+          const holderEmail = String(t.holderEmail || '').trim().toLowerCase();
+          return !holderEmail || holderEmail === authEmail;
+        }),
+      }));
       res.json({ success: true, orders });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
@@ -2581,7 +3083,7 @@ async function startServer() {
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>Billet Électronique — LUMARÉEL CO. — ${ticket.serialNumber}</title>
+  <title>Billet Électronique — LUMAREEL CO. — ${ticket.serialNumber}</title>
   <style>
     body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #ffffff; color: #111; margin: 0; padding: 40px; }
     .ticket-card { max-width: 650px; margin: 0 auto; border: 2px solid #111; padding: 32px; background: #fff; }
@@ -2607,7 +3109,7 @@ async function startServer() {
   <div class="ticket-card">
     <div class="header">
       <div>
-        <div class="brand">LUMARÉEL CO.</div>
+        <div class="brand">LUMAREEL CO.</div>
         <div style="font-size: 10px; letter-spacing: 2px; color: #888; margin-top: 4px;">PRODUCTION &amp; BILLETTERIE OFFICIELLE</div>
       </div>
       <div class="serial">${ticket.serialNumber}</div>
@@ -2649,7 +3151,7 @@ async function startServer() {
     </div>
 
     <div class="footer">
-      LUMARÉEL CO. · ORDRE RÉFÉRENCE : ${ticket.orderRef} · EMIS LE : ${new Date(ticket.issuedAt).toLocaleDateString('fr-FR')}
+      LUMAREEL CO. · ORDRE RÉFÉRENCE : ${ticket.orderRef} · EMIS LE : ${new Date(ticket.issuedAt).toLocaleDateString('fr-FR')}
     </div>
   </div>
 </body>
@@ -2720,7 +3222,7 @@ async function startServer() {
         return res.status(404).json({
           valid: false,
           error: 'Billet introuvable ou signature invalide',
-          message: 'Le billet scanné ne figure pas dans le registre cryptographique LUMARÉEL.',
+          message: 'Le billet scanné ne figure pas dans le registre cryptographique LUMAREEL.',
         });
       }
 
@@ -2752,7 +3254,7 @@ async function startServer() {
       (ticket as any).isUsed = true;
       (ticket as any).scannedAt = scanTimestamp;
       ticket.checkedInAt = scanTimestamp;
-      ticket.checkedInBy = req.body.gateAgentId || 'Vigile LUMARÉEL CO.';
+      ticket.checkedInBy = req.body.gateAgentId || 'Vigile LUMAREEL CO.';
       db.persistTickets(); // Sauvegarde du scan
 
       return res.status(200).json({
@@ -2815,7 +3317,7 @@ async function startServer() {
         return res.status(404).json({ success: false, error: 'Concert introuvable.' });
       }
 
-      const createdBy = req.body.createdBy || 'Direction LUMARÉEL CO.';
+      const createdBy = req.body.createdBy || 'Direction LUMAREEL CO.';
       const durationHours = Number(req.body.durationHours) || 24;
       const scannerToken = db.createScannerToken(event.id, createdBy, durationHours);
 
@@ -2884,7 +3386,7 @@ async function startServer() {
   });
 
   // ============================================================================
-  // LUMARÉEL CARD — SYSTÈME DE MEMBERSHIP & CONTRÔLE D'ACCÈS HYBRIDE
+  // LUMAREEL CARD — SYSTÈME DE MEMBERSHIP & CONTRÔLE D'ACCÈS HYBRIDE
   // ============================================================================
 
   // 1. Éditions et Formules
@@ -2992,7 +3494,7 @@ async function startServer() {
           cardId: issued.card.id,
           amount: 5000,
           paymentMethod: 'welcome_gift',
-          operatorName: 'LUMARÉEL Conciergerie',
+          operatorName: 'LUMAREEL Conciergerie',
           location: 'Admission Founders Edition',
         });
       } catch (e) {
@@ -3017,7 +3519,7 @@ async function startServer() {
 
       return res.json({
         success: true,
-        message: 'Félicitations ! Votre demande d’admission a été approuvée et votre LUMARÉEL CARD est activée.',
+        message: 'Félicitations ! Votre demande d’admission a été approuvée et votre LUMAREEL CARD est activée.',
         card: issued.card,
         physicalOrder: issued.physicalOrder,
         qrDataUrl,
@@ -3298,7 +3800,7 @@ async function startServer() {
         cardId: req.params.id,
         reason: reason || 'lost',
         notes,
-        operatorId: 'Administration Club Privé LUMARÉEL',
+        operatorId: 'Administration Club Privé LUMAREEL',
       });
       return res.json({ success: true, card, message: 'Carte mise en opposition avec succès.' });
     } catch (e: any) {
@@ -3315,7 +3817,7 @@ async function startServer() {
         cardId: req.params.id,
         newChipUid,
         reason: reason || 'Remplacement de carte',
-        operatorId: 'Atelier Encodage LUMARÉEL',
+        operatorId: 'Atelier Encodage LUMAREEL',
       });
       return res.json({ success: true, ...result, message: 'Nouvelle puce associée et scellée avec succès.' });
     } catch (e: any) {
@@ -3343,7 +3845,7 @@ async function startServer() {
         amount: Number(amount),
         paymentMethod: paymentMethod || 'Carte Bancaire / Espèces',
         location: location || 'Caisse Conciergerie Club Privé',
-        operatorName: 'Conciergerie LUMARÉEL',
+        operatorName: 'Conciergerie LUMAREEL',
       });
       return res.json({ success: true, ...result, message: 'Portefeuille rechargé avec succès.' });
     } catch (e: any) {
@@ -3390,7 +3892,7 @@ async function startServer() {
     }
   });
 
-  // 8. ATELIER D'IMPRESSION & ENCODAGE PHYSIQUE (LUMARÉEL WORKSHOP)
+  // 8. ATELIER D'IMPRESSION & ENCODAGE PHYSIQUE (LUMAREEL WORKSHOP)
   app.get('/api/membership/workshop/overview', async (req: Request, res: Response) => {
     if(!await requireMemberAdmin(req,res,['super_admin','box_office']))return;
     try {
@@ -3609,7 +4111,7 @@ async function startServer() {
   });
 
   // =========================================================================
-  // LUMARÉEL WALLET UNIFIÉ & INVITATIONS PRIVÉES
+  // LUMAREEL WALLET UNIFIÉ & INVITATIONS PRIVÉES
   // =========================================================================
 
   app.get('/api/wallet/overview', async (req: Request, res: Response) => {
@@ -3673,7 +4175,7 @@ async function startServer() {
     }
   });
 
-  // LUMARÉEL ACCESS CONTROL : UNIFIED PORTAL SCANNER (Tickets, Membership & Invitations)
+  // LUMAREEL ACCESS CONTROL : UNIFIED PORTAL SCANNER (Tickets, Membership & Invitations)
   app.post('/api/access/scan', (req: Request, res: Response) => {
     try {
       if (!requireGateScanner(req,res,String(req.body.eventId || ''))) return;
@@ -3724,10 +4226,139 @@ async function startServer() {
   app.get('/api/admin/orders', async (req: Request, res: Response) => {
     if(!await requireMemberAdmin(req,res,['super_admin','box_office']))return;
     try {
+      const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      if (sbUrl && sbServiceKey) {
+        const sb = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: ordersData, error } = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(1000);
+        if (!error && ordersData) {
+          const ids = ordersData.map((o: any) => o.id);
+          const { data: ticketsData } = ids.length ? await sb.from('tickets').select('*').in('order_id', ids) : { data: [] as any[] };
+          const mapped = ordersData.map((o: any) => ({
+            id: o.id,
+            reference: o.reference,
+            customerId: o.customer_id,
+            customerName: o.customer_name,
+            customerEmail: o.contact_email || o.customer_email,
+            customerPhone: o.customer_phone,
+            eventId: o.event_id,
+            eventTitle: o.event_title,
+            eventDate: o.event_date,
+            eventVenue: o.event_venue,
+            categoryId: o.category_id,
+            categoryName: o.category_name,
+            quantity: Number(o.quantity || 1),
+            unitPrice: Number(o.unit_price || 0),
+            totalAmount: Number(o.total_amount || 0),
+            currency: o.currency || 'FCFA',
+            paymentStatus: o.payment_status,
+            paymentProvider: o.payment_provider,
+            paymentRef: o.payment_ref,
+            createdAt: o.created_at,
+            paidAt: o.paid_at,
+            tickets: (ticketsData || [])
+              .filter((t: any) => t.order_id === o.id)
+              .map((t: any) => ({
+                id: t.id,
+                orderId: t.order_id,
+                orderRef: t.order_ref,
+                eventId: t.event_id,
+                eventTitle: t.event_title,
+                eventDate: t.event_date,
+                eventTime: t.event_time,
+                eventVenue: t.event_venue,
+                categoryId: t.category_id,
+                categoryName: t.category_name,
+                serialNumber: t.serial_number,
+                token: t.token,
+                holderName: t.holder_name,
+                holderEmail: t.holder_email,
+                status: t.status,
+                issuedAt: t.issued_at,
+              })),
+          }));
+          return res.json({ success: true, orders: mapped });
+        }
+      }
       const orders = db.getAllOrders();
       res.json({ success: true, orders });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.delete('/api/admin/orders', async (req: Request, res: Response) => {
+    if (!await requireMemberAdmin(req, res, ['super_admin'])) return;
+    try {
+      const orderId = String(req.body?.orderId || req.query?.orderId || '').trim();
+      const modeRaw = String(req.body?.mode || req.query?.mode || (orderId ? 'single' : 'test')).trim().toLowerCase();
+      const mode: 'test' | 'all' | 'single' = modeRaw === 'all' ? 'all' : modeRaw === 'single' ? 'single' : 'test';
+
+      let deletedOrders = 0;
+      let deletedTickets = 0;
+
+      const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      if (sbUrl && sbServiceKey) {
+        const sb = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: allOrders } = await sb.from('orders').select('*').limit(1000);
+        const isTestOrder = (o: any) => {
+          const hay = `${o.reference || ''} ${o.customer_name || ''} ${o.customer_email || ''} ${o.contact_email || ''} ${o.payment_provider || ''} ${o.payment_ref || ''}`.toLowerCase();
+          return (
+            o.payment_status === 'pending' ||
+            Number(o.total_amount || 0) <= 0 ||
+            /\b(test|demo|démo|fake|tesla|preview|sim|exemple|example|sandbox)\b/.test(hay) ||
+            String(o.customer_email || '').toLowerCase().endsWith('@membres.lumareel.co')
+          );
+        };
+        const targetOrders = (allOrders || []).filter((o: any) => {
+          if (orderId) return o.id === orderId || o.reference === orderId;
+          if (mode === 'all') return true;
+          return isTestOrder(o);
+        });
+        const targetIds = targetOrders.map((o: any) => o.id);
+        if (targetIds.length > 0) {
+          const { data: delTkt } = await sb.from('tickets').delete().in('order_id', targetIds).select('id');
+          deletedTickets += (delTkt || []).length;
+          await sb.from('ticket_delivery_log').delete().in('order_id', targetIds);
+          await sb.from('orders').delete().in('id', targetIds);
+          deletedOrders += targetIds.length;
+        }
+        if (mode === 'test' || mode === 'all') {
+          const { data: allTickets } = await sb.from('tickets').select('id, serial_number, holder_name, holder_email, order_ref').limit(1000);
+          const orphanIds = (allTickets || [])
+            .filter((t: any) => {
+              if (mode === 'all') return true;
+              const hay = `${t.serial_number || ''} ${t.holder_name || ''} ${t.holder_email || ''} ${t.order_ref || ''}`.toLowerCase();
+              return /\b(test|demo|démo|fake|tesla|preview|sim|exemple|example|sandbox)\b/.test(hay) ||
+                String(t.holder_email || '').toLowerCase().endsWith('@membres.lumareel.co');
+            })
+            .map((t: any) => t.id);
+          if (orphanIds.length > 0) {
+            const { data: delOrphans } = await sb.from('tickets').delete().in('id', orphanIds).select('id');
+            deletedTickets += (delOrphans || []).length;
+          }
+        }
+      }
+
+      const localResult = db.deleteOrders({
+        orderId: orderId || undefined,
+        mode: mode === 'all' ? 'all' : 'test',
+      });
+      if (deletedOrders === 0 && deletedTickets === 0) {
+        deletedOrders = localResult.deletedOrders;
+        deletedTickets = localResult.deletedTickets;
+      }
+
+      return res.json({
+        success: true,
+        deletedOrders,
+        deletedTickets,
+        message:
+          deletedOrders > 0 || deletedTickets > 0
+            ? `${deletedOrders} commande(s) et ${deletedTickets} billet(s) supprimé(s).`
+            : 'Aucun billet ou commande de test détecté.',
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message || 'Impossible de supprimer les commandes.' });
     }
   });
 
@@ -3741,6 +4372,12 @@ async function startServer() {
     }
   });
 
+  const sanitizeBrandText = (value: string) =>
+    String(value || '')
+      .replace(/LUMAR[ÉÈÊË]EL/g, 'LUMAREEL')
+      .replace(/Lumar[éèêë]el/g, 'Lumareel')
+      .replace(/lumar[éèêë]el/g, 'lumareel');
+
   // Paramètres publics non sensibles pour synchronisation temps réel Administration -> App Publique
   app.get('/api/settings/public', (_req: Request, res: Response) => {
     try {
@@ -3748,8 +4385,8 @@ async function startServer() {
       res.json({
         success: true,
         settings: {
-          platformName: settings.platformName || 'LUMARÉEL',
-          tagline: settings.tagline || 'CO.',
+          platformName: sanitizeBrandText(settings.platformName || 'LUMAREEL'),
+          tagline: sanitizeBrandText(settings.tagline || 'CO.'),
           logoMonogram: settings.logoMonogram || 'LR',
           logoUrl: settings.logoUrl || '',
           currency: settings.currency || 'FCFA',
@@ -3767,7 +4404,14 @@ async function startServer() {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
       const settings = db.getSettings();
-      res.json({ success: true, settings });
+      res.json({
+        success: true,
+        settings: {
+          ...settings,
+          platformName: sanitizeBrandText(settings.platformName || 'LUMAREEL'),
+          tagline: sanitizeBrandText(settings.tagline || 'CO.'),
+        },
+      });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }
@@ -3776,7 +4420,14 @@ async function startServer() {
   app.put('/api/admin/settings', async (req: Request, res: Response) => {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
-      const updated = db.updateSettings(req.body);
+      const payload = { ...(req.body || {}) };
+      if (typeof payload.platformName === 'string') {
+        payload.platformName = sanitizeBrandText(payload.platformName);
+      }
+      if (typeof payload.tagline === 'string') {
+        payload.tagline = sanitizeBrandText(payload.tagline);
+      }
+      const updated = db.updateSettings(payload);
       await syncSettingsToSupabase(updated);
       res.json({ success: true, settings: updated });
     } catch (error: any) {
@@ -3836,7 +4487,7 @@ async function startServer() {
 
       // Configuration environnement Git
       execSync('git config --global --add safe.directory /app/applet', { encoding: 'utf-8' });
-      execSync('git config user.name "Dylan B. (LUMARÉEL CO.)"', { encoding: 'utf-8' });
+      execSync('git config user.name "Dylan B. (LUMAREEL CO.)"', { encoding: 'utf-8' });
       execSync('git config user.email "bienaodylan428@gmail.com"', { encoding: 'utf-8' });
 
       // Stage des fichiers modifiés
@@ -3844,7 +4495,7 @@ async function startServer() {
 
       let commitOutput = '';
       try {
-        const msg = (commitMessage || 'Mise à jour LUMARÉEL CO. : billetterie officielle et assets').replace(/"/g, '\\"');
+        const msg = (commitMessage || 'Mise à jour LUMAREEL CO. : billetterie officielle et assets').replace(/"/g, '\\"');
         commitOutput = execSync(`git commit -m "${msg}"`, { encoding: 'utf-8' });
       } catch (commitErr: any) {
         commitOutput = commitErr.stdout || 'Arbre de travail déjà à jour.';
@@ -3882,7 +4533,7 @@ async function startServer() {
   });
 
   // ============================================================================
-  // LUMARÉEL UNIFIED ECOSYSTEM ROUTES (CMS, MEDIA LIBRARY, SOUVENIRS, LOYALTY,
+  // LUMAREEL UNIFIED ECOSYSTEM ROUTES (CMS, MEDIA LIBRARY, SOUVENIRS, LOYALTY,
   // REFERRALS, MEMBER HUB, NOTIFICATIONS & AUDIT LOG)
   // ============================================================================
   const resolveVerifiedMember = async (req: Request): Promise<{ id?: string; email: string; name?: string } | null> => {
@@ -3890,7 +4541,7 @@ async function startServer() {
     const token = bearer.startsWith('Bearer ') ? bearer.slice(7).trim() : '';
     if (!token) return null;
 
-    // 1. Signed LUMARÉEL local session token
+    // 1. Signed LUMAREEL local session token
     const localPayload = verifyLocalAuthToken(token);
     if (localPayload) {
       const localUser = db.getUserByEmail(localPayload.email) || db.getUserById(localPayload.sub);
@@ -3992,7 +4643,7 @@ async function startServer() {
         .slice(0, 12);
       const isVideo = (req.file.mimetype || '').startsWith('video/');
       const item = ecosystemService.registerMedia(admin.user.email || 'admin@lumareel.com', {
-        title: String(req.body?.title || req.file.originalname || 'Média LUMARÉEL').trim().slice(0, 120),
+        title: String(req.body?.title || req.file.originalname || 'Média LUMAREEL').trim().slice(0, 120),
         altText: String(req.body?.altText || req.body?.title || '').trim().slice(0, 200),
         fileUrl: `/uploads/${req.file.filename}`,
         mimeType: req.file.mimetype || 'image/jpeg',
@@ -4336,7 +4987,7 @@ async function startServer() {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Connexion — LUMARÉEL</title>
+  <title>Connexion — LUMAREEL</title>
   <style>
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; text-align: center; padding: 24px; }
     .box { max-width: 340px; }
@@ -4346,7 +4997,7 @@ async function startServer() {
 </head>
 <body>
   <div class="box">
-    <div class="title">LUMARÉEL</div>
+    <div class="title">LUMAREEL</div>
     <div class="sub" id="status">Finalisation de la connexion en cours…</div>
   </div>
   <script>
@@ -4371,7 +5022,7 @@ async function startServer() {
         window.location.replace(target);
       } catch (err) {
         var el = document.getElementById('status');
-        if (el) el.textContent = 'Vous pouvez fermer cette fenêtre et revenir à LUMARÉEL.';
+        if (el) el.textContent = 'Vous pouvez fermer cette fenêtre et revenir à LUMAREEL.';
       }
     })();
   </script>
@@ -4461,7 +5112,7 @@ export class ErrorOverlay {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[LUMARÉEL CO.] Server running on http://0.0.0.0:${PORT}`);
+    console.log(`[LUMAREEL CO.] Server running on http://0.0.0.0:${PORT}`);
   });
 }
 

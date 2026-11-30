@@ -70,13 +70,13 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 
 // Curated atmospheric imagery fallbacks (high-definition SVG silhouettes and panoramic textures with zero broken links)
 export const DEFAULT_IMAGES = {
-  jeuneLionBanner: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="%23050505"/><stop offset="50%" stop-color="%23121212"/><stop offset="100%" stop-color="%23020202"/></linearGradient><radialGradient id="spot" cx="65%" cy="40%" r="50%"><stop offset="0%" stop-color="%23d4af37" stop-opacity="0.25"/><stop offset="60%" stop-color="%23ffffff" stop-opacity="0.05"/><stop offset="100%" stop-color="%23000000" stop-opacity="0"/></radialGradient></defs><rect width="1280" height="720" fill="url(%23bg)"/><circle cx="850" cy="360" r="420" fill="url(%23spot)"/><path d="M720,720 L820,380 L960,340 L1060,720 Z" fill="%23141414" opacity="0.8"/><text x="100" y="240" font-family="sans-serif" font-size="14" letter-spacing="6" fill="%23d4af37">PRODUIT PAR LUMARÉEL CO. · ABIDJAN</text><text x="100" y="340" font-family="sans-serif" font-weight="900" font-size="76" letter-spacing="-3" fill="%23ffffff">JEUNE LION</text><text x="100" y="400" font-family="sans-serif" font-weight="600" font-size="28" letter-spacing="4" fill="%23cccccc">LA GRANDE MESSE SCÉNIQUE</text><text x="100" y="470" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23888888">19 DÉC. 2026 · PALAIS DES CONGRÈS · SOFITEL IVOIRE</text></svg>',
-  jeuneLionPoster: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850"><rect width="600" height="850" fill="%23050505"/><rect x="20" y="20" width="560" height="810" fill="none" stroke="%23222" stroke-width="1"/><text x="40" y="80" font-family="sans-serif" font-size="11" letter-spacing="4" fill="%23d4af37">LUMARÉEL CO. PRÉSENTE</text><text x="40" y="160" font-family="sans-serif" font-weight="900" font-size="52" letter-spacing="-2" fill="%23ffffff">JEUNE LION</text><text x="40" y="205" font-family="sans-serif" font-weight="600" font-size="18" letter-spacing="4" fill="%23aaa">EN CONCERT LIVE</text><line x1="40" y1="235" x2="560" y2="235" stroke="%23262626"/><rect x="40" y="270" width="520" height="360" fill="%230f0f0f"/><circle cx="300" cy="450" r="140" fill="%23d4af37" opacity="0.12"/><text x="300" y="460" font-family="sans-serif" font-weight="800" font-size="28" letter-spacing="6" fill="%23fff" text-anchor="middle">SOFITEL ABIDJAN</text><text x="40" y="700" font-family="sans-serif" font-weight="700" font-size="20" fill="%23fff">19 DÉCEMBRE 2026 · 20H30</text><text x="40" y="730" font-family="sans-serif" font-size="12" letter-spacing="2" fill="%23777">BILLETTERIE OFFICIELLE LUMARÉEL · JAUGE LIMITÉE</text></svg>',
-  nocturneBanner: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="nb" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="%23020202"/><stop offset="50%" stop-color="%230a0a0a"/><stop offset="100%" stop-color="%23050505"/></linearGradient></defs><rect width="1280" height="720" fill="url(%23nb)"/><path d="M500,0 L780,0 L1100,720 L300,720 Z" fill="%23ffffff" opacity="0.04"/><text x="100" y="240" font-family="sans-serif" font-size="14" letter-spacing="6" fill="%23888888">PRODUIT PAR LUMARÉEL CO. · CRÉATION ORIGINALE</text><text x="100" y="340" font-family="sans-serif" font-weight="900" font-size="72" letter-spacing="-3" fill="%23ffffff">NOCTURNE V</text><text x="100" y="400" font-family="sans-serif" font-weight="600" font-size="26" letter-spacing="4" fill="%23aaaaaa">ANOMALIE ACOUSTIQUE &amp; OMBRES</text><text x="100" y="470" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23666666">14 NOV. 2026 · PARC DES EXPOSITIONS · ABIDJAN</text></svg>',
-  nocturnePoster: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850"><rect width="600" height="850" fill="%23080808"/><rect x="20" y="20" width="560" height="810" fill="none" stroke="%23222" stroke-width="1"/><text x="40" y="80" font-family="sans-serif" font-size="11" letter-spacing="4" fill="%23888">LUMARÉEL CO. PRÉSENTE</text><text x="40" y="160" font-family="sans-serif" font-weight="900" font-size="50" letter-spacing="-2" fill="%23ffffff">NOCTURNE V</text><text x="40" y="205" font-family="sans-serif" font-weight="600" font-size="16" letter-spacing="4" fill="%23888">ANOMALIE ACOUSTIQUE</text><line x1="40" y1="235" x2="560" y2="235" stroke="%23222"/><rect x="40" y="270" width="520" height="360" fill="%23111"/><text x="300" y="460" font-family="sans-serif" font-weight="800" font-size="24" letter-spacing="6" fill="%23fff" text-anchor="middle">PARC DES EXPOSITIONS</text><text x="40" y="700" font-family="sans-serif" font-weight="700" font-size="20" fill="%23fff">14 NOVEMBRE 2026 · 20H30</text><text x="40" y="730" font-family="sans-serif" font-size="12" letter-spacing="2" fill="%23666">EXPÉRIENCE SPATIALISÉE 36 CANAUX · ACCÈS CONTRÔLÉ</text></svg>',
-  letoBanner: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="%23060606"/><circle cx="950" cy="360" r="380" fill="%23181818"/><text x="100" y="240" font-family="sans-serif" font-size="14" letter-spacing="6" fill="%23777">ORGANISATEUR PARTENAIRE · DOPE MUSIC HUB</text><text x="100" y="340" font-family="sans-serif" font-weight="900" font-size="80" letter-spacing="-3" fill="%23ffffff">LETO &amp; AMIS</text><text x="100" y="400" font-family="sans-serif" font-weight="600" font-size="26" letter-spacing="4" fill="%23bbb">LIVE EXPERIENCE · TRAP &amp; DRILL MONUMENT</text><text x="100" y="470" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23777">28 DÉC. 2026 · PALAIS DE LA CULTURE · SALLE ANOUMABO</text></svg>',
-  letoPoster: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850"><rect width="600" height="850" fill="%23080808"/><rect x="20" y="20" width="560" height="810" fill="none" stroke="%23222"/><text x="40" y="80" font-family="sans-serif" font-size="11" letter-spacing="4" fill="%23888">DOPE MUSIC HUB &amp; LUMARÉEL</text><text x="40" y="160" font-family="sans-serif" font-weight="900" font-size="54" letter-spacing="-2" fill="%23fff">LETO</text><text x="40" y="205" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23888">LIVE EXPERIENCE ABIDJAN</text><rect x="40" y="270" width="520" height="360" fill="%23121212"/><text x="300" y="460" font-family="sans-serif" font-weight="800" font-size="24" letter-spacing="6" fill="%23fff" text-anchor="middle">SALLE ANOUMABO</text><text x="40" y="700" font-family="sans-serif" font-weight="700" font-size="20" fill="%23fff">28 DÉCEMBRE 2026 · 21H00</text></svg>',
-  asnaBanner: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="%23040404"/><path d="M400,720 Q700,200 1100,720 Z" fill="%23151515"/><text x="100" y="240" font-family="sans-serif" font-size="14" letter-spacing="6" fill="%23888">ORGANISATEUR PARTENAIRE · COLLECTIF NYOKOBOP</text><text x="100" y="340" font-family="sans-serif" font-weight="900" font-size="76" letter-spacing="-3" fill="%23ffffff">ASNA</text><text x="100" y="400" font-family="sans-serif" font-weight="600" font-size="26" letter-spacing="4" fill="%23aaa">TRANSCENDANCE RYTHMIQUE · ÉLECTRO-AFRO</text><text x="100" y="470" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23777">05 DÉC. 2026 · INSTITUT FRANÇAIS · THÉÂTRE DE VERDURE</text></svg>',
+  jeuneLionBanner: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="%23050505"/><stop offset="50%" stop-color="%23121212"/><stop offset="100%" stop-color="%23020202"/></linearGradient><radialGradient id="spot" cx="65%" cy="40%" r="50%"><stop offset="0%" stop-color="%23d4af37" stop-opacity="0.25"/><stop offset="60%" stop-color="%23ffffff" stop-opacity="0.05"/><stop offset="100%" stop-color="%23000000" stop-opacity="0"/></radialGradient></defs><rect width="1280" height="720" fill="url(%23bg)"/><circle cx="850" cy="360" r="420" fill="url(%23spot)"/><path d="M720,720 L820,380 L960,340 L1060,720 Z" fill="%23141414" opacity="0.8"/><text x="100" y="240" font-family="sans-serif" font-size="14" letter-spacing="6" fill="%23d4af37">PRODUIT PAR LUMAREEL CO. · ABIDJAN</text><text x="100" y="340" font-family="sans-serif" font-weight="900" font-size="76" letter-spacing="-3" fill="%23ffffff">JEUNE LION</text><text x="100" y="400" font-family="sans-serif" font-weight="600" font-size="28" letter-spacing="4" fill="%23cccccc">LA GRANDE MESSE SCÉNIQUE</text><text x="100" y="470" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23888888">19 DÉC. 2026 · PALAIS DES CONGRÈS · SOFITEL IVOIRE</text></svg>',
+  jeuneLionPoster: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850"><rect width="600" height="850" fill="%23050505"/><rect x="20" y="20" width="560" height="810" fill="none" stroke="%23222" stroke-width="1"/><text x="40" y="80" font-family="sans-serif" font-size="11" letter-spacing="4" fill="%23d4af37">LUMAREEL CO. PRÉSENTE</text><text x="40" y="160" font-family="sans-serif" font-weight="900" font-size="52" letter-spacing="-2" fill="%23ffffff">JEUNE LION</text><text x="40" y="205" font-family="sans-serif" font-weight="600" font-size="18" letter-spacing="4" fill="%23aaa">EN CONCERT LIVE</text><line x1="40" y1="235" x2="560" y2="235" stroke="%23262626"/><rect x="40" y="270" width="520" height="360" fill="%230f0f0f"/><circle cx="300" cy="450" r="140" fill="%23d4af37" opacity="0.12"/><text x="300" y="460" font-family="sans-serif" font-weight="800" font-size="28" letter-spacing="6" fill="%23fff" text-anchor="middle">SOFITEL ABIDJAN</text><text x="40" y="700" font-family="sans-serif" font-weight="700" font-size="20" fill="%23fff">19 DÉCEMBRE 2026 · 20H30</text><text x="40" y="730" font-family="sans-serif" font-size="12" letter-spacing="2" fill="%23777">BILLETTERIE OFFICIELLE LUMAREEL · JAUGE LIMITÉE</text></svg>',
+  nocturneBanner: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="nb" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="%23020202"/><stop offset="50%" stop-color="%230a0a0a"/><stop offset="100%" stop-color="%23050505"/></linearGradient></defs><rect width="1280" height="720" fill="url(%23nb)"/><path d="M500,0 L780,0 L1100,720 L300,720 Z" fill="%23ffffff" opacity="0.04"/><text x="100" y="240" font-family="sans-serif" font-size="14" letter-spacing="6" fill="%23888888">PRODUIT PAR LUMAREEL CO. · CRÉATION ORIGINALE</text><text x="100" y="340" font-family="sans-serif" font-weight="900" font-size="72" letter-spacing="-3" fill="%23ffffff">NOCTURNE V</text><text x="100" y="400" font-family="sans-serif" font-weight="600" font-size="26" letter-spacing="4" fill="%23aaaaaa">ANOMALIE ACOUSTIQUE &amp; OMBRES</text><text x="100" y="470" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23666666">14 NOV. 2026 · PARC DES EXPOSITIONS · ABIDJAN</text></svg>',
+  nocturnePoster: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850"><rect width="600" height="850" fill="%23080808"/><rect x="20" y="20" width="560" height="810" fill="none" stroke="%23222" stroke-width="1"/><text x="40" y="80" font-family="sans-serif" font-size="11" letter-spacing="4" fill="%23888">LUMAREEL CO. PRÉSENTE</text><text x="40" y="160" font-family="sans-serif" font-weight="900" font-size="50" letter-spacing="-2" fill="%23ffffff">NOCTURNE V</text><text x="40" y="205" font-family="sans-serif" font-weight="600" font-size="16" letter-spacing="4" fill="%23888">ANOMALIE ACOUSTIQUE</text><line x1="40" y1="235" x2="560" y2="235" stroke="%23222"/><rect x="40" y="270" width="520" height="360" fill="%23111"/><text x="300" y="460" font-family="sans-serif" font-weight="800" font-size="24" letter-spacing="6" fill="%23fff" text-anchor="middle">PARC DES EXPOSITIONS</text><text x="40" y="700" font-family="sans-serif" font-weight="700" font-size="20" fill="%23fff">14 NOVEMBRE 2026 · 20H30</text><text x="40" y="730" font-family="sans-serif" font-size="12" letter-spacing="2" fill="%23666">EXPÉRIENCE SPATIALISÉE 36 CANAUX · ACCÈS CONTRÔLÉ</text></svg>',
+  letoBanner: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="%23060606"/><circle cx="950" cy="360" r="380" fill="%23181818"/><text x="100" y="240" font-family="sans-serif" font-size="14" letter-spacing="6" fill="%23777">ORGANISATEUR PARTENAIRE · DOPE MUSIC HUB</text><text x="100" y="340" font-family="sans-serif" font-weight="900" font-size="80" letter-spacing="-3" fill="%23ffffff">LETO &amp; AMIS</text><text x="100" y="400" font-family="sans-serif" font-weight="600" font-size="26" letter-spacing="4" fill="%23bbb">LIVE EXPERIENCE · SCÈNE MONUMENTALE</text><text x="100" y="470" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23777">28 DÉC. 2026 · PALAIS DE LA CULTURE · SALLE ANOUMABO</text></svg>',
+  letoPoster: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850"><rect width="600" height="850" fill="%23080808"/><rect x="20" y="20" width="560" height="810" fill="none" stroke="%23222"/><text x="40" y="80" font-family="sans-serif" font-size="11" letter-spacing="4" fill="%23888">DOPE MUSIC HUB &amp; LUMAREEL</text><text x="40" y="160" font-family="sans-serif" font-weight="900" font-size="54" letter-spacing="-2" fill="%23fff">LETO</text><text x="40" y="205" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23888">LIVE EXPERIENCE ABIDJAN</text><rect x="40" y="270" width="520" height="360" fill="%23121212"/><text x="300" y="460" font-family="sans-serif" font-weight="800" font-size="24" letter-spacing="6" fill="%23fff" text-anchor="middle">SALLE ANOUMABO</text><text x="40" y="700" font-family="sans-serif" font-weight="700" font-size="20" fill="%23fff">28 DÉCEMBRE 2026 · 21H00</text></svg>',
+  asnaBanner: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="%23040404"/><path d="M400,720 Q700,200 1100,720 Z" fill="%23151515"/><text x="100" y="240" font-family="sans-serif" font-size="14" letter-spacing="6" fill="%23888">ORGANISATEUR PARTENAIRE · COLLECTIF NYOKOBOP</text><text x="100" y="340" font-family="sans-serif" font-weight="900" font-size="76" letter-spacing="-3" fill="%23ffffff">ASNA</text><text x="100" y="400" font-family="sans-serif" font-weight="600" font-size="26" letter-spacing="4" fill="%23aaa">TRANSCENDANCE RYTHMIQUE · PERFORMANCE LIVE</text><text x="100" y="470" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23777">05 DÉC. 2026 · INSTITUT FRANÇAIS · THÉÂTRE DE VERDURE</text></svg>',
   asnaPoster: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850"><rect width="600" height="850" fill="%23060606"/><rect x="20" y="20" width="560" height="810" fill="none" stroke="%23222"/><text x="40" y="80" font-family="sans-serif" font-size="11" letter-spacing="4" fill="%23888">COLLECTIF NYOKOBOP</text><text x="40" y="160" font-family="sans-serif" font-weight="900" font-size="52" fill="%23fff">ASNA</text><text x="40" y="205" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23777">CLUB NOIR &amp; RYTHMES BRUTS</text><rect x="40" y="270" width="520" height="360" fill="%23101010"/><text x="300" y="460" font-family="sans-serif" font-weight="800" font-size="22" letter-spacing="4" fill="%23fff" text-anchor="middle">INSTITUT FRANÇAIS ABIDJAN</text><text x="40" y="700" font-family="sans-serif" font-weight="700" font-size="20" fill="%23fff">05 DÉCEMBRE 2026 · 22H00</text></svg>',
   didiBBanner: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><rect width="1280" height="720" fill="%23050505"/><rect x="800" y="150" width="380" height="450" fill="%23121212"/><text x="100" y="240" font-family="sans-serif" font-size="14" letter-spacing="6" fill="%23888">ORGANISATEUR PARTENAIRE · COASTLINE EVENTS</text><text x="100" y="340" font-family="sans-serif" font-weight="900" font-size="80" letter-spacing="-3" fill="%23ffffff">DIDI B</text><text x="100" y="400" font-family="sans-serif" font-weight="600" font-size="26" letter-spacing="4" fill="%23bbb">MOJO STADIUM LIVE · SCÈNE MONUMENTALE</text><text x="100" y="470" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23777">30 JANV. 2027 · STADE FÉLIX HOUPHOUËT-BOIGNY · ABIDJAN</text></svg>',
   didiBPoster: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850"><rect width="600" height="850" fill="%23070707"/><rect x="20" y="20" width="560" height="810" fill="none" stroke="%23222"/><text x="40" y="80" font-family="sans-serif" font-size="11" letter-spacing="4" fill="%23888">COASTLINE EVENTS</text><text x="40" y="160" font-family="sans-serif" font-weight="900" font-size="54" fill="%23fff">DIDI B</text><text x="40" y="205" font-family="sans-serif" font-size="16" letter-spacing="3" fill="%23777">MOJO STADIUM</text><rect x="40" y="270" width="520" height="360" fill="%23111"/><text x="300" y="460" font-family="sans-serif" font-weight="800" font-size="22" letter-spacing="4" fill="%23fff" text-anchor="middle">STADE FHB ABIDJAN</text><text x="40" y="700" font-family="sans-serif" font-weight="700" font-size="20" fill="%23fff">30 JANVIER 2027 · 19H00</text></svg>',
@@ -99,7 +99,7 @@ class LumareelDatabase {
   private newsArticles: NewsArticle[] = [];
   private emails: TransactionalEmail[] = [];
   private settings: PlatformSettings = {
-    platformName: 'LUMARÉEL',
+    platformName: 'LUMAREEL',
     tagline: 'CO.',
     logoMonogram: 'LR',
     logoUrl: '',
@@ -409,15 +409,15 @@ class LumareelDatabase {
       city: 'Abidjan',
       country: 'Côte d’Ivoire',
       address: 'Palais de la Culture Bernard Binlin-Dadié, Treichville, Abidjan',
-      description: 'Une communion scénique monumentale. Jeune Lion investit l’Esplanade du Palais de la Culture avec une direction artistique et une scénographie d’ombres et de faisceaux signée LUMARÉEL CO.',
+      description: 'Une communion scénique monumentale. Jeune Lion investit l’Esplanade du Palais de la Culture avec une direction artistique et une scénographie d’ombres et de faisceaux signée LUMAREEL CO.',
       artistPortrait: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_15.46.36__3__e428cb5c.jpeg',
       officialPoster: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31__2__4a5b834d.jpeg',
       bannerImage: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31__2__4a5b834d.jpeg',
       status: 'published',
       isFeatured: true,
       organizerType: 'lumareel',
-      organizerName: 'LUMARÉEL CO.',
-      genre: 'Rap / Drill Ivoire',
+      organizerName: 'LUMAREEL CO.',
+      genre: '',
       platformFeePercent: 0,
       infoline: '+225 07 03 847 316 / +225 05 05 227 122',
       categories: jeuneLionCategories,
@@ -470,15 +470,15 @@ class LumareelDatabase {
       city: 'Abidjan',
       country: 'Côte d’Ivoire',
       address: 'Route de l’Aéroport International Félix Houphouët-Boigny, Port-Bouët',
-      description: 'Le prodige de la mélo débarque à Abidjan pour une date historique. Le spectacle M’POINT M s’installe au Parc des Expositions pour une communion explosive devant plus de 10 000 spectateurs.',
+      description: 'Tiakola débarque à Abidjan pour une date historique. Le spectacle M’POINT M s’installe au Parc des Expositions pour une communion explosive devant plus de 10 000 spectateurs.',
       artistPortrait: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_15.46.36__2__2459f9b9.jpeg',
       officialPoster: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31_ef0db41e.jpeg',
       bannerImage: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31_ef0db41e.jpeg',
       status: 'published',
       isFeatured: true,
       organizerType: 'lumareel',
-      organizerName: 'LUMARÉEL CO.',
-      genre: 'Mélodie / Rap Français',
+      organizerName: 'LUMAREEL CO.',
+      genre: '',
       platformFeePercent: 0,
       infoline: '+225 07 78 78 41 78',
       categories: tiakolaCategories,
@@ -531,15 +531,15 @@ class LumareelDatabase {
       city: 'Abidjan',
       country: 'Côte d’Ivoire',
       address: 'Boulevard Hassan II, Treichville, Abidjan',
-      description: 'Une intensité scénique rare. Wantché s’empare de l’Esplanade avec une énergie volcanique, fusionnant rythmes bruts et scénographie visuelle conçue par LUMARÉEL CO.',
+      description: 'Une intensité scénique rare. Wantché s’empare de l’Esplanade avec une énergie volcanique, fusionnant rythmes bruts et scénographie visuelle conçue par LUMAREEL CO.',
       artistPortrait: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_15.46.36__1__5dc7b4f5.jpeg',
       officialPoster: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.30_0f827a3a.jpeg',
       bannerImage: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.30_0f827a3a.jpeg',
       status: 'published',
       isFeatured: true,
       organizerType: 'lumareel',
-      organizerName: 'LUMARÉEL CO.',
-      genre: 'Afro-Trap / Nouvelle Vague',
+      organizerName: 'LUMAREEL CO.',
+      genre: '',
       platformFeePercent: 0,
       infoline: '+225 01 53 508 210',
       categories: wantcheCategories,
@@ -589,8 +589,8 @@ class LumareelDatabase {
       status: 'published',
       isFeatured: true,
       organizerType: 'lumareel',
-      organizerName: 'LUMARÉEL CO.',
-      genre: 'Afro-Rap / Live Show',
+      organizerName: 'LUMAREEL CO.',
+      genre: '',
       platformFeePercent: 0,
       infoline: '+225 07 87 37 83 26',
       categories: jamscoCategories,
@@ -616,19 +616,19 @@ class LumareelDatabase {
         category: 'BILLETTERIE',
         date: '2026-10-25',
         summary: 'Les quotas pour les catégories Fosse et Carré Or sont désormais disponibles à l’achat. Jauge stricte de 930 places.',
-        content: 'LUMARÉEL CO. annonce l’ouverture des ventes pour la messe scénique de Jeune Lion. Pour garantir l’intégrité acoustique du Palais des Congrès, aucun billet supplémentaire ne sera mis en vente une fois les quotas atteints.',
+        content: 'LUMAREEL CO. annonce l’ouverture des ventes pour la messe scénique de Jeune Lion. Pour garantir l’intégrité acoustique du Palais des Congrès, aucun billet supplémentaire ne sera mis en vente une fois les quotas atteints.',
         imageUrl: DEFAULT_IMAGES.newsJeuneLion,
         readTime: '2 min',
-        author: 'Rédaction LUMARÉEL',
+        author: 'Rédaction LUMAREEL',
       },
       {
         id: 'news_02',
         slug: 'ouverture-marketplace-organisateurs',
-        title: 'LUMARÉEL ouvre sa plateforme aux organisateurs et labels indépendants',
+        title: 'LUMAREEL ouvre sa plateforme aux organisateurs et labels indépendants',
         category: 'PLATEFORME',
         date: '2026-10-18',
         summary: 'Dope Music Hub et le collectif Nyokobop rejoignent les premiers partenaires à déployer leurs billetteries avec notre protocole inviolable.',
-        content: 'Désormais, les promoteurs et labels indépendants peuvent postuler pour diffuser et commercialiser leurs événements via l’infrastructure technologique de LUMARÉEL.',
+        content: 'Désormais, les promoteurs et labels indépendants peuvent postuler pour diffuser et commercialiser leurs événements via l’infrastructure technologique de LUMAREEL.',
         imageUrl: DEFAULT_IMAGES.newsMarketplace,
         readTime: '3 min',
         author: 'Direction Technique',
@@ -639,7 +639,7 @@ class LumareelDatabase {
         title: 'Spatialisation 36 canaux : les coulisses de la scénographie de Nocturne V',
         category: 'INGÉNIERIE SCÉNIQUE',
         date: '2026-10-04',
-        summary: 'Comment les ingénieurs sonores de LUMARÉEL ont transformé le Hall 1 du Parc des Expositions en nef acoustique immersive.',
+        summary: 'Comment les ingénieurs sonores de LUMAREEL ont transformé le Hall 1 du Parc des Expositions en nef acoustique immersive.',
         content: 'Découvrez le protocole de diffusion sonore déployé pour le concert de Kazé et l’Orchestre Obsidien.',
         imageUrl: DEFAULT_IMAGES.nocturneBanner,
         readTime: '4 min',
@@ -673,9 +673,9 @@ class LumareelDatabase {
       city: 'Abidjan',
       country: 'Côte d’Ivoire',
       venue: 'Hall 1 du Parc des Expositions d’Abidjan',
-      artists: ['Dopelym', 'SCÈNE ÉLECTRO-RAP XXL'],
+      artists: ['Dopelym', 'SCÈNE LIVE XXL'],
       coverImage: DEFAULT_IMAGES.archiveCover,
-      description: 'Hall 1 du Parc des Expositions d’Abidjan, un show électro-rap sur une scène XXL.',
+      description: 'Hall 1 du Parc des Expositions d’Abidjan, un show live sur une scène XXL.',
       photos: [DEFAULT_IMAGES.archiveCover],
       isPublished: true,
       orderIndex: 2,
@@ -704,7 +704,7 @@ class LumareelDatabase {
     const work1: WorkProduction = {
       id: 'wrk_01',
       title: 'Scénographie Lumineuse & Acoustique 360°',
-      client: 'Fondation Contemporaine & LUMARÉEL Studio',
+      client: 'Fondation Contemporaine & LUMAREEL Studio',
       year: '2025',
       scope: 'Conception spatiale, ingénierie de diffusion acoustique & programmation DMX',
       description: 'Conception intégrale d’un anneau d’éclairage cinétique synchronisé en microsecondes avec les impulsions sonores.',
@@ -1075,7 +1075,7 @@ class LumareelDatabase {
       date: eventData.date || '2026-12-01',
       time: eventData.time || '20:30',
       doorsOpen: eventData.doorsOpen || '19:30',
-      venue: eventData.venue || 'Pavillon LUMARÉEL',
+      venue: eventData.venue || 'Pavillon LUMAREEL',
       city: eventData.city || 'Abidjan',
       country: eventData.country || 'Côte d’Ivoire',
       address: eventData.address || '',
@@ -1086,9 +1086,9 @@ class LumareelDatabase {
       status: eventData.status || 'published',
       isFeatured: !!eventData.isFeatured,
       organizerType: eventData.organizerType || (eventData.organizerId ? 'partner' : 'lumareel'),
-      organizerName: eventData.organizerName || 'LUMARÉEL CO.',
+      organizerName: eventData.organizerName || 'LUMAREEL CO.',
       organizerId: eventData.organizerId,
-      genre: eventData.genre || 'Concert Live',
+      genre: '',
       platformFeePercent: eventData.platformFeePercent ?? (eventData.organizerType === 'partner' ? 5.0 : 0),
       categories: eventData.categories && eventData.categories.length > 0 ? eventData.categories : (existing?.categories || [
         {
@@ -1205,9 +1205,9 @@ class LumareelDatabase {
       const hydrated: ConcertEvent = {
         id: params.eventId,
         slug: snap.slug || params.eventId,
-        title: snap.title || 'Événement LUMARÉEL',
+        title: snap.title || 'Événement LUMAREEL',
         subtitle: snap.subtitle || '',
-        artist: snap.artist || snap.title || 'LUMARÉEL',
+        artist: snap.artist || snap.title || 'LUMAREEL',
         date: snap.date || new Date().toISOString().slice(0, 10),
         time: snap.time || '20:00',
         doorsOpen: snap.doorsOpen || '19:00',
@@ -1223,9 +1223,9 @@ class LumareelDatabase {
         status: 'published',
         isFeatured: Boolean(snap.isFeatured),
         organizerType: snap.organizerType || 'lumareel',
-        organizerName: snap.organizerName || 'LUMARÉEL CO.',
+        organizerName: snap.organizerName || 'LUMAREEL CO.',
         organizerId: snap.organizerId,
-        genre: snap.genre || 'Live',
+        genre: '',
         platformFeePercent: snap.platformFeePercent,
         infoline: snap.infoline,
         categories: snapCategories,
@@ -1612,6 +1612,57 @@ class LumareelDatabase {
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
+  public deleteOrders(params: { orderId?: string; mode?: 'test' | 'all' }): {
+    deletedOrders: number;
+    deletedTickets: number;
+  } {
+    const isTestOrder = (ord: Order) => {
+      const hay = `${ord.reference || ''} ${ord.customerName || ''} ${ord.customerEmail || ''} ${ord.paymentProvider || ''} ${ord.paymentRef || ''}`.toLowerCase();
+      return (
+        ord.paymentStatus === 'pending' ||
+        Number(ord.totalAmount || 0) <= 0 ||
+        /\b(test|demo|démo|fake|tesla|preview|sim|exemple|example|sandbox)\b/.test(hay) ||
+        String(ord.customerEmail || '').toLowerCase().endsWith('@membres.lumareel.co')
+      );
+    };
+
+    const all = this.getAllOrders();
+    const toDelete = all.filter((ord) => {
+      if (params.orderId) return ord.id === params.orderId || ord.reference === params.orderId;
+      if (params.mode === 'all') return true;
+      return isTestOrder(ord);
+    });
+
+    const deleteOrderIds = new Set(toDelete.map((o) => o.id));
+    let deletedTickets = 0;
+
+    for (const ord of toDelete) {
+      this.orders.delete(ord.id);
+      if (ord.reference) this.orders.delete(ord.reference);
+    }
+
+    for (const [key, tkt] of Array.from(this.tickets.entries())) {
+      if (deleteOrderIds.has(tkt.orderId)) {
+        this.tickets.delete(key);
+        if (key === tkt.id) deletedTickets += 1;
+      }
+    }
+
+    // Recalculate sold counts on every event from remaining completed orders
+    const remaining = this.getAllOrders().filter((o) => o.paymentStatus === 'completed');
+    for (const evt of this.getAllEvents()) {
+      for (const cat of evt.categories) {
+        cat.sold = remaining
+          .filter((o) => o.eventId === evt.id && o.categoryId === cat.id)
+          .reduce((sum, o) => sum + Number(o.quantity || 0), 0);
+      }
+    }
+
+    this.saveOrdersToDisk();
+    this.saveEventsToDisk();
+    return { deletedOrders: toDelete.length, deletedTickets };
+  }
+
   public getTicketByToken(tokenOrId: string): Ticket | undefined {
     return this.tickets.get(tokenOrId);
   }
@@ -1647,7 +1698,7 @@ class LumareelDatabase {
       this.checkInLogs.unshift(logEntry);
       return {
         status: 'INVALID_OR_NOT_FOUND',
-        message: 'Billet non reconnu dans le système LUMARÉEL. Vérifiez la source.',
+        message: 'Billet non reconnu dans le système LUMAREEL. Vérifiez la source.',
       };
     }
 
@@ -1699,7 +1750,7 @@ class LumareelDatabase {
 
     return {
       status: 'VALID',
-      message: `Entrée autorisée — Bienvenue chez LUMARÉEL CO.`,
+      message: `Entrée autorisée — Bienvenue chez LUMAREEL CO.`,
       ticket,
     };
   }
@@ -1838,7 +1889,7 @@ class LumareelDatabase {
           token: 'SEC_SESSION_AUTHORIZED',
           eventId: defaultEvt?.id || '',
           eventTitle: defaultEvt?.title || 'Contrôle Global',
-          artistName: defaultEvt?.artist || 'LUMARÉEL CO.',
+          artistName: defaultEvt?.artist || 'LUMAREEL CO.',
           createdAt: new Date().toISOString(),
           expiresAt: new Date(Date.now() + 86400000).toISOString(),
           revoked: false,

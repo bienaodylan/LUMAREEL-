@@ -57,9 +57,9 @@ export default defineConfig(({ mode }) => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'LUMARÉEL — Concerts & Black Card',
-          short_name: 'LUMARÉEL',
-          description: 'Billetterie officielle, concerts live et Black Card LUMARÉEL CO.',
+          name: 'LUMAREEL — Concerts & Black Card',
+          short_name: 'LUMAREEL',
+          description: 'Billetterie officielle, concerts live et Black Card LUMAREEL CO.',
           theme_color: '#080808',
           background_color: '#080808',
           display: 'standalone',

@@ -201,7 +201,7 @@ export const AdminArchivesView: React.FC<AdminArchivesViewProps> = ({
                 {arc.title}
               </h3>
               <p className="text-xs text-[#777] line-clamp-2 mt-1 font-agrandir-regular">
-                {arc.description || 'Production scénique exclusive signée LUMARÉEL CO.'}
+                {arc.description || 'Production scénique exclusive signée LUMAREEL CO.'}
               </p>
             </div>
 

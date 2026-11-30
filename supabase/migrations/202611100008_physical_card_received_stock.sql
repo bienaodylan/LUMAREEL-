@@ -1,4 +1,4 @@
--- LUMARÉEL CARD: physical stock received from external manufacturer.
+-- LUMAREEL CARD: physical stock received from external manufacturer.
 -- Store only manufacturer serial + opaque NFC reference; never raw UID or card keys.
 CREATE TABLE IF NOT EXISTS public.membership_physical_card_stock (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

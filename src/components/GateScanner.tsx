@@ -70,7 +70,7 @@ export const GateScanner: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 border-b border-[#222] pb-6">
         <div>
           <div className="text-[10px] font-agrandir-regular tracking-[0.25em] text-[#888] uppercase mb-1">
-            CONTRÔLEUR PORTIQUE LUMARÉEL CO.
+            CONTRÔLEUR PORTIQUE LUMAREEL CO.
           </div>
           <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white tracking-tight uppercase flex items-center gap-3">
             <QrCode className="w-7 h-7 text-white" />
@@ -164,50 +164,6 @@ export const GateScanner: React.FC = () => {
                 {isVerifying ? 'VÉRIF...' : 'VALIDER'}
               </button>
             </form>
-
-            {/* Quick Test Bench buttons for rapid validation testing */}
-            <div className="pt-5 border-t border-white/10 text-left">
-              <div className="text-[10px] font-agrandir-regular tracking-widest uppercase text-[#777] mb-3 text-center">
-                JEU D’ESSAI RAPIDE (TESTER TOUS LES CAS DE CONTRÔLE) :
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] font-agrandir-regular">
-                <button
-                  type="button"
-                  onClick={() => handleVerify('TKT_SEC_98A4F1E08C3B127')}
-                  className="p-3 border border-emerald-500/40 bg-emerald-950/20 text-emerald-300 hover:bg-emerald-950/40 rounded-2xl text-left transition-colors cursor-pointer"
-                >
-                  <span className="block font-agrandir-semibold">1. Billet Valide</span>
-                  <span className="text-[10px] text-emerald-400/80">TKT_SEC_98A4F1... (LMR-2026-WAN-4821)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleVerify('TKT_SEC_B24CD77382EF091')}
-                  className="p-3 border border-rose-500/40 bg-rose-950/20 text-rose-300 hover:bg-rose-950/40 rounded-2xl text-left transition-colors cursor-pointer"
-                >
-                  <span className="block font-agrandir-semibold">2. Billet Déjà Scanné</span>
-                  <span className="text-[10px] text-rose-400/80">TKT_SEC_B24CD7... (Doit refuser)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleVerify('TKT_SEC_WRONG_EVENT_999')}
-                  className="p-3 border border-amber-500/40 bg-amber-950/20 text-amber-300 hover:bg-amber-950/40 rounded-2xl text-left transition-colors cursor-pointer"
-                >
-                  <span className="block font-agrandir-semibold">3. Mauvais Concert</span>
-                  <span className="text-[10px] text-amber-400/80">Concert différent de la salle</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleVerify('FAUX_BILLET_PIRATE')}
-                  className="p-3 border border-white/10 bg-white/5 text-stone-300 hover:bg-white/10 rounded-2xl text-left transition-colors cursor-pointer"
-                >
-                  <span className="block font-agrandir-semibold">4. Faux Billet / Inconnu</span>
-                  <span className="text-[10px] text-stone-400">Jeton non répertorié</span>
-                </button>
-              </div>
-            </div>
 
           </div>
 

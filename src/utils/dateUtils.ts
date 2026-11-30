@@ -1,5 +1,5 @@
 /**
- * dateUtils.ts — Utilitaires de formatage de dates pour LUMARÉEL (Français et Anglais)
+ * dateUtils.ts — Utilitaires de formatage de dates pour LUMAREEL (Français et Anglais)
  * Format textuel complet (ex: "19 Décembre 2026" / "December 19, 2026").
  */
 

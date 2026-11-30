@@ -147,7 +147,7 @@ async function getSupabaseTokenWithTimeout(timeoutMs = 1200): Promise<string | n
 }
 
 /**
- * Retrieves authenticated request headers carrying the signed in-memory LUMARÉEL Bearer token
+ * Retrieves authenticated request headers carrying the signed in-memory LUMAREEL Bearer token
  * (or live Supabase JWT) plus the session-scoped `x-admin-api-key` when an admin session is active.
  */
 export async function getAuthHeaders(

@@ -43,7 +43,7 @@ export const PartnersView: React.FC = () => {
           PARTENAIRES
         </h1>
         <p className="mt-3 text-sm font-agrandir-regular text-[#888] max-w-xl font-light">
-          LUMARÉEL CO. s’associe à des institutions culturelles, des laboratoires d’ingénierie acoustique et des acteurs majeurs de la scène internationale.
+          LUMAREEL CO. s’associe à des institutions culturelles, des laboratoires d’ingénierie acoustique et des acteurs majeurs de la scène internationale.
         </p>
       </div>
 

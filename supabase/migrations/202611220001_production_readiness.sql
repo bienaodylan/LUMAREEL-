@@ -1,5 +1,5 @@
 -- ============================================================================
--- LUMARÉEL CO. — SCRIPT SQL TOUT-EN-UN (IDEMPOTENT, SANS ERREUR)
+-- LUMAREEL CO. — SCRIPT SQL TOUT-EN-UN (IDEMPOTENT, SANS ERREUR)
 -- À copier-coller une seule fois dans Supabase → SQL Editor → Run.
 -- Peut être relancé plusieurs fois sans jamais bloquer sur une table ou politique existante.
 -- ============================================================================
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS public.events (
     status TEXT NOT NULL DEFAULT 'published',
     is_featured BOOLEAN DEFAULT false,
     organizer_type TEXT DEFAULT 'lumareel',
-    organizer_name TEXT DEFAULT 'LUMARÉEL CO.',
+    organizer_name TEXT DEFAULT 'LUMAREEL CO.',
     organizer_id TEXT,
     genre TEXT DEFAULT 'Concert Live',
     platform_fee_percent NUMERIC(4,2) DEFAULT 0.00,
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS public.archives (
 
 CREATE TABLE IF NOT EXISTS public.platform_settings (
     id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    platform_name TEXT NOT NULL DEFAULT 'LUMARÉEL',
+    platform_name TEXT NOT NULL DEFAULT 'LUMAREEL',
     tagline TEXT NOT NULL DEFAULT 'CO.',
     logo_monogram TEXT NOT NULL DEFAULT 'LR',
     logo_url TEXT DEFAULT '',
@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS public.platform_settings (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 6. Tables LUMARÉEL Black Card (Éditions, Formules, Commandes, Cartes)
+-- 6. Tables LUMAREEL Black Card (Éditions, Formules, Commandes, Cartes)
 CREATE TABLE IF NOT EXISTS public.membership_editions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
@@ -210,12 +210,12 @@ CREATE TABLE IF NOT EXISTS public.transactional_emails (
 ALTER TABLE public.transactional_emails ADD COLUMN IF NOT EXISTS order_ref TEXT;
 ALTER TABLE public.transactional_emails ADD COLUMN IF NOT EXISTS content_preview TEXT DEFAULT '';
 
--- 8. Initialisation de l'édition officielle LUMARÉEL Black Card 3 Ans (50 000 FCFA)
+-- 8. Initialisation de l'édition officielle LUMAREEL Black Card 3 Ans (50 000 FCFA)
 INSERT INTO public.membership_editions (name, edition_code, description, quota, allocated_count, starts_at, status)
 VALUES (
-    'LUMARÉEL Black Card',
+    'LUMAREEL Black Card',
     'BLACK_2026',
-    'LUMARÉEL Black Card valable 3 ans avec accès prioritaire, parking réservé, premiers rangs VIP, boisson offerte, préventes, Meet & Greet et réductions partenaires.',
+    'LUMAREEL Black Card valable 3 ans avec accès prioritaire, parking réservé, premiers rangs VIP, boisson offerte, préventes, Meet & Greet et réductions partenaires.',
     100,
     0,
     NOW(),
@@ -226,8 +226,8 @@ ON CONFLICT (edition_code) DO NOTHING;
 INSERT INTO public.membership_plans (edition_id, name, description, price, currency, duration_months, physical_card_included, renewal_enabled, status)
 SELECT
     e.id,
-    'LUMARÉEL Black Card 3 Ans',
-    'Accès complet 3 ans : carte noire officielle LUMARÉEL et vos 8 avantages inclus.',
+    'LUMAREEL Black Card 3 Ans',
+    'Accès complet 3 ans : carte noire officielle LUMAREEL et vos 8 avantages inclus.',
     50000,
     'XOF',
     36,
@@ -276,7 +276,7 @@ VALUES ('bienaodylan428@gmail.com', 'Dylan B.', 'super_admin', true)
 ON CONFLICT (email) DO UPDATE SET role = 'super_admin', email_verified = true;
 
 INSERT INTO public.platform_settings (id, platform_name, tagline, logo_monogram, currency, infoline, gate_token)
-VALUES (1, 'LUMARÉEL', 'CO.', 'LR', 'FCFA', '+225 01 53 508 210', 'VIGILE_AUTH_LMR_2026')
+VALUES (1, 'LUMAREEL', 'CO.', 'LR', 'FCFA', '+225 01 53 508 210', 'VIGILE_AUTH_LMR_2026')
 ON CONFLICT (id) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';

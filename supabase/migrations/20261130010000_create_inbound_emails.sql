@@ -1,4 +1,4 @@
--- Resend inbound email storage for LUMARÉEL CO.
+-- Resend inbound email storage for LUMAREEL CO.
 create table if not exists public.inbound_emails (
   id uuid primary key default gen_random_uuid(),
   provider_event_id text not null unique,

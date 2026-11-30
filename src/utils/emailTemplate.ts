@@ -74,7 +74,7 @@ export function generatePersonalizedTicketEmail(
     ),
     ``,
     `Présentez vos billets au contrôle d'accès sur votre smartphone ou imprimés au format A4.`,
-    `Assistance & Conciergerie LUMARÉEL CO. : ${event.infoline || '+225 01 53 508 210'}.`,
+    `Assistance & Conciergerie LUMAREEL CO. : ${event.infoline || '+225 01 53 508 210'}.`,
   ].join('\n');
 
   const htmlContent = `
@@ -258,11 +258,12 @@ export function generatePersonalizedTicketEmail(
 <body>
   <div class="wrapper">
     <div class="card">
-      <div class="header">
-        <div style="font-size: 20px; font-weight: 900; letter-spacing: 0.25em; color: #ffffff; text-transform: uppercase; margin-bottom: 8px;">
-          LUMARÉEL <span style="color: #d4af37;">CO.</span>
+      <div class="header" style="display:flex;align-items:center;justify-content:center;gap:14px;background:#080808;padding:24px;">
+        <img src="/assets/logo-lumareel-avatar.png" alt="LUMAREEL CO." width="48" height="48" style="width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,0.25);background:#080808;object-fit:cover;" />
+        <div style="text-align:left;">
+          <img src="/assets/logo-lumareel.png" alt="LUMAREEL CO." style="height:24px;width:auto;display:block;margin-bottom:6px;" />
+          <div class="badge">Confirmation officielle &amp; Billetterie certifiée</div>
         </div>
-        <div class="badge">Confirmation officielle &amp; Billetterie certifiée</div>
       </div>
 
       <div class="content">
@@ -345,7 +346,7 @@ export function generatePersonalizedTicketEmail(
     </div>
 
     <div class="footer">
-      LUMARÉEL CO. — Agence de AREEL GROUPE, spécialisée dans l’Organisation et la Promotion d’Événements Festifs.<br>
+      LUMAREEL CO. — Agence de AREEL GROUPE, spécialisée dans l’Organisation et la Promotion d’Événements Festifs.<br>
       Abidjan, Côte d'Ivoire · Infoline : ${event.infoline || '+225 01 53 508 210'} · conciergerie@lumareel.co
     </div>
   </div>

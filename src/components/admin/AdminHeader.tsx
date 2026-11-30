@@ -30,7 +30,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
       case 'activity_logs':
         return 'Journal d’activité (Lecture seule)';
       case 'cms':
-        return 'CMS · Accueil & LUMARÉEL Black Card';
+        return 'CMS · Accueil & LUMAREEL Black Card';
       case 'media_library':
         return 'Médiathèque Centrale';
       case 'souvenirs':
@@ -120,7 +120,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             type="button"
             onClick={onNavigatePublic}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/20 text-xs font-agrandir-bold text-white transition-colors cursor-pointer"
-            title="Ouvrir le site public LUMARÉEL"
+            title="Ouvrir le site public LUMAREEL"
           >
             <ExternalLink className="w-3.5 h-3.5 text-white shrink-0" />
             <span className="hidden sm:inline">Public Site</span>

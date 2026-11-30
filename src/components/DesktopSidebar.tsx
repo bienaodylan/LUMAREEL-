@@ -15,7 +15,7 @@ import {
   UserRound,
 } from 'lucide-react';
 
-/** Navigation desktop LUMARÉEL: sidebar fixe organisée en Principal + Club LUMARÉEL + Mode & Langue en bas. */
+/** Navigation desktop LUMAREEL: sidebar fixe organisée en Principal + Club LUMAREEL + Mode & Langue en bas. */
 export const DesktopSidebar: React.FC = () => {
   const { currentPage, setCurrentPage, openAdminSection, currentUser, platformSettings, language, setLanguage, theme, setTheme, t } = useApp();
   if (['splash', 'gate_scanner', 'admin'].includes(currentPage)) return null;
@@ -32,7 +32,7 @@ export const DesktopSidebar: React.FC = () => {
   }> = [
     { label: t('nav.home'), page: 'home', icon: Home },
     { label: isEn ? 'My tickets' : 'Mes billets', page: 'client_space', icon: Ticket },
-    { label: 'LUMARÉEL Black Card', page: 'member_card', icon: CreditCard },
+    { label: 'LUMAREEL Black Card', page: 'member_card', icon: CreditCard },
     { label: t('nav.account'), page: 'profile', icon: UserRound },
   ];
 
@@ -54,12 +54,12 @@ export const DesktopSidebar: React.FC = () => {
       <button
         type="button"
         onClick={() => go('home')}
-        aria-label={`LUMARÉEL ${t('nav.home')}`}
+        aria-label={`LUMAREEL ${t('nav.home')}`}
         className="mb-6 flex h-12 shrink-0 items-center px-3 cursor-pointer"
       >
         <img
           src="/assets/logo-lumareel.png"
-          alt={platformSettings.platformName || 'LUMARÉEL'}
+          alt={platformSettings.platformName || 'LUMAREEL'}
           className="h-8 w-auto object-contain invert dark:invert-0"
         />
       </button>
@@ -96,7 +96,7 @@ export const DesktopSidebar: React.FC = () => {
 
       <div className="mt-5 pt-4 border-t border-black/[0.08] dark:border-white/10">
         <div className="px-3 pb-2 text-[10px] font-agrandir-bold uppercase tracking-[0.18em] text-[#86868B] dark:text-neutral-500">
-          {isEn ? 'LUMARÉEL Club' : 'Club LUMARÉEL'}
+          {isEn ? 'LUMAREEL Club' : 'Club LUMAREEL'}
         </div>
         <nav className="flex flex-col gap-0.5">
           {clubItems.map(({ label, page, icon: Icon }) => {

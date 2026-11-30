@@ -126,7 +126,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
             <span>CENTRE DE CONTRÔLE GÉNÉRAL</span>
           </div>
           <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white tracking-tight uppercase">
-            VUE D'ENSEMBLE LUMARÉEL CO.
+            VUE D'ENSEMBLE LUMAREEL CO.
           </h1>
           <p className="text-xs text-[#888] font-agrandir-regular mt-1 max-w-xl">
             Surveillance en temps réel des ventes, de la jauge scénique et des performances des 4 productions en billetterie ouverte.

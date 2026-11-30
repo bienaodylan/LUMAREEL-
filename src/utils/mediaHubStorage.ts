@@ -29,7 +29,7 @@ export interface MediaHubItem {
   duration?: string;
   tag?: string;
   placement: MediaPlacement;
-  /** LUMARÉEL TV structured fields */
+  /** LUMAREEL TV structured fields */
   tvCategory?: TvContentCategory;
   privacyLevel?: TvPrivacyLevel;
   tvAccessTier?: TvAccessTier;
@@ -67,8 +67,8 @@ export const TV_CATEGORY_META: Record<
   { labelFr: string; labelEn: string; shortFr: string; shortEn: string }
 > = {
   originals: {
-    labelFr: 'LUMARÉEL Originals',
-    labelEn: 'LUMARÉEL Originals',
+    labelFr: 'LUMAREEL Originals',
+    labelEn: 'LUMAREEL Originals',
     shortFr: 'Original',
     shortEn: 'Original',
   },
@@ -136,11 +136,11 @@ export function resolveMediaAccessLevel(item: MediaHubItem): MediaAccessLevel {
 }
 
 /**
- * Single centralized LUMARÉEL TV permission evaluator combining:
+ * Single centralized LUMAREEL TV permission evaluator combining:
  * - Free content (accessible to everyone)
- * - TV Pass content (accessible via active TV Pass OR eligible LUMARÉEL Card)
- * - Card content (accessible via eligible LUMARÉEL Card)
- * - VIP content (accessible via eligible LUMARÉEL Card with VIP tier OR verified concert ticket)
+ * - TV Pass content (accessible via active TV Pass OR eligible LUMAREEL Card)
+ * - Card content (accessible via eligible LUMAREEL Card)
+ * - VIP content (accessible via eligible LUMAREEL Card with VIP tier OR verified concert ticket)
  */
 export function evaluateTvMediaAccess(
   item: MediaHubItem,
@@ -161,8 +161,8 @@ export function evaluateTvMediaAccess(
       tvTier: 'free',
       labelFr: 'Gratuit',
       labelEn: 'Free',
-      requirementFr: 'Accessible à tous sur LUMARÉEL TV.',
-      requirementEn: 'Open to everyone on LUMARÉEL TV.',
+      requirementFr: 'Accessible à tous sur LUMAREEL TV.',
+      requirementEn: 'Open to everyone on LUMAREEL TV.',
     };
   }
 
@@ -175,10 +175,10 @@ export function evaluateTvMediaAccess(
       labelEn: 'TV Pass',
       requirementFr:
         item.accessNoteFr ||
-        'Accessible avec un LUMARÉEL TV Pass actif ou une LUMARÉEL Card éligible.',
+        'Accessible avec un LUMAREEL TV Pass actif ou une LUMAREEL Card éligible.',
       requirementEn:
         item.accessNoteEn ||
-        'Available with an active LUMARÉEL TV Pass or an eligible LUMARÉEL Card.',
+        'Available with an active LUMAREEL TV Pass or an eligible LUMAREEL Card.',
     };
   }
 
@@ -187,14 +187,14 @@ export function evaluateTvMediaAccess(
       allowed: hasCardAccess,
       level: 'black_card',
       tvTier: 'card',
-      labelFr: 'LUMARÉEL Card',
-      labelEn: 'LUMARÉEL Card',
+      labelFr: 'LUMAREEL Card',
+      labelEn: 'LUMAREEL Card',
       requirementFr:
         item.accessNoteFr ||
-        'Exclusivité réservée aux détenteurs d’une LUMARÉEL Card active et éligible.',
+        'Exclusivité réservée aux détenteurs d’une LUMAREEL Card active et éligible.',
       requirementEn:
         item.accessNoteEn ||
-        'Exclusive release reserved for active, eligible LUMARÉEL Card holders.',
+        'Exclusive release reserved for active, eligible LUMAREEL Card holders.',
     };
   }
 
@@ -207,10 +207,10 @@ export function evaluateTvMediaAccess(
     labelEn: 'VIP Access',
     requirementFr:
       item.accessNoteFr ||
-      'Accès VIP requis : LUMARÉEL Card éligible ou billet vérifié pour cet événement.',
+      'Accès VIP requis : LUMAREEL Card éligible ou billet vérifié pour cet événement.',
     requirementEn:
       item.accessNoteEn ||
-      'VIP access required: eligible LUMARÉEL Card or verified event ticket.',
+      'VIP access required: eligible LUMAREEL Card or verified event ticket.',
   };
 }
 
@@ -294,7 +294,7 @@ export function isDirectVideoUrl(url?: string): boolean {
 }
 
 /**
- * All existing Memories & Backstage items preserved and migrated into LUMARÉEL TV
+ * All existing Memories & Backstage items preserved and migrated into LUMAREEL TV
  * categories and access tiers (no media removed).
  */
 export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
@@ -322,7 +322,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: false,
     accessLevel: 'public',
     visualContextRole: 'editorial',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
     notes: ['Filmé en direct avant l’ouverture des portes.'],
     createdAt: '2026-11-10T18:00:00Z',
@@ -350,15 +350,15 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'none',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
     notes: ['Session tournée de nuit avec l’équipe musicale.'],
     createdAt: '2026-11-12T22:00:00Z',
   },
   {
     id: 'media_bs_3',
-    title: 'Comment on monte une scène LUMARÉEL de zéro',
-    titleEn: 'Building a LUMARÉEL stage from scratch',
+    title: 'Comment on monte une scène LUMAREEL de zéro',
+    titleEn: 'Building a LUMAREEL stage from scratch',
     description: 'De la salle vide aux jeux de lumière, tout le montage en coulisses.',
     descriptionEn: 'From an empty room to full concert lights behind the scenes.',
     mediaType: 'video',
@@ -378,7 +378,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'none',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
     notes: ['Du premier projecteur jusqu’au show complet.'],
     createdAt: '2026-10-28T16:30:00Z',
@@ -406,9 +406,9 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'black_card',
     visualContextRole: 'none',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
-    notes: ['Réservé aux membres LUMARÉEL Black Card.'],
+    notes: ['Réservé aux membres LUMAREEL Black Card.'],
     createdAt: '2026-11-18T23:45:00Z',
   },
   {
@@ -433,7 +433,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'none',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'photographer',
     createdAt: '2026-10-20T21:10:00Z',
   },
@@ -459,7 +459,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'specific',
     visualContextRole: 'none',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'photographer',
     createdAt: '2026-10-20T22:30:00Z',
   },
@@ -487,7 +487,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'editorial',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
     notes: ['Tourné sur trois soirs à Abidjan.'],
     createdAt: '2026-11-22T20:00:00Z',
@@ -515,7 +515,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'none',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
     notes: ['Tourné dans les coulisses avec toute l’équipe.'],
     createdAt: '2026-11-16T19:00:00Z',
@@ -544,7 +544,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'concert',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
     notes: ['Avec les rappels et les invités surprises.'],
     createdAt: '2026-11-20T21:00:00Z',
@@ -573,9 +573,9 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'concert',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
-    notes: ['Version live exclusive LUMARÉEL TV.'],
+    notes: ['Version live exclusive LUMAREEL TV.'],
     createdAt: '2026-11-14T20:15:00Z',
   },
   {
@@ -602,9 +602,9 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'concert',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
-    notes: ['Rap live et 18 musiciens sur la même scène.'],
+    notes: ['Performance live et 18 musiciens sur la même scène.'],
     createdAt: '2026-11-05T19:30:00Z',
   },
   {
@@ -631,7 +631,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'artist',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
     notes: ['Tourné en loge juste après la fin du concert.'],
     createdAt: '2026-11-08T18:10:00Z',
@@ -660,7 +660,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'none',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
     notes: ['100 % coulisses, zéro filtre.'],
     createdAt: '2026-11-03T21:40:00Z',
@@ -688,7 +688,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     membersOnly: true,
     accessLevel: 'members',
     visualContextRole: 'editorial',
-    submittedByName: 'Équipe LUMARÉEL',
+    submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
     notes: ['Les meilleurs moments sur scène et dans le public.'],
     createdAt: '2026-11-24T17:00:00Z',

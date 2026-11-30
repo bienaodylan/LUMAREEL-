@@ -1,5 +1,5 @@
 -- ============================================================================
--- LUMARÉEL ECOSYSTEM — AUTONOMOUS LOYALTY, REFERRALS, SOUVENIRS COLLECTIONS,
+-- LUMAREEL ECOSYSTEM — AUTONOMOUS LOYALTY, REFERRALS, SOUVENIRS COLLECTIONS,
 -- CMS SETTINGS, CENTRALIZED MEDIA LIBRARY & AUDIT LOG (ADDITIVE MIGRATION)
 -- ============================================================================
 
@@ -91,7 +91,7 @@ values
   ('referral_referee', 'Bienvenue parrainage (Filleul)', 'Bonus de bienvenue crédité au filleul lors de sa première commande validée.', 150, 'first_paid_order_or_card', 1, true),
   ('ticket_purchase_standard', 'Achat billet standard', 'Points attribués automatiquement par billet acheté.', 100, 'completed_order', null, true),
   ('ticket_purchase_vip', 'Achat billet VIP', 'Points attribués automatiquement par billet VIP acheté.', 250, 'completed_order', null, true),
-  ('black_card_activation', 'Activation LUMARÉEL Black Card', 'Points attribués automatiquement lors de l’activation annuelle.', 500, 'black_card_active', 1, true),
+  ('black_card_activation', 'Activation LUMAREEL Black Card', 'Points attribués automatiquement lors de l’activation annuelle.', 500, 'black_card_active', 1, true),
   ('concert_attendance', 'Présence confirmée au concert', 'Points crédités automatiquement lors du scan billet à l’entrée.', 150, 'ticket_checkin', null, true)
 on conflict (key) do nothing;
 
@@ -275,7 +275,7 @@ begin
       on conflict do nothing;
 
       insert into public.member_notifications(user_id, type, title, body, link_page)
-      values (referral_row.referred_user_id, 'points', 'Bonus de bienvenue · +' || referee_pts || ' GP', 'Merci d’avoir rejoint LUMARÉEL via un parrainage.', 'rewards');
+      values (referral_row.referred_user_id, 'points', 'Bonus de bienvenue · +' || referee_pts || ' GP', 'Merci d’avoir rejoint LUMAREEL via un parrainage.', 'rewards');
     end if;
   end if;
 

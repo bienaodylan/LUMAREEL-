@@ -167,8 +167,8 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
       setIsAuthModalOpen(true);
       showToast(
         isEn
-          ? 'Sign in or create an account to activate your LUMARÉEL Black Card.'
-          : 'Connecte-toi ou crée ton compte pour activer ta LUMARÉEL Black Card.',
+          ? 'Sign in or create an account to activate your LUMAREEL Black Card.'
+          : 'Connecte-toi ou crée ton compte pour activer ta LUMAREEL Black Card.',
         'info'
       );
       return;
@@ -312,8 +312,8 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
       setStep(4);
       showToast(
         isEn
-          ? 'Awesome! Your LUMARÉEL Black Card is active.'
-          : 'Super ! Ta LUMARÉEL Black Card est active.',
+          ? 'Awesome! Your LUMAREEL Black Card is active.'
+          : 'Super ! Ta LUMAREEL Black Card est active.',
         'success'
       );
     } catch (err: any) {
@@ -330,7 +330,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
   };
 
   // =========================================================================
-  // ÉTAPE 4 — CONFIRMATION PLEINE PAGE FAÇON STUDIO NOIR LUMARÉEL
+  // ÉTAPE 4 — CONFIRMATION PLEINE PAGE FAÇON STUDIO NOIR LUMAREEL
   // =========================================================================
   if (step === 4 && issuedResult) {
     return (
@@ -349,11 +349,11 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
           </motion.div>
 
           <span className="text-[11px] font-agrandir-semibold uppercase tracking-[0.28em] text-white/55">
-            LUMARÉEL BLACK CARD
+            LUMAREEL BLACK CARD
           </span>
 
           <h1 className="mt-3 font-agrandir-extrabold text-3xl sm:text-5xl leading-[1.03] tracking-[-0.03em] text-white text-balance">
-            {isEn ? 'Your LUMARÉEL Black Card is active.' : 'Ta LUMARÉEL Black Card est active.'}
+            {isEn ? 'Your LUMAREEL Black Card is active.' : 'Ta LUMAREEL Black Card est active.'}
           </h1>
 
           <p className="mt-3.5 text-sm sm:text-base text-white/60 max-w-md leading-relaxed text-balance">
@@ -376,9 +376,9 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
               openingSweep
               frontImageUrl={frontImageUrl}
               backImageUrl={backImageUrl}
-              ariaLabel={isEn ? 'Turn the LUMARÉEL Black Card' : 'Retourner la LUMARÉEL Black Card'}
-              frontAlt={isEn ? 'LUMARÉEL Black Card — Front' : 'LUMARÉEL Black Card — Recto'}
-              backAlt={isEn ? 'LUMARÉEL Black Card — Back' : 'LUMARÉEL Black Card — Verso'}
+              ariaLabel={isEn ? 'Turn the LUMAREEL Black Card' : 'Retourner la LUMAREEL Black Card'}
+              frontAlt={isEn ? 'LUMAREEL Black Card — Front' : 'LUMAREEL Black Card — Recto'}
+              backAlt={isEn ? 'LUMAREEL Black Card — Back' : 'LUMAREEL Black Card — Verso'}
             />
           </motion.div>
 
@@ -414,7 +414,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
               className="min-h-[54px] px-9 rounded-full bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-sm sm:text-base inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer lum-press whitespace-nowrap"
             >
               <span>
-                {isEn ? 'Open my LUMARÉEL Black Card' : 'Ouvrir ma LUMARÉEL Black Card'}
+                {isEn ? 'Open my LUMAREEL Black Card' : 'Ouvrir ma LUMAREEL Black Card'}
               </span>
               <ArrowRight className="w-4 h-4" strokeWidth={2} />
             </button>
@@ -442,7 +442,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
           </button>
 
           <span className="hidden sm:inline text-[11px] font-agrandir-semibold uppercase tracking-[0.26em] text-black/45 whitespace-nowrap">
-            LUMARÉEL BLACK CARD
+            LUMAREEL BLACK CARD
           </span>
 
           {/* Progression discrète en typographie pure (sans pilules) */}
@@ -503,7 +503,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
 
               <div className="relative z-10 flex flex-col items-center">
                 <div className="w-full flex items-center justify-between text-[10px] font-agrandir-semibold uppercase tracking-[0.26em] text-white/45">
-                  <span>LUMARÉEL BLACK CARD</span>
+                  <span>LUMAREEL BLACK CARD</span>
                   <button
                     type="button"
                     onClick={() => setCardFlipped((prev) => !prev)}
@@ -524,10 +524,10 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                     frontImageUrl={frontImageUrl}
                     backImageUrl={backImageUrl}
                     ariaLabel={
-                      isEn ? 'Turn the LUMARÉEL Black Card' : 'Retourner la LUMARÉEL Black Card'
+                      isEn ? 'Turn the LUMAREEL Black Card' : 'Retourner la LUMAREEL Black Card'
                     }
-                    frontAlt={isEn ? 'LUMARÉEL Black Card — Front' : 'LUMARÉEL Black Card — Recto'}
-                    backAlt={isEn ? 'LUMARÉEL Black Card — Back' : 'LUMARÉEL Black Card — Verso'}
+                    frontAlt={isEn ? 'LUMAREEL Black Card — Front' : 'LUMAREEL Black Card — Recto'}
+                    backAlt={isEn ? 'LUMAREEL Black Card — Back' : 'LUMAREEL Black Card — Verso'}
                   />
                 </div>
 
@@ -617,8 +617,8 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
               <h1 className="mt-2 font-agrandir-extrabold text-3xl sm:text-5xl leading-[1.03] tracking-[-0.03em] text-[#111111] text-balance">
                 {step === 1
                   ? isEn
-                    ? 'Make the LUMARÉEL Black Card yours.'
-                    : 'Obtenir ma LUMARÉEL Black Card.'
+                    ? 'Make the LUMAREEL Black Card yours.'
+                    : 'Obtenir ma LUMAREEL Black Card.'
                   : step === 2
                     ? isEn
                       ? 'Where should we reach you?'
@@ -630,15 +630,15 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
               <p className="mt-3 text-sm sm:text-base text-black/60 leading-relaxed max-w-xl">
                 {step === 1
                   ? isEn
-                    ? 'Active immediately in your LUMARÉEL app, with your personal physical card prepared under your name.'
-                    : 'Active immédiatement dans ton application LUMARÉEL, avec ta vraie carte physique préparée à ton nom.'
+                    ? 'Active immediately in your LUMAREEL app, with your personal physical card prepared under your name.'
+                    : 'Active immédiatement dans ton application LUMAREEL, avec ta vraie carte physique préparée à ton nom.'
                   : step === 2
                     ? isEn
                       ? 'We use these details to link your membership and coordinate your physical card handover.'
-                      : 'Ces informations servent à activer ta LUMARÉEL Black Card et à organiser la remise de ta carte physique.'
+                      : 'Ces informations servent à activer ta LUMAREEL Black Card et à organiser la remise de ta carte physique.'
                     : isEn
-                      ? 'One annual fee, no hidden charges. Your LUMARÉEL Black Card activates right after confirmation.'
-                      : 'Un seul règlement pour 12 mois, sans frais caché. Ta LUMARÉEL Black Card s’active tout de suite après validation.'}
+                      ? 'One annual fee, no hidden charges. Your LUMAREEL Black Card activates right after confirmation.'
+                      : 'Un seul règlement pour 12 mois, sans frais caché. Ta LUMAREEL Black Card s’active tout de suite après validation.'}
               </p>
             </div>
 
@@ -677,8 +677,8 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                     />
                     <p className="text-xs text-black/50">
                       {isEn
-                        ? 'This name is linked to your LUMARÉEL Black Card and checked at VIP entrances.'
-                        : 'C’est le nom lié à ta LUMARÉEL Black Card et vérifié à l’entrée VIP.'}
+                        ? 'This name is linked to your LUMAREEL Black Card and checked at VIP entrances.'
+                        : 'C’est le nom lié à ta LUMAREEL Black Card et vérifié à l’entrée VIP.'}
                     </p>
                   </div>
 
@@ -745,8 +745,8 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                           }`}
                         >
                           {isEn
-                            ? 'Ready for you at the dedicated LUMARÉEL Black Card welcome desk.'
-                            : 'Elle t’attend à l’accueil dédié LUMARÉEL Black Card dès ton arrivée.'}
+                            ? 'Ready for you at the dedicated LUMAREEL Black Card welcome desk.'
+                            : 'Elle t’attend à l’accueil dédié LUMAREEL Black Card dès ton arrivée.'}
                         </p>
                       </button>
                     </div>
@@ -759,7 +759,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                         {isEn ? 'Membership' : 'Formule annuelle'}
                       </span>
                       <p className="mt-1 font-agrandir-extrabold text-base text-[#111111]">
-                        LUMARÉEL Black Card
+                        LUMAREEL Black Card
                       </p>
                       <p className="text-xs text-black/55 mt-0.5">
                         {isEn
@@ -860,8 +860,8 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                       <Sparkles className="w-4 h-4 text-[#111111] shrink-0 mt-0.5" strokeWidth={1.8} />
                       <p className="text-xs sm:text-sm text-black/65 leading-relaxed">
                         {isEn
-                          ? 'Your digital LUMARÉEL Black Card is active right away in the app, and your physical card will be waiting under your name at the dedicated welcome desk of your next LUMARÉEL concert.'
-                          : 'Ta LUMARÉEL Black Card numérique s’active tout de suite dans l’application, et ta carte physique t’attendra à ton nom à l’accueil dédié lors de ton prochain concert LUMARÉEL.'}
+                          ? 'Your digital LUMAREEL Black Card is active right away in the app, and your physical card will be waiting under your name at the dedicated welcome desk of your next LUMAREEL concert.'
+                          : 'Ta LUMAREEL Black Card numérique s’active tout de suite dans l’application, et ta carte physique t’attendra à ton nom à l’accueil dédié lors de ton prochain concert LUMAREEL.'}
                       </p>
                     </div>
                   )}
@@ -934,8 +934,8 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-black/60">
                         {isEn
-                          ? 'Your LUMARÉEL Black Card (1 year)'
-                          : 'Ta LUMARÉEL Black Card (1 an)'}
+                          ? 'Your LUMAREEL Black Card (1 year)'
+                          : 'Ta LUMAREEL Black Card (1 an)'}
                       </span>
                       <span className="font-mono font-semibold text-[#111111] tabular-nums">
                         {formattedPrice}
@@ -969,8 +969,8 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                     <ShieldCheck className="w-4 h-4 shrink-0 text-black/70" strokeWidth={1.75} />
                     <span>
                       {isEn
-                        ? 'Secured via JekoPay. Instant activation in your LUMARÉEL space upon validation. Not a bank card.'
-                        : 'Paiement sécurisé via JekoPay. Activation immédiate dans ton espace LUMARÉEL dès validation. Carte membre dédiée (non bancaire).'}
+                        ? 'Secured via JekoPay. Instant activation in your LUMAREEL space upon validation. Not a bank card.'
+                        : 'Paiement sécurisé via JekoPay. Activation immédiate dans ton espace LUMAREEL dès validation. Carte membre dédiée (non bancaire).'}
                     </span>
                   </div>
 
@@ -994,8 +994,8 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                             ? 'Activating...'
                             : 'Activation...'
                           : isEn
-                            ? 'Confirm & activate my LUMARÉEL Black Card'
-                            : 'Valider et activer ma LUMARÉEL Black Card'}
+                            ? 'Confirm & activate my LUMAREEL Black Card'
+                            : 'Valider et activer ma LUMAREEL Black Card'}
                       </span>
                       {!isSubmitting && <ArrowRight className="w-4 h-4" strokeWidth={2} />}
                     </button>

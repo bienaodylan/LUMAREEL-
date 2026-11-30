@@ -29,7 +29,7 @@ function accentFill(accent: IllustrationAccent = 'mono'): string {
 }
 
 /**
- * Bibliothèque centralisée `Icons` — Illustrations architecturales LUMARÉEL.
+ * Bibliothèque centralisée `Icons` — Illustrations architecturales LUMAREEL.
  * Direction strictement monochrome Noir & Blanc (#FFFFFF / #0E0E0E) conçue pour
  * réduire la densité textuelle dans les écrans Communauté, Parrainage et Catalogue.
  */

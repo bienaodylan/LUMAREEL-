@@ -130,7 +130,7 @@ function mergePublicArchives(
 }
 
 /**
- * ARCHIVES LUMARÉEL — Page souvenirs par concert & index des événements passés.
+ * ARCHIVES LUMAREEL — Page souvenirs par concert & index des événements passés.
  */
 export const ArchiveView: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const {
@@ -366,7 +366,7 @@ export const ArchiveView: React.FC<{ embedded?: boolean }> = ({ embedded = false
 
   const handleShareAction = async (assetUrl?: string, customTitle?: string) => {
     if (!activeEntry) return;
-    const shareTitle = customTitle || `LUMARÉEL — ${activeEntry.artist}`;
+    const shareTitle = customTitle || `LUMAREEL — ${activeEntry.artist}`;
     const shareText = isEn
       ? `Concert memories · ${activeEntry.artist} (${activeEntry.dateLabel})`
       : `Souvenirs de concert · ${activeEntry.artist} (${activeEntry.dateLabel})`;
@@ -453,7 +453,7 @@ export const ArchiveView: React.FC<{ embedded?: boolean }> = ({ embedded = false
     const author =
       uploadAuthor.trim() ||
       currentUser?.name ||
-      (isEn ? 'LUMARÉEL Participant' : 'Participant LUMARÉEL');
+      (isEn ? 'LUMAREEL Participant' : 'Participant LUMAREEL');
 
     const memory: SharedConcertMemory = {
       id: `mem_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -826,8 +826,8 @@ export const ArchiveView: React.FC<{ embedded?: boolean }> = ({ embedded = false
 
               <p className="pt-2 text-center text-[11px] sm:text-xs text-[#9A9A9A]">
                 {isEn
-                  ? 'Official photos · © LUMARÉEL — personal use'
-                  : 'Photos officielles · © LUMARÉEL — usage personnel'}
+                  ? 'Official photos · © LUMAREEL — personal use'
+                  : 'Photos officielles · © LUMAREEL — usage personnel'}
               </p>
             </div>
           )}
@@ -1390,8 +1390,8 @@ export const ArchiveView: React.FC<{ embedded?: boolean }> = ({ embedded = false
           </h1>
           <p className="text-xs sm:text-sm text-[#9A9A9A] max-w-xl">
             {isEn
-              ? 'Posters, public photos, official recaps and details of past LUMARÉEL concerts.'
-              : 'Affiches, photos publiques, vidéos et récapitulatifs des événements passés LUMARÉEL.'}
+              ? 'Posters, public photos, official recaps and details of past LUMAREEL concerts.'
+              : 'Affiches, photos publiques, vidéos et récapitulatifs des événements passés LUMAREEL.'}
           </p>
         </header>
 

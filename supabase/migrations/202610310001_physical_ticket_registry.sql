@@ -1,4 +1,4 @@
--- LUMARÉEL CO. — registre durable des billets physiques et des contrôles
+-- LUMAREEL CO. — registre durable des billets physiques et des contrôles
 -- À exécuter une seule fois dans Supabase SQL Editor avant le déploiement des fonctions Vercel.
 
 CREATE TABLE IF NOT EXISTS public.physical_ticket_batches (
@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS public.physical_ticket_batches (
   category_name TEXT NOT NULL,
   quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10000),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_by TEXT NOT NULL DEFAULT 'LUMARÉEL CO.'
+  created_by TEXT NOT NULL DEFAULT 'LUMAREEL CO.'
 );
 
 CREATE TABLE IF NOT EXISTS public.physical_ticket_serial_counters (
@@ -46,7 +46,7 @@ CREATE OR REPLACE FUNCTION public.create_physical_ticket_batch(
   p_event_id TEXT,
   p_category_id TEXT,
   p_quantity INTEGER,
-  p_created_by TEXT DEFAULT 'LUMARÉEL CO.'
+  p_created_by TEXT DEFAULT 'LUMAREEL CO.'
 ) RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -98,7 +98,7 @@ BEGIN
     event_id, event_title, event_date, event_venue, category_id, category_name,
     quantity, unit_price, total_amount, currency, payment_status, payment_provider, payment_ref
   ) VALUES (
-    v_batch_id, v_order_ref, 'physical_batch', 'Billetterie physique LUMARÉEL', '',
+    v_batch_id, v_order_ref, 'physical_batch', 'Billetterie physique LUMAREEL', '',
     NULL, v_event.id, v_event.title, v_event.date::text, v_event.venue,
     p_category_id, COALESCE(v_category->>'name','Billet physique'),
     p_quantity, v_price, v_price * p_quantity, v_currency,
@@ -110,7 +110,7 @@ BEGIN
   ) VALUES (
     v_batch_id, v_batch_ref, v_event.id, p_category_id,
     COALESCE(v_category->>'name','Billet physique'), p_quantity,
-    COALESCE(NULLIF(p_created_by,''),'LUMARÉEL CO.')
+    COALESCE(NULLIF(p_created_by,''),'LUMAREEL CO.')
   );
 
   FOR v_i IN 0..p_quantity-1 LOOP

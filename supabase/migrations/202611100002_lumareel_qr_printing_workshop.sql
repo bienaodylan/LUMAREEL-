@@ -1,5 +1,5 @@
 -- ============================================================================
--- LUMARÉEL CO. — LUMARÉEL CARD QR IDENTITY & PHYSICAL CARD PRINTING WORKSHOP
+-- LUMAREEL CO. — LUMAREEL CARD QR IDENTITY & PHYSICAL CARD PRINTING WORKSHOP
 -- Migration : 202611100002_lumareel_qr_printing_workshop.sql
 -- Modules :
 -- 1. membership_cards (Mise à jour pour cycle de production physique en 13 statuts)
@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS public.membership_physical_card_orders (
     cardholder_name TEXT NOT NULL,
     cardholder_email TEXT NOT NULL,
     cardholder_phone TEXT,
-    edition_name TEXT NOT NULL DEFAULT 'LUMARÉEL FOUNDERS EDITION',
+    edition_name TEXT NOT NULL DEFAULT 'LUMAREEL FOUNDERS EDITION',
     shipping_street TEXT NOT NULL,
     shipping_city TEXT NOT NULL,
     shipping_postal_code TEXT,
@@ -172,7 +172,7 @@ CREATE TABLE IF NOT EXISTS public.membership_print_jobs (
     is_reprint BOOLEAN NOT NULL DEFAULT false,
     reprint_reason TEXT CHECK (reprint_reason IN ('damaged', 'lost', 'defect', 'data_update', 'member_request')),
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'spooling', 'printing', 'completed', 'failed', 'cancelled')),
-    operator_id TEXT NOT NULL DEFAULT 'Atelier Central LUMARÉEL',
+    operator_id TEXT NOT NULL DEFAULT 'Atelier Central LUMAREEL',
     failure_reason TEXT,
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,

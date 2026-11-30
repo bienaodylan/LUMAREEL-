@@ -28,7 +28,7 @@ interface ArchivePreviewCard {
 }
 
 /**
- * 02 — Discover LUMARÉEL
+ * 02 — Discover LUMAREEL
  * Hub éditorial compact (inspiration fonctionnelle KOMI) organisé par priorité :
  * 1. Contenus éditoriaux & découverte (+ accès dédié Memories)
  * 2. Archives — entrée prioritaire & visible des événements passés (affiches, récaps publics)
@@ -134,7 +134,7 @@ export const ExplorerView: React.FC = () => {
     return list;
   }, [news, publishedEvents, isEn, setSelectedDiscoverItem, setCurrentPage]);
 
-  // 2. Rail Archives — Événements passés publics LUMARÉEL
+  // 2. Rail Archives — Événements passés publics LUMAREEL
   const archivePreviews = useMemo<ArchivePreviewCard[]>(() => {
     const byId = new Map<string, ArchivePreviewCard>();
 
@@ -245,7 +245,7 @@ export const ExplorerView: React.FC = () => {
       <header className="mb-7 space-y-4">
         <div>
           <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.26em] text-[#9A9A9A] mb-1">
-            {isEn ? 'THE LUMARÉEL UNIVERSE' : 'L’UNIVERS LUMARÉEL'}
+            {isEn ? 'THE LUMAREEL UNIVERSE' : 'L’UNIVERS LUMAREEL'}
           </p>
           <h1 className="font-agrandir-extrabold text-3xl sm:text-5xl text-white tracking-tight leading-none">
             Discover
@@ -258,7 +258,7 @@ export const ExplorerView: React.FC = () => {
         >
           {[
             { label: 'Archives', onClick: () => openArchiveEvent(null), highlight: true },
-            { label: 'LUMARÉEL TV', onClick: openLumareelTv },
+            { label: 'LUMAREEL TV', onClick: openLumareelTv },
             {
               label: 'Flash & Surprises',
               onClick: () => setCurrentPage('flash_drops'),
@@ -300,7 +300,7 @@ export const ExplorerView: React.FC = () => {
                   {isEn ? 'Editorial & Discovery' : 'À la une & Découverte'}
                 </h2>
                 <span className="text-[11px] text-[#9A9A9A]">
-                  {isEn ? 'LUMARÉEL Selection' : 'Sélection LUMARÉEL'}
+                  {isEn ? 'LUMAREEL Selection' : 'Sélection LUMAREEL'}
                 </span>
               </div>
 
@@ -423,18 +423,18 @@ export const ExplorerView: React.FC = () => {
             ) : (
               <p className="text-xs text-[#9A9A9A] py-4">
                 {isEn
-                  ? 'Past LUMARÉEL concerts will appear here.'
-                  : 'Les événements passés LUMARÉEL apparaîtront ici.'}
+                  ? 'Past LUMAREEL concerts will appear here.'
+                  : 'Les événements passés LUMAREEL apparaîtront ici.'}
               </p>
             )}
           </section>
         </ScrollReveal>
 
         {/* ===================================================================
-            2B. BANDEAU ÉDITORIAL COMPACT — LUMARÉEL TV (PORTE D'ENTRÉE UNIQUE)
+            2B. BANDEAU ÉDITORIAL COMPACT — LUMAREEL TV (PORTE D'ENTRÉE UNIQUE)
            =================================================================== */}
         <ScrollReveal>
-          <section aria-label="LUMARÉEL TV">
+          <section aria-label="LUMAREEL TV">
             <button
               type="button"
               onClick={openLumareelTv}
@@ -442,7 +442,7 @@ export const ExplorerView: React.FC = () => {
             >
               <img
                 src={COMMUNITY_MEDIA.backstageSoundcheckImg}
-                alt="LUMARÉEL TV"
+                alt="LUMAREEL TV"
                 referrerPolicy="no-referrer"
                 loading="lazy"
                 className="absolute inset-0 w-full h-full object-cover object-center opacity-50 group-hover:scale-[1.03] transition-transform duration-700"
@@ -456,7 +456,7 @@ export const ExplorerView: React.FC = () => {
                     <span>{isEn ? 'EXCLUSIVE VIDEOS' : 'VIDÉOS EXCLUSIVES'}</span>
                   </div>
                   <h2 className="font-agrandir-extrabold text-xl sm:text-2xl text-white tracking-tight leading-none">
-                    LUMARÉEL TV
+                    LUMAREEL TV
                   </h2>
                   <p className="text-xs sm:text-sm text-[#C8C8C8] leading-snug">
                     {isEn

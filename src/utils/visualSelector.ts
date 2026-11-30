@@ -15,7 +15,7 @@ export interface SelectedVisualResult {
 }
 
 /**
- * Sélection contextuelle intelligente des visuels LUMARÉEL :
+ * Sélection contextuelle intelligente des visuels LUMAREEL :
  * - Contexte 'artist'    : privilégie un portrait cadré sur le visage (object-top)
  * - Contexte 'concert'   : privilégie l'affiche officielle ou le visuel principal admin
  * - Contexte 'editorial' : privilégie le format panoramique / photo de scène

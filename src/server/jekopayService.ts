@@ -346,32 +346,10 @@ class JekoPayService {
     const cleanPhone = (params.customerPhone || '').replace(/\s+/g, '');
     const roundedXof = Math.round(params.amount);
 
-    if (!this.isConfigured() && process.env.NODE_ENV === 'production') {
-      throw new Error('Paiement indisponible : les clés JekoPay de production ne sont pas configurées.');
-    }
-
     if (!this.isConfigured()) {
-      const awaitingTx: JekoPayTransaction = {
-        id: txId,
-        reference: params.reference,
-        kind: params.kind,
-        orderId: params.orderId,
-        amount: roundedXof,
-        currency: 'XOF',
-        channel: params.channel,
-        customerName: params.customerName,
-        customerEmail: params.customerEmail.toLowerCase(),
-        customerPhone: cleanPhone || undefined,
-        status: 'INITIATED',
-        environment: this.environment,
-        mode: 'awaiting_keys',
-        metadata: params.metadata,
-        createdAt: now,
-        updatedAt: now,
-      };
-      this.transactions.set(awaitingTx.reference, awaitingTx);
-      await this.persistTransaction(awaitingTx);
-      return awaitingTx;
+      throw new Error(
+        'Mode réel actif : les clés API JekoPay (JEKOPAY_API_KEY_ID et JEKOPAY_API_KEY_SECRET) doivent être configurées côté serveur pour traiter les paiements.'
+      );
     }
 
     const storeId = await this.resolveStoreId();

@@ -18,7 +18,7 @@ import { Calendar, ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
 type ExperienceFilter = 'all' | 'available' | 'members' | 'invitations';
 
 /**
- * Espace Expériences LUMARÉEL :
+ * Espace Expériences LUMAREEL :
  * Accès spéciaux, invitations, rencontres, expériences VIP, événements privés et quotas dédiés.
  * Chaque carte affiche uniquement les infos utiles et ouvre la page dédiée DiscoverDetailView.
  */
@@ -102,7 +102,7 @@ export const PrivilegedAccessView: React.FC = () => {
       {/* En-tête éditorial compact */}
       <header className="mb-6 space-y-2 max-w-2xl">
         <p className="text-[11px] font-agrandir-semibold uppercase tracking-[0.22em] text-[#D4AF6A]">
-          {isEn ? 'LUMARÉEL EXPERIENCES' : 'EXPÉRIENCES LUMARÉEL'}
+          {isEn ? 'LUMAREEL EXPERIENCES' : 'EXPÉRIENCES LUMAREEL'}
         </p>
         <h1 className="font-agrandir-extrabold text-3xl sm:text-5xl text-white leading-[1.02] tracking-tight">
           {isEn ? 'Special access, invitations & meets.' : 'Accès spéciaux, invitations & rencontres.'}
@@ -121,7 +121,7 @@ export const PrivilegedAccessView: React.FC = () => {
             { id: 'all', label: isEn ? 'All' : 'Tout' },
             { id: 'available', label: isEn ? 'Available' : 'Disponibles' },
             { id: 'invitations', label: isEn ? 'Invitations & Meets' : 'Invitations & Rencontres' },
-            { id: 'members', label: isEn ? 'Members & LUMARÉEL Black Card' : 'Membres & LUMARÉEL Black Card' },
+            { id: 'members', label: isEn ? 'Members & LUMAREEL Black Card' : 'Membres & LUMAREEL Black Card' },
           ] as { id: ExperienceFilter; label: string }[]
         ).map((pill) => {
           const active = filter === pill.id;

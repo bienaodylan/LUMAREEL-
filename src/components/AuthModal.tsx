@@ -54,7 +54,7 @@ function buildEffectiveUser(params: {
   return {
     id: params.id || '',
     email: cleanEmail,
-    name: params.username || params.name.trim() || cleanEmail.split('@')[0] || 'Membre LUMARÉEL',
+    name: params.username || params.name.trim() || cleanEmail.split('@')[0] || 'Membre LUMAREEL',
     username: params.username || params.name.trim() || cleanEmail.split('@')[0] || 'membre',
     role: isSuperAdmin ? 'super_admin' : params.role || 'customer',
     emailVerified: Boolean(params.emailVerified),
@@ -63,7 +63,7 @@ function buildEffectiveUser(params: {
 }
 
 /**
- * Page pleine écran d'inscription & connexion LUMARÉEL.
+ * Page pleine écran d'inscription & connexion LUMAREEL.
  * Inscription directe : Nom d'utilisateur + Adresse e-mail + Mot de passe.
  * Détection automatique du compte administrateur et écran de confirmation suivi d'une redirection vers l'accueil.
  */
@@ -324,8 +324,8 @@ export const AuthModal: React.FC = () => {
                     ? 'Administrator account verified. Automatically redirecting to the Administration Dashboard…'
                     : 'Compte administrateur vérifié. Redirection automatique vers le tableau de bord Administration…'
                   : isEn
-                    ? 'Your LUMARÉEL account is now active. Automatically redirecting to your dashboard…'
-                    : 'Votre compte LUMARÉEL est activé. Redirection automatique vers votre tableau de bord…'}
+                    ? 'Your LUMAREEL account is now active. Automatically redirecting to your dashboard…'
+                    : 'Votre compte LUMAREEL est activé. Redirection automatique vers votre tableau de bord…'}
               </p>
             </div>
           </div>
@@ -336,7 +336,7 @@ export const AuthModal: React.FC = () => {
 
           <div className="space-y-3">
             <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45">
-              LUMARÉEL · CLUB
+              LUMAREEL · CLUB
             </p>
             <h1 className="text-3xl sm:text-4xl font-agrandir-extrabold uppercase tracking-tight">
               {isEn ? 'Account created' : 'Compte créé'}
@@ -668,7 +668,7 @@ export const AuthModal: React.FC = () => {
 
           <img
             src={logoSrc}
-            alt="LUMARÉEL"
+            alt="LUMAREEL"
             className="h-5 sm:h-6 w-auto object-contain invert dark:invert-0"
           />
 

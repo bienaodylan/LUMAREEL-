@@ -59,12 +59,56 @@ async function loadOfficialLogo(): Promise<Buffer> {
   return readFile(join(process.cwd(), 'public', 'assets', 'logo-lumareel.png'));
 }
 
+async function loadOfficialAvatar(): Promise<Buffer> {
+  try {
+    return await readFile(join(process.cwd(), 'public', 'assets', 'logo-lumareel-avatar.png'));
+  } catch {
+    return readFile(join(process.cwd(), 'public', 'apple-touch-icon.png'));
+  }
+}
+
+function getSenderEmailOnly(): string {
+  const from = getResendFromAddress();
+  const match = from.match(/<([^>]+)>/);
+  return (match?.[1] || from || 'billets@lumareel.co').trim();
+}
+
+function renderLumareelProfileHeader(subtitle = 'Billetterie & Expériences Live'): string {
+  const senderAddress = escapeHtml(getSenderEmailOnly());
+  return `
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#080808;border-bottom:1px solid #222222;">
+    <tr>
+      <td style="padding:20px 24px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+          <tr>
+            <td width="56" valign="middle" style="width:56px;padding-right:14px;">
+              <img src="cid:lumareel-avatar" alt="LUMAREEL CO." width="48" height="48" style="display:block;width:48px;height:48px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.24);background:#080808;object-fit:cover;outline:none;text-decoration:none;" />
+            </td>
+            <td valign="middle" align="left">
+              <img src="cid:lumareel-logo" alt="LUMAREEL CO." width="148" style="display:block;width:148px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;margin-bottom:4px;" />
+              <div style="font-size:10px;letter-spacing:0.14em;color:#b8b8b8;text-transform:uppercase;line-height:1.4;">${escapeHtml(subtitle)}</div>
+              <div style="font-size:11px;color:#888888;line-height:1.3;margin-top:2px;">${senderAddress} · Expéditeur officiel</div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>`;
+}
+
 export function isResendConfigured(): boolean {
   return Boolean((process.env.RESEND_API_KEY || '').trim());
 }
 
+export function normalizeLumareelBrand(value: string): string {
+  return String(value || '')
+    .replace(/LUMAR[ÉÈÊË]EL/g, 'LUMAREEL')
+    .replace(/Lumar[éèêë]el/g, 'Lumareel')
+    .replace(/lumar[éèêë]el/g, 'lumareel');
+}
+
 export function getResendFromAddress(): string {
-  const custom = (process.env.RESEND_FROM_EMAIL || '').trim();
+  const custom = normalizeLumareelBrand((process.env.RESEND_FROM_EMAIL || '').trim());
   return custom || DEFAULT_FROM;
 }
 
@@ -124,13 +168,21 @@ export async function sendResendEmail(params: {
     return { sent: false, provider: 'none', reason };
   }
 
+  const normalizedSubject = normalizeLumareelBrand(params.subject);
+  const rawNormalizedHtml = normalizeLumareelBrand(params.html);
+  // Garantit que 100 % des e-mails sortants incluent la photo de profil officielle LUMAREEL CO.
+  const normalizedHtml = rawNormalizedHtml.includes('cid:lumareel-avatar')
+    ? rawNormalizedHtml
+    : wrapLumareelEmailLayout(normalizedSubject, rawNormalizedHtml);
+  const normalizedText = normalizeLumareelBrand(params.text);
+
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   if (!apiKey) {
     const reason = 'RESEND_API_KEY non configurée dans les variables d’environnement serveur.';
     console.error(`[email] ${params.type} non envoyé à ${recipient} : ${reason}`);
     await logEmailToSupabase(params.db || null, {
       recipient,
-      subject: params.subject,
+      subject: normalizedSubject,
       type: params.type,
       orderRef: params.orderRef,
       status: 'failed',
@@ -139,11 +191,31 @@ export async function sendResendEmail(params: {
     return { sent: false, provider: 'none', reason };
   }
 
-  const emailAttachments = [...(params.attachments || [])];
-  if (params.html.includes('cid:lumareel-logo') && !emailAttachments.some((item) => item.content_id === 'lumareel-logo')) {
+  const emailAttachments: Array<{ filename: string; content: string; content_id?: string; content_type?: string }> = [
+    ...(params.attachments || []),
+  ];
+  if (normalizedHtml.includes('cid:lumareel-avatar') && !emailAttachments.some((item) => item.content_id === 'lumareel-avatar')) {
+    try {
+      const avatar = await loadOfficialAvatar();
+      emailAttachments.push({
+        filename: 'logo-lumareel-avatar.png',
+        content: avatar.toString('base64'),
+        content_id: 'lumareel-avatar',
+        content_type: 'image/png',
+      });
+    } catch (avatarError: any) {
+      console.warn('[email] Photo de profil LUMAREEL indisponible :', avatarError?.message || avatarError);
+    }
+  }
+  if (normalizedHtml.includes('cid:lumareel-logo') && !emailAttachments.some((item) => item.content_id === 'lumareel-logo')) {
     try {
       const logo = await loadOfficialLogo();
-      emailAttachments.push({ filename: 'logo-lumareel.png', content: logo.toString('base64'), content_id: 'lumareel-logo' });
+      emailAttachments.push({
+        filename: 'logo-lumareel.png',
+        content: logo.toString('base64'),
+        content_id: 'lumareel-logo',
+        content_type: 'image/png',
+      });
     } catch (logoError: any) {
       console.warn('[email] Logo LUMAREEL indisponible :', logoError?.message || logoError);
     }
@@ -160,9 +232,9 @@ export async function sendResendEmail(params: {
       body: JSON.stringify({
         from: getResendFromAddress(),
         to: [recipient],
-        subject: params.subject,
-        html: params.html,
-        text: params.text,
+        subject: normalizedSubject,
+        html: normalizedHtml,
+        text: normalizedText,
         ...(emailAttachments.length ? { attachments: emailAttachments } : {}),
       }),
     });
@@ -180,7 +252,7 @@ export async function sendResendEmail(params: {
       console.error(`[email] Resend a refusé ${params.type} pour ${recipient} : ${reason}`);
       await logEmailToSupabase(params.db || null, {
         recipient,
-        subject: params.subject,
+        subject: normalizedSubject,
         type: params.type,
         orderRef: params.orderRef,
         status: 'failed',
@@ -191,7 +263,7 @@ export async function sendResendEmail(params: {
 
     await logEmailToSupabase(params.db || null, {
       recipient,
-      subject: params.subject,
+      subject: normalizedSubject,
       type: params.type,
       orderRef: params.orderRef,
       status: 'sent',
@@ -208,7 +280,7 @@ export async function sendResendEmail(params: {
     console.error(`[email] Erreur réseau ${params.type} pour ${recipient} : ${reason}`);
     await logEmailToSupabase(params.db || null, {
       recipient,
-      subject: params.subject,
+      subject: normalizedSubject,
       type: params.type,
       orderRef: params.orderRef,
       status: 'failed',
@@ -226,15 +298,14 @@ function wrapLumareelEmailLayout(title: string, bodyHtml: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
 </head>
-<body style="margin:0;padding:0;background:#ffffff;color:#111111;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:28px 16px;">
+<body style="margin:0;padding:0;background:#f5f5f4;color:#111111;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f5f4;padding:28px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid rgba(0,0,0,0.18);border-radius:0;overflow:hidden;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #dddddd;border-radius:0;overflow:hidden;">
           <tr>
-            <td style="padding:28px 24px 18px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.08);">
-              <img src="cid:lumareel-logo" alt="LUMAREEL CO." width="180" style="display:block;width:180px;max-width:70%;height:auto;border:0;outline:none;text-decoration:none;"><div style="font-size:11px;letter-spacing:0.2em;color:#555555;text-transform:uppercase;margin-top:6px;">LUMAREEL CO.</div>
-              <div style="font-size:11px;letter-spacing:0.2em;color:#555555;text-transform:uppercase;margin-top:6px;">Billetterie &amp; Expériences Live</div>
+            <td style="padding:0;">
+              ${renderLumareelProfileHeader('Billetterie & Expériences Live')}
             </td>
           </tr>
           <tr>
@@ -243,7 +314,7 @@ function wrapLumareelEmailLayout(title: string, bodyHtml: string): string {
             </td>
           </tr>
           <tr>
-            <td style="padding:18px 24px;text-align:center;border-top:1px solid rgba(255,255,255,0.08);font-size:11px;color:#888888;">
+            <td style="padding:18px 24px;text-align:center;border-top:1px solid #e5e5e5;font-size:11px;color:#777777;">
               LUMAREEL CO. · Abidjan, Côte d’Ivoire · Infoline : +225 01 53 508 210
             </td>
           </tr>
@@ -257,23 +328,23 @@ function wrapLumareelEmailLayout(title: string, bodyHtml: string): string {
 
 function wrapOrderConfirmationEmailLayout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:0;background:#ffffff;color:#171717;font-family:Arial,Helvetica,sans-serif;">
+<body style="margin:0;padding:0;background:#f5f5f4;color:#171717;font-family:Arial,Helvetica,sans-serif;">
 <span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Votre réservation LUMAREEL est confirmée. Le rendez-vous est pris.</span>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:24px 12px;"><tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;background:#fff;">
-<tr><td style="padding:22px 28px 18px;border-bottom:1px solid #e7e7e4;"><img src="cid:lumareel-logo" alt="LUMAREEL CO." width="180" style="display:block;width:180px;max-width:70%;height:auto;border:0;outline:none;text-decoration:none;"><div style="font-size:9px;letter-spacing:.22em;color:#777;margin-top:12px;">OFFICIAL EVENT CONFIRMATION</div></td></tr>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f5f4;padding:24px 12px;"><tr><td align="center">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;background:#ffffff;border:1px solid #dddddd;">
+<tr><td style="padding:0;">${renderLumareelProfileHeader('Confirmation officielle')}</td></tr>
 <tr><td style="padding:0;">${bodyHtml}</td></tr>
-<tr><td style="padding:24px 28px 28px;background:#ffffff;color:#fff;"><div style="font-size:10px;letter-spacing:.18em;color:#aaa;margin-bottom:10px;">LUMAREEL CO.</div><div style="font-family:Georgia,serif;font-size:19px;line-height:1.35;">Certaines expériences ne se racontent pas. Elles se vivent.</div><div style="font-size:11px;line-height:1.7;color:#aaa;margin-top:16px;">Assistance : +225 01 53 508 210<br>Abidjan, Côte d’Ivoire</div></td></tr>
+<tr><td style="padding:24px 28px 28px;background:#080808;color:#ffffff;"><div style="font-size:10px;letter-spacing:.18em;color:#aaaaaa;margin-bottom:10px;">LUMAREEL CO.</div><div style="font-family:Georgia,serif;font-size:19px;line-height:1.35;color:#ffffff;">Certaines expériences ne se racontent pas. Elles se vivent.</div><div style="font-size:11px;line-height:1.7;color:#aaaaaa;margin-top:16px;">Assistance : +225 01 53 508 210<br>Abidjan, Côte d’Ivoire</div></td></tr>
 </table></td></tr></table></body></html>`;
 }
 
 function wrapTicketDeliveryEmailLayout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:0;background:#ffffff;color:#202020;font-family:Arial,Helvetica,sans-serif;">
+<body style="margin:0;padding:0;background:#f5f5f4;color:#202020;font-family:Arial,Helvetica,sans-serif;">
 <span style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">Vos billets officiels sont disponibles en ligne.</span>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:24px 12px;"><tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #dddddd;">
-<tr><td style="padding:20px 24px;border-bottom:1px solid #dddddd;"><img src="cid:lumareel-logo" alt="LUMAREEL CO." width="180" style="display:block;width:180px;max-width:70%;height:auto;border:0;outline:none;text-decoration:none;"></td></tr>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f5f4;padding:24px 12px;"><tr><td align="center">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #dddddd;">
+<tr><td style="padding:0;">${renderLumareelProfileHeader('Billetterie officielle')}</td></tr>
 <tr><td style="padding:28px 24px;color:#333;font-size:14px;line-height:1.7;">${bodyHtml}</td></tr>
 <tr><td style="padding:17px 24px;text-align:center;border-top:1px solid #dddddd;font-size:11px;line-height:1.6;color:#85827c;">LUMAREEL CO. · Abidjan, Côte d’Ivoire<br>Assistance : +225 01 53 508 210</td></tr>
 </table></td></tr></table></body></html>`;
@@ -291,8 +362,9 @@ export async function createOfficialTicketPdf(params: {
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [w, h], compress: true });
   pdf.setFillColor(255,255,255); pdf.rect(0,0,w,h,'F');
   pdf.setDrawColor(0,0,0); pdf.setLineWidth(0.35); pdf.rect(4,4,w-8,h-8,'S');
-  pdf.addImage(logoDataUrl,'PNG',9,7,35,9);
-  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','normal'); pdf.setFontSize(6.5); pdf.text('BILLET OFFICIEL · ACCÈS ÉVÉNEMENT',9,20);
+  pdf.setFillColor(8,8,8); pdf.rect(9,6.5,40,10,'F');
+  pdf.addImage(logoDataUrl,'PNG',11.5,8.2,35,6.5);
+  pdf.setTextColor(0,0,0); pdf.setFont('helvetica','normal'); pdf.setFontSize(6.5); pdf.text('BILLET OFFICIEL · ACCÈS ÉVÉNEMENT',9,21);
   pdf.setFont('helvetica','bold'); pdf.setFontSize(15);
   const titleLines = pdf.splitTextToSize(params.eventTitle || 'ÉVÉNEMENT LUMAREEL',112).slice(0,2);
   pdf.text(titleLines,9,30);
@@ -315,10 +387,10 @@ export async function createOfficialTicketPdf(params: {
 function wrapTicketTransferEmailLayout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:0;background:#ffffff;color:#202020;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;padding:28px 14px;"><tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #dddddd;border-radius:0;overflow:hidden;">
-<tr><td style="padding:22px 24px;background:#ffffff;text-align:center;"><img src="cid:lumareel-logo" alt="LUMAREEL CO." width="180" style="display:block;width:180px;max-width:70%;height:auto;border:0;outline:none;text-decoration:none;"></td></tr>
+<body style="margin:0;padding:0;background:#f5f5f4;color:#202020;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f5f4;padding:28px 14px;"><tr><td align="center">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #dddddd;border-radius:0;overflow:hidden;">
+<tr><td style="padding:0;">${renderLumareelProfileHeader('Transfert de billet officiel')}</td></tr>
 <tr><td style="padding:30px 28px 26px;color:#333;font-size:14px;line-height:1.7;">${bodyHtml}</td></tr>
 <tr><td style="padding:18px 24px;text-align:center;border-top:1px solid #dddddd;font-size:11px;line-height:1.6;color:#85827c;">LUMAREEL CO. · Abidjan, Côte d’Ivoire<br/>Infoline : +225 01 53 508 210</td></tr>
 </table><div style="max-width:560px;padding:14px 8px 0;font-size:10px;line-height:1.5;color:#99958e;text-align:center;">Cet e-mail concerne exclusivement le transfert d’un billet LUMAREEL.</div>
@@ -347,7 +419,7 @@ export async function sendTicketConfirmationEmail(params: {
   const poster = /^https:\/\//i.test(params.eventImage || '') ? params.eventImage : '';
   const hero = poster
     ? `<img src="${escapeHtml(poster)}" alt="Visuel officiel de ${escapeHtml(params.eventTitle)}" width="640" style="display:block;width:100%;height:auto;border:0;">`
-    : `<div style="background:#ffffff;padding:34px 28px 38px;color:#fff;"><div style="font-size:10px;letter-spacing:.2em;color:#555555;margin-bottom:16px;">YOUR RESERVATION IS CONFIRMED</div><div style="font-family:Georgia,serif;font-size:42px;line-height:1.05;letter-spacing:-.03em;">Vous y êtes.</div><div style="font-size:13px;line-height:1.5;color:#555555;margin-top:15px;">${escapeHtml(params.eventTitle)}</div></div>`;
+    : `<div style="background:#080808;padding:34px 28px 38px;color:#ffffff;"><div style="font-size:10px;letter-spacing:.2em;color:#aaaaaa;margin-bottom:16px;">CONFIRMATION DE RÉSERVATION</div><div style="font-family:Georgia,serif;font-size:42px;line-height:1.05;letter-spacing:-.03em;color:#ffffff;">Vous y êtes.</div><div style="font-size:13px;line-height:1.5;color:#cccccc;margin-top:15px;">${escapeHtml(params.eventTitle)}</div></div>`;
   const detailRows = [
     ['DATE', params.eventDate], ['HEURE', params.eventTime], ['LIEU', params.eventVenue],
     ['CATÉGORIE', params.categoryName], ['BILLETS', quantity ? String(quantity) : '']

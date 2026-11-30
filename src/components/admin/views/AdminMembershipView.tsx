@@ -188,7 +188,7 @@ export const AdminMembershipView: React.FC = () => {
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-agrandir-extrabold uppercase text-white mt-1">
-            LUMARÉEL MEMBERSHIP
+            LUMAREEL MEMBERSHIP
           </h1>
           <p className="text-xs text-neutral-400 mt-1">
             Gestion des 100 membres Founders, des jetons QR révocables, des privilèges et des points de contrôle événementiels.
@@ -511,7 +511,7 @@ export const AdminMembershipView: React.FC = () => {
                   ÉDITION COMMERCIALE EN COURS
                 </span>
                 <h3 className="text-xl font-agrandir-extrabold uppercase text-white mt-1">
-                  {edition?.name || 'LUMARÉEL FOUNDERS EDITION'}
+                  {edition?.name || 'LUMAREEL FOUNDERS EDITION'}
                 </h3>
               </div>
               <span className="px-3 py-1 rounded-full text-xs font-bold uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">

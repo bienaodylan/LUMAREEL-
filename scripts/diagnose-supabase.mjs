@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * LUMARÉEL — Script de diagnostic Frontend <-> Supabase (Auth & Base de données)
+ * LUMAREEL — Script de diagnostic Frontend <-> Supabase (Auth & Base de données)
  *
  * Usage :
  *   npm run diagnose:supabase
@@ -101,7 +101,7 @@ async function timedFetch(url, options = {}, timeoutMs = 8000) {
 
 async function main() {
   console.log('\n======================================================================');
-  console.log('  LUMARÉEL — DIAGNOSTIC CONNEXION FRONTEND & BACKEND <-> SUPABASE');
+  console.log('  LUMAREEL — DIAGNOSTIC CONNEXION FRONTEND & BACKEND <-> SUPABASE');
   console.log('======================================================================\n');
 
   // 1. Chargement des fichiers .env

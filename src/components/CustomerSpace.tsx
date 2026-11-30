@@ -78,6 +78,7 @@ export const CustomerSpace: React.FC = () => {
   const [transferEmailSent, setTransferEmailSent] = useState<boolean>(true);
   const [transferCreatedTicketId, setTransferCreatedTicketId] = useState<string>('');
   const [isResendingTransferEmail, setIsResendingTransferEmail] = useState<boolean>(false);
+  const [locallyTransferredIds, setLocallyTransferredIds] = useState<string[]>([]);
 
   useEffect(() => {
     refreshCustomerOrders();
@@ -88,41 +89,75 @@ export const CustomerSpace: React.FC = () => {
     return lockBodyScroll();
   }, [selectedTicketForQr]);
 
+  const currentUserEmail = String(currentUser?.email || '').trim().toLowerCase();
+
   const allTickets = useMemo<Ticket[]>(() => {
     const list: Ticket[] = [];
+    const seen = new Set<string>();
     customerOrders.forEach((ord) => {
       if (ord.paymentStatus === 'completed' && ord.tickets) {
-        list.push(...ord.tickets);
+        ord.tickets.forEach((tkt) => {
+          if (!tkt?.id || seen.has(tkt.id)) return;
+          seen.add(tkt.id);
+          list.push(tkt);
+        });
       }
     });
     return list;
   }, [customerOrders]);
 
+  const transferredIdSet = useMemo(() => new Set(locallyTransferredIds), [locallyTransferredIds]);
+
+  const isOwnedByCurrentUser = (tkt: Ticket) => {
+    const holderEmail = String(tkt.holderEmail || '').trim().toLowerCase();
+    if (!currentUserEmail || !holderEmail) return true;
+    return holderEmail === currentUserEmail;
+  };
+
+  // Un billet transféré quitte immédiatement « À venir » et ne peut plus jamais être utilisé par l'expéditeur.
   const activeTickets = useMemo(
     () =>
       allTickets
-        .filter((tkt) => tkt.status === 'valid' && !isEventDatePast(tkt))
+        .filter(
+          (tkt) =>
+            tkt.status === 'valid' &&
+            !transferredIdSet.has(tkt.id) &&
+            isOwnedByCurrentUser(tkt) &&
+            !isEventDatePast(tkt)
+        )
         .sort((a, b) => {
           const da = new Date(a.eventDate || 0).getTime() || 0;
           const db = new Date(b.eventDate || 0).getTime() || 0;
           return da - db;
         }),
-    [allTickets]
+    [allTickets, transferredIdSet, currentUserEmail]
   );
 
   const usedTickets = useMemo(
-    () => allTickets.filter((tkt) => tkt.status === 'used' || (tkt.status === 'valid' && isEventDatePast(tkt))),
-    [allTickets]
+    () =>
+      allTickets.filter(
+        (tkt) =>
+          tkt.status !== 'cancelled' &&
+          !transferredIdSet.has(tkt.id) &&
+          isOwnedByCurrentUser(tkt) &&
+          (tkt.status === 'used' || isEventDatePast(tkt))
+      ),
+    [allTickets, transferredIdSet, currentUserEmail]
   );
 
   const transferredTickets = useMemo(
-    () => allTickets.filter((tkt) => tkt.status === 'cancelled'),
-    [allTickets]
+    () =>
+      allTickets.filter(
+        (tkt) =>
+          (tkt.status === 'cancelled' || transferredIdSet.has(tkt.id)) &&
+          isOwnedByCurrentUser(tkt)
+      ),
+    [allTickets, transferredIdSet, currentUserEmail]
   );
 
   useEffect(() => {
-    allTickets.forEach((ticket) => {
-      if (ticket.status !== 'cancelled' && !qrCodeDataUrls[ticket.id]) {
+    activeTickets.forEach((ticket) => {
+      if (!qrCodeDataUrls[ticket.id]) {
         QRCode.toDataURL(ticket.token, {
           margin: 1,
           color: { dark: '#000000', light: '#ffffff' },
@@ -132,7 +167,7 @@ export const CustomerSpace: React.FC = () => {
         });
       }
     });
-  }, [allTickets]);
+  }, [activeTickets]);
 
   const openTransferModal = (ticket?: Ticket) => {
     setTransferSuccessToken(null);
@@ -162,8 +197,8 @@ export const CustomerSpace: React.FC = () => {
     if (!isRecipientEmail && !isRecipientUsername) {
       showToast(
         isEn
-          ? 'Enter a valid recipient email or LUMARÉEL username.'
-          : 'Entre un e-mail valide ou le nom d’utilisateur LUMARÉEL du destinataire.',
+          ? 'Enter a valid recipient email or LUMAREEL username.'
+          : 'Entre un e-mail valide ou le nom d’utilisateur LUMAREEL du destinataire.',
         'error'
       );
       return;
@@ -198,6 +233,19 @@ export const CustomerSpace: React.FC = () => {
         throw new Error(
           data?.error || (isEn ? 'Unable to transfer this ticket.' : 'Impossible de transférer ce billet.')
         );
+      }
+
+      const revokedId = String(data.revokedTicketId || transferTicketId);
+      setLocallyTransferredIds((prev) => (prev.includes(revokedId) ? prev : [...prev, revokedId]));
+      setQrCodeDataUrls((prev) => {
+        if (!prev[revokedId]) return prev;
+        const next = { ...prev };
+        delete next[revokedId];
+        return next;
+      });
+      if (selectedTicketForQr && (selectedTicketForQr.id === revokedId || selectedTicketForQr.id === transferTicketId)) {
+        setSelectedTicketForQr(null);
+        setIsQrExpanded(false);
       }
 
       setTransferSuccessToken(data.transferToken);
@@ -259,9 +307,15 @@ export const CustomerSpace: React.FC = () => {
         activeId={activeTab}
         onChange={setActiveTab}
         items={[
-          { id: 'upcoming', label: isEn ? 'Upcoming' : 'À venir' },
+          {
+            id: 'upcoming',
+            label: `${isEn ? 'Upcoming' : 'À venir'}${activeTickets.length > 0 ? ` (${activeTickets.length})` : ''}`,
+          },
           { id: 'history', label: isEn ? 'History' : 'Historique' },
-          { id: 'transferred', label: isEn ? 'Transferred' : 'Transférés' },
+          {
+            id: 'transferred',
+            label: `${isEn ? 'Transferred' : 'Transférés'}${transferredTickets.length > 0 ? ` (${transferredTickets.length})` : ''}`,
+          },
         ]}
       />
 
@@ -271,8 +325,8 @@ export const CustomerSpace: React.FC = () => {
           title={isEn ? 'Sign in to access your tickets' : 'Connecte-toi pour voir tes billets'}
           description={
             isEn
-              ? 'Your official QR passes, payment receipts and ticket transfers are linked to your LUMARÉEL account.'
-              : 'Tes billets officiels, tes reçus et tes transferts sont liés à ton compte LUMARÉEL.'
+              ? 'Your official QR passes, payment receipts and ticket transfers are linked to your LUMAREEL account.'
+              : 'Tes billets officiels, tes reçus et tes transferts sont liés à ton compte LUMAREEL.'
           }
           actionLabel={isEn ? 'Sign in' : 'Se connecter'}
           onAction={() => setIsAuthModalOpen(true)}
@@ -285,10 +339,32 @@ export const CustomerSpace: React.FC = () => {
               {activeTickets.length === 0 ? (
                 <EmptyState
                   icon={<TicketIcon className="w-5 h-5" strokeWidth={1.6} />}
-                  title={t('orders.noTickets')}
-                  description={t('orders.noTicketsDesc')}
-                  actionLabel={t('orders.discoverConcerts')}
-                  onAction={() => setCurrentPage('home')}
+                  title={
+                    transferredTickets.length > 0
+                      ? isEn
+                        ? 'No upcoming tickets available'
+                        : 'Aucun billet disponible à venir'
+                      : t('orders.noTickets')
+                  }
+                  description={
+                    transferredTickets.length > 0
+                      ? isEn
+                        ? 'All your tickets have been transferred. You can view them in the Transferred tab.'
+                        : 'Tous vos billets ont été transférés et ne sont plus utilisables sur votre compte. Vous pouvez consulter l’historique dans l’onglet Transférés.'
+                      : t('orders.noTicketsDesc')
+                  }
+                  actionLabel={
+                    transferredTickets.length > 0
+                      ? isEn
+                        ? 'View transferred history'
+                        : 'Voir les billets transférés'
+                      : t('orders.discoverConcerts')
+                  }
+                  onAction={() =>
+                    transferredTickets.length > 0
+                      ? setActiveTab('transferred')
+                      : setCurrentPage('home')
+                  }
                 />
               ) : (
                 <section className="space-y-3">
@@ -677,7 +753,7 @@ export const CustomerSpace: React.FC = () => {
               </span>
             </button>
             <span className="text-[9px] uppercase tracking-[0.2em] text-black/55 dark:text-white/60 font-agrandir-extrabold">
-              LUMARÉEL · {isEn ? 'YOUR PASS' : 'TON BILLET'}
+              LUMAREEL · {isEn ? 'YOUR PASS' : 'TON BILLET'}
             </span>
             <button
               type="button"
