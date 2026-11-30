@@ -201,8 +201,8 @@ export const HomeFeed: React.FC = () => {
       id: 'gift',
       title: isEn ? 'GIFT POINTS & REFERRALS' : 'GIFT POINTS & PARRAINAGE',
       subtitle: isEn
-        ? 'Rewards, surprises & 500 FCFA per friend'
-        : 'Récompenses, surprises & 500 F par ami',
+        ? 'Challenges, referrals, surprises & flash sales'
+        : 'Défis, parrainage, surprises & ventes flash',
       page: 'rewards' as const,
       icon: Gift,
     },

@@ -133,7 +133,7 @@ export const FloatingAppNavbar: React.FC = () => {
               <button type="button" onClick={() => setClubOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.06] dark:bg-[#242424] text-[#111111] dark:text-white" aria-label="Fermer"><X className="h-4 w-4" /></button>
             </div>
             {[
-              { title: isEn ? "Gift Points & Referrals" : "Gift Points & Parrainage", subtitle: isEn ? "Rewards · 500 FCFA per friend" : "Récompenses · 500 F par ami invité", icon: Award, page: "rewards" as PageView },
+              { title: isEn ? "Gift Points & Referrals" : "Gift Points & Parrainage", subtitle: isEn ? "Challenges · referrals · surprises · flash sales" : "Défis · parrainage · surprises · ventes flash", icon: Award, page: "rewards" as PageView },
               { title: "BACKSTAGE", subtitle: isEn ? "Artists · behind the scenes · Studio Sessions" : "Artistes · coulisses · Sessions Studio", icon: Film, page: "backstage" as PageView },
               { title: isEn ? "Memories" : "Souvenirs", subtitle: isEn ? "Events · photos · recaps" : "Événements · photos · récaps", icon: Camera, page: "memories" as PageView },
               { title: isEn ? "Your Voice" : "Ta Voix", subtitle: isEn ? "Artists · venues · event ideas" : "Propose tes artistes, lieux & idées", icon: Lightbulb, page: "suggestions" as PageView },

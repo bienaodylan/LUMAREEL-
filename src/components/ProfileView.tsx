@@ -580,8 +580,8 @@ export const ProfileView: React.FC = () => {
       id: 'wallet',
       label: isEn ? 'My Wallet' : 'Mon portefeuille',
       description: isEn
-        ? 'View your Gift Points, rewards, referrals and payment history.'
-        : 'Retrouver vos Gift Points, récompenses et historique de paiements.',
+        ? 'View your Gift Points balance, referral code and ticketing payments.'
+        : 'Consulter votre solde de Gift Points, votre code de parrainage et vos paiements de billets.',
       icon: Wallet,
     },
   ];
@@ -822,8 +822,6 @@ export const ProfileView: React.FC = () => {
             isEn={isEn}
             orders={userOrders}
             fallbackBalance={hub?.loyalty?.balance ?? 0}
-            fallbackEarned={hub?.loyalty?.earned ?? 0}
-            fallbackUsed={hub?.loyalty?.used ?? 0}
             fallbackReferralCode={resolvedProfile.referralCode}
             onBack={() => openSubPage('menu')}
             onOpenRewardsHub={() => setCurrentPage('rewards')}

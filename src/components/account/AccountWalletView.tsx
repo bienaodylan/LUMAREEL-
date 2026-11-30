@@ -4,29 +4,11 @@ import { Order } from '../../types';
 import { apiFetchJson } from '../../lib/apiClient';
 import { AccountSubPageHeader } from './AccountSubPageHeader';
 
-interface LoyaltyTransactionItem {
-  id: string;
-  points: number;
-  transactionType: string;
-  status: string;
-  reason: string;
-  createdAt: string;
-}
-
-interface LoyaltyRedemptionItem {
-  id: string;
-  rewardTitle: string;
-  pointsSpent: number;
-  voucherCode: string;
-  status: string;
-  createdAt: string;
-}
-
 interface LoyaltyReferralItem {
   id: string;
   refereeName: string;
   refereeEmail: string;
-  status: string;
+  status: 'pending' | 'verifying' | 'validated' | 'rejected';
   rewardPoints: number;
   createdAt: string;
 }
@@ -36,18 +18,13 @@ interface LoyaltyApiResponse {
   profile?: { referralCode?: string };
   balance: number;
   earned: number;
-  used: number;
-  transactions: LoyaltyTransactionItem[];
   referrals: LoyaltyReferralItem[];
-  redemptions: LoyaltyRedemptionItem[];
 }
 
 interface AccountWalletViewProps {
   isEn: boolean;
   orders: Order[];
   fallbackBalance: number;
-  fallbackEarned: number;
-  fallbackUsed: number;
   fallbackReferralCode?: string;
   onBack: () => void;
   onOpenRewardsHub: () => void;
@@ -58,8 +35,6 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
   isEn,
   orders,
   fallbackBalance,
-  fallbackEarned,
-  fallbackUsed,
   fallbackReferralCode,
   onBack,
   onOpenRewardsHub,
@@ -89,11 +64,7 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
   }, [loadLoyalty]);
 
   const balance = loyalty?.balance ?? fallbackBalance;
-  const earned = loyalty?.earned ?? fallbackEarned;
-  const used = loyalty?.used ?? fallbackUsed;
   const referralCode = loyalty?.profile?.referralCode || fallbackReferralCode || '';
-  const transactions = loyalty?.transactions || [];
-  const redemptions = loyalty?.redemptions || [];
   const referrals = loyalty?.referrals || [];
 
   const handleCopyReferral = () => {
@@ -135,8 +106,8 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
         title={isEn ? 'My Wallet' : 'Mon portefeuille'}
         subtitle={
           isEn
-            ? 'Your Gift Points, rewards, referrals and ticketing order history.'
-            : 'Retrouvez vos Gift Points, récompenses, parrainages et l’historique de vos paiements de billets.'
+            ? 'Your Gift Points balance, referral code and ticketing order history.'
+            : 'Consultez votre solde de Gift Points, votre code de parrainage et l’historique de vos paiements de billets.'
         }
         backLabel={isEn ? 'My Account' : 'Mon compte'}
         onBack={onBack}
@@ -153,7 +124,7 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
               : 'text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white'
           }`}
         >
-          {isEn ? 'Gift Points & Rewards' : 'Gift Points & Avantages'}
+          {isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage'}
         </button>
         <button
           type="button"
@@ -169,17 +140,25 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
       </div>
 
       {activeSection === 'points' ? (
-        <div className="space-y-8">
-          {/* Solde réel Gift Points */}
-          <section className="border border-black/10 dark:border-white/10 rounded-md p-5 space-y-5">
+        <div className="space-y-6">
+          {/* Solde réel Gift Points (accumulation uniquement) */}
+          <section className="border border-black/10 dark:border-white/10 rounded-md p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="space-y-1">
                 <p className="text-[11px] uppercase tracking-[0.16em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-                  {isEn ? 'Available Gift Points' : 'Solde de Gift Points'}
+                  {isEn ? 'Gift Points balance' : 'Solde de Gift Points'}
                 </p>
-                <p className="font-agrandir-extrabold text-3xl tabular-nums">
-                  {balance.toLocaleString('fr-FR')} <span className="text-sm font-agrandir-regular opacity-55">GP</span>
-                </p>
+                {loading && loyalty === null ? (
+                  <div className="py-1 flex items-center gap-2 text-xs text-black/50 dark:text-white/50">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{isEn ? 'Loading…' : 'Chargement…'}</span>
+                  </div>
+                ) : (
+                  <p className="font-agrandir-extrabold text-3xl tabular-nums">
+                    {balance.toLocaleString('fr-FR')}{' '}
+                    <span className="text-sm font-agrandir-regular opacity-55">GP</span>
+                  </p>
+                )}
               </div>
 
               <button
@@ -188,24 +167,15 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
                 className="self-start sm:self-auto px-4 py-2 rounded-md bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Gift className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Redeem rewards' : 'Utiliser mes points'}</span>
+                <span>{isEn ? 'Open Gift Points' : 'Ouvrir Gift Points'}</span>
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 pt-4 border-t border-black/10 dark:border-white/10 text-xs">
-              <div>
-                <p className="text-black/50 dark:text-white/50">{isEn ? 'Points earned' : 'Points gagnés'}</p>
-                <p className="font-agrandir-extrabold text-base tabular-nums mt-0.5">
-                  +{earned.toLocaleString('fr-FR')} GP
-                </p>
-              </div>
-              <div>
-                <p className="text-black/50 dark:text-white/50">{isEn ? 'Points spent' : 'Points dépensés'}</p>
-                <p className="font-agrandir-extrabold text-base tabular-nums mt-0.5">
-                  {used.toLocaleString('fr-FR')} GP
-                </p>
-              </div>
-            </div>
+            <p className="pt-4 border-t border-black/10 dark:border-white/10 text-xs text-black/55 dark:text-white/55 leading-relaxed">
+              {isEn
+                ? 'Gift Points are accumulated through validated challenges and eligible referrals on LUMAREEL. They cannot be withdrawn, converted into cash, or transferred.'
+                : 'Les Gift Points s’accumulent grâce aux défis validés et aux parrainages éligibles sur LUMAREEL. Ils ne peuvent ni être retirés, ni convertis en argent, ni transférés.'}
+            </p>
           </section>
 
           {/* Parrainage */}
@@ -238,82 +208,6 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
               </div>
             </section>
           )}
-
-          {/* Récompenses obtenues */}
-          <section className="space-y-3">
-            <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
-              {isEn ? 'Obtained rewards' : 'Récompenses obtenues'}
-            </h2>
-            {loading ? (
-              <div className="py-6 flex items-center gap-2 text-xs text-black/50 dark:text-white/50">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{isEn ? 'Loading…' : 'Chargement…'}</span>
-              </div>
-            ) : redemptions.length === 0 ? (
-              <p className="text-xs text-black/50 dark:text-white/50 py-4 border-t border-b border-black/10 dark:border-white/10">
-                {isEn
-                  ? 'You have not redeemed any rewards yet.'
-                  : 'Vous n’avez pas encore échangé de récompense.'}
-              </p>
-            ) : (
-              <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
-                {redemptions.map((red) => (
-                  <div key={red.id} className="py-3.5 flex items-center justify-between gap-4">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-agrandir-semibold truncate">{red.rewardTitle}</p>
-                      <p className="text-xs font-mono text-black/55 dark:text-white/55">
-                        {red.voucherCode} · {formatDate(red.createdAt)}
-                      </p>
-                    </div>
-                    <span className="text-xs font-agrandir-semibold tabular-nums text-black/65 dark:text-white/65 shrink-0">
-                      -{red.pointsSpent} GP
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Historique des Gift Points */}
-          <section className="space-y-3">
-            <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
-              {isEn ? 'Points history' : 'Historique des points'}
-            </h2>
-            {loading ? (
-              <div className="py-6 flex items-center gap-2 text-xs text-black/50 dark:text-white/50">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{isEn ? 'Loading history…' : 'Chargement de l’historique…'}</span>
-              </div>
-            ) : transactions.length === 0 ? (
-              <p className="text-xs text-black/50 dark:text-white/50 py-4 border-t border-b border-black/10 dark:border-white/10">
-                {isEn
-                  ? 'No Gift Points transactions recorded yet.'
-                  : 'Aucune opération de Gift Points enregistrée pour le moment.'}
-              </p>
-            ) : (
-              <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
-                {transactions.slice(0, 20).map((tx) => (
-                  <div key={tx.id} className="py-3.5 flex items-center justify-between gap-4">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-agrandir-semibold truncate">{tx.reason}</p>
-                      <p className="text-xs tabular-nums text-black/50 dark:text-white/50">
-                        {formatDate(tx.createdAt)}
-                      </p>
-                    </div>
-                    <span
-                      className={`text-xs font-agrandir-extrabold tabular-nums shrink-0 ${
-                        tx.points >= 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-black/70 dark:text-white/70'
-                      }`}
-                    >
-                      {tx.points >= 0 ? `+${tx.points}` : tx.points} GP
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
         </div>
       ) : (
         <div className="space-y-4">

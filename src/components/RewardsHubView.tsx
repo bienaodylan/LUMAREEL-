@@ -1,65 +1,90 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowUpRight,
+  Calendar,
   Check,
   Copy,
   Gift,
-  Lock,
+  Loader2,
   Share2,
   Shield,
-  Sparkles,
-  Ticket,
+  Target,
   Users,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiFetchJson } from '../lib/apiClient';
 
-interface LoyaltyTransaction {
-  id: string;
-  points: number;
-  transactionType: string;
-  status: string;
-  reason: string;
-  source: string;
-  createdAt: string;
-}
+export type RewardsTab =
+  | 'hub'
+  | 'challenges'
+  | 'referral'
+  | 'surprises'
+  | 'flash_sales'
+  | 'gifts'
+  | 'points'
+  | 'exchange'
+  | 'rewards'
+  | 'referrals';
+
+type LoyaltySection = 'hub' | 'challenges' | 'referral' | 'surprises' | 'flash_sales';
 
 interface LoyaltyReferral {
   id: string;
   refereeName: string;
   refereeEmail: string;
-  status: 'pending' | 'validated' | 'rejected';
+  status: 'pending' | 'verifying' | 'validated' | 'rejected';
   rewardPoints: number;
   createdAt: string;
   validatedAt?: string;
 }
 
-interface LoyaltyReward {
+interface LoyaltyChallengeItem {
   id: string;
   title: string;
   description: string;
-  benefitLabel: string;
-  pointsCost: number;
-  stockLimit: number | null;
-  redeemedCount: number;
   conditions: string;
+  points: number;
+  ruleKey?: string | null;
+  validationMode: 'automatic' | 'admin';
+  status: 'draft' | 'active' | 'paused' | 'ended';
+  startsAt: string | null;
+  endsAt: string | null;
+  userValidationStatus: 'pending' | 'validated' | 'rejected' | null;
+  validatedAt: string | null;
 }
 
-interface LoyaltyRedemption {
-  id: string;
-  rewardTitle: string;
-  pointsSpent: number;
-  voucherCode: string;
-  status: string;
-  createdAt: string;
-}
-
-interface LoyaltyCampaign {
+interface ClubSurpriseItem {
   id: string;
   title: string;
   description: string;
-  bonusPoints: number;
-  multiplier: number;
+  natureLabel: string;
+  coverUrl: string;
+  availabilityLabel: string;
+  conditions: string;
+  startsAt: string | null;
   endsAt: string | null;
+  status: 'draft' | 'published' | 'archived';
+}
+
+interface ClubFlashSaleItem {
+  id: string;
+  title: string;
+  description: string;
+  coverUrl: string;
+  priceLabel: string;
+  priceAmount: number | null;
+  currency: string;
+  availabilityLabel: string;
+  conditions: string;
+  actionLabel: string;
+  actionUrl: string;
+  eventId: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  status: 'draft' | 'published' | 'archived';
+  isUpcoming?: boolean;
 }
 
 interface LoyaltyRule {
@@ -70,33 +95,57 @@ interface LoyaltyRule {
 }
 
 interface LoyaltyDashboardData {
-  profile: { referralCode: string; name: string; email: string };
+  profile: { referralCode: string; name: string; displayName?: string; email: string };
   balance: number;
   earned: number;
-  used: number;
-  transactions: LoyaltyTransaction[];
+  referralRulePoints: number;
   referrals: LoyaltyReferral[];
-  redemptions: LoyaltyRedemption[];
-  rewards: LoyaltyReward[];
-  activeCampaigns: LoyaltyCampaign[];
+  challenges: LoyaltyChallengeItem[];
+  surprises: ClubSurpriseItem[];
+  flashSales: ClubFlashSaleItem[];
   rules: LoyaltyRule[];
 }
-
-export type RewardsTab = 'gifts' | 'points' | 'exchange' | 'referral' | 'rewards' | 'referrals' | 'history';
 
 interface RewardsHubViewProps {
   unified?: boolean;
   initialTab?: RewardsTab | string;
+  initialSection?: LoyaltySection;
 }
 
-const mapInitialTab = (tab?: string): 'rewards' | 'referrals' | 'history' => {
-  if (tab === 'referral' || tab === 'referrals') return 'referrals';
-  if (tab === 'history' || tab === 'points') return 'history';
-  return 'rewards';
+const mapInitialSection = (section?: LoyaltySection, tab?: string): LoyaltySection => {
+  if (section) return section;
+  if (tab === 'challenges') return 'challenges';
+  if (tab === 'referral' || tab === 'referrals') return 'referral';
+  if (tab === 'surprises') return 'surprises';
+  if (tab === 'flash_sales' || tab === 'gifts') return 'flash_sales';
+  return 'hub';
 };
 
-export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) => {
-  const { currentUser, setIsAuthModalOpen, openAdminSection, language, showToast } = useApp();
+const isSafeUrl = (url?: string | null): boolean => {
+  if (!url) return false;
+  const trimmed = url.trim();
+  return (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('/')
+  );
+};
+
+export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
+  initialTab,
+  initialSection,
+}) => {
+  const {
+    currentUser,
+    events,
+    setIsAuthModalOpen,
+    openAdminSection,
+    setSelectedEventSlug,
+    setCurrentPage,
+    language,
+    showToast,
+  } = useApp();
+
   const isEn = language === 'en';
   const isSuperAdmin =
     currentUser?.role === 'super_admin' ||
@@ -104,12 +153,11 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
 
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<LoyaltyDashboardData | null>(null);
-  const [redeemingId, setRedeemingId] = useState<string | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [copiedVoucher, setCopiedVoucher] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'rewards' | 'referrals' | 'history'>(() =>
-    mapInitialTab(initialTab)
+  const [activeSection, setActiveSection] = useState<LoyaltySection>(() =>
+    mapInitialSection(initialSection, initialTab)
   );
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     if (!currentUser) {
@@ -126,11 +174,17 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
         setData(res);
       }
     } catch (err: any) {
-      showToast(err?.message || 'Impossible de charger ton solde Gift Points.', 'error');
+      showToast(
+        err?.message ||
+          (isEn
+            ? 'Unable to load your Gift Points balance.'
+            : 'Impossible de charger votre solde Gift Points.'),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
-  }, [currentUser?.email]);
+  }, [currentUser?.email, isEn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     void loadDashboard();
@@ -146,12 +200,32 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
         bc = new BroadcastChannel('lumareel_live_sync');
         bc.onmessage = () => void loadDashboard();
       }
-    } catch {}
+    } catch {
+      // ignore BroadcastChannel failures
+    }
     return () => {
       window.removeEventListener('lumareel-store-sync', onSync);
       if (bc) bc.close();
     };
   }, [currentUser, loadDashboard]);
+
+  const openSection = (next: LoyaltySection) => {
+    setActiveSection(next);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const formatDate = (value?: string | null): string => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString(isEn ? 'en-US' : 'fr-FR', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
 
   const referralCode = data?.profile?.referralCode || '';
   const referralUrl =
@@ -159,13 +233,25 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
       ? `${window.location.origin}/?ref=${encodeURIComponent(referralCode)}`
       : '';
 
-  const handleCopyReferral = async () => {
+  const handleCopyCode = async () => {
+    if (!referralCode) return;
+    try {
+      await navigator.clipboard.writeText(referralCode);
+      setCopiedCode(true);
+      showToast(isEn ? 'Referral code copied.' : 'Code de parrainage copié.', 'success');
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      showToast(referralCode, 'info');
+    }
+  };
+
+  const handleCopyLink = async () => {
     if (!referralUrl) return;
     try {
       await navigator.clipboard.writeText(referralUrl);
-      setCopiedCode(true);
-      showToast(isEn ? 'Referral link copied!' : 'Lien de parrainage copié !', 'success');
-      setTimeout(() => setCopiedCode(false), 2000);
+      setCopiedLink(true);
+      showToast(isEn ? 'Invitation link copied.' : 'Lien de parrainage copié.', 'success');
+      window.setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       showToast(referralUrl, 'info');
     }
@@ -176,80 +262,88 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
     try {
       if (navigator.share) {
         await navigator.share({
-          title: 'LUMAREEL — Invitation Club',
+          title: 'LUMAREEL CO. — Parrainage',
           text: isEn
-            ? `Join LUMAREEL using my code ${referralCode} and earn welcome Gift Points on your first concert!`
-            : `Rejoins LUMAREEL avec mon code ${referralCode} et profite de l’expérience concerts + Gift Points !`,
+            ? `Join LUMAREEL CO. with my referral code ${referralCode}.`
+            : `Rejoignez LUMAREEL CO. avec mon code de parrainage ${referralCode}.`,
           url: referralUrl,
         });
       } else {
-        await handleCopyReferral();
+        await handleCopyLink();
       }
     } catch {
-      // cancelled
+      // cancelled by user
     }
   };
 
-  const handleRedeem = async (reward: LoyaltyReward) => {
-    if (!currentUser) {
-      setIsAuthModalOpen(true);
-      return;
-    }
-    setRedeemingId(reward.id);
-    try {
-      const res = await apiFetchJson<{
-        redemption: LoyaltyRedemption;
-        balance: number;
-      }>('/api/member/loyalty/redeem', {
-        method: 'POST',
-        body: JSON.stringify({ rewardId: reward.id }),
-      });
-      showToast(
-        isEn
-          ? `Reward unlocked! Code: ${res.redemption.voucherCode}`
-          : `Récompense débloquée ! Code : ${res.redemption.voucherCode}`,
-        'success'
-      );
-      await loadDashboard();
-    } catch (err: any) {
-      showToast(err?.message || 'Impossible de débloquer cette récompense.', 'error');
-    } finally {
-      setRedeemingId(null);
+  const activeFlashSales = useMemo(() => {
+    const nowMs = Date.now();
+    return (data?.flashSales || []).filter(
+      (item) => !item.endsAt || new Date(item.endsAt).getTime() >= nowMs
+    );
+  }, [data?.flashSales]);
+
+  const activeChallengesCount = useMemo(
+    () => (data?.challenges || []).filter((c) => c.status === 'active').length,
+    [data?.challenges]
+  );
+
+  const surprises = data?.surprises || [];
+  const referrals = data?.referrals || [];
+
+  const getReferralStatusMeta = (status: LoyaltyReferral['status']) => {
+    switch (status) {
+      case 'validated':
+        return {
+          label: isEn ? 'Validated' : 'Validé',
+          className: 'text-emerald-600 dark:text-emerald-400',
+        };
+      case 'verifying':
+        return {
+          label: isEn ? 'Under review' : 'En vérification',
+          className: 'text-amber-600 dark:text-amber-400',
+        };
+      case 'rejected':
+        return {
+          label: isEn ? 'Declined' : 'Refusé',
+          className: 'text-red-600 dark:text-red-400',
+        };
+      case 'pending':
+      default:
+        return {
+          label: isEn ? 'Pending' : 'En attente',
+          className: 'text-black/55 dark:text-white/55',
+        };
     }
   };
 
-  const copyVoucher = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopiedVoucher(code);
-      showToast(isEn ? 'Voucher copied!' : 'Code privilège copié !', 'success');
-      setTimeout(() => setCopiedVoucher(null), 1800);
-    } catch {
-      // ignore
-    }
-  };
-
+  // ÉTAT DÉCONNECTÉ
   if (!currentUser) {
     return (
-      <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white flex items-center justify-center px-5 py-20 font-agrandir-regular">
+      <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-[calc(100dvh-5rem)] w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white flex items-center justify-center px-5 py-16 font-agrandir-regular">
         <div className="max-w-md w-full text-center space-y-5">
-          <div className="w-12 h-12 rounded-2xl bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center mx-auto">
-            <Gift className="w-6 h-6" />
+          <div className="w-12 h-12 rounded-lg border border-black/15 dark:border-white/15 flex items-center justify-center mx-auto">
+            <Gift className="w-5 h-5 opacity-75" strokeWidth={1.6} />
           </div>
-          <h1 className="font-agrandir-extrabold text-3xl tracking-tight">
-            {isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage'}
-          </h1>
-          <p className="text-sm text-black/60 dark:text-white/60 leading-relaxed">
-            {isEn
-              ? 'Sign in to view your real Gift Points balance, invite friends with your unique code, and unlock concert rewards.'
-              : 'Connecte-toi pour suivre ton vrai solde Gift Points, parrainer tes amis avec ton lien unique et débloquer tes récompenses.'}
-          </p>
+          <div className="space-y-2">
+            <p className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45">
+              LUMAREEL CO.
+            </p>
+            <h1 className="font-agrandir-extrabold text-3xl tracking-tight">
+              {isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage'}
+            </h1>
+            <p className="text-sm text-black/55 dark:text-white/55 leading-relaxed">
+              {isEn
+                ? 'Sign in to view your Gift Points balance, discover challenges, invite friends, and access surprises and flash sales.'
+                : 'Connectez-vous pour consulter votre solde de Gift Points, découvrir les défis, parrainer vos proches et accéder aux surprises et ventes flash.'}
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => setIsAuthModalOpen(true)}
-            className="min-h-[48px] px-7 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold text-xs uppercase tracking-wider cursor-pointer"
+            className="w-full min-h-[46px] px-6 rounded-md bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold text-xs uppercase tracking-[0.12em] cursor-pointer hover:opacity-90 transition-opacity"
           >
-            {isEn ? 'Sign in / Sign up' : 'Me connecter'}
+            {isEn ? 'Sign in / Create account' : 'Se connecter / Créer un compte'}
           </button>
         </div>
       </div>
@@ -257,409 +351,734 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
   }
 
   const balance = data?.balance ?? 0;
-  const earned = data?.earned ?? 0;
-  const used = data?.used ?? 0;
-  const referrals = data?.referrals || [];
-  const validatedReferrals = referrals.filter((r) => r.status === 'validated').length;
-  const pendingReferrals = referrals.filter((r) => r.status === 'pending').length;
+
+  const gridCards: Array<{
+    id: Exclude<LoyaltySection, 'hub'>;
+    title: string;
+    subtitle: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    meta?: string;
+  }> = [
+    {
+      id: 'challenges',
+      title: isEn ? 'Challenges' : 'Défis',
+      subtitle: isEn ? 'Earn Gift Points' : 'Gagner des Gift Points',
+      icon: Target,
+      meta:
+        activeChallengesCount > 0
+          ? `${activeChallengesCount} ${isEn ? 'active' : activeChallengesCount > 1 ? 'actifs' : 'actif'}`
+          : undefined,
+    },
+    {
+      id: 'referral',
+      title: isEn ? 'Referrals' : 'Parrainage',
+      subtitle: isEn ? 'Invite your friends' : 'Inviter vos proches',
+      icon: Users,
+      meta:
+        referrals.length > 0
+          ? `${referrals.length} ${isEn ? 'invited' : referrals.length > 1 ? 'invités' : 'invité'}`
+          : undefined,
+    },
+    {
+      id: 'surprises',
+      title: isEn ? 'Surprises' : 'Surprises',
+      subtitle: isEn ? 'Gifts & member perks' : 'Cadeaux & avantages',
+      icon: Gift,
+      meta:
+        surprises.length > 0
+          ? `${surprises.length} ${isEn ? 'available' : surprises.length > 1 ? 'disponibles' : 'disponible'}`
+          : undefined,
+    },
+    {
+      id: 'flash_sales',
+      title: isEn ? 'Flash Sales' : 'Ventes flash',
+      subtitle: isEn ? 'Limited-time offers' : 'Offres ponctuelles',
+      icon: Zap,
+      meta:
+        activeFlashSales.length > 0
+          ? `${activeFlashSales.length} ${isEn ? 'live' : activeFlashSales.length > 1 ? 'actives' : 'active'}`
+          : undefined,
+    },
+  ];
 
   return (
     <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-8 sm:pt-12 pb-28 sm:pb-20 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
-      <div className="max-w-4xl mx-auto space-y-10">
-        {/* SOLDE RÉEL — HÉRO ÉPURÉ */}
-        <section className="space-y-6 pb-8 border-b border-black/10 dark:border-white/10">
-          {isSuperAdmin && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => openAdminSection('loyalty')}
-                className="inline-flex items-center gap-2 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black px-4 py-2 text-[11px] font-agrandir-extrabold uppercase tracking-wider hover:opacity-85 transition-opacity cursor-pointer"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Manage Store in Admin' : 'Gérer dans l’Admin'}</span>
-              </button>
-            </div>
-          )}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-                GIFT POINTS
-              </p>
-              <div className="mt-2 flex items-baseline gap-2.5">
-                <span className="font-agrandir-extrabold text-5xl sm:text-6xl tracking-tight tabular-nums">
-                  {loading ? '—' : balance.toLocaleString('fr-FR')}
-                </span>
-                <span className="text-sm font-agrandir-semibold text-black/45 dark:text-white/45">
-                  GP
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-6 text-xs">
-              <div>
-                <p className="text-black/45 dark:text-white/45">{isEn ? 'Earned' : 'Gagnés'}</p>
-                <p className="mt-0.5 font-agrandir-extrabold text-base tabular-nums">
-                  +{earned.toLocaleString('fr-FR')}
-                </p>
-              </div>
-              <div className="h-7 w-px bg-black/10 dark:bg-white/10" />
-              <div>
-                <p className="text-black/45 dark:text-white/45">{isEn ? 'Used' : 'Utilisés'}</p>
-                <p className="mt-0.5 font-agrandir-extrabold text-base tabular-nums">
-                  {used.toLocaleString('fr-FR')}
-                </p>
-              </div>
-              <div className="h-7 w-px bg-black/10 dark:bg-white/10" />
-              <div>
-                <p className="text-black/45 dark:text-white/45">{isEn ? 'Referrals' : 'Parrainages'}</p>
-                <p className="mt-0.5 font-agrandir-extrabold text-base tabular-nums">
-                  {validatedReferrals}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* CARTE PARRAINAGE AUTOMATIQUE */}
-          {referralCode && (
-            <div className="rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1 min-w-0">
-                <p className="text-xs font-agrandir-extrabold">
-                  {isEn ? 'Invite your friends automatically' : 'Partage ton lien de parrainage'}
-                </p>
-                <p className="text-xs text-black/55 dark:text-white/55">
-                  {isEn
-                    ? 'Your Gift Points are credited automatically once your friend completes their first ticket order or LUMAREEL Black Card.'
-                    : 'Tes Gift Points sont crédités automatiquement dès le premier billet ou la LUMAREEL Black Card validée par ton ami.'}
-                </p>
-                <p className="pt-1 font-mono text-xs text-black/80 dark:text-white/85 truncate">
-                  {referralCode}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyReferral()}
-                  className="min-h-[40px] px-4 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedCode ? (isEn ? 'Copied' : 'Copié') : isEn ? 'Copy link' : 'Copier le lien'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleShareReferral()}
-                  className="w-10 h-10 rounded-full bg-black/[0.08] dark:bg-white/10 flex items-center justify-center cursor-pointer"
-                  aria-label={isEn ? 'Share' : 'Partager'}
-                >
-                  <Share2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Campagne active (si configurée par l'Admin) */}
-          {data?.activeCampaigns && data.activeCampaigns.length > 0 && (
-            <div className="flex items-start gap-3 rounded-2xl border border-black/10 dark:border-white/12 px-4 py-3 text-xs">
-              <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-black/70 dark:text-white/75" />
-              <div className="space-y-0.5">
-                <p className="font-agrandir-extrabold">{data.activeCampaigns[0].title}</p>
-                <p className="text-black/55 dark:text-white/55">
-                  {data.activeCampaigns[0].description}
-                </p>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* NAVIGATION INTERNE SIMPLE */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
-          {[
-            { id: 'rewards' as const, label: isEn ? 'Rewards' : 'Récompenses' },
-            {
-              id: 'referrals' as const,
-              label: `${isEn ? 'Referrals' : 'Parrainages'} (${referrals.length})`,
-            },
-            {
-              id: 'history' as const,
-              label: `${isEn ? 'History' : 'Historique'} (${data?.transactions.length || 0})`,
-            },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`shrink-0 min-h-[38px] px-4 rounded-full text-xs transition-colors cursor-pointer ${
-                activeTab === tab.id
-                  ? 'bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold'
-                  : 'bg-black/[0.05] dark:bg-white/[0.07] text-black/65 dark:text-white/65 font-agrandir-semibold'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* ONGLET 1 : RÉCOMPENSES + BONS DÉBLOQUÉS + RÈGLES DE GAIN */}
-        {activeTab === 'rewards' && (
-          <div className="space-y-10">
-            {/* Mes codes débloqués */}
-            {data?.redemptions && data.redemptions.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="text-xs uppercase tracking-[0.18em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-                  {isEn ? 'Your unlocked rewards' : 'Tes récompenses débloquées'}
-                </h2>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  {data.redemptions.map((item) => (
-                    <div
-                      key={item.id}
-                      className="rounded-2xl border border-black/10 dark:border-white/12 p-4 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-agrandir-extrabold truncate">{item.rewardTitle}</p>
-                        <p className="mt-1 font-mono text-xs text-black/70 dark:text-white/80">
-                          {item.voucherCode}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void copyVoucher(item.voucherCode)}
-                        className="shrink-0 min-h-[34px] px-3 rounded-full bg-black/[0.06] dark:bg-white/10 text-[11px] font-agrandir-semibold cursor-pointer"
-                      >
-                        {copiedVoucher === item.voucherCode ? 'Copié' : 'Copier'}
-                      </button>
-                    </div>
-                  ))}
+      <div className="max-w-3xl mx-auto space-y-8">
+        {/* VUE PRINCIPALE : SOLDE + GRILLE 2×2 CARRÉE */}
+        {activeSection === 'hub' && (
+          <>
+            <header className="pb-7 border-b border-black/10 dark:border-white/10 space-y-5">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-[11px] uppercase tracking-[0.2em] text-black/45 dark:text-white/45 font-agrandir-semibold">
+                    {isEn ? 'Gift Points' : 'Gift Points'}
+                  </p>
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="font-agrandir-extrabold text-5xl sm:text-6xl tracking-tight tabular-nums">
+                      {loading && !data ? '—' : balance.toLocaleString('fr-FR')}
+                    </span>
+                    <span className="text-sm font-agrandir-semibold text-black/45 dark:text-white/45">
+                      GP
+                    </span>
+                  </div>
                 </div>
-              </section>
-            )}
 
-            {/* Catalogue de récompenses déblocables */}
-            <section className="space-y-4">
-              <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
-                {(data?.rewards || []).map((reward) => {
-                  const canAfford = balance >= reward.pointsCost;
-                  const outOfStock =
-                    reward.stockLimit !== null && reward.redeemedCount >= reward.stockLimit;
-                  const missing = Math.max(0, reward.pointsCost - balance);
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => openAdminSection('loyalty')}
+                    className="min-h-[36px] px-3.5 rounded-md border border-black/15 dark:border-white/15 hover:border-black dark:hover:border-white text-[11px] font-agrandir-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Shield className="w-3.5 h-3.5" strokeWidth={1.6} />
+                    <span>{isEn ? 'Admin' : 'Gérer'}</span>
+                  </button>
+                )}
+              </div>
 
+              <p className="text-xs text-black/55 dark:text-white/55 leading-relaxed max-w-lg">
+                {isEn
+                  ? 'Accumulate Gift Points through validated challenges and referrals on LUMAREEL CO.'
+                  : 'Cumulez vos Gift Points au fil des défis et parrainages validés sur LUMAREEL CO.'}
+              </p>
+            </header>
+
+            {/* GRILLE 2×2 DE CARTES CARRÉES : DÉFIS | PARRAINAGE / SURPRISES | VENTES FLASH */}
+            <section aria-label="Rubriques Gift Points et Parrainage">
+              <div className="grid grid-cols-2 gap-3.5 sm:gap-5">
+                {gridCards.map((card) => {
+                  const Icon = card.icon;
                   return (
-                    <div
-                      key={reward.id}
-                      className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => openSection(card.id)}
+                      className="group aspect-square w-full rounded-lg border border-black/12 dark:border-white/12 bg-white dark:bg-[#0B0B0B] hover:border-black dark:hover:border-white p-4 sm:p-6 flex flex-col justify-between text-left transition-all duration-150 active:scale-[0.985] cursor-pointer"
                     >
-                      <div className="space-y-1 max-w-xl">
-                        <div className="flex items-center gap-2">
-                          <Ticket className="w-4 h-4 text-black/45 dark:text-white/45" />
-                          <h3 className="font-agrandir-extrabold text-base">{reward.title}</h3>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md border border-black/10 dark:border-white/12 flex items-center justify-center text-[#111111] dark:text-white group-hover:bg-[#111111] group-hover:text-white dark:group-hover:bg-white dark:group-hover:text-black transition-colors">
+                          <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" strokeWidth={1.6} />
                         </div>
-                        <p className="text-xs sm:text-sm text-black/60 dark:text-white/60 leading-relaxed">
-                          {reward.description}
-                        </p>
-                        {reward.conditions && (
-                          <p className="text-[11px] text-black/45 dark:text-white/45">
-                            {reward.conditions}
-                          </p>
+                        {card.meta && (
+                          <span className="text-[10px] sm:text-[11px] font-agrandir-semibold text-black/50 dark:text-white/50 tabular-nums text-right">
+                            {card.meta}
+                          </span>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
-                        <div className="text-left sm:text-right">
-                          <p className="font-agrandir-extrabold text-sm tabular-nums">
-                            {reward.pointsCost.toLocaleString('fr-FR')} GP
-                          </p>
-                          {!canAfford && !outOfStock && (
-                            <p className="text-[11px] text-black/45 dark:text-white/45 tabular-nums">
-                              {isEn ? `${missing} GP left` : `Encore ${missing} GP`}
-                            </p>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={!canAfford || outOfStock || redeemingId === reward.id}
-                          onClick={() => void handleRedeem(reward)}
-                          className={`min-h-[40px] px-4 rounded-full text-xs font-agrandir-extrabold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                            canAfford && !outOfStock
-                              ? 'bg-[#111111] text-white dark:bg-white dark:text-black hover:opacity-85'
-                              : 'bg-black/[0.06] dark:bg-white/[0.08] text-black/40 dark:text-white/40 cursor-not-allowed'
-                          }`}
-                        >
-                          {!canAfford && <Lock className="w-3.5 h-3.5" />}
-                          <span>
-                            {redeemingId === reward.id
-                              ? '...'
-                              : outOfStock
-                                ? isEn
-                                  ? 'Sold out'
-                                  : 'Épuisé'
-                                : isEn
-                                  ? 'Unlock'
-                                  : 'Débloquer'}
-                          </span>
-                        </button>
+                      <div className="space-y-1">
+                        <h2 className="font-agrandir-extrabold text-base sm:text-xl tracking-tight text-[#111111] dark:text-white uppercase">
+                          {card.title}
+                        </h2>
+                        <p className="text-[11px] sm:text-xs text-black/50 dark:text-white/50 leading-snug line-clamp-2">
+                          {card.subtitle}
+                        </p>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
             </section>
+          </>
+        )}
 
-            {/* Comment gagner automatiquement */}
-            {data?.rules && data.rules.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="text-xs uppercase tracking-[0.18em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-                  {isEn ? 'Automatic earning rules' : 'Comment gagner des Gift Points'}
-                </h2>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  {data.rules.map((rule) => (
-                    <div
-                      key={rule.key}
-                      className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] p-4 flex items-start justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <p className="text-xs font-agrandir-extrabold">{rule.label}</p>
-                        <p className="text-[11px] text-black/55 dark:text-white/55 leading-relaxed">
-                          {rule.description}
-                        </p>
-                      </div>
-                      <span className="shrink-0 font-agrandir-extrabold text-xs tabular-nums">
-                        +{rule.points} GP
-                      </span>
+        {/* SOUS-RUBRIQUE A : DÉFIS */}
+        {activeSection === 'challenges' && (
+          <div className="space-y-8">
+            <header className="pb-6 border-b border-black/10 dark:border-white/10 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => openSection('hub')}
+                  className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
+                  <span>Gift Points</span>
+                </button>
+                <span className="text-xs font-agrandir-extrabold tabular-nums">
+                  {balance.toLocaleString('fr-FR')} GP
+                </span>
+              </div>
+              <div className="space-y-1">
+                <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
+                  {isEn ? 'Challenges' : 'Défis'}
+                </h1>
+                <p className="text-xs sm:text-sm text-black/55 dark:text-white/55">
+                  {isEn
+                    ? 'Complete active conditions to earn Gift Points after validation.'
+                    : 'Découvrez les défis en cours et les conditions pour obtenir des Gift Points après validation.'}
+                </p>
+              </div>
+            </header>
+
+            {loading && !data ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-xs text-black/50 dark:text-white/50">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>{isEn ? 'Loading challenges…' : 'Chargement des défis…'}</span>
+              </div>
+            ) : (
+              <div className="space-y-8">
+                {/* Défis configurés depuis l'administration */}
+                <section className="space-y-3">
+                  <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+                    {isEn ? 'Available challenges' : 'Défis disponibles'}
+                  </h2>
+
+                  {!data?.challenges?.length ? (
+                    <div className="py-10 border-t border-b border-black/10 dark:border-white/10 space-y-2">
+                      <p className="text-sm font-agrandir-semibold">
+                        {isEn
+                          ? 'No challenges available right now'
+                          : 'Aucun défi disponible pour le moment'}
+                      </p>
+                      <p className="text-xs text-black/50 dark:text-white/50">
+                        {isEn
+                          ? 'New challenges published by LUMAREEL CO. will appear here automatically.'
+                          : 'Les nouveaux défis publiés par LUMAREEL CO. apparaîtront automatiquement ici.'}
+                      </p>
                     </div>
-                  ))}
-                </div>
-              </section>
+                  ) : (
+                    <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
+                      {data.challenges.map((challenge) => {
+                        const isEnded = challenge.status === 'ended';
+                        const isValidated = challenge.userValidationStatus === 'validated';
+                        const isPendingValidation = challenge.userValidationStatus === 'pending';
+
+                        return (
+                          <article key={challenge.id} className="py-5 space-y-3">
+                            <div className="flex items-start justify-between gap-4">
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="font-agrandir-extrabold text-base">
+                                    {challenge.title}
+                                  </h3>
+                                  <span
+                                    className={`text-[10px] uppercase tracking-wider font-agrandir-semibold px-2 py-0.5 rounded border ${
+                                      isValidated
+                                        ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                                        : isEnded
+                                          ? 'border-black/15 dark:border-white/15 text-black/45 dark:text-white/45'
+                                          : 'border-black/20 dark:border-white/20 text-[#111111] dark:text-white'
+                                    }`}
+                                  >
+                                    {isValidated
+                                      ? isEn
+                                        ? 'Validated'
+                                        : 'Validé'
+                                      : isPendingValidation
+                                        ? isEn
+                                          ? 'In review'
+                                          : 'En vérification'
+                                        : isEnded
+                                          ? isEn
+                                            ? 'Ended'
+                                            : 'Terminé'
+                                          : isEn
+                                            ? 'Active'
+                                            : 'Actif'}
+                                  </span>
+                                </div>
+                                {challenge.description && (
+                                  <p className="text-xs sm:text-sm text-black/60 dark:text-white/60 leading-relaxed">
+                                    {challenge.description}
+                                  </p>
+                                )}
+                              </div>
+
+                              <span className="font-agrandir-extrabold text-sm sm:text-base tabular-nums shrink-0">
+                                +{challenge.points.toLocaleString('fr-FR')} GP
+                              </span>
+                            </div>
+
+                            {challenge.conditions && (
+                              <div className="text-xs text-black/65 dark:text-white/65 border-l-2 border-black/15 dark:border-white/15 pl-3">
+                                <span className="font-agrandir-semibold">
+                                  {isEn ? 'Conditions: ' : 'Conditions : '}
+                                </span>
+                                <span>{challenge.conditions}</span>
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-black/45 dark:text-white/45">
+                              <span>
+                                {challenge.validationMode === 'automatic'
+                                  ? isEn
+                                    ? 'Automatic server validation'
+                                    : 'Validation automatique après réalisation'
+                                  : isEn
+                                    ? 'Validated by LUMAREEL CO.'
+                                    : 'Validation par LUMAREEL CO.'}
+                              </span>
+                              {challenge.endsAt && (
+                                <span className="inline-flex items-center gap-1">
+                                  <Calendar className="w-3 h-3" strokeWidth={1.6} />
+                                  <span>
+                                    {isEn ? 'Until ' : 'Jusqu’au '}
+                                    {formatDate(challenge.endsAt)}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* Règles actives du système d'attribution (si configurées) */}
+                {data?.rules && data.rules.length > 0 && (
+                  <section className="space-y-3">
+                    <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+                      {isEn ? 'Active earning conditions' : 'Mécanismes d’attribution actifs'}
+                    </h2>
+                    <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
+                      {data.rules.map((rule) => (
+                        <div
+                          key={rule.key}
+                          className="py-4 flex items-start justify-between gap-4"
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="text-sm font-agrandir-semibold">{rule.label}</p>
+                            {rule.description && (
+                              <p className="text-xs text-black/50 dark:text-white/50 leading-relaxed">
+                                {rule.description}
+                              </p>
+                            )}
+                          </div>
+                          <span className="font-agrandir-extrabold text-xs sm:text-sm tabular-nums shrink-0">
+                            +{rule.points.toLocaleString('fr-FR')} GP
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
             )}
           </div>
         )}
 
-        {/* ONGLET 2 : PARRAINAGES */}
-        {activeTab === 'referrals' && (
-          <section className="space-y-5">
-            <div className="flex items-center gap-6 text-xs">
-              <span>
-                <strong className="font-agrandir-extrabold text-base tabular-nums">
-                  {referrals.length}
-                </strong>{' '}
-                <span className="text-black/55 dark:text-white/55">
-                  {isEn ? 'invited' : 'invité(s)'}
+        {/* SOUS-RUBRIQUE B : PARRAINAGE */}
+        {activeSection === 'referral' && (
+          <div className="space-y-8">
+            <header className="pb-6 border-b border-black/10 dark:border-white/10 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => openSection('hub')}
+                  className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
+                  <span>Gift Points</span>
+                </button>
+                <span className="text-xs font-agrandir-extrabold tabular-nums">
+                  {balance.toLocaleString('fr-FR')} GP
                 </span>
-              </span>
-              <span>
-                <strong className="font-agrandir-extrabold text-base tabular-nums">
-                  {validatedReferrals}
-                </strong>{' '}
-                <span className="text-black/55 dark:text-white/55">
-                  {isEn ? 'validated' : 'validé(s)'}
-                </span>
-              </span>
-              <span>
-                <strong className="font-agrandir-extrabold text-base tabular-nums">
-                  {pendingReferrals}
-                </strong>{' '}
-                <span className="text-black/55 dark:text-white/55">
-                  {isEn ? 'pending' : 'en attente'}
-                </span>
-              </span>
-            </div>
+              </div>
+              <div className="space-y-1">
+                <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
+                  {isEn ? 'Referrals' : 'Parrainage'}
+                </h1>
+                <p className="text-xs sm:text-sm text-black/55 dark:text-white/55">
+                  {data?.referralRulePoints
+                    ? isEn
+                      ? `Invite your friends to join LUMAREEL CO. and earn +${data.referralRulePoints} Gift Points per validated referral.`
+                      : `Invitez vos proches à rejoindre LUMAREEL CO. et gagnez +${data.referralRulePoints} Gift Points par parrainage validé.`
+                    : isEn
+                      ? 'Invite your friends to join LUMAREEL CO. using your personal code.'
+                      : 'Invitez vos proches à rejoindre LUMAREEL CO. grâce à votre code personnel.'}
+                </p>
+              </div>
+            </header>
 
-            {referrals.length === 0 ? (
-              <div className="py-14 text-center space-y-2 border-t border-black/10 dark:border-white/10">
-                <Users className="w-6 h-6 mx-auto text-black/35 dark:text-white/35" />
-                <p className="text-sm text-black/55 dark:text-white/55">
+            {/* CODE PERSONNEL & PARTAGE */}
+            {referralCode && (
+              <section className="rounded-lg border border-black/12 dark:border-white/12 bg-white dark:bg-[#0B0B0B] p-5 space-y-4">
+                <div className="space-y-1">
+                  <p className="text-[11px] uppercase tracking-[0.16em] text-black/45 dark:text-white/45 font-agrandir-semibold">
+                    {isEn ? 'Your personal referral code' : 'Votre code de parrainage'}
+                  </p>
+                  <p className="font-mono text-lg sm:text-xl font-agrandir-extrabold tracking-wider">
+                    {referralCode}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyCode()}
+                    className="min-h-[40px] px-4 rounded-md bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedCode ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {copiedCode
+                        ? isEn
+                          ? 'Code copied'
+                          : 'Code copié'
+                        : isEn
+                          ? 'Copy code'
+                          : 'Copier le code'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleShareReferral()}
+                    className="min-h-[40px] px-4 rounded-md border border-black/15 dark:border-white/15 hover:border-black dark:hover:border-white text-xs font-agrandir-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+                    <span>
+                      {copiedLink
+                        ? isEn
+                          ? 'Link copied'
+                          : 'Lien copié'
+                        : isEn
+                          ? 'Share invitation'
+                          : 'Partager'}
+                    </span>
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* LISTE DES FILLEULS & STATUTS */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+                  {isEn ? 'Invited friends' : 'Vos filleuls'}
+                </h2>
+                <span className="text-xs text-black/55 dark:text-white/55 tabular-nums">
+                  {referrals.length}{' '}
                   {isEn
-                    ? 'No referrals yet. Share your link to start earning automatically.'
-                    : 'Aucun parrainage pour le moment. Partage ton lien pour gagner tes premiers Gift Points.'}
+                    ? referrals.length > 1
+                      ? 'people invited'
+                      : 'person invited'
+                    : referrals.length > 1
+                      ? 'personnes invitées'
+                      : 'personne invitée'}
+                </span>
+              </div>
+
+              {referrals.length === 0 ? (
+                <div className="py-10 border-t border-b border-black/10 dark:border-white/10 space-y-2">
+                  <p className="text-sm font-agrandir-semibold">
+                    {isEn ? 'No referrals yet' : 'Aucun filleul enregistré pour le moment'}
+                  </p>
+                  <p className="text-xs text-black/50 dark:text-white/50">
+                    {isEn
+                      ? 'Share your code above. Your invited friends and their verification status will appear here.'
+                      : 'Partagez votre code ci-dessus. Vos proches inscrits et le statut de chaque parrainage apparaîtront ici.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
+                  {referrals.map((ref) => {
+                    const statusMeta = getReferralStatusMeta(ref.status);
+                    return (
+                      <div
+                        key={ref.id}
+                        className="py-4 flex items-center justify-between gap-4"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm font-agrandir-semibold truncate">
+                            {ref.refereeName}
+                          </p>
+                          <p className="text-xs text-black/50 dark:text-white/50">
+                            {formatDate(ref.createdAt)}
+                          </p>
+                        </div>
+
+                        <div className="text-right shrink-0 space-y-0.5">
+                          <p className={`text-xs font-agrandir-semibold ${statusMeta.className}`}>
+                            {statusMeta.label}
+                          </p>
+                          {ref.status === 'validated' && ref.rewardPoints > 0 && (
+                            <p className="text-[11px] font-agrandir-extrabold tabular-nums">
+                              +{ref.rewardPoints.toLocaleString('fr-FR')} GP
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* SOUS-RUBRIQUE C : SURPRISES */}
+        {activeSection === 'surprises' && (
+          <div className="space-y-8">
+            <header className="pb-6 border-b border-black/10 dark:border-white/10 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => openSection('hub')}
+                  className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
+                  <span>Gift Points</span>
+                </button>
+              </div>
+              <div className="space-y-1">
+                <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
+                  Surprises
+                </h1>
+                <p className="text-xs sm:text-sm text-black/55 dark:text-white/55">
+                  {isEn
+                    ? 'Gifts, announcements and member advantages offered by LUMAREEL CO.'
+                    : 'Découvrez les surprises, cadeaux et avantages proposés par LUMAREEL CO.'}
+                </p>
+              </div>
+            </header>
+
+            {loading && !data ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-xs text-black/50 dark:text-white/50">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>{isEn ? 'Loading surprises…' : 'Chargement des surprises…'}</span>
+              </div>
+            ) : surprises.length === 0 ? (
+              <div className="py-12 border-t border-b border-black/10 dark:border-white/10 space-y-2">
+                <p className="text-sm font-agrandir-semibold">
+                  {isEn
+                    ? 'No surprises published at the moment'
+                    : 'Aucune surprise publiée pour le moment'}
+                </p>
+                <p className="text-xs text-black/50 dark:text-white/50">
+                  {isEn
+                    ? 'Published surprises and special advantages from LUMAREEL CO. will appear here.'
+                    : 'Les prochaines surprises et attentions publiées par LUMAREEL CO. apparaîtront ici.'}
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
-                {referrals.map((r) => (
-                  <div key={r.id} className="py-4 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="text-sm font-agrandir-extrabold truncate">{r.refereeName}</p>
-                      <p className="text-[11px] text-black/50 dark:text-white/50">
-                        {new Date(r.createdAt).toLocaleDateString('fr-FR')} ·{' '}
-                        {r.status === 'validated'
-                          ? isEn
-                            ? 'Validated automatically'
-                            : 'Validé automatiquement'
-                          : r.status === 'rejected'
-                            ? isEn
-                              ? 'Not eligible'
-                              : 'Refusé'
-                            : isEn
-                              ? 'Waiting for first order'
-                              : 'En attente du premier achat'}
-                      </p>
+              <div className="grid sm:grid-cols-2 gap-4">
+                {surprises.map((item) => (
+                  <article
+                    key={item.id}
+                    className="rounded-lg border border-black/12 dark:border-white/12 bg-white dark:bg-[#0B0B0B] overflow-hidden flex flex-col"
+                  >
+                    {isSafeUrl(item.coverUrl) && (
+                      <div className="aspect-[16/10] w-full bg-black/[0.04] dark:bg-white/[0.04] overflow-hidden">
+                        <img
+                          src={item.coverUrl}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                      <div className="space-y-2">
+                        {item.natureLabel && (
+                          <p className="text-[10px] uppercase tracking-[0.16em] text-black/45 dark:text-white/45 font-agrandir-semibold">
+                            {item.natureLabel}
+                          </p>
+                        )}
+                        <h2 className="font-agrandir-extrabold text-base sm:text-lg leading-snug">
+                          {item.title}
+                        </h2>
+                        {item.description && (
+                          <p className="text-xs text-black/60 dark:text-white/60 leading-relaxed">
+                            {item.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="pt-3 border-t border-black/10 dark:border-white/10 space-y-1 text-[11px] text-black/50 dark:text-white/50">
+                        {item.availabilityLabel && (
+                          <p className="font-agrandir-semibold text-[#111111] dark:text-white">
+                            {item.availabilityLabel}
+                          </p>
+                        )}
+                        {(item.startsAt || item.endsAt) && (
+                          <p>
+                            {item.startsAt ? `${isEn ? 'From ' : 'Du '}${formatDate(item.startsAt)}` : ''}
+                            {item.startsAt && item.endsAt ? ' · ' : ''}
+                            {item.endsAt ? `${isEn ? 'Until ' : 'Jusqu’au '}${formatDate(item.endsAt)}` : ''}
+                          </p>
+                        )}
+                        {item.conditions && <p>{item.conditions}</p>}
+                      </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-xs font-agrandir-extrabold tabular-nums">
-                        {r.status === 'validated' ? `+${r.rewardPoints} GP` : `${r.rewardPoints} GP`}
-                      </p>
-                      <span
-                        className={`text-[10px] font-agrandir-semibold ${
-                          r.status === 'validated'
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : r.status === 'rejected'
-                              ? 'text-red-500'
-                              : 'text-black/45 dark:text-white/45'
-                        }`}
-                      >
-                        {r.status === 'validated'
-                          ? 'Validé'
-                          : r.status === 'rejected'
-                            ? 'Refusé'
-                            : 'En attente'}
-                      </span>
-                    </div>
-                  </div>
+                  </article>
                 ))}
               </div>
             )}
-          </section>
+          </div>
         )}
 
-        {/* ONGLET 3 : HISTORIQUE TRANSACTIONNEL COMPLET */}
-        {activeTab === 'history' && (
-          <section>
-            {!data?.transactions.length ? (
-              <div className="py-14 text-center text-sm text-black/55 dark:text-white/55 border-t border-black/10 dark:border-white/10">
-                {isEn
-                  ? 'No Gift Points transactions yet.'
-                  : 'Aucune transaction Gift Points enregistrée pour le moment.'}
+        {/* SOUS-RUBRIQUE D : VENTES FLASH */}
+        {activeSection === 'flash_sales' && (
+          <div className="space-y-8">
+            <header className="pb-6 border-b border-black/10 dark:border-white/10 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => openSection('hub')}
+                  className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
+                  <span>Gift Points</span>
+                </button>
+              </div>
+              <div className="space-y-1">
+                <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
+                  {isEn ? 'Flash Sales' : 'Ventes flash'}
+                </h1>
+                <p className="text-xs sm:text-sm text-black/55 dark:text-white/55">
+                  {isEn
+                    ? 'Time-limited offers currently published by LUMAREEL CO.'
+                    : 'Retrouvez les offres ponctuelles actuellement proposées par LUMAREEL CO.'}
+                </p>
+              </div>
+            </header>
+
+            {loading && !data ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-xs text-black/50 dark:text-white/50">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>{isEn ? 'Loading flash sales…' : 'Chargement des ventes flash…'}</span>
+              </div>
+            ) : activeFlashSales.length === 0 ? (
+              <div className="py-12 border-t border-b border-black/10 dark:border-white/10 space-y-2">
+                <p className="text-sm font-agrandir-semibold">
+                  {isEn
+                    ? 'No active flash sales right now'
+                    : 'Aucune vente flash active pour le moment'}
+                </p>
+                <p className="text-xs text-black/50 dark:text-white/50">
+                  {isEn
+                    ? 'Active limited-time offers will appear here during their validity period.'
+                    : 'Les offres ponctuelles actives apparaîtront ici pendant leur période de validité.'}
+                </p>
               </div>
             ) : (
-              <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
-                {data.transactions.map((tx) => (
-                  <div key={tx.id} className="py-4 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="text-sm font-agrandir-semibold truncate">{tx.reason}</p>
-                      <p className="text-[11px] text-black/45 dark:text-white/45">
-                        {new Date(tx.createdAt).toLocaleString('fr-FR', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}{' '}
-                        · {tx.status === 'confirmed' ? 'Confirmé' : tx.status}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 font-agrandir-extrabold text-sm tabular-nums ${
-                        tx.points > 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-[#111111] dark:text-white'
-                      }`}
+              <div className="space-y-4">
+                {activeFlashSales.map((offer) => {
+                  const linkedEvent = offer.eventId
+                    ? events.find((ev) => ev.id === offer.eventId)
+                    : undefined;
+                  const priceDisplay =
+                    offer.priceLabel ||
+                    (offer.priceAmount !== null && offer.priceAmount > 0
+                      ? `${offer.priceAmount.toLocaleString('fr-FR')} ${offer.currency || 'FCFA'}`
+                      : '');
+                  const hasExternalAction = !linkedEvent && isSafeUrl(offer.actionUrl);
+
+                  return (
+                    <article
+                      key={offer.id}
+                      className="rounded-lg border border-black/12 dark:border-white/12 bg-white dark:bg-[#0B0B0B] overflow-hidden"
                     >
-                      {tx.points > 0 ? `+${tx.points}` : tx.points} GP
-                    </span>
-                  </div>
-                ))}
+                      <div className="flex flex-col sm:flex-row">
+                        {isSafeUrl(offer.coverUrl) && (
+                          <div className="sm:w-52 aspect-[16/10] sm:aspect-auto bg-black/[0.04] dark:bg-white/[0.04] shrink-0 overflow-hidden">
+                            <img
+                              src={offer.coverUrl}
+                              alt={offer.title}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        )}
+
+                        <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[10px] uppercase tracking-[0.16em] font-agrandir-semibold px-2 py-0.5 rounded border border-black/15 dark:border-white/15">
+                                {offer.isUpcoming
+                                  ? isEn
+                                    ? 'Upcoming'
+                                    : 'À venir'
+                                  : isEn
+                                    ? 'Active'
+                                    : 'Active'}
+                              </span>
+                              {priceDisplay && (
+                                <span className="text-sm font-agrandir-extrabold tabular-nums">
+                                  {priceDisplay}
+                                </span>
+                              )}
+                            </div>
+
+                            <h2 className="font-agrandir-extrabold text-lg leading-snug">
+                              {offer.title}
+                            </h2>
+
+                            {offer.description && (
+                              <p className="text-xs sm:text-sm text-black/60 dark:text-white/60 leading-relaxed">
+                                {offer.description}
+                              </p>
+                            )}
+
+                            <div className="space-y-1 text-[11px] text-black/50 dark:text-white/50 pt-1">
+                              {offer.availabilityLabel && (
+                                <p className="font-agrandir-semibold text-[#111111] dark:text-white">
+                                  {offer.availabilityLabel}
+                                </p>
+                              )}
+                              {(offer.startsAt || offer.endsAt) && (
+                                <p>
+                                  {offer.startsAt
+                                    ? `${isEn ? 'Starts: ' : 'Début : '}${formatDate(offer.startsAt)}`
+                                    : ''}
+                                  {offer.startsAt && offer.endsAt ? ' · ' : ''}
+                                  {offer.endsAt
+                                    ? `${isEn ? 'Ends: ' : 'Fin : '}${formatDate(offer.endsAt)}`
+                                    : ''}
+                                </p>
+                              )}
+                              {offer.conditions && <p>{offer.conditions}</p>}
+                            </div>
+                          </div>
+
+                          {!offer.isUpcoming && (linkedEvent || hasExternalAction) && (
+                            <div className="pt-2">
+                              {linkedEvent ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedEventSlug(linkedEvent.slug);
+                                    setCurrentPage('event_detail');
+                                  }}
+                                  className="min-h-[40px] px-4 rounded-md bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <span>
+                                    {offer.actionLabel ||
+                                      (isEn ? 'View offer' : 'Voir l’offre')}
+                                  </span>
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </button>
+                              ) : (
+                                <a
+                                  href={offer.actionUrl}
+                                  target={offer.actionUrl.startsWith('http') ? '_blank' : undefined}
+                                  rel={
+                                    offer.actionUrl.startsWith('http')
+                                      ? 'noopener noreferrer'
+                                      : undefined
+                                  }
+                                  className="min-h-[40px] px-4 rounded-md bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center gap-1.5"
+                                >
+                                  <span>
+                                    {offer.actionLabel ||
+                                      (isEn ? 'Access offer' : 'Accéder à l’offre')}
+                                  </span>
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
-          </section>
+          </div>
         )}
       </div>
     </div>

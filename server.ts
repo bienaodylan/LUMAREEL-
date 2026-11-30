@@ -5116,8 +5116,8 @@ async function startServer() {
     return res.json({ success: true, deleted });
   });
 
-  // --- MEMBER LOYALTY, GIFT POINTS, REFERRALS, PROFILE & NOTIFICATIONS ---
-  app.get('/api/member/loyalty', async (req: Request, res: Response) => {
+  // --- MEMBER LOYALTY, GIFT POINTS, REFERRALS, CHALLENGES, SURPRISES & FLASH SALES ---
+  app.get(['/api/member/loyalty', '/api/loyalty/me'], async (req: Request, res: Response) => {
     const member = await resolveVerifiedMember(req);
     if (!member) {
       return res.status(401).json({ success: false, error: 'Authentification requise.' });
@@ -5128,29 +5128,234 @@ async function startServer() {
         userId: member.id,
         name: member.name,
       });
-      return res.json({ success: true, ...dashboard });
+
+      let balance = dashboard.balance;
+      let earned = dashboard.earned;
+      let referralCode = dashboard.profile.referralCode;
+      let challenges = [...dashboard.challenges];
+      let surprises = [...dashboard.surprises];
+      let flashSales = [...dashboard.flashSales];
+      let referrals = [...dashboard.referrals];
+
+      // Synchronisation non-destructive avec Supabase (solde réel, parrainages, défis, surprises & ventes flash)
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        const supaId = await resolveSupabaseUserId(adminClient, member);
+        if (supaId) {
+          try {
+            const { data: txRows } = await adminClient
+              .from('club_point_transactions')
+              .select('points, status')
+              .eq('user_id', supaId);
+            if (Array.isArray(txRows) && txRows.length > 0) {
+              let supaEarned = 0;
+              let supaUsed = 0;
+              for (const row of txRows) {
+                if (row.status && row.status !== 'confirmed') continue;
+                const pts = Number(row.points || 0);
+                if (pts > 0) supaEarned += pts;
+                else supaUsed += Math.abs(pts);
+              }
+              const supaBalance = Math.max(0, supaEarned - supaUsed);
+              balance = Math.max(balance, supaBalance);
+              earned = Math.max(earned, supaEarned);
+            }
+          } catch {
+            // table may not exist yet in some environments
+          }
+
+          try {
+            const { data: clubProfile } = await adminClient
+              .from('club_member_profiles')
+              .select('referral_code')
+              .eq('user_id', supaId)
+              .maybeSingle();
+            if (clubProfile?.referral_code) {
+              referralCode = String(clubProfile.referral_code);
+            }
+          } catch {
+            // ignore
+          }
+
+          try {
+            const { data: supaRefs } = await adminClient
+              .from('club_referrals')
+              .select('id, referred_user_id, referral_code, status, reward_points, created_at, validated_at')
+              .eq('referrer_user_id', supaId)
+              .order('created_at', { ascending: false });
+            if (Array.isArray(supaRefs) && supaRefs.length > 0) {
+              const existingIds = new Set(referrals.map((r) => r.id));
+              for (const row of supaRefs) {
+                if (existingIds.has(row.id)) continue;
+                let refereeName = 'Membre LUMAREEL';
+                let refereeEmail = '';
+                try {
+                  const { data: uRow } = await adminClient
+                    .from('users')
+                    .select('display_name, name, email')
+                    .eq('id', row.referred_user_id)
+                    .maybeSingle();
+                  if (uRow) {
+                    refereeName = String(uRow.display_name || uRow.name || uRow.email?.split('@')[0] || 'Membre LUMAREEL');
+                    refereeEmail = String(uRow.email || '');
+                  }
+                } catch {
+                  // ignore
+                }
+                referrals.push({
+                  id: String(row.id),
+                  referrerKey: member.email.toLowerCase(),
+                  referrerEmail: member.email.toLowerCase(),
+                  referrerName: dashboard.profile.displayName || dashboard.profile.name,
+                  refereeKey: refereeEmail.toLowerCase() || String(row.referred_user_id),
+                  refereeEmail,
+                  refereeName,
+                  referralCode: String(row.referral_code || referralCode),
+                  status: (['pending', 'verifying', 'validated', 'rejected'].includes(row.status)
+                    ? row.status
+                    : 'pending') as any,
+                  rewardPoints: Number(row.reward_points || dashboard.referralRulePoints || 500),
+                  refereeBonusPoints: 0,
+                  createdAt: row.created_at || new Date().toISOString(),
+                  validatedAt: row.validated_at || undefined,
+                });
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        // Hydrate Supabase challenges & offers (surprises / flash) if present
+        const nowMs = Date.now();
+        try {
+          const { data: supaChallenges } = await adminClient
+            .from('loyalty_challenges')
+            .select('*')
+            .in('status', ['active', 'ended'])
+            .order('created_at', { ascending: false });
+          if (Array.isArray(supaChallenges) && supaChallenges.length > 0) {
+            let completionsMap = new Map<string, { status: string; validated_at?: string | null }>();
+            if (supaId) {
+              const { data: compRows } = await adminClient
+                .from('loyalty_challenge_completions')
+                .select('challenge_id, status, validated_at')
+                .eq('user_id', supaId);
+              if (Array.isArray(compRows)) {
+                completionsMap = new Map(
+                  compRows.map((c: any) => [String(c.challenge_id), { status: c.status, validated_at: c.validated_at }])
+                );
+              }
+            }
+            const knownTitles = new Set(challenges.map((c) => c.title.toLowerCase()));
+            for (const row of supaChallenges) {
+              if (knownTitles.has(String(row.title || '').toLowerCase())) continue;
+              const isExpired = Boolean(row.ends_at && new Date(row.ends_at).getTime() < nowMs);
+              const comp = completionsMap.get(String(row.id));
+              challenges.push({
+                id: String(row.id),
+                title: String(row.title || ''),
+                description: String(row.description || ''),
+                conditions: String(row.conditions || ''),
+                points: Number(row.points || 0),
+                ruleKey: row.rule_key || null,
+                validationMode: row.validation_mode === 'automatic' ? 'automatic' : 'admin',
+                status: row.status === 'active' && isExpired ? 'ended' : row.status,
+                startsAt: row.starts_at || null,
+                endsAt: row.ends_at || null,
+                createdAt: row.created_at || new Date().toISOString(),
+                updatedAt: row.updated_at || new Date().toISOString(),
+                userValidationStatus: (comp?.status as any) || null,
+                validatedAt: comp?.validated_at || null,
+              });
+            }
+          }
+        } catch {
+          // ignore if migration not yet applied remotely
+        }
+
+        try {
+          const { data: supaOffers } = await adminClient
+            .from('club_offers')
+            .select('*')
+            .eq('status', 'published')
+            .order('created_at', { ascending: false });
+          if (Array.isArray(supaOffers) && supaOffers.length > 0) {
+            const knownSurpriseTitles = new Set(surprises.map((s) => s.title.toLowerCase()));
+            const knownFlashTitles = new Set(flashSales.map((f) => f.title.toLowerCase()));
+            for (const row of supaOffers) {
+              if (row.ends_at && new Date(row.ends_at).getTime() < nowMs) continue;
+              if (row.offer_type === 'surprise') {
+                if (knownSurpriseTitles.has(String(row.title || '').toLowerCase())) continue;
+                surprises.push({
+                  id: String(row.id),
+                  title: String(row.title || ''),
+                  description: String(row.description || ''),
+                  natureLabel: String(row.benefit_label || ''),
+                  coverUrl: String(row.cover_url || row.cover_path || ''),
+                  availabilityLabel: String(row.availability_label || ''),
+                  conditions: String(row.conditions || ''),
+                  startsAt: row.starts_at || null,
+                  endsAt: row.ends_at || null,
+                  status: 'published',
+                  createdAt: row.created_at || new Date().toISOString(),
+                  updatedAt: row.updated_at || new Date().toISOString(),
+                });
+              } else if (row.offer_type === 'flash') {
+                if (knownFlashTitles.has(String(row.title || '').toLowerCase())) continue;
+                const upcoming = Boolean(row.starts_at && new Date(row.starts_at).getTime() > nowMs);
+                flashSales.push({
+                  id: String(row.id),
+                  title: String(row.title || ''),
+                  description: String(row.description || ''),
+                  coverUrl: String(row.cover_url || row.cover_path || ''),
+                  priceLabel: String(row.benefit_label || ''),
+                  priceAmount: row.price_amount !== null && row.price_amount !== undefined ? Number(row.price_amount) : null,
+                  currency: String(row.currency || 'FCFA'),
+                  availabilityLabel: String(row.availability_label || ''),
+                  conditions: String(row.conditions || ''),
+                  actionLabel: String(row.action_label || ''),
+                  actionUrl: String(row.action_url || ''),
+                  eventId: row.event_id || null,
+                  startsAt: row.starts_at || null,
+                  endsAt: row.ends_at || null,
+                  status: 'published',
+                  createdAt: row.created_at || new Date().toISOString(),
+                  updatedAt: row.updated_at || new Date().toISOString(),
+                  isUpcoming: upcoming,
+                });
+              }
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      return res.json({
+        success: true,
+        profile: { ...dashboard.profile, referralCode },
+        balance,
+        earned,
+        referralRulePoints: dashboard.referralRulePoints,
+        referrals,
+        referredBy: dashboard.referredBy,
+        challenges,
+        surprises,
+        flashSales,
+        rules: dashboard.rules,
+      });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error.message });
     }
   });
 
-  app.post('/api/member/loyalty/redeem', async (req: Request, res: Response) => {
-    const member = await resolveVerifiedMember(req);
-    if (!member) {
-      return res.status(401).json({ success: false, error: 'Connecte-toi pour débloquer une récompense.' });
-    }
-    try {
-      const rewardId = String(req.body?.rewardId || '').trim();
-      if (!rewardId) return res.status(400).json({ success: false, error: 'Récompense requise.' });
-      const result = ecosystemService.redeemReward({
-        email: member.email,
-        userId: member.id,
-        rewardId,
-      });
-      return res.json({ success: true, ...result });
-    } catch (error: any) {
-      return res.status(400).json({ success: false, error: error.message });
-    }
+  app.post('/api/member/loyalty/redeem', async (_req: Request, res: Response) => {
+    return res.status(410).json({
+      success: false,
+      error:
+        'Les Gift Points fonctionnent uniquement par cumul et ne peuvent pas être dépensés, convertis ou retirés.',
+    });
   });
 
   app.post('/api/member/referrals/apply', async (req: Request, res: Response) => {
@@ -5828,7 +6033,7 @@ async function startServer() {
     return res.json({ success: true, updated });
   });
 
-  // --- ADMIN LOYALTY, REFERRALS & AUDIT LOGS ---
+  // --- ADMIN GIFT POINTS & PARRAINAGE (DÉFIS, PARRAINAGE, SURPRISES, VENTES FLASH) ---
   app.get('/api/admin/loyalty/overview', async (req: Request, res: Response) => {
     const admin = await requireMemberAdmin(req, res, ['super_admin']);
     if (!admin) return;
@@ -5844,38 +6049,234 @@ async function startServer() {
         req.params.key as any,
         req.body || {}
       );
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        void adminClient
+          .from('loyalty_rules')
+          .update({
+            points: rule.points,
+            max_per_user: rule.maxPerUser,
+            is_active: rule.isActive,
+            description: rule.description,
+            updated_at: rule.updatedAt,
+          })
+          .eq('key', rule.key);
+      }
       return res.json({ success: true, rule });
     } catch (error: any) {
       return res.status(400).json({ success: false, error: error.message });
     }
   });
 
-  app.post('/api/admin/loyalty/rewards', async (req: Request, res: Response) => {
+  // DÉFIS (Admin CRUD + Validation membre sécurisée côté serveur)
+  app.post('/api/admin/loyalty/challenges', async (req: Request, res: Response) => {
     const admin = await requireMemberAdmin(req, res, ['super_admin']);
     if (!admin) return;
     try {
-      const reward = ecosystemService.adminSaveLoyaltyReward(
+      const challenge = ecosystemService.adminSaveChallenge(
         admin.user.email || 'admin@lumareel.com',
         req.body || {}
       );
-      return res.status(201).json({ success: true, reward });
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          const payload = {
+            title: challenge.title,
+            description: challenge.description,
+            conditions: challenge.conditions,
+            points: challenge.points,
+            rule_key: challenge.ruleKey || null,
+            validation_mode: challenge.validationMode,
+            status: challenge.status,
+            starts_at: challenge.startsAt || null,
+            ends_at: challenge.endsAt || null,
+            updated_at: challenge.updatedAt,
+          };
+          const { data: existingRow } = await adminClient
+            .from('loyalty_challenges')
+            .select('id')
+            .eq('title', challenge.title)
+            .maybeSingle();
+          if (existingRow?.id) {
+            await adminClient.from('loyalty_challenges').update(payload).eq('id', existingRow.id);
+          } else {
+            await adminClient.from('loyalty_challenges').insert(payload);
+          }
+        } catch {
+          // non-blocking if migration not yet applied remotely
+        }
+      }
+      return res.status(201).json({ success: true, challenge });
     } catch (error: any) {
       return res.status(400).json({ success: false, error: error.message });
     }
   });
 
-  app.post('/api/admin/loyalty/campaigns', async (req: Request, res: Response) => {
+  app.delete('/api/admin/loyalty/challenges/:id', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const deleted = ecosystemService.adminDeleteChallenge(
+      admin.user.email || 'admin@lumareel.com',
+      req.params.id
+    );
+    return res.json({ success: true, deleted });
+  });
+
+  app.post('/api/admin/loyalty/challenges/:id/validate', async (req: Request, res: Response) => {
     const admin = await requireMemberAdmin(req, res, ['super_admin']);
     if (!admin) return;
     try {
-      const campaign = ecosystemService.adminSaveLoyaltyCampaign(
-        admin.user.email || 'admin@lumareel.com',
-        req.body || {}
-      );
-      return res.status(201).json({ success: true, campaign });
+      const memberEmail = String(req.body?.memberEmail || '').trim().toLowerCase();
+      const memberName = String(req.body?.memberName || '').trim();
+      const result = ecosystemService.adminValidateChallengeForMember({
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        challengeId: req.params.id,
+        memberEmail,
+        memberName: memberName || undefined,
+      });
+
+      // Mirror validated points into Supabase club_point_transactions if member exists in Supabase
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient && result.awarded) {
+        const supaId = await resolveSupabaseUserId(adminClient, { email: memberEmail });
+        if (supaId) {
+          try {
+            await adminClient.from('club_point_transactions').insert({
+              user_id: supaId,
+              points: result.validation.pointsAwarded,
+              reason: `Défi validé (${req.params.id})`,
+              source: 'challenge',
+              reference_id: `${req.params.id}:${supaId}`,
+              transaction_type: 'earn',
+              status: 'confirmed',
+            });
+          } catch {
+            // idempotent unique constraint or migration pending
+          }
+        }
+      }
+
+      return res.json({ success: true, ...result });
     } catch (error: any) {
       return res.status(400).json({ success: false, error: error.message });
     }
+  });
+
+  // SURPRISES (Admin CRUD + synchronisation Supabase club_offers)
+  app.post('/api/admin/loyalty/surprises', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const surprise = ecosystemService.adminSaveSurprise(
+        admin.user.email || 'admin@lumareel.com',
+        req.body || {}
+      );
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          const payload = {
+            offer_type: 'surprise',
+            title: surprise.title,
+            description: surprise.description,
+            cover_url: surprise.coverUrl || null,
+            benefit_label: surprise.natureLabel || null,
+            availability_label: surprise.availabilityLabel || '',
+            conditions: surprise.conditions || null,
+            starts_at: surprise.startsAt || null,
+            ends_at: surprise.endsAt || null,
+            status: surprise.status,
+            updated_at: surprise.updatedAt,
+          };
+          const { data: existingRow } = await adminClient
+            .from('club_offers')
+            .select('id')
+            .eq('offer_type', 'surprise')
+            .eq('title', surprise.title)
+            .maybeSingle();
+          if (existingRow?.id) {
+            await adminClient.from('club_offers').update(payload).eq('id', existingRow.id);
+          } else {
+            await adminClient.from('club_offers').insert(payload);
+          }
+        } catch {
+          // non-blocking if columns not migrated yet
+        }
+      }
+      return res.status(201).json({ success: true, surprise });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.delete('/api/admin/loyalty/surprises/:id', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const deleted = ecosystemService.adminDeleteSurprise(
+      admin.user.email || 'admin@lumareel.com',
+      req.params.id
+    );
+    return res.json({ success: true, deleted });
+  });
+
+  // VENTES FLASH (Admin CRUD + synchronisation Supabase club_offers)
+  app.post('/api/admin/loyalty/flash-sales', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const flashSale = ecosystemService.adminSaveFlashSale(
+        admin.user.email || 'admin@lumareel.com',
+        req.body || {}
+      );
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          const payload = {
+            offer_type: 'flash',
+            title: flashSale.title,
+            description: flashSale.description,
+            cover_url: flashSale.coverUrl || null,
+            benefit_label: flashSale.priceLabel || null,
+            price_amount: flashSale.priceAmount,
+            currency: flashSale.currency || 'FCFA',
+            availability_label: flashSale.availabilityLabel || '',
+            conditions: flashSale.conditions || null,
+            action_label: flashSale.actionLabel || null,
+            action_url: flashSale.actionUrl || null,
+            event_id: flashSale.eventId || null,
+            starts_at: flashSale.startsAt || null,
+            ends_at: flashSale.endsAt || null,
+            status: flashSale.status,
+            updated_at: flashSale.updatedAt,
+          };
+          const { data: existingRow } = await adminClient
+            .from('club_offers')
+            .select('id')
+            .eq('offer_type', 'flash')
+            .eq('title', flashSale.title)
+            .maybeSingle();
+          if (existingRow?.id) {
+            await adminClient.from('club_offers').update(payload).eq('id', existingRow.id);
+          } else {
+            await adminClient.from('club_offers').insert(payload);
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+      return res.status(201).json({ success: true, flashSale });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.delete('/api/admin/loyalty/flash-sales/:id', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const deleted = ecosystemService.adminDeleteFlashSale(
+      admin.user.email || 'admin@lumareel.com',
+      req.params.id
+    );
+    return res.json({ success: true, deleted });
   });
 
   app.post('/api/admin/loyalty/referrals/:id/reject', async (req: Request, res: Response) => {
@@ -5887,6 +6288,25 @@ async function startServer() {
       req.body?.reason
     );
     if (!referral) return res.status(404).json({ success: false, error: 'Parrainage en attente introuvable.' });
+    return res.json({ success: true, referral });
+  });
+
+  app.post('/api/admin/loyalty/referrals/:id/status', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const nextStatus = req.body?.status;
+    if (!['pending', 'verifying', 'rejected'].includes(nextStatus)) {
+      return res.status(400).json({ success: false, error: 'Statut de parrainage non autorisé.' });
+    }
+    const referral = ecosystemService.adminUpdateReferralStatus(
+      admin.user.email || 'admin@lumareel.com',
+      req.params.id,
+      nextStatus,
+      req.body?.reason
+    );
+    if (!referral) {
+      return res.status(404).json({ success: false, error: 'Parrainage modifiable introuvable.' });
+    }
     return res.json({ success: true, referral });
   });
 

@@ -235,10 +235,10 @@ const MainApp: React.FC = () => {
             {currentPage === 'card' && <LumareelMemberCardPage />}
             {currentPage === 'member_card' && <LumareelMemberCardPage />}
             {currentPage === 'card_verify' && <CardVerificationView />}
-            {currentPage === 'rewards' && <RewardsHubView unified />}
+            {currentPage === 'rewards' && <RewardsHubView />}
             {currentPage === 'backstage' && <BackstageView />}
             {currentPage === 'media_detail' && <MediaDetailView />}
-            {currentPage === 'flash_drops' && <RewardsHubView initialTab="gifts" />}
+            {currentPage === 'flash_drops' && <RewardsHubView initialSection="flash_sales" />}
             {currentPage === 'memories' && <ConcertMemoriesView />}
             {currentPage === 'archives' && <ArchiveView />}
             {currentPage === 'news' && <div className="mx-auto flex min-h-[65vh] max-w-4xl flex-col justify-center px-6 py-16"><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">LUMAREEL · ACTUALITÉS</p><h1 className="mt-3 text-3xl font-agrandir-extrabold text-white">Actualités</h1><p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">Les communiqués et annonces officielles seront publiés ici.</p></div>}

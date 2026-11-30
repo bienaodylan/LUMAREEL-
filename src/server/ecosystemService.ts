@@ -170,13 +170,76 @@ export interface LoyaltyReferral {
   refereeEmail: string;
   refereeName: string;
   referralCode: string;
-  status: 'pending' | 'validated' | 'rejected';
+  status: 'pending' | 'verifying' | 'validated' | 'rejected';
   rewardPoints: number;
   refereeBonusPoints: number;
   qualifyingEventRef?: string;
   rejectionReason?: string;
   createdAt: string;
   validatedAt?: string;
+}
+
+export interface LoyaltyChallenge {
+  id: string;
+  title: string;
+  description: string;
+  conditions: string;
+  points: number;
+  ruleKey?: LoyaltyRule['key'] | null;
+  validationMode: 'automatic' | 'admin';
+  status: 'draft' | 'active' | 'paused' | 'ended';
+  startsAt: string | null;
+  endsAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoyaltyChallengeValidation {
+  id: string;
+  challengeId: string;
+  userKey: string;
+  userEmail: string;
+  userName: string;
+  status: 'pending' | 'validated' | 'rejected';
+  pointsAwarded: number;
+  validatedBy?: string;
+  validatedAt?: string;
+  createdAt: string;
+}
+
+export interface ClubSurpriseItem {
+  id: string;
+  title: string;
+  description: string;
+  natureLabel: string;
+  coverUrl: string;
+  availabilityLabel: string;
+  conditions: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  status: 'draft' | 'published' | 'archived';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClubFlashSaleItem {
+  id: string;
+  title: string;
+  description: string;
+  coverUrl: string;
+  priceLabel: string;
+  priceAmount: number | null;
+  currency: string;
+  availabilityLabel: string;
+  conditions: string;
+  actionLabel: string;
+  actionUrl: string;
+  eventId: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  status: 'draft' | 'published' | 'archived';
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface LoyaltyRedemption {
@@ -301,6 +364,10 @@ interface EcosystemStore {
   loyaltyRules: LoyaltyRule[];
   loyaltyCampaigns: LoyaltyCampaign[];
   loyaltyRewards: LoyaltyReward[];
+  loyaltyChallenges: LoyaltyChallenge[];
+  loyaltyChallengeValidations: LoyaltyChallengeValidation[];
+  clubSurprises: ClubSurpriseItem[];
+  clubFlashSales: ClubFlashSaleItem[];
   loyaltyTransactions: LoyaltyTransaction[];
   loyaltyReferrals: LoyaltyReferral[];
   loyaltyRedemptions: LoyaltyRedemption[];
@@ -851,6 +918,10 @@ function createDefaultStore(): EcosystemStore {
         createdAt: now,
       },
     ],
+    loyaltyChallenges: [],
+    loyaltyChallengeValidations: [],
+    clubSurprises: [],
+    clubFlashSales: [],
     loyaltyTransactions: [],
     loyaltyReferrals: [],
     loyaltyRedemptions: [],
@@ -897,6 +968,18 @@ class EcosystemService {
             Array.isArray(parsed.loyaltyRewards) && parsed.loyaltyRewards.length > 0
               ? parsed.loyaltyRewards
               : defaults.loyaltyRewards,
+          loyaltyChallenges: Array.isArray(parsed.loyaltyChallenges)
+            ? parsed.loyaltyChallenges
+            : [],
+          loyaltyChallengeValidations: Array.isArray(parsed.loyaltyChallengeValidations)
+            ? parsed.loyaltyChallengeValidations
+            : [],
+          clubSurprises: Array.isArray(parsed.clubSurprises)
+            ? parsed.clubSurprises
+            : [],
+          clubFlashSales: Array.isArray(parsed.clubFlashSales)
+            ? parsed.clubFlashSales
+            : [],
         };
       }
     } catch (err) {
@@ -1673,33 +1756,58 @@ class EcosystemService {
     const profile = this.ensureMemberProfile(params);
     const key = profile.userKey;
     const summary = this.computeBalance(key);
-    const transactions = this.store.loyaltyTransactions.filter((t) => t.userKey === key).slice(0, 100);
     const referrals = this.store.loyaltyReferrals.filter((r) => r.referrerKey === key);
     const referredBy = this.store.loyaltyReferrals.find((r) => r.refereeKey === key) || null;
-    const redemptions = this.store.loyaltyRedemptions.filter((r) => r.userKey === key);
-    const rewards = this.store.loyaltyRewards
-      .filter((r) => r.isActive)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
     const nowMs = Date.now();
-    const activeCampaigns = this.store.loyaltyCampaigns.filter((c) => {
-      if (!c.isActive) return false;
-      if (c.startsAt && new Date(c.startsAt).getTime() > nowMs) return false;
-      if (c.endsAt && new Date(c.endsAt).getTime() < nowMs) return false;
-      return true;
-    });
     const rules = this.store.loyaltyRules.filter((r) => r.isActive);
+    const referralRule = rules.find((r) => r.key === 'referral_referrer');
+    const referralRulePoints = referralRule ? referralRule.points : 0;
+
+    const userValidations = (this.store.loyaltyChallengeValidations || []).filter(
+      (v) => v.userKey === key
+    );
+    const validationByChallenge = new Map(userValidations.map((v) => [v.challengeId, v]));
+
+    const challenges = (this.store.loyaltyChallenges || [])
+      .filter((c) => c.status === 'active' || c.status === 'ended')
+      .map((c) => {
+        const isExpired = Boolean(c.endsAt && new Date(c.endsAt).getTime() < nowMs);
+        const effectiveStatus: LoyaltyChallenge['status'] =
+          c.status === 'active' && isExpired ? 'ended' : c.status;
+        const validation = validationByChallenge.get(c.id) || null;
+        return {
+          ...c,
+          status: effectiveStatus,
+          userValidationStatus: validation?.status || null,
+          validatedAt: validation?.validatedAt || null,
+        };
+      });
+
+    const surprises = (this.store.clubSurprises || [])
+      .filter((s) => s.status === 'published')
+      .filter((s) => !s.endsAt || new Date(s.endsAt).getTime() >= nowMs);
+
+    const flashSales = (this.store.clubFlashSales || [])
+      .filter((f) => f.status === 'published')
+      .filter((f) => !f.endsAt || new Date(f.endsAt).getTime() >= nowMs)
+      .map((f) => {
+        const upcoming = Boolean(f.startsAt && new Date(f.startsAt).getTime() > nowMs);
+        return {
+          ...f,
+          isUpcoming: upcoming,
+        };
+      });
 
     return {
       profile,
       balance: summary.balance,
       earned: summary.earned,
-      used: summary.used,
-      transactions,
+      referralRulePoints,
       referrals,
       referredBy,
-      redemptions,
-      rewards,
-      activeCampaigns,
+      challenges,
+      surprises,
+      flashSales,
       rules,
     };
   }
@@ -1853,6 +1961,8 @@ class EcosystemService {
     this.store.souvenirPhotos.forEach((p) => allUsed.add(p.photoUrl));
     this.store.souvenirCollections.forEach((c) => c.coverUrl && allUsed.add(c.coverUrl));
     this.store.loyaltyRewards.forEach((r) => r.coverUrl && allUsed.add(r.coverUrl));
+    (this.store.clubSurprises || []).forEach((s) => s.coverUrl && allUsed.add(s.coverUrl));
+    (this.store.clubFlashSales || []).forEach((f) => f.coverUrl && allUsed.add(f.coverUrl));
 
     return this.store.cmsMedia.map((m) => ({
       ...m,
@@ -1997,10 +2107,11 @@ class EcosystemService {
     return {
       rules: this.store.loyaltyRules,
       campaigns: this.store.loyaltyCampaigns,
-      rewards: this.store.loyaltyRewards,
+      challenges: this.store.loyaltyChallenges || [],
+      challengeValidations: (this.store.loyaltyChallengeValidations || []).slice(0, 150),
+      surprises: this.store.clubSurprises || [],
+      flashSales: this.store.clubFlashSales || [],
       referrals: this.store.loyaltyReferrals,
-      transactions: this.store.loyaltyTransactions.slice(0, 150),
-      redemptions: this.store.loyaltyRedemptions.slice(0, 100),
       members,
     };
   }
@@ -2096,14 +2207,359 @@ class EcosystemService {
     return created;
   }
 
-  public adminRejectReferral(actorEmail: string, referralId: string, reason = 'Rejeté pour suspicion d’abus'): LoyaltyReferral | null {
-    const ref = this.store.loyaltyReferrals.find((r) => r.id === referralId && r.status === 'pending');
+  public adminRejectReferral(actorEmail: string, referralId: string, reason = 'Refusé par l’administration (anti-abus)'): LoyaltyReferral | null {
+    const ref = this.store.loyaltyReferrals.find(
+      (r) => r.id === referralId && (r.status === 'pending' || r.status === 'verifying')
+    );
     if (!ref) return null;
     ref.status = 'rejected';
     ref.rejectionReason = reason;
     this.recordAudit(actorEmail, 'reject_referral', 'loyalty_referral', referralId, { reason });
     this.persist();
     return ref;
+  }
+
+  public adminUpdateReferralStatus(
+    actorEmail: string,
+    referralId: string,
+    nextStatus: 'pending' | 'verifying' | 'rejected',
+    reason?: string
+  ): LoyaltyReferral | null {
+    const ref = this.store.loyaltyReferrals.find((r) => r.id === referralId);
+    if (!ref || ref.status === 'validated') return null;
+    ref.status = nextStatus;
+    if (nextStatus === 'rejected') {
+      ref.rejectionReason = String(reason || 'Refusé par l’administration (anti-abus)').trim().slice(0, 240);
+    } else {
+      ref.rejectionReason = undefined;
+    }
+    this.recordAudit(actorEmail, 'update_referral_status', 'loyalty_referral', referralId, {
+      status: nextStatus,
+      reason: ref.rejectionReason,
+    });
+    this.persist();
+    return ref;
+  }
+
+  public adminSaveChallenge(
+    actorEmail: string,
+    input: Partial<LoyaltyChallenge> & { id?: string }
+  ): LoyaltyChallenge {
+    if (!Array.isArray(this.store.loyaltyChallenges)) this.store.loyaltyChallenges = [];
+    const now = new Date().toISOString();
+    const existing = input.id ? this.store.loyaltyChallenges.find((c) => c.id === input.id) : undefined;
+    const validStatuses: Array<LoyaltyChallenge['status']> = ['draft', 'active', 'paused', 'ended'];
+    const safeStatus =
+      input.status && validStatuses.includes(input.status) ? input.status : existing?.status || 'draft';
+    const safeValidationMode: LoyaltyChallenge['validationMode'] =
+      input.validationMode === 'automatic' ? 'automatic' : input.validationMode === 'admin' ? 'admin' : existing?.validationMode || 'admin';
+
+    if (existing) {
+      if (typeof input.title === 'string' && input.title.trim()) existing.title = input.title.trim().slice(0, 120);
+      if (typeof input.description === 'string') existing.description = input.description.trim().slice(0, 600);
+      if (typeof input.conditions === 'string') existing.conditions = input.conditions.trim().slice(0, 400);
+      if (input.points !== undefined && Number.isFinite(Number(input.points)) && Number(input.points) > 0) {
+        existing.points = Math.round(Number(input.points));
+      }
+      if (input.ruleKey !== undefined) existing.ruleKey = input.ruleKey || null;
+      existing.validationMode = safeValidationMode;
+      existing.status = safeStatus;
+      if (input.startsAt !== undefined) existing.startsAt = input.startsAt || null;
+      if (input.endsAt !== undefined) existing.endsAt = input.endsAt || null;
+      existing.updatedAt = now;
+      this.recordAudit(actorEmail, 'update_challenge', 'loyalty_challenge', existing.id, {
+        title: existing.title,
+        points: existing.points,
+        status: existing.status,
+      });
+      this.persist();
+      return existing;
+    }
+
+    const title = String(input.title || '').trim();
+    const points = Math.round(Number(input.points || 0));
+    if (!title || points <= 0) {
+      throw new Error('Nom du défi et nombre de Gift Points (> 0) requis.');
+    }
+
+    const created: LoyaltyChallenge = {
+      id: `chl_${crypto.randomBytes(6).toString('hex')}`,
+      title: title.slice(0, 120),
+      description: String(input.description || '').trim().slice(0, 600),
+      conditions: String(input.conditions || '').trim().slice(0, 400),
+      points,
+      ruleKey: input.ruleKey || null,
+      validationMode: safeValidationMode,
+      status: safeStatus,
+      startsAt: input.startsAt || null,
+      endsAt: input.endsAt || null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.store.loyaltyChallenges.unshift(created);
+    this.recordAudit(actorEmail, 'create_challenge', 'loyalty_challenge', created.id, {
+      title: created.title,
+      points: created.points,
+    });
+    this.persist();
+    return created;
+  }
+
+  public adminDeleteChallenge(actorEmail: string, challengeId: string): boolean {
+    if (!Array.isArray(this.store.loyaltyChallenges)) return false;
+    const before = this.store.loyaltyChallenges.length;
+    this.store.loyaltyChallenges = this.store.loyaltyChallenges.filter((c) => c.id !== challengeId);
+    if (this.store.loyaltyChallenges.length < before) {
+      this.recordAudit(actorEmail, 'delete_challenge', 'loyalty_challenge', challengeId);
+      this.persist();
+      return true;
+    }
+    return false;
+  }
+
+  public adminValidateChallengeForMember(params: {
+    actorEmail: string;
+    challengeId: string;
+    memberEmail: string;
+    memberName?: string;
+  }): { validation: LoyaltyChallengeValidation; awarded: boolean; balance: number } {
+    if (!Array.isArray(this.store.loyaltyChallenges)) this.store.loyaltyChallenges = [];
+    if (!Array.isArray(this.store.loyaltyChallengeValidations)) {
+      this.store.loyaltyChallengeValidations = [];
+    }
+
+    const challenge = this.store.loyaltyChallenges.find((c) => c.id === params.challengeId);
+    if (!challenge) throw new Error('Défi introuvable.');
+    if (challenge.status !== 'active') {
+      throw new Error('Ce défi doit être actif pour être validé.');
+    }
+    if (challenge.endsAt && new Date(challenge.endsAt).getTime() < Date.now()) {
+      throw new Error('La période de ce défi est expirée.');
+    }
+
+    const email = normalizeEmail(params.memberEmail);
+    if (!email || !email.includes('@')) {
+      throw new Error('Adresse e-mail membre valide requise.');
+    }
+
+    const existing = this.store.loyaltyChallengeValidations.find(
+      (v) => v.challengeId === challenge.id && v.userKey === email && v.status === 'validated'
+    );
+    if (existing) {
+      return {
+        validation: existing,
+        awarded: false,
+        balance: this.computeBalance(email).balance,
+      };
+    }
+
+    const profile = this.ensureMemberProfile({ email, name: params.memberName });
+    const now = new Date().toISOString();
+    const award = this.awardPoints({
+      email,
+      userId: profile.userId,
+      points: challenge.points,
+      reason: `Défi validé : ${challenge.title}`,
+      source: 'challenge',
+      triggerRef: challenge.id,
+      idempotencyKey: `challenge:${challenge.id}:${email}`,
+      transactionType: 'earn',
+      metadata: { challengeId: challenge.id, validatedBy: params.actorEmail },
+      notify: true,
+    });
+
+    const validation: LoyaltyChallengeValidation = {
+      id: `chv_${crypto.randomBytes(6).toString('hex')}`,
+      challengeId: challenge.id,
+      userKey: email,
+      userEmail: email,
+      userName: profile.displayName || profile.name || email.split('@')[0],
+      status: 'validated',
+      pointsAwarded: challenge.points,
+      validatedBy: normalizeEmail(params.actorEmail),
+      validatedAt: now,
+      createdAt: now,
+    };
+    this.store.loyaltyChallengeValidations.unshift(validation);
+    this.recordAudit(params.actorEmail, 'validate_challenge_member', 'loyalty_challenge', challenge.id, {
+      memberEmail: email,
+      points: challenge.points,
+    });
+    this.persist();
+    return {
+      validation,
+      awarded: award.created,
+      balance: this.computeBalance(email).balance,
+    };
+  }
+
+  public adminSaveSurprise(
+    actorEmail: string,
+    input: Partial<ClubSurpriseItem> & { id?: string }
+  ): ClubSurpriseItem {
+    if (!Array.isArray(this.store.clubSurprises)) this.store.clubSurprises = [];
+    const now = new Date().toISOString();
+    const existing = input.id ? this.store.clubSurprises.find((s) => s.id === input.id) : undefined;
+    const validStatuses: Array<ClubSurpriseItem['status']> = ['draft', 'published', 'archived'];
+    const safeStatus =
+      input.status && validStatuses.includes(input.status) ? input.status : existing?.status || 'draft';
+
+    if (existing) {
+      if (typeof input.title === 'string' && input.title.trim()) existing.title = input.title.trim().slice(0, 120);
+      if (typeof input.description === 'string') existing.description = input.description.trim().slice(0, 800);
+      if (typeof input.natureLabel === 'string') existing.natureLabel = input.natureLabel.trim().slice(0, 100);
+      if (typeof input.coverUrl === 'string') existing.coverUrl = input.coverUrl.trim().slice(0, 600);
+      if (typeof input.availabilityLabel === 'string') {
+        existing.availabilityLabel = input.availabilityLabel.trim().slice(0, 120);
+      }
+      if (typeof input.conditions === 'string') existing.conditions = input.conditions.trim().slice(0, 400);
+      if (input.startsAt !== undefined) existing.startsAt = input.startsAt || null;
+      if (input.endsAt !== undefined) existing.endsAt = input.endsAt || null;
+      existing.status = safeStatus;
+      existing.updatedAt = now;
+      this.recordAudit(actorEmail, 'update_surprise', 'club_surprise', existing.id, {
+        title: existing.title,
+        status: existing.status,
+      });
+      this.persist();
+      return existing;
+    }
+
+    const title = String(input.title || '').trim();
+    if (!title) throw new Error('Le nom de la surprise est requis.');
+
+    const created: ClubSurpriseItem = {
+      id: `sur_${crypto.randomBytes(6).toString('hex')}`,
+      title: title.slice(0, 120),
+      description: String(input.description || '').trim().slice(0, 800),
+      natureLabel: String(input.natureLabel || '').trim().slice(0, 100),
+      coverUrl: String(input.coverUrl || '').trim().slice(0, 600),
+      availabilityLabel: String(input.availabilityLabel || '').trim().slice(0, 120),
+      conditions: String(input.conditions || '').trim().slice(0, 400),
+      startsAt: input.startsAt || null,
+      endsAt: input.endsAt || null,
+      status: safeStatus,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.store.clubSurprises.unshift(created);
+    this.recordAudit(actorEmail, 'create_surprise', 'club_surprise', created.id, {
+      title: created.title,
+      status: created.status,
+    });
+    this.persist();
+    return created;
+  }
+
+  public adminDeleteSurprise(actorEmail: string, surpriseId: string): boolean {
+    if (!Array.isArray(this.store.clubSurprises)) return false;
+    const before = this.store.clubSurprises.length;
+    this.store.clubSurprises = this.store.clubSurprises.filter((s) => s.id !== surpriseId);
+    if (this.store.clubSurprises.length < before) {
+      this.recordAudit(actorEmail, 'delete_surprise', 'club_surprise', surpriseId);
+      this.persist();
+      return true;
+    }
+    return false;
+  }
+
+  public adminSaveFlashSale(
+    actorEmail: string,
+    input: Partial<ClubFlashSaleItem> & { id?: string }
+  ): ClubFlashSaleItem {
+    if (!Array.isArray(this.store.clubFlashSales)) this.store.clubFlashSales = [];
+    const now = new Date().toISOString();
+    const existing = input.id ? this.store.clubFlashSales.find((f) => f.id === input.id) : undefined;
+    const validStatuses: Array<ClubFlashSaleItem['status']> = ['draft', 'published', 'archived'];
+    const safeStatus =
+      input.status && validStatuses.includes(input.status) ? input.status : existing?.status || 'draft';
+
+    const sanitizeUrl = (url?: string | null) => {
+      const clean = String(url || '').trim().slice(0, 600);
+      if (!clean) return '';
+      if (clean.startsWith('https://') || clean.startsWith('http://') || clean.startsWith('/')) {
+        return clean;
+      }
+      return '';
+    };
+
+    if (existing) {
+      if (typeof input.title === 'string' && input.title.trim()) existing.title = input.title.trim().slice(0, 120);
+      if (typeof input.description === 'string') existing.description = input.description.trim().slice(0, 800);
+      if (typeof input.coverUrl === 'string') existing.coverUrl = input.coverUrl.trim().slice(0, 600);
+      if (typeof input.priceLabel === 'string') existing.priceLabel = input.priceLabel.trim().slice(0, 120);
+      if (input.priceAmount !== undefined) {
+        existing.priceAmount =
+          input.priceAmount === null || input.priceAmount === ('' as any)
+            ? null
+            : Math.max(0, Number(input.priceAmount));
+      }
+      if (typeof input.currency === 'string' && input.currency.trim()) {
+        existing.currency = input.currency.trim().slice(0, 12);
+      }
+      if (typeof input.availabilityLabel === 'string') {
+        existing.availabilityLabel = input.availabilityLabel.trim().slice(0, 120);
+      }
+      if (typeof input.conditions === 'string') existing.conditions = input.conditions.trim().slice(0, 400);
+      if (typeof input.actionLabel === 'string') existing.actionLabel = input.actionLabel.trim().slice(0, 60);
+      if (input.actionUrl !== undefined) existing.actionUrl = sanitizeUrl(input.actionUrl);
+      if (input.eventId !== undefined) existing.eventId = input.eventId ? String(input.eventId).trim() : null;
+      if (input.startsAt !== undefined) existing.startsAt = input.startsAt || null;
+      if (input.endsAt !== undefined) existing.endsAt = input.endsAt || null;
+      existing.status = safeStatus;
+      existing.updatedAt = now;
+      this.recordAudit(actorEmail, 'update_flash_sale', 'club_flash_sale', existing.id, {
+        title: existing.title,
+        status: existing.status,
+      });
+      this.persist();
+      return existing;
+    }
+
+    const title = String(input.title || '').trim();
+    if (!title) throw new Error('Le nom de la vente flash est requis.');
+
+    const created: ClubFlashSaleItem = {
+      id: `fls_${crypto.randomBytes(6).toString('hex')}`,
+      title: title.slice(0, 120),
+      description: String(input.description || '').trim().slice(0, 800),
+      coverUrl: String(input.coverUrl || '').trim().slice(0, 600),
+      priceLabel: String(input.priceLabel || '').trim().slice(0, 120),
+      priceAmount:
+        input.priceAmount !== undefined && input.priceAmount !== null && input.priceAmount !== ('' as any)
+          ? Math.max(0, Number(input.priceAmount))
+          : null,
+      currency: String(input.currency || 'FCFA').trim().slice(0, 12),
+      availabilityLabel: String(input.availabilityLabel || '').trim().slice(0, 120),
+      conditions: String(input.conditions || '').trim().slice(0, 400),
+      actionLabel: String(input.actionLabel || '').trim().slice(0, 60),
+      actionUrl: sanitizeUrl(input.actionUrl),
+      eventId: input.eventId ? String(input.eventId).trim() : null,
+      startsAt: input.startsAt || null,
+      endsAt: input.endsAt || null,
+      status: safeStatus,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.store.clubFlashSales.unshift(created);
+    this.recordAudit(actorEmail, 'create_flash_sale', 'club_flash_sale', created.id, {
+      title: created.title,
+      status: created.status,
+    });
+    this.persist();
+    return created;
+  }
+
+  public adminDeleteFlashSale(actorEmail: string, flashSaleId: string): boolean {
+    if (!Array.isArray(this.store.clubFlashSales)) return false;
+    const before = this.store.clubFlashSales.length;
+    this.store.clubFlashSales = this.store.clubFlashSales.filter((f) => f.id !== flashSaleId);
+    if (this.store.clubFlashSales.length < before) {
+      this.recordAudit(actorEmail, 'delete_flash_sale', 'club_flash_sale', flashSaleId);
+      this.persist();
+      return true;
+    }
+    return false;
   }
 }
 
