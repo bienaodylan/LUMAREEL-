@@ -50,15 +50,29 @@ export const AdminEmailsView: React.FC<AdminEmailsViewProps> = ({ emails }) => {
           </p>
         </div>
 
-        <div className="relative min-w-[280px]">
-          <Search className="w-4 h-4 text-[#777] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Rechercher par destinataire, nom, réf..."
-            className="w-full bg-[#121212] border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-[#555] focus:outline-none focus:border-white font-agrandir-regular"
-          />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-3 bg-[#0c0c0c] border border-white/10 rounded-xl px-3.5 py-2">
+            <img
+              src="/assets/logo-lumareel-avatar.png"
+              alt="LUMAREEL CO."
+              className="w-9 h-9 rounded-full border border-white/20 object-cover bg-[#080808]"
+            />
+            <div>
+              <div className="text-xs font-agrandir-bold text-white leading-tight">LUMAREEL CO.</div>
+              <div className="text-[10px] text-[#888] font-mono">billets@lumareel.co · Avatar actif</div>
+            </div>
+          </div>
+
+          <div className="relative min-w-[260px]">
+            <Search className="w-4 h-4 text-[#777] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Rechercher par destinataire, nom, réf..."
+              className="w-full bg-[#121212] border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-[#555] focus:outline-none focus:border-white font-agrandir-regular"
+            />
+          </div>
         </div>
       </div>
 

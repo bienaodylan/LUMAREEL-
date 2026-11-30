@@ -508,50 +508,6 @@ export const ScannerView: React.FC = () => {
     }
   };
 
-  // Simulation locale visuelle + sonore pour tester les 4 statuts (maquette 06) sans altérer la base
-  const handleSimulateState = (kind: 'SUCCESS' | 'ALREADY_USED' | 'INVALID' | 'ERROR') => {
-    getAudioContext();
-    isProcessingRef.current = true;
-    const holder = currentUser?.name || 'Kouassi Yao';
-    if (kind === 'SUCCESS') {
-      playSound('success');
-      setScanResult({
-        status: 'SUCCESS',
-        headline: 'VALIDE',
-        instruction: 'Carré Or · 1 personne. Laisser entrer.',
-        subline: `LMR-2026-4812 · ${holder}`,
-        isSimulated: true,
-      });
-    } else if (kind === 'ALREADY_USED') {
-      playSound('error');
-      setScanResult({
-        status: 'ALREADY_USED',
-        headline: 'DÉJÀ UTILISÉ',
-        instruction: `Déjà scanné à ${formatLocalTime()} · Entrée A · Agent ${currentUser?.name?.split(' ')[0] || 'Contrôle'}. Refuser l'entrée.`,
-        subline: `LMR-2026-1094 · ${holder}`,
-        isSimulated: true,
-      });
-    } else if (kind === 'INVALID') {
-      playSound('error');
-      setScanResult({
-        status: 'INVALID',
-        headline: 'INVALIDE',
-        instruction: "Billet non reconnu ou révoqué. Refuser l'entrée.",
-        subline: 'LMR-0000-0000 · Code inconnu',
-        isSimulated: true,
-      });
-    } else {
-      playSound('error');
-      setScanResult({
-        status: 'ERROR',
-        headline: 'ERREUR DE LECTURE',
-        instruction: 'Lecture interrompue ou réseau faible. Réessayer.',
-        subline: 'Connexion contrôle en attente',
-        isSimulated: true,
-      });
-    }
-  };
-
   const handleExportJournalCSV = () => {
     if (activityLog.length === 0) {
       setExportFeedback('Aucun scan enregistré pour le moment.');
@@ -1033,13 +989,13 @@ export const ScannerView: React.FC = () => {
                 Prêt à scanner
               </h2>
               <p className="text-xs sm:text-sm text-[#9A9A9A] leading-relaxed">
-                Pointez la caméra vers le QR code du billet ou utilisez la simulation ci-dessous pour vérifier les 4 statuts.
+                Pointez la caméra vers le QR code officiel du billet pour le vérifier en temps réel.
               </p>
             </div>
           )}
         </div>
 
-        {/* Bouton plein-largeur (4px) + barre "Simuler : Valide | Utilisé | Invalide | Erreur" */}
+        {/* Bouton plein-largeur (4px) */}
         <div className="max-w-lg w-full mx-auto mt-7 space-y-4">
           <button
             type="button"
@@ -1053,38 +1009,6 @@ export const ScannerView: React.FC = () => {
           >
             Scanner le suivant
           </button>
-
-          <div className={`flex items-center justify-center flex-wrap gap-2 text-xs ${panelStyle.isAmber ? 'text-black' : 'text-white/85'}`}>
-            <span className={panelStyle.isAmber ? 'text-black/75 mr-0.5' : 'text-white/75 mr-0.5'}>Simuler :</span>
-            {(
-              [
-                { id: 'SUCCESS', label: 'Valide' },
-                { id: 'ALREADY_USED', label: 'Utilisé' },
-                { id: 'INVALID', label: 'Invalide' },
-                { id: 'ERROR', label: 'Erreur' },
-              ] as const
-            ).map((item) => {
-              const isSelected = scanResult?.status === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSimulateState(item.id)}
-                  className={`min-h-[32px] px-3.5 rounded-full border text-xs font-agrandir-semibold transition-colors cursor-pointer ${
-                    panelStyle.isAmber
-                      ? isSelected
-                        ? 'bg-black/20 border-black text-black'
-                        : 'border-black/45 text-black hover:bg-black/10'
-                      : isSelected
-                      ? 'bg-white/20 border-white text-white'
-                      : 'border-white/45 text-white/90 hover:bg-white/10'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
       </section>
 

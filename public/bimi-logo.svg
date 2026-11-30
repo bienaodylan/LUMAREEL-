@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 256 256">
+  <title>LUMAREEL CO.</title>
+  <defs>
+    <linearGradient id="lumareelMarkGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="55%" stop-color="#8C8C8C" />
+      <stop offset="100%" stop-color="#0D0D0D" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" fill="#080808" />
+  <rect x="62" y="46" width="132" height="164" fill="url(#lumareelMarkGrad)" />
+  <text x="160" y="200" font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="24" fill="#FFFFFF">Co.</text>
+</svg>

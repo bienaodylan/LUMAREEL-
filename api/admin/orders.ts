@@ -3,7 +3,7 @@ import { applyCors, methodNotAllowed, requireRole, serviceDb } from '../_lib/sup
 import { sendTicketDeliveryEmail } from '../_lib/emailService.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  applyCors(req, res, 'GET, POST, OPTIONS');
+  applyCors(req, res, 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
 
@@ -54,7 +54,72 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  if (req.method !== 'POST') return methodNotAllowed(res, ['GET', 'POST']);
+  if (req.method === 'DELETE') {
+    try {
+      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      const orderId = String(body.orderId || req.query.orderId || '').trim();
+      const mode = String(body.mode || req.query.mode || (orderId ? 'single' : 'test')).trim().toLowerCase();
+
+      const { data: allOrders, error: listErr } = await db.from('orders').select('*').limit(1000);
+      if (listErr) throw listErr;
+
+      const isTestOrder = (o: any) => {
+        const hay = `${o.reference || ''} ${o.customer_name || ''} ${o.customer_email || ''} ${o.contact_email || ''} ${o.payment_provider || ''} ${o.payment_ref || ''}`.toLowerCase();
+        return (
+          o.payment_status === 'pending' ||
+          Number(o.total_amount || 0) <= 0 ||
+          /\b(test|demo|démo|fake|tesla|preview|sim|exemple|example|sandbox)\b/.test(hay) ||
+          String(o.customer_email || '').toLowerCase().endsWith('@membres.lumareel.co')
+        );
+      };
+
+      const targetOrders = (allOrders || []).filter((o: any) => {
+        if (orderId) return o.id === orderId || o.reference === orderId;
+        if (mode === 'all') return true;
+        return isTestOrder(o);
+      });
+      const targetIds = targetOrders.map((o: any) => o.id);
+
+      let deletedTickets = 0;
+      if (targetIds.length > 0) {
+        const { data: delTkt } = await db.from('tickets').delete().in('order_id', targetIds).select('id');
+        deletedTickets += (delTkt || []).length;
+        await db.from('ticket_delivery_log').delete().in('order_id', targetIds);
+        await db.from('orders').delete().in('id', targetIds);
+      }
+
+      if (mode === 'test' || mode === 'all') {
+        const { data: allTickets } = await db.from('tickets').select('id, serial_number, holder_name, holder_email, order_ref').limit(1000);
+        const orphanTestTicketIds = (allTickets || [])
+          .filter((t: any) => {
+            if (mode === 'all') return true;
+            const hay = `${t.serial_number || ''} ${t.holder_name || ''} ${t.holder_email || ''} ${t.order_ref || ''}`.toLowerCase();
+            return /\b(test|demo|démo|fake|tesla|preview|sim|exemple|example|sandbox)\b/.test(hay) ||
+              String(t.holder_email || '').toLowerCase().endsWith('@membres.lumareel.co');
+          })
+          .map((t: any) => t.id);
+        if (orphanTestTicketIds.length > 0) {
+          const { data: delOrphans } = await db.from('tickets').delete().in('id', orphanTestTicketIds).select('id');
+          deletedTickets += (delOrphans || []).length;
+        }
+      }
+
+      return res.status(200).json({
+        success: true,
+        deletedOrders: targetIds.length,
+        deletedTickets,
+        message:
+          targetIds.length > 0 || deletedTickets > 0
+            ? `${targetIds.length} commande(s) et ${deletedTickets} billet(s) supprimé(s).`
+            : 'Aucun billet ou commande de test détecté.',
+      });
+    } catch (error: any) {
+      console.error('[admin/orders] delete failed:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Impossible de supprimer les billets/commandes.' });
+    }
+  }
+
+  if (req.method !== 'POST') return methodNotAllowed(res, ['GET', 'POST', 'DELETE']);
   let claimedOrderId = '';
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});

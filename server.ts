@@ -4226,10 +4226,139 @@ async function startServer() {
   app.get('/api/admin/orders', async (req: Request, res: Response) => {
     if(!await requireMemberAdmin(req,res,['super_admin','box_office']))return;
     try {
+      const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      if (sbUrl && sbServiceKey) {
+        const sb = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: ordersData, error } = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(1000);
+        if (!error && ordersData) {
+          const ids = ordersData.map((o: any) => o.id);
+          const { data: ticketsData } = ids.length ? await sb.from('tickets').select('*').in('order_id', ids) : { data: [] as any[] };
+          const mapped = ordersData.map((o: any) => ({
+            id: o.id,
+            reference: o.reference,
+            customerId: o.customer_id,
+            customerName: o.customer_name,
+            customerEmail: o.contact_email || o.customer_email,
+            customerPhone: o.customer_phone,
+            eventId: o.event_id,
+            eventTitle: o.event_title,
+            eventDate: o.event_date,
+            eventVenue: o.event_venue,
+            categoryId: o.category_id,
+            categoryName: o.category_name,
+            quantity: Number(o.quantity || 1),
+            unitPrice: Number(o.unit_price || 0),
+            totalAmount: Number(o.total_amount || 0),
+            currency: o.currency || 'FCFA',
+            paymentStatus: o.payment_status,
+            paymentProvider: o.payment_provider,
+            paymentRef: o.payment_ref,
+            createdAt: o.created_at,
+            paidAt: o.paid_at,
+            tickets: (ticketsData || [])
+              .filter((t: any) => t.order_id === o.id)
+              .map((t: any) => ({
+                id: t.id,
+                orderId: t.order_id,
+                orderRef: t.order_ref,
+                eventId: t.event_id,
+                eventTitle: t.event_title,
+                eventDate: t.event_date,
+                eventTime: t.event_time,
+                eventVenue: t.event_venue,
+                categoryId: t.category_id,
+                categoryName: t.category_name,
+                serialNumber: t.serial_number,
+                token: t.token,
+                holderName: t.holder_name,
+                holderEmail: t.holder_email,
+                status: t.status,
+                issuedAt: t.issued_at,
+              })),
+          }));
+          return res.json({ success: true, orders: mapped });
+        }
+      }
       const orders = db.getAllOrders();
       res.json({ success: true, orders });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.delete('/api/admin/orders', async (req: Request, res: Response) => {
+    if (!await requireMemberAdmin(req, res, ['super_admin'])) return;
+    try {
+      const orderId = String(req.body?.orderId || req.query?.orderId || '').trim();
+      const modeRaw = String(req.body?.mode || req.query?.mode || (orderId ? 'single' : 'test')).trim().toLowerCase();
+      const mode: 'test' | 'all' | 'single' = modeRaw === 'all' ? 'all' : modeRaw === 'single' ? 'single' : 'test';
+
+      let deletedOrders = 0;
+      let deletedTickets = 0;
+
+      const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      if (sbUrl && sbServiceKey) {
+        const sb = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: allOrders } = await sb.from('orders').select('*').limit(1000);
+        const isTestOrder = (o: any) => {
+          const hay = `${o.reference || ''} ${o.customer_name || ''} ${o.customer_email || ''} ${o.contact_email || ''} ${o.payment_provider || ''} ${o.payment_ref || ''}`.toLowerCase();
+          return (
+            o.payment_status === 'pending' ||
+            Number(o.total_amount || 0) <= 0 ||
+            /\b(test|demo|démo|fake|tesla|preview|sim|exemple|example|sandbox)\b/.test(hay) ||
+            String(o.customer_email || '').toLowerCase().endsWith('@membres.lumareel.co')
+          );
+        };
+        const targetOrders = (allOrders || []).filter((o: any) => {
+          if (orderId) return o.id === orderId || o.reference === orderId;
+          if (mode === 'all') return true;
+          return isTestOrder(o);
+        });
+        const targetIds = targetOrders.map((o: any) => o.id);
+        if (targetIds.length > 0) {
+          const { data: delTkt } = await sb.from('tickets').delete().in('order_id', targetIds).select('id');
+          deletedTickets += (delTkt || []).length;
+          await sb.from('ticket_delivery_log').delete().in('order_id', targetIds);
+          await sb.from('orders').delete().in('id', targetIds);
+          deletedOrders += targetIds.length;
+        }
+        if (mode === 'test' || mode === 'all') {
+          const { data: allTickets } = await sb.from('tickets').select('id, serial_number, holder_name, holder_email, order_ref').limit(1000);
+          const orphanIds = (allTickets || [])
+            .filter((t: any) => {
+              if (mode === 'all') return true;
+              const hay = `${t.serial_number || ''} ${t.holder_name || ''} ${t.holder_email || ''} ${t.order_ref || ''}`.toLowerCase();
+              return /\b(test|demo|démo|fake|tesla|preview|sim|exemple|example|sandbox)\b/.test(hay) ||
+                String(t.holder_email || '').toLowerCase().endsWith('@membres.lumareel.co');
+            })
+            .map((t: any) => t.id);
+          if (orphanIds.length > 0) {
+            const { data: delOrphans } = await sb.from('tickets').delete().in('id', orphanIds).select('id');
+            deletedTickets += (delOrphans || []).length;
+          }
+        }
+      }
+
+      const localResult = db.deleteOrders({
+        orderId: orderId || undefined,
+        mode: mode === 'all' ? 'all' : 'test',
+      });
+      if (deletedOrders === 0 && deletedTickets === 0) {
+        deletedOrders = localResult.deletedOrders;
+        deletedTickets = localResult.deletedTickets;
+      }
+
+      return res.json({
+        success: true,
+        deletedOrders,
+        deletedTickets,
+        message:
+          deletedOrders > 0 || deletedTickets > 0
+            ? `${deletedOrders} commande(s) et ${deletedTickets} billet(s) supprimé(s).`
+            : 'Aucun billet ou commande de test détecté.',
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message || 'Impossible de supprimer les commandes.' });
     }
   });
 

@@ -258,11 +258,12 @@ export function generatePersonalizedTicketEmail(
 <body>
   <div class="wrapper">
     <div class="card">
-      <div class="header">
-        <div style="font-size: 20px; font-weight: 900; letter-spacing: 0.25em; color: #ffffff; text-transform: uppercase; margin-bottom: 8px;">
-          LUMAREEL <span style="color: #d4af37;">CO.</span>
+      <div class="header" style="display:flex;align-items:center;justify-content:center;gap:14px;background:#080808;padding:24px;">
+        <img src="/assets/logo-lumareel-avatar.png" alt="LUMAREEL CO." width="48" height="48" style="width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,0.25);background:#080808;object-fit:cover;" />
+        <div style="text-align:left;">
+          <img src="/assets/logo-lumareel.png" alt="LUMAREEL CO." style="height:24px;width:auto;display:block;margin-bottom:6px;" />
+          <div class="badge">Confirmation officielle &amp; Billetterie certifiée</div>
         </div>
-        <div class="badge">Confirmation officielle &amp; Billetterie certifiée</div>
       </div>
 
       <div class="content">

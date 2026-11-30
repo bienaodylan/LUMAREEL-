@@ -1612,6 +1612,57 @@ class LumareelDatabase {
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
+  public deleteOrders(params: { orderId?: string; mode?: 'test' | 'all' }): {
+    deletedOrders: number;
+    deletedTickets: number;
+  } {
+    const isTestOrder = (ord: Order) => {
+      const hay = `${ord.reference || ''} ${ord.customerName || ''} ${ord.customerEmail || ''} ${ord.paymentProvider || ''} ${ord.paymentRef || ''}`.toLowerCase();
+      return (
+        ord.paymentStatus === 'pending' ||
+        Number(ord.totalAmount || 0) <= 0 ||
+        /\b(test|demo|démo|fake|tesla|preview|sim|exemple|example|sandbox)\b/.test(hay) ||
+        String(ord.customerEmail || '').toLowerCase().endsWith('@membres.lumareel.co')
+      );
+    };
+
+    const all = this.getAllOrders();
+    const toDelete = all.filter((ord) => {
+      if (params.orderId) return ord.id === params.orderId || ord.reference === params.orderId;
+      if (params.mode === 'all') return true;
+      return isTestOrder(ord);
+    });
+
+    const deleteOrderIds = new Set(toDelete.map((o) => o.id));
+    let deletedTickets = 0;
+
+    for (const ord of toDelete) {
+      this.orders.delete(ord.id);
+      if (ord.reference) this.orders.delete(ord.reference);
+    }
+
+    for (const [key, tkt] of Array.from(this.tickets.entries())) {
+      if (deleteOrderIds.has(tkt.orderId)) {
+        this.tickets.delete(key);
+        if (key === tkt.id) deletedTickets += 1;
+      }
+    }
+
+    // Recalculate sold counts on every event from remaining completed orders
+    const remaining = this.getAllOrders().filter((o) => o.paymentStatus === 'completed');
+    for (const evt of this.getAllEvents()) {
+      for (const cat of evt.categories) {
+        cat.sold = remaining
+          .filter((o) => o.eventId === evt.id && o.categoryId === cat.id)
+          .reduce((sum, o) => sum + Number(o.quantity || 0), 0);
+      }
+    }
+
+    this.saveOrdersToDisk();
+    this.saveEventsToDisk();
+    return { deletedOrders: toDelete.length, deletedTickets };
+  }
+
   public getTicketByToken(tokenOrId: string): Ticket | undefined {
     return this.tickets.get(tokenOrId);
   }

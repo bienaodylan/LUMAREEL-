@@ -397,7 +397,11 @@ const AdminDashboardContent: React.FC = () => {
               )}
 
               {currentSection === 'orders' && (
-                <AdminOrdersView orders={orders} />
+                <AdminOrdersView
+                  orders={orders}
+                  onOrdersChanged={fetchAdminData}
+                  showToast={showToast}
+                />
               )}
 
               {currentSection === 'media' && (
