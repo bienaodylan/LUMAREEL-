@@ -221,7 +221,7 @@ export const TicketBatchPrintModal: React.FC<TicketBatchPrintModalProps> = ({
               <Printer className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-[10px] text-white tracking-[0.25em] uppercase font-agrandir-bold">MOTEUR DE PRODUCTION LUMARÉEL</div>
+              <div className="text-[10px] text-white tracking-[0.25em] uppercase font-agrandir-bold">MOTEUR DE PRODUCTION LUMAREEL</div>
               <h2 className="font-agrandir-extrabold text-xl sm:text-2xl uppercase tracking-tight">Générateur de billets physiques</h2>
             </div>
           </div>

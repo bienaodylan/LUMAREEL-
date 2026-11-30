@@ -57,7 +57,7 @@ as $$
 begin
   if new.card_status <> 'active' then return new; end if;
   insert into public.club_point_transactions(user_id,points,reason,source,reference_id)
-  values(new.user_id,300,'Adhésion LUMARÉEL Card activée','black_card_subscription',new.id::text)
+  values(new.user_id,300,'Adhésion LUMAREEL Card activée','black_card_subscription',new.id::text)
   on conflict do nothing;
   return new;
 end;

@@ -283,7 +283,7 @@ async function requireMemberSession(req: Request, res: Response) {
     return null;
   }
 
-  // 1. Verify signed LUMARÉEL local session token
+  // 1. Verify signed LUMAREEL local session token
   const localPayload = verifyLocalAuthToken(token);
   if (localPayload) {
     const storedUser = db.getUserByEmail(localPayload.email) || db.getUserById(localPayload.sub);
@@ -601,7 +601,7 @@ async function startServer() {
     }
   });
 
-  // Persistent Media Hub / LUMARÉEL TV routes (connected Admin <-> Public)
+  // Persistent Media Hub / LUMAREEL TV routes (connected Admin <-> Public)
   app.get('/api/media-hub', (_req: Request, res: Response) => {
     try {
       const items = readServerMediaHub();
@@ -831,7 +831,7 @@ async function startServer() {
       const organizer = db.registerOrganizer({ companyName, contactName, email, phone, city, country });
       res.json({
         success: true,
-        message: 'Dossier d’organisateur reçu. Votre compte est en attente de vérification par l’équipe LUMARÉEL.',
+        message: 'Dossier d’organisateur reçu. Votre compte est en attente de vérification par l’équipe LUMAREEL.',
         organizer,
       });
     } catch (error: any) {
@@ -910,7 +910,7 @@ async function startServer() {
       }
       res.json({
         success: true,
-        message: 'Votre message a été transmis à la direction artistique de LUMARÉEL CO. Nous reviendrons vers vous sous 48 heures.',
+        message: 'Votre message a été transmis à la direction artistique de LUMAREEL CO. Nous reviendrons vers vous sous 48 heures.',
       });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
@@ -2018,9 +2018,9 @@ async function startServer() {
     const to = String(req.body?.to || '').trim().toLowerCase();
     const result = await sendResendEmail({
       to,
-      subject: 'Test Resend réussi — LUMARÉEL CO.',
-      html: '<div style="background:#050505;color:#fff;padding:24px;font-family:sans-serif;"><h2 style="color:#d4af37;">LUMARÉEL CO.</h2><p>Votre intégration Resend est active et prête à envoyer les billets et confirmations LUMARÉEL Black Card.</p></div>',
-      text: 'LUMARÉEL CO. — Votre intégration Resend est active et prête pour la production.',
+      subject: 'Test Resend réussi — LUMAREEL CO.',
+      html: '<div style="background:#050505;color:#fff;padding:24px;font-family:sans-serif;"><h2 style="color:#d4af37;">LUMAREEL CO.</h2><p>Votre intégration Resend est active et prête à envoyer les billets et confirmations LUMAREEL Black Card.</p></div>',
+      text: 'LUMAREEL CO. — Votre intégration Resend est active et prête pour la production.',
       type: 'system_test',
     });
     return res.status(result.sent ? 200 : 400).json({ success: result.sent, ...result });
@@ -2064,7 +2064,7 @@ async function startServer() {
         }
         amount = order.totalAmount;
         reference = `JEKO-${order.reference}`;
-        description = `LUMARÉEL — ${order.eventTitle} (${order.quantity} billet${order.quantity > 1 ? 's' : ''})`;
+        description = `LUMAREEL — ${order.eventTitle} (${order.quantity} billet${order.quantity > 1 ? 's' : ''})`;
         resolvedOrderId = order.id;
         resolvedName = resolvedName || order.customerName;
         resolvedEmail = resolvedEmail || order.customerEmail;
@@ -2076,12 +2076,12 @@ async function startServer() {
         const activePlans = membershipService.getPlans();
         const plan = planId ? membershipService.getPlanById(String(planId)) : activePlans[0];
         if (!plan) {
-          return res.status(404).json({ success: false, error: 'Formule LUMARÉEL Black Card introuvable.' });
+          return res.status(404).json({ success: false, error: 'Formule LUMAREEL Black Card introuvable.' });
         }
         amount = plan.price;
         resolvedOrderId = `mb_${crypto.randomBytes(6).toString('hex')}`;
         reference = `JEKO-CARD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-        description = `LUMARÉEL Black Card — ${plan.name}`;
+        description = `LUMAREEL Black Card — ${plan.name}`;
         metadata = {
           planId: plan.id,
           userId: userId || `usr_${crypto.randomBytes(6).toString('hex')}`,
@@ -2091,7 +2091,7 @@ async function startServer() {
         if (!resolvedEmail) {
           return res.status(400).json({
             success: false,
-            error: 'Veuillez vous connecter avec votre adresse e-mail pour souscrire au LUMARÉEL TV Pass.',
+            error: 'Veuillez vous connecter avec votre adresse e-mail pour souscrire au LUMAREEL TV Pass.',
           });
         }
         const activeTvPlans = lumareelTvService.getActivePlans();
@@ -2099,7 +2099,7 @@ async function startServer() {
         if (!tvPlan || tvPlan.status !== 'active') {
           return res.status(404).json({
             success: false,
-            error: 'Formule LUMARÉEL TV Pass introuvable ou inactive.',
+            error: 'Formule LUMAREEL TV Pass introuvable ou inactive.',
           });
         }
         amount = tvPlan.price;
@@ -2128,7 +2128,7 @@ async function startServer() {
         amount,
         description,
         channel: safeChannel,
-        customerName: resolvedName || 'Client LUMARÉEL',
+        customerName: resolvedName || 'Client LUMAREEL',
         customerEmail: resolvedEmail,
         customerPhone: resolvedPhone,
         notifyUrl: `${baseUrl}/api/payments/jekopay/webhook`,
@@ -2275,7 +2275,7 @@ async function startServer() {
   });
 
   // ============================================================================
-  // LUMARÉEL TV — PLANS, CENTRALIZED ENTITLEMENTS & ADMIN MANAGEMENT
+  // LUMAREEL TV — PLANS, CENTRALIZED ENTITLEMENTS & ADMIN MANAGEMENT
   // ============================================================================
 
   app.get('/api/tv/plans', (_req: Request, res: Response) => {
@@ -2510,7 +2510,7 @@ async function startServer() {
         void sendTicketTransferEmail({
           to: String(recipientEmail),
           recipientName: String(recipientName),
-          senderName: resolvedSenderEmail || 'Un membre LUMARÉEL',
+          senderName: resolvedSenderEmail || 'Un membre LUMAREEL',
           eventTitle: result.newTicket.eventTitle,
           eventDate: result.newTicket.eventDate,
           eventVenue: result.newTicket.eventVenue,
@@ -2581,7 +2581,7 @@ async function startServer() {
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>Billet Électronique — LUMARÉEL CO. — ${ticket.serialNumber}</title>
+  <title>Billet Électronique — LUMAREEL CO. — ${ticket.serialNumber}</title>
   <style>
     body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #ffffff; color: #111; margin: 0; padding: 40px; }
     .ticket-card { max-width: 650px; margin: 0 auto; border: 2px solid #111; padding: 32px; background: #fff; }
@@ -2607,7 +2607,7 @@ async function startServer() {
   <div class="ticket-card">
     <div class="header">
       <div>
-        <div class="brand">LUMARÉEL CO.</div>
+        <div class="brand">LUMAREEL CO.</div>
         <div style="font-size: 10px; letter-spacing: 2px; color: #888; margin-top: 4px;">PRODUCTION &amp; BILLETTERIE OFFICIELLE</div>
       </div>
       <div class="serial">${ticket.serialNumber}</div>
@@ -2649,7 +2649,7 @@ async function startServer() {
     </div>
 
     <div class="footer">
-      LUMARÉEL CO. · ORDRE RÉFÉRENCE : ${ticket.orderRef} · EMIS LE : ${new Date(ticket.issuedAt).toLocaleDateString('fr-FR')}
+      LUMAREEL CO. · ORDRE RÉFÉRENCE : ${ticket.orderRef} · EMIS LE : ${new Date(ticket.issuedAt).toLocaleDateString('fr-FR')}
     </div>
   </div>
 </body>
@@ -2720,7 +2720,7 @@ async function startServer() {
         return res.status(404).json({
           valid: false,
           error: 'Billet introuvable ou signature invalide',
-          message: 'Le billet scanné ne figure pas dans le registre cryptographique LUMARÉEL.',
+          message: 'Le billet scanné ne figure pas dans le registre cryptographique LUMAREEL.',
         });
       }
 
@@ -2752,7 +2752,7 @@ async function startServer() {
       (ticket as any).isUsed = true;
       (ticket as any).scannedAt = scanTimestamp;
       ticket.checkedInAt = scanTimestamp;
-      ticket.checkedInBy = req.body.gateAgentId || 'Vigile LUMARÉEL CO.';
+      ticket.checkedInBy = req.body.gateAgentId || 'Vigile LUMAREEL CO.';
       db.persistTickets(); // Sauvegarde du scan
 
       return res.status(200).json({
@@ -2815,7 +2815,7 @@ async function startServer() {
         return res.status(404).json({ success: false, error: 'Concert introuvable.' });
       }
 
-      const createdBy = req.body.createdBy || 'Direction LUMARÉEL CO.';
+      const createdBy = req.body.createdBy || 'Direction LUMAREEL CO.';
       const durationHours = Number(req.body.durationHours) || 24;
       const scannerToken = db.createScannerToken(event.id, createdBy, durationHours);
 
@@ -2884,7 +2884,7 @@ async function startServer() {
   });
 
   // ============================================================================
-  // LUMARÉEL CARD — SYSTÈME DE MEMBERSHIP & CONTRÔLE D'ACCÈS HYBRIDE
+  // LUMAREEL CARD — SYSTÈME DE MEMBERSHIP & CONTRÔLE D'ACCÈS HYBRIDE
   // ============================================================================
 
   // 1. Éditions et Formules
@@ -2992,7 +2992,7 @@ async function startServer() {
           cardId: issued.card.id,
           amount: 5000,
           paymentMethod: 'welcome_gift',
-          operatorName: 'LUMARÉEL Conciergerie',
+          operatorName: 'LUMAREEL Conciergerie',
           location: 'Admission Founders Edition',
         });
       } catch (e) {
@@ -3017,7 +3017,7 @@ async function startServer() {
 
       return res.json({
         success: true,
-        message: 'Félicitations ! Votre demande d’admission a été approuvée et votre LUMARÉEL CARD est activée.',
+        message: 'Félicitations ! Votre demande d’admission a été approuvée et votre LUMAREEL CARD est activée.',
         card: issued.card,
         physicalOrder: issued.physicalOrder,
         qrDataUrl,
@@ -3298,7 +3298,7 @@ async function startServer() {
         cardId: req.params.id,
         reason: reason || 'lost',
         notes,
-        operatorId: 'Administration Club Privé LUMARÉEL',
+        operatorId: 'Administration Club Privé LUMAREEL',
       });
       return res.json({ success: true, card, message: 'Carte mise en opposition avec succès.' });
     } catch (e: any) {
@@ -3315,7 +3315,7 @@ async function startServer() {
         cardId: req.params.id,
         newChipUid,
         reason: reason || 'Remplacement de carte',
-        operatorId: 'Atelier Encodage LUMARÉEL',
+        operatorId: 'Atelier Encodage LUMAREEL',
       });
       return res.json({ success: true, ...result, message: 'Nouvelle puce associée et scellée avec succès.' });
     } catch (e: any) {
@@ -3343,7 +3343,7 @@ async function startServer() {
         amount: Number(amount),
         paymentMethod: paymentMethod || 'Carte Bancaire / Espèces',
         location: location || 'Caisse Conciergerie Club Privé',
-        operatorName: 'Conciergerie LUMARÉEL',
+        operatorName: 'Conciergerie LUMAREEL',
       });
       return res.json({ success: true, ...result, message: 'Portefeuille rechargé avec succès.' });
     } catch (e: any) {
@@ -3390,7 +3390,7 @@ async function startServer() {
     }
   });
 
-  // 8. ATELIER D'IMPRESSION & ENCODAGE PHYSIQUE (LUMARÉEL WORKSHOP)
+  // 8. ATELIER D'IMPRESSION & ENCODAGE PHYSIQUE (LUMAREEL WORKSHOP)
   app.get('/api/membership/workshop/overview', async (req: Request, res: Response) => {
     if(!await requireMemberAdmin(req,res,['super_admin','box_office']))return;
     try {
@@ -3609,7 +3609,7 @@ async function startServer() {
   });
 
   // =========================================================================
-  // LUMARÉEL WALLET UNIFIÉ & INVITATIONS PRIVÉES
+  // LUMAREEL WALLET UNIFIÉ & INVITATIONS PRIVÉES
   // =========================================================================
 
   app.get('/api/wallet/overview', async (req: Request, res: Response) => {
@@ -3673,7 +3673,7 @@ async function startServer() {
     }
   });
 
-  // LUMARÉEL ACCESS CONTROL : UNIFIED PORTAL SCANNER (Tickets, Membership & Invitations)
+  // LUMAREEL ACCESS CONTROL : UNIFIED PORTAL SCANNER (Tickets, Membership & Invitations)
   app.post('/api/access/scan', (req: Request, res: Response) => {
     try {
       if (!requireGateScanner(req,res,String(req.body.eventId || ''))) return;
@@ -3741,6 +3741,12 @@ async function startServer() {
     }
   });
 
+  const sanitizeBrandText = (value: string) =>
+    String(value || '')
+      .replace(/LUMAR[ÉÈÊË]EL/g, 'LUMAREEL')
+      .replace(/Lumar[éèêë]el/g, 'Lumareel')
+      .replace(/lumar[éèêë]el/g, 'lumareel');
+
   // Paramètres publics non sensibles pour synchronisation temps réel Administration -> App Publique
   app.get('/api/settings/public', (_req: Request, res: Response) => {
     try {
@@ -3748,8 +3754,8 @@ async function startServer() {
       res.json({
         success: true,
         settings: {
-          platformName: settings.platformName || 'LUMARÉEL',
-          tagline: settings.tagline || 'CO.',
+          platformName: sanitizeBrandText(settings.platformName || 'LUMAREEL'),
+          tagline: sanitizeBrandText(settings.tagline || 'CO.'),
           logoMonogram: settings.logoMonogram || 'LR',
           logoUrl: settings.logoUrl || '',
           currency: settings.currency || 'FCFA',
@@ -3767,7 +3773,14 @@ async function startServer() {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
       const settings = db.getSettings();
-      res.json({ success: true, settings });
+      res.json({
+        success: true,
+        settings: {
+          ...settings,
+          platformName: sanitizeBrandText(settings.platformName || 'LUMAREEL'),
+          tagline: sanitizeBrandText(settings.tagline || 'CO.'),
+        },
+      });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }
@@ -3776,7 +3789,14 @@ async function startServer() {
   app.put('/api/admin/settings', async (req: Request, res: Response) => {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
-      const updated = db.updateSettings(req.body);
+      const payload = { ...(req.body || {}) };
+      if (typeof payload.platformName === 'string') {
+        payload.platformName = sanitizeBrandText(payload.platformName);
+      }
+      if (typeof payload.tagline === 'string') {
+        payload.tagline = sanitizeBrandText(payload.tagline);
+      }
+      const updated = db.updateSettings(payload);
       await syncSettingsToSupabase(updated);
       res.json({ success: true, settings: updated });
     } catch (error: any) {
@@ -3836,7 +3856,7 @@ async function startServer() {
 
       // Configuration environnement Git
       execSync('git config --global --add safe.directory /app/applet', { encoding: 'utf-8' });
-      execSync('git config user.name "Dylan B. (LUMARÉEL CO.)"', { encoding: 'utf-8' });
+      execSync('git config user.name "Dylan B. (LUMAREEL CO.)"', { encoding: 'utf-8' });
       execSync('git config user.email "bienaodylan428@gmail.com"', { encoding: 'utf-8' });
 
       // Stage des fichiers modifiés
@@ -3844,7 +3864,7 @@ async function startServer() {
 
       let commitOutput = '';
       try {
-        const msg = (commitMessage || 'Mise à jour LUMARÉEL CO. : billetterie officielle et assets').replace(/"/g, '\\"');
+        const msg = (commitMessage || 'Mise à jour LUMAREEL CO. : billetterie officielle et assets').replace(/"/g, '\\"');
         commitOutput = execSync(`git commit -m "${msg}"`, { encoding: 'utf-8' });
       } catch (commitErr: any) {
         commitOutput = commitErr.stdout || 'Arbre de travail déjà à jour.';
@@ -3882,7 +3902,7 @@ async function startServer() {
   });
 
   // ============================================================================
-  // LUMARÉEL UNIFIED ECOSYSTEM ROUTES (CMS, MEDIA LIBRARY, SOUVENIRS, LOYALTY,
+  // LUMAREEL UNIFIED ECOSYSTEM ROUTES (CMS, MEDIA LIBRARY, SOUVENIRS, LOYALTY,
   // REFERRALS, MEMBER HUB, NOTIFICATIONS & AUDIT LOG)
   // ============================================================================
   const resolveVerifiedMember = async (req: Request): Promise<{ id?: string; email: string; name?: string } | null> => {
@@ -3890,7 +3910,7 @@ async function startServer() {
     const token = bearer.startsWith('Bearer ') ? bearer.slice(7).trim() : '';
     if (!token) return null;
 
-    // 1. Signed LUMARÉEL local session token
+    // 1. Signed LUMAREEL local session token
     const localPayload = verifyLocalAuthToken(token);
     if (localPayload) {
       const localUser = db.getUserByEmail(localPayload.email) || db.getUserById(localPayload.sub);
@@ -3992,7 +4012,7 @@ async function startServer() {
         .slice(0, 12);
       const isVideo = (req.file.mimetype || '').startsWith('video/');
       const item = ecosystemService.registerMedia(admin.user.email || 'admin@lumareel.com', {
-        title: String(req.body?.title || req.file.originalname || 'Média LUMARÉEL').trim().slice(0, 120),
+        title: String(req.body?.title || req.file.originalname || 'Média LUMAREEL').trim().slice(0, 120),
         altText: String(req.body?.altText || req.body?.title || '').trim().slice(0, 200),
         fileUrl: `/uploads/${req.file.filename}`,
         mimeType: req.file.mimetype || 'image/jpeg',
@@ -4336,7 +4356,7 @@ async function startServer() {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Connexion — LUMARÉEL</title>
+  <title>Connexion — LUMAREEL</title>
   <style>
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; text-align: center; padding: 24px; }
     .box { max-width: 340px; }
@@ -4346,7 +4366,7 @@ async function startServer() {
 </head>
 <body>
   <div class="box">
-    <div class="title">LUMARÉEL</div>
+    <div class="title">LUMAREEL</div>
     <div class="sub" id="status">Finalisation de la connexion en cours…</div>
   </div>
   <script>
@@ -4371,7 +4391,7 @@ async function startServer() {
         window.location.replace(target);
       } catch (err) {
         var el = document.getElementById('status');
-        if (el) el.textContent = 'Vous pouvez fermer cette fenêtre et revenir à LUMARÉEL.';
+        if (el) el.textContent = 'Vous pouvez fermer cette fenêtre et revenir à LUMAREEL.';
       }
     })();
   </script>
@@ -4461,7 +4481,7 @@ export class ErrorOverlay {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[LUMARÉEL CO.] Server running on http://0.0.0.0:${PORT}`);
+    console.log(`[LUMAREEL CO.] Server running on http://0.0.0.0:${PORT}`);
   });
 }
 

@@ -87,10 +87,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white">
-                  LUMARÉEL APP
+                  LUMAREEL APP
                 </div>
                 <h3 className="text-lg font-agrandir-extrabold text-white mt-0.5">
-                  {isEn ? 'Install LUMARÉEL on your phone' : 'Installer LUMARÉEL sur votre téléphone'}
+                  {isEn ? 'Install LUMAREEL on your phone' : 'Installer LUMAREEL sur votre téléphone'}
                 </h3>
               </div>
               <button
@@ -105,8 +105,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
             <p className="text-xs text-neutral-300 leading-relaxed">
               {isEn
-                ? 'Once added to your Home Screen, LUMARÉEL opens full-screen with its native bottom navigation bar — just like an App Store app.'
-                : "Une fois ajoutée à votre écran d'accueil, LUMARÉEL s'ouvre en plein écran avec sa barre de navigation en bas, comme une application téléchargée sur l'App Store."}
+                ? 'Once added to your Home Screen, LUMAREEL opens full-screen with its native bottom navigation bar — just like an App Store app.'
+                : "Une fois ajoutée à votre écran d'accueil, LUMAREEL s'ouvre en plein écran avec sa barre de navigation en bas, comme une application téléchargée sur l'App Store."}
             </p>
 
             {isIOS ? (

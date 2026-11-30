@@ -136,7 +136,7 @@ const AdminDashboardContent: React.FC = () => {
           </div>
           <div className="space-y-2">
             <p className="text-[10px] uppercase tracking-[0.24em] text-neutral-400">
-              LUMARÉEL · ADMINISTRATION
+              LUMAREEL · ADMINISTRATION
             </p>
             <h1 className="text-2xl font-agrandir-extrabold uppercase tracking-tight">
               {currentUser ? 'Accès administrateur requis' : 'Connexion administrateur'}
@@ -249,7 +249,7 @@ const AdminDashboardContent: React.FC = () => {
         status: 'published',
         isFeatured: true,
         organizerType: 'lumareel',
-        organizerName: 'LUMARÉEL CO.',
+        organizerName: 'LUMAREEL CO.',
         genre: 'Concert Live',
         platformFeePercent: 0,
         infoline: '+225 01 53 508 210',
@@ -554,7 +554,7 @@ const AdminDashboardContent: React.FC = () => {
         </div>
       )}
 
-      {/* Ticket Batch Print Modal (Régie & Guichet LUMARÉEL) */}
+      {/* Ticket Batch Print Modal (Régie & Guichet LUMAREEL) */}
       <TicketBatchPrintModal
         isOpen={isBatchPrintModalOpen}
         onClose={() => setIsBatchPrintModalOpen(false)}
@@ -578,7 +578,7 @@ const AdminDashboardRecovery: React.FC<{ error: Error }> = ({ error }) => {
     <div className="min-h-screen bg-black text-white p-6 sm:p-10 font-agrandir-regular">
       <div className="max-w-3xl mx-auto border border-amber-500/30 bg-[#101010] rounded-3xl p-6 sm:p-8">
         <div className="text-[#d4af37] text-xs font-bold uppercase tracking-widest mb-3">
-          Console LUMARÉEL — mode de récupération
+          Console LUMAREEL — mode de récupération
         </div>
         <h1 className="text-2xl font-bold mb-3">Accès impression disponible</h1>
         <p className="text-sm text-neutral-300 mb-5">

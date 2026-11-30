@@ -1,4 +1,4 @@
--- LUMARÉEL CO. — alignement sécurisé des API de billetterie physique
+-- LUMAREEL CO. — alignement sécurisé des API de billetterie physique
 -- Projet Supabase : jwimueyxtbkiwwpidabj
 -- Tables print_batches, print_tickets et print_counters préexistantes conservées.
 -- Les appels de création passent par les API Vercel avec service_role après validation JWT.
@@ -33,7 +33,7 @@ $$;
 create or replace function public.create_physical_ticket_batch(
  p_request_id text,p_event_id text,p_event_title text,p_event_artist text,p_event_date text,
  p_event_time text,p_event_venue text,p_category_id text,p_category_name text,p_quantity integer,
- p_actor_email text,p_created_by text default 'LUMARÉEL CO.'
+ p_actor_email text,p_created_by text default 'LUMAREEL CO.'
 ) returns jsonb language plpgsql security definer set search_path=public,extensions
 as $$
 declare v_ref text; v_year integer:=extract(year from now())::integer; v_start integer;
@@ -82,8 +82,8 @@ begin
  v_exp:=now()+make_interval(hours=>least(72,greatest(1,coalesce(p_duration_hours,24))));
  v_token:='LMR_GATE_'||upper(encode(gen_random_bytes(32),'hex'));
  insert into public.scanner_tokens(token,event_id,event_title,artist,venue,event_date,event_time,created_by,expires_at)
- values(v_token,p_event_id,p_event_title,coalesce(p_artist,''),coalesce(p_venue,''),coalesce(p_event_date,''),coalesce(p_event_time,''),coalesce(p_actor_email,'LUMARÉEL CO.'),v_exp);
- return jsonb_build_object('token',v_token,'eventId',p_event_id,'eventTitle',p_event_title,'artistName',coalesce(p_artist,''),'createdAt',now(),'expiresAt',v_exp,'revoked',false,'createdBy',coalesce(p_actor_email,'LUMARÉEL CO.'));
+ values(v_token,p_event_id,p_event_title,coalesce(p_artist,''),coalesce(p_venue,''),coalesce(p_event_date,''),coalesce(p_event_time,''),coalesce(p_actor_email,'LUMAREEL CO.'),v_exp);
+ return jsonb_build_object('token',v_token,'eventId',p_event_id,'eventTitle',p_event_title,'artistName',coalesce(p_artist,''),'createdAt',now(),'expiresAt',v_exp,'revoked',false,'createdBy',coalesce(p_actor_email,'LUMAREEL CO.'));
 end;
 $$;
 

@@ -27,7 +27,7 @@
 
 @layer base {
   :root {
-    /* LUMARÉEL Design System — Mode clair par défaut */
+    /* LUMAREEL Design System — Mode clair par défaut */
     --bg: #FBFBFD;
     --surface: #FFFFFF;
     --surface-control: #F2F2F5;
@@ -53,7 +53,7 @@
     --scan-invalid: #B3122B;
     --scan-error: #262626;
 
-    /* Rayons arrondis modernes LUMARÉEL */
+    /* Rayons arrondis modernes LUMAREEL */
     --radius-hero: 24px;
     --radius-card: 18px;
     --radius-media: 14px;
@@ -66,7 +66,7 @@
   }
 
   .dark {
-    /* LUMARÉEL Design System — Mode sombre */
+    /* LUMAREEL Design System — Mode sombre */
     --bg: #000000;
     --surface: #0E0E0E;
     --surface-control: #141414;

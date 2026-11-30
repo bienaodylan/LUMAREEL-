@@ -91,7 +91,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     {
       heading: 'CONTENU & MÉDIAS',
       items: [
-        { id: 'cms', label: 'CMS · Accueil & LUMARÉEL Black Card', icon: Sliders, badge: 'LIVE' },
+        { id: 'cms', label: 'CMS · Accueil & LUMAREEL Black Card', icon: Sliders, badge: 'LIVE' },
         { id: 'media_library', label: 'Médiathèque Centrale', icon: FolderOpen, badge: null },
         { id: 'souvenirs', label: 'Souvenirs & Collections', icon: Images, badge: null },
         { id: 'archives', label: 'Archives & Vidéos', icon: Film, badge: archivesCount > 0 ? String(archivesCount) : null },
@@ -137,7 +137,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             <div className="flex flex-col gap-1.5 min-w-0">
               <img
                 src="/assets/logo-lumareel.png"
-                alt={platformSettings.platformName || 'LUMARÉEL CO.'}
+                alt={platformSettings.platformName || 'LUMAREEL CO.'}
                 className="h-7 w-auto object-contain"
               />
               <span className="text-[9px] font-agrandir-semibold tracking-[0.2em] text-neutral-400 uppercase">

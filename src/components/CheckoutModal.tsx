@@ -700,7 +700,7 @@ export const CheckoutModal: React.FC = () => {
               ) : (
                 <img
                   src="/assets/logo-lumareel.png"
-                  alt="LUMARÉEL"
+                  alt="LUMAREEL"
                   className="h-5 w-auto object-contain"
                 />
               )}
@@ -1184,8 +1184,8 @@ export const CheckoutModal: React.FC = () => {
                     </p>
                     <p className="text-[#9A9A9A] leading-relaxed">
                       {isEn
-                        ? 'Your card details are entered on a secure payment page. LUMARÉEL never stores your card number.'
-                        : 'Vos informations bancaires sont saisies sur une page de paiement sécurisée. LUMARÉEL ne stocke jamais votre numéro de carte.'}
+                        ? 'Your card details are entered on a secure payment page. LUMAREEL never stores your card number.'
+                        : 'Vos informations bancaires sont saisies sur une page de paiement sécurisée. LUMAREEL ne stocke jamais votre numéro de carte.'}
                     </p>
                   </div>
                 </div>
@@ -1256,7 +1256,7 @@ export const CheckoutModal: React.FC = () => {
                     <div className="bg-black p-4 rounded-[8px] border border-white/[0.1] mb-5 text-xs space-y-2 text-left">
                       <div className="flex justify-between gap-2">
                         <span className="text-[#9A9A9A]">{t('checkout.merchant')}</span>
-                        <strong className="text-white">LUMARÉEL CO.</strong>
+                        <strong className="text-white">LUMAREEL CO.</strong>
                       </div>
                       <div className="flex justify-between gap-2">
                         <span className="text-[#9A9A9A]">{t('checkout.amountToConfirm')}</span>

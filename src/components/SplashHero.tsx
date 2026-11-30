@@ -71,7 +71,7 @@ export const SplashHero: React.FC = () => {
           onClick={() => handleNavigate('home')}
           className="group cursor-pointer focus:outline-none transition-transform duration-500 hover:scale-[1.015]"
           title="Cliquer pour entrer sur la plateforme"
-          aria-label="Entrer sur la plateforme LUMARÉEL CO."
+          aria-label="Entrer sur la plateforme LUMAREEL CO."
         >
           <div className="logo-sculpted-3d logo-glow font-agrandir-extrabold text-5xl sm:text-7xl md:text-8xl lg:text-[7.5rem] tracking-[-0.04em] uppercase leading-none select-none">
             LUMAREEL CO.
@@ -162,7 +162,7 @@ export const SplashHero: React.FC = () => {
 
             <div>
               <h3 className="font-agrandir-extrabold text-2xl text-white uppercase tracking-tight mb-2">
-                L’ÉCOSYSTÈME LUMARÉEL CO.
+                L’ÉCOSYSTÈME LUMAREEL CO.
               </h3>
               <p className="text-xs font-agrandir-regular text-[#aaa] leading-relaxed">
                 Nous collaborons avec les meilleures institutions scéniques, diffuseurs de billets et marques pour porter l'excellence scénique africaine et internationale.
@@ -226,7 +226,7 @@ export const SplashHero: React.FC = () => {
             <div className="flex items-center justify-between border-b border-[#222] pb-4">
               <span className="text-xs font-agrandir-regular text-[#888] uppercase tracking-[0.25em] flex items-center gap-2">
                 <Info className="w-3.5 h-3.5 text-[#d4af37]" />
-                À PROPOS DE LUMARÉEL CO.
+                À PROPOS DE LUMAREEL CO.
               </span>
               <button
                 onClick={() => setShowAboutModal(false)}
@@ -241,7 +241,7 @@ export const SplashHero: React.FC = () => {
                 LA LUMIÈRE AVANT LE SPECTACLE.
               </h3>
               <p className="text-xs font-agrandir-regular text-[#ccc] leading-relaxed mb-3">
-                Fondée par le groupe ARÉEL, LUMARÉEL CO. est une agence de direction artistique et de production exécutive de concerts basée entre Abidjan et Paris.
+                Fondée par le groupe ARÉEL, LUMAREEL CO. est une agence de direction artistique et de production exécutive de concerts basée entre Abidjan et Paris.
               </p>
               <p className="text-xs font-agrandir-regular text-[#888] leading-relaxed">
                 Notre mission est d'offrir des expériences scéniques intenses et immersives, avec une billetterie certifiée anti-fraude et un contrôle fluide aux portes d'accès.
@@ -295,7 +295,7 @@ export const SplashHero: React.FC = () => {
 
             <div>
               <h3 className="font-agrandir-extrabold text-2xl text-white uppercase tracking-tight mb-2">
-                LUMARÉEL CO.
+                LUMAREEL CO.
               </h3>
               <p className="text-xs font-agrandir-regular text-[#aaa] leading-relaxed">
                 Production exécutive de concerts, billetterie certifiée et direction technique de spectacles.

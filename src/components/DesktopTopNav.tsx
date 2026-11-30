@@ -4,7 +4,7 @@ import { User, LogIn } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 /**
- * Navigation desktop horizontale en haut de page LUMARÉEL :
+ * Navigation desktop horizontale en haut de page LUMAREEL :
  * Logo officiel à gauche · 5 entrées centrées (soulignement or #D4AF6A actif) · langue & compte à droite.
  * Se masque automatiquement au scroll vers le bas et réapparaît dès que l'utilisateur remonte.
  */
@@ -91,7 +91,7 @@ export const DesktopTopNav: React.FC = () => {
     {
       id: 'black_card',
       page: 'member_card',
-      label: 'LUMARÉEL Black Card',
+      label: 'LUMAREEL Black Card',
       active: ['member_card', 'card', 'card_verify', 'rewards'].includes(currentPage),
     },
     {
@@ -115,19 +115,19 @@ export const DesktopTopNav: React.FC = () => {
       }`}
     >
       <div className="w-full max-w-[1380px] mx-auto px-8 lg:px-10 flex items-center justify-between gap-6">
-        {/* Gauche : Logo officiel LUMARÉEL */}
+        {/* Gauche : Logo officiel LUMAREEL */}
         <button
           type="button"
           onClick={() => {
             setCurrentPage('home');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          aria-label="LUMARÉEL — Accueil"
+          aria-label="LUMAREEL — Accueil"
           className="text-left cursor-pointer shrink-0 flex items-center group"
         >
           <img
             src="/assets/logo-lumareel.png"
-            alt="LUMARÉEL"
+            alt="LUMAREEL"
             className="h-6 lg:h-7 w-auto object-contain group-hover:opacity-80 transition-opacity"
           />
         </button>

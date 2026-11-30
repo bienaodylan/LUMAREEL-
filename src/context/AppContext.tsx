@@ -120,7 +120,7 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 // Paramètres par défaut de la plateforme
 const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
-  platformName: 'LUMARÉEL',
+  platformName: 'LUMAREEL',
   tagline: 'CO.',
   logoMonogram: 'LR',
   logoUrl: '/assets/logo-lumareel.png',
@@ -163,7 +163,7 @@ function mapDbRowToEvent(row: any): ConcertEvent {
     status: row.status || 'published',
     isFeatured: Boolean(row.is_featured ?? row.isFeatured),
     organizerType: row.organizer_type || row.organizerType || 'lumareel',
-    organizerName: row.organizer_name || row.organizerName || 'LUMARÉEL CO.',
+    organizerName: row.organizer_name || row.organizerName || 'LUMAREEL CO.',
     organizerId: row.organizer_id || row.organizerId,
     genre: row.genre || 'Concert Live',
     platformFeePercent: row.platform_fee_percent ? Number(row.platform_fee_percent) : 0,
@@ -386,8 +386,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   // Les commandes sont des données privées : elles sont toujours rechargées depuis le compte connecté.
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
+  const normalizeSettingsBrand = (settings: PlatformSettings): PlatformSettings => ({
+    ...settings,
+    platformName: String(settings.platformName || 'LUMAREEL')
+      .replace(/LUMAR[ÉÈÊË]EL/g, 'LUMAREEL')
+      .replace(/Lumar[éèêë]el/g, 'Lumareel')
+      .replace(/lumar[éèêë]el/g, 'lumareel'),
+    tagline: String(settings.tagline || 'CO.')
+      .replace(/LUMAR[ÉÈÊË]EL/g, 'LUMAREEL')
+      .replace(/Lumar[éèêë]el/g, 'Lumareel')
+      .replace(/lumar[éèêë]el/g, 'lumareel'),
+  });
+
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(() =>
-    readLocal<PlatformSettings>(STORAGE_KEYS.SETTINGS, DEFAULT_PLATFORM_SETTINGS)
+    normalizeSettingsBrand(readLocal<PlatformSettings>(STORAGE_KEYS.SETTINGS, DEFAULT_PLATFORM_SETTINGS))
   );
 
   // Modals & Navigation
@@ -1065,7 +1077,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       city: archiveData.city || 'Abidjan',
       country: archiveData.country || 'Côte d’Ivoire',
       venue: archiveData.venue || 'Palais de la Culture',
-      artists: archiveData.artists || ['LUMARÉEL CO.'],
+      artists: archiveData.artists || ['LUMAREEL CO.'],
       coverImage: archiveData.coverImage,
       description: archiveData.description || '',
       youtubeUrl: archiveData.youtubeUrl || '',
@@ -1497,8 +1509,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             .single();
 
           if (!error && data) {
-            setPlatformSettings({
-              platformName: data.platform_name || 'LUMARÉEL',
+            setPlatformSettings(normalizeSettingsBrand({
+              platformName: data.platform_name || 'LUMAREEL',
               tagline: data.tagline || 'CO.',
               logoMonogram: data.logo_monogram || 'LR',
               logoUrl: data.logo_url || '',
@@ -1507,7 +1519,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               gateToken: data.gate_token || 'VIGILE_AUTH_LMR_2026',
               githubRepoUrl: data.github_repo_url || '',
               socialLinks: data.social_links || {},
-            });
+            }));
             cacheTimestamps.current.settings = Date.now();
           }
         }
@@ -1529,7 +1541,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const data = await res.json();
       if (data.success && data.settings) {
         setPlatformSettings((prev) => {
-          const merged = { ...prev, ...data.settings };
+          const merged = normalizeSettingsBrand({ ...prev, ...data.settings });
           writeLocal(STORAGE_KEYS.SETTINGS, merged);
           return merged;
         });
@@ -1544,7 +1556,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updatePlatformSettings = async (newSettings: Partial<PlatformSettings>) => {
     const previousSettings = platformSettings;
-    const mergedSettings = { ...previousSettings, ...newSettings };
+    const mergedSettings = normalizeSettingsBrand({ ...previousSettings, ...newSettings });
 
     // 1. Sauvegarde locale et mémoire immédiate
     setPlatformSettings(mergedSettings);

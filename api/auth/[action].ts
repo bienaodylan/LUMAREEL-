@@ -3,7 +3,7 @@ import { publicDb, serviceDb, methodNotAllowed } from '../_lib/supabase.js';
 import { validateRealEmail, canonicalizeEmail } from '../_lib/emailValidator.js';
 
 /**
- * Authentification membres LUMARÉEL — nom d'utilisateur + e-mail réel + mot de passe.
+ * Authentification membres LUMAREEL — nom d'utilisateur + e-mail réel + mot de passe.
  *
  * - register : vérifie que l'e-mail est réel (syntaxe, domaine, anti-fautes Gmail, DNS MX),
  *              interdit toute réutilisation d'un e-mail déjà inscrit (exact ou canonique),

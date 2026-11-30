@@ -70,7 +70,7 @@ export const GateScanner: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 border-b border-[#222] pb-6">
         <div>
           <div className="text-[10px] font-agrandir-regular tracking-[0.25em] text-[#888] uppercase mb-1">
-            CONTRÔLEUR PORTIQUE LUMARÉEL CO.
+            CONTRÔLEUR PORTIQUE LUMAREEL CO.
           </div>
           <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white tracking-tight uppercase flex items-center gap-3">
             <QrCode className="w-7 h-7 text-white" />

@@ -182,10 +182,10 @@ export async function runFrontendSupabaseDiagnostic(): Promise<FrontendSupabaseD
 
   if (typeof console !== 'undefined') {
     const statusLabel = !isSupabaseConfigured
-      ? '[LUMARÉEL Supabase Diagnostic] Mode local actif (variables Supabase à renseigner dans .env / Secrets)'
+      ? '[LUMAREEL Supabase Diagnostic] Mode local actif (variables Supabase à renseigner dans .env / Secrets)'
       : mismatches.length > 0
-      ? `[LUMARÉEL Supabase Diagnostic] ${mismatches.length} incohérence(s) détectée(s)`
-      : `[LUMARÉEL Supabase Diagnostic] Auth=${authReachable ? 'OK' : 'ERR'} · DB=${databaseReachable ? 'OK' : 'ERR'}`;
+      ? `[LUMAREEL Supabase Diagnostic] ${mismatches.length} incohérence(s) détectée(s)`
+      : `[LUMAREEL Supabase Diagnostic] Auth=${authReachable ? 'OK' : 'ERR'} · DB=${databaseReachable ? 'OK' : 'ERR'}`;
     console.groupCollapsed(statusLabel);
     console.info('Variables .env :', {
       VITE_SUPABASE_URL: envUrlPresent

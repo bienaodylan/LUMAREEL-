@@ -224,7 +224,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
     const created: MediaHubItem = {
       id: `media_tv_${Date.now()}`,
       title: newTitle.trim(),
-      description: newDescription.trim() || 'Production officielle LUMARÉEL TV.',
+      description: newDescription.trim() || 'Production officielle LUMAREEL TV.',
       mediaType: newMediaType,
       url: finalUrl,
       thumbnailUrl: finalUrl,
@@ -246,7 +246,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
       membersOnly: newTvAccessTier !== 'free',
       accessLevel: legacyAccess,
       visualContextRole: newVisualRole,
-      submittedByName: 'Administration LUMARÉEL',
+      submittedByName: 'Administration LUMAREEL',
       submittedByRole: 'super_admin',
       createdAt: new Date().toISOString(),
     };
@@ -265,7 +265,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
     setShowAddForm(false);
     showToast(
       newPublishNow
-        ? 'Contenu publié sur LUMARÉEL TV.'
+        ? 'Contenu publié sur LUMAREEL TV.'
         : 'Contenu enregistré en brouillon.',
       'success'
     );
@@ -276,7 +276,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
     setItems(next);
     showToast(
       status === 'published'
-        ? 'Contenu validé et publié sur LUMARÉEL TV.'
+        ? 'Contenu validé et publié sur LUMAREEL TV.'
         : status === 'rejected'
         ? 'Soumission refusée.'
         : 'Contenu repassé en brouillon.',
@@ -311,7 +311,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
     const next = upsertMediaHubItem({ ...item, isFeaturedOnTv: !item.isFeaturedOnTv });
     setItems(next);
     showToast(
-      !item.isFeaturedOnTv ? 'Mis à la une sur LUMARÉEL TV.' : 'Retiré de la une.',
+      !item.isFeaturedOnTv ? 'Mis à la une sur LUMAREEL TV.' : 'Retiré de la une.',
       'info'
     );
   };
@@ -462,7 +462,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
   };
 
   const handleCopyInvite = (inv: ContributorAccessInvite) => {
-    const text = `Accès Studio Photographe LUMARÉEL\nE-mail : ${inv.email}\nCode : ${inv.accessCode}`;
+    const text = `Accès Studio Photographe LUMAREEL\nE-mail : ${inv.email}\nCode : ${inv.accessCode}`;
     navigator.clipboard?.writeText(text);
     setCopiedId(inv.id);
     setTimeout(() => setCopiedId(null), 2000);
@@ -486,17 +486,17 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
 
   return (
     <div className="space-y-8 text-white font-agrandir-regular">
-      {/* En-tête LUMARÉEL TV & Studio Médias */}
+      {/* En-tête LUMAREEL TV & Studio Médias */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/[0.1] pb-6">
         <div>
           <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.22em] text-[#D4AF6A] mb-1">
-            ADMINISTRATION CENTRALE · LUMARÉEL TV
+            ADMINISTRATION CENTRALE · LUMAREEL TV
           </p>
           <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight text-white">
-            LUMARÉEL TV &amp; Studio Médias
+            LUMAREEL TV &amp; Studio Médias
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-neutral-400 max-w-2xl">
-            Pilotez le catalogue LUMARÉEL TV (catégories, confidentialité, droits d’accès), les formules et abonnements TV Pass, l’éligibilité des cartes et les dépôts photographes.
+            Pilotez le catalogue LUMAREEL TV (catégories, confidentialité, droits d’accès), les formules et abonnements TV Pass, l’éligibilité des cartes et les dépôts photographes.
           </p>
         </div>
 
@@ -575,7 +575,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
       )}
 
       {/* ====================================================================
-          ONGLET 1 : CATALOGUE LUMARÉEL TV & MODÉRATION
+          ONGLET 1 : CATALOGUE LUMAREEL TV & MODÉRATION
          ==================================================================== */}
       {activeTab === 'library' && (
         <div className="space-y-6">
@@ -671,14 +671,14 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
 
                 <div>
                   <label className="block text-[11px] text-neutral-400 mb-1">
-                    Catégorie LUMARÉEL TV
+                    Catégorie LUMAREEL TV
                   </label>
                   <select
                     value={newTvCategory}
                     onChange={(e) => setNewTvCategory(e.target.value as TvContentCategory)}
                     className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#141414] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-white"
                   >
-                    <option value="originals">LUMARÉEL Originals</option>
+                    <option value="originals">LUMAREEL Originals</option>
                     <option value="concerts_live">Concerts &amp; Live</option>
                     <option value="backstage">Backstage</option>
                     <option value="interviews">Interviews</option>
@@ -688,7 +688,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
 
                 <div>
                   <label className="block text-[11px] text-neutral-400 mb-1">
-                    Permission d’accès LUMARÉEL TV
+                    Permission d’accès LUMAREEL TV
                   </label>
                   <select
                     value={newTvAccessTier}
@@ -702,8 +702,8 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
                     className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#141414] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-white"
                   >
                     <option value="free">Gratuit (aperçu public)</option>
-                    <option value="tv_pass">TV Pass ou LUMARÉEL Card éligible</option>
-                    <option value="card">LUMARÉEL Card éligible uniquement</option>
+                    <option value="tv_pass">TV Pass ou LUMAREEL Card éligible</option>
+                    <option value="card">LUMAREEL Card éligible uniquement</option>
                     <option value="vip">Accès VIP (Card VIP / Billet vérifié)</option>
                   </select>
                 </div>
@@ -781,7 +781,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
 
                 <div>
                   <label className="block text-[11px] text-neutral-400 mb-1">
-                    {newMediaType === 'video' ? 'Durée (ex: 06:45)' : 'Série / Collection LUMARÉEL TV'}
+                    {newMediaType === 'video' ? 'Durée (ex: 06:45)' : 'Série / Collection LUMAREEL TV'}
                   </label>
                   {newMediaType === 'video' ? (
                     <input
@@ -796,7 +796,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
                       type="text"
                       value={newAlbumTitle}
                       onChange={(e) => setNewAlbumTitle(e.target.value)}
-                      placeholder="Ex: LUMARÉEL Live Abidjan"
+                      placeholder="Ex: LUMAREEL Live Abidjan"
                       className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#141414] border border-white/[0.12] text-xs text-white focus:outline-none focus:border-white"
                     />
                   )}
@@ -961,7 +961,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
                     onChange={(e) => setNewIsFeaturedOnTv(e.target.checked)}
                     className="accent-[#D4AF6A]"
                   />
-                  <span>Mettre à la une sur LUMARÉEL TV</span>
+                  <span>Mettre à la une sur LUMAREEL TV</span>
                 </label>
               </div>
 
@@ -1031,7 +1031,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleToggleFeatured(item)}
-                          title="Mettre à la une sur LUMARÉEL TV"
+                          title="Mettre à la une sur LUMAREEL TV"
                           className={`absolute top-2.5 right-2.5 w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
                             item.isFeaturedOnTv
                               ? 'bg-[#D4AF6A] text-black border-[#D4AF6A]'
@@ -1113,7 +1113,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCycleAccessTier(item)}
-                          title="Changer le niveau d’accès LUMARÉEL TV"
+                          title="Changer le niveau d’accès LUMAREEL TV"
                           className="inline-flex items-center gap-1 cursor-pointer text-[#D4AF6A] hover:text-white font-agrandir-semibold"
                         >
                           <Lock className="w-3 h-3" />
@@ -1148,7 +1148,7 @@ export const AdminMediaHubView: React.FC<AdminMediaHubViewProps> = ({
                 Sélection contextuelle intelligente & contrôle manuel
               </h2>
               <p className="text-xs text-neutral-400 mt-0.5">
-                LUMARÉEL adapte automatiquement le cadrage selon le contexte (Artiste, Concert, Éditorial). Vous pouvez forcer manuellement n’importe quel visuel ci-dessous.
+                LUMAREEL adapte automatiquement le cadrage selon le contexte (Artiste, Concert, Éditorial). Vous pouvez forcer manuellement n’importe quel visuel ci-dessous.
               </p>
             </div>
             <select

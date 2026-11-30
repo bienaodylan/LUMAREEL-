@@ -260,7 +260,7 @@ function mapSupabaseRowToEvent(row: any): ConcertEvent {
   return {
     id: String(row.id),
     slug: String(row.slug || row.id),
-    title: String(row.title || 'Événement LUMARÉEL'),
+    title: String(row.title || 'Événement LUMAREEL'),
     subtitle: String(row.subtitle || ''),
     artist: String(row.artist || ''),
     date: String(row.date || ''),
@@ -278,7 +278,7 @@ function mapSupabaseRowToEvent(row: any): ConcertEvent {
     status: row.status || 'published',
     isFeatured: Boolean(row.is_featured),
     organizerType: row.organizer_type || 'lumareel',
-    organizerName: String(row.organizer_name || 'LUMARÉEL CO.'),
+    organizerName: String(row.organizer_name || 'LUMAREEL CO.'),
     organizerId: row.organizer_id || undefined,
     genre: String(row.genre || 'Concert Live'),
     platformFeePercent: row.platform_fee_percent != null ? Number(row.platform_fee_percent) : 0,
@@ -309,7 +309,7 @@ function mapEventToSupabaseRow(event: ConcertEvent): Record<string, any> {
     status: event.status,
     is_featured: Boolean(event.isFeatured),
     organizer_type: event.organizerType || 'lumareel',
-    organizer_name: event.organizerName || 'LUMARÉEL CO.',
+    organizer_name: event.organizerName || 'LUMAREEL CO.',
     organizer_id: event.organizerId || null,
     genre: event.genre || 'Concert Live',
     platform_fee_percent: Number(event.platformFeePercent || 0),
@@ -433,7 +433,7 @@ export async function syncSettingsToSupabase(settings: PlatformSettings): Promis
     const { error } = await client.from('platform_settings').upsert(
       {
         id: 1,
-        platform_name: settings.platformName || 'LUMARÉEL',
+        platform_name: settings.platformName || 'LUMAREEL',
         tagline: settings.tagline || 'CO.',
         logo_monogram: settings.logoMonogram || 'LR',
         logo_url: settings.logoUrl || '',

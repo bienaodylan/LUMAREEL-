@@ -7,7 +7,7 @@ export interface PaperFormat {
   heightMm: number;
 }
 
-/** Format physique officiel des billets LUMARÉEL. */
+/** Format physique officiel des billets LUMAREEL. */
 export const TICKET_WIDTH_MM = 153.6;
 export const TICKET_HEIGHT_MM = 54.8;
 
@@ -429,7 +429,7 @@ function drawVerso(pdf: jsPDF, ticket: PrintTicketItem, p: TicketPlacement, qrDa
   write(`CATÉGORIE : ${ticket.categoryName} — ${formatAmount(ticket.price)} FCFA`, 5, 12, 6.5);
   write(`LIEU : ${ticket.venue} · ${ticket.dateStr}`, 5, 16.5, 6.5);
   write('• Billet individuel strict. L’entrée aux portes invalide le jeton.', 5, 42, 5.5);
-  write('• Contrôle d’accès officiel et régie : LUMARÉEL CO.', 5, 46, 5.5);
+  write('• Contrôle d’accès officiel et régie : LUMAREEL CO.', 5, 46, 5.5);
 
   const serial = localToPage(p, 5, 51);
   pdf.setFont('courier', 'bold');
@@ -490,7 +490,7 @@ function createFallbackTicketCanvas(ticket: PrintTicketItem): string {
 
   ctx.fillStyle = '#d4af37';
   ctx.font = 'bold 36px sans-serif';
-  ctx.fillText('LUMARÉEL CO. · BILLET OFFICIEL', 70, 95);
+  ctx.fillText('LUMAREEL CO. · BILLET OFFICIEL', 70, 95);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 76px sans-serif';

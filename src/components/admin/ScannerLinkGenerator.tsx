@@ -79,7 +79,7 @@ export const ScannerLinkGenerator: React.FC<ScannerLinkGeneratorProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({
-          createdBy: 'Direction LUMARÉEL CO.',
+          createdBy: 'Direction LUMAREEL CO.',
           eventTitle,
           artistName: artistName || '',
           durationHours: 24,

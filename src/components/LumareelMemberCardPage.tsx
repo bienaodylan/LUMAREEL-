@@ -9,9 +9,9 @@ import { loadStoredMemberCard, saveStoredMemberCard } from '../utils/memberCardS
 import { SkeletonBlock } from './ui/LumareelKit';
 
 /**
- * Espace Carte LUMARÉEL :
+ * Espace Carte LUMAREEL :
  * - Avant adhésion : page de présentation (Landing Page) puis page dédiée d’acquisition.
- * - Dès que la carte est créée : affiche directement Ta LUMARÉEL Black Card (avec Billets, Invitations, Activités).
+ * - Dès que la carte est créée : affiche directement Ta LUMAREEL Black Card (avec Billets, Invitations, Activités).
  */
 export const LumareelMemberCardPage: React.FC = () => {
   const { currentUser } = useApp();

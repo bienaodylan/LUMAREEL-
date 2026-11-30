@@ -587,7 +587,7 @@ export const TicketPurchaseFlow: React.FC<TicketPurchaseFlowProps> = ({
 
       <p className="flex items-start gap-2 text-xs text-neutral-500 leading-relaxed">
         <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-        Vous confirmerez le paiement sur l’interface sécurisée de votre prestataire. LUMARÉEL ne conserve aucun code
+        Vous confirmerez le paiement sur l’interface sécurisée de votre prestataire. LUMAREEL ne conserve aucun code
         secret.
       </p>
     </div>
@@ -650,7 +650,7 @@ export const TicketPurchaseFlow: React.FC<TicketPurchaseFlowProps> = ({
           <dl className="px-5 py-5 space-y-4 text-sm">
             <div className="flex justify-between gap-4">
               <dt className="text-neutral-500">Marchand</dt>
-              <dd className="font-agrandir-bold text-right">LUMARÉEL CO.</dd>
+              <dd className="font-agrandir-bold text-right">LUMAREEL CO.</dd>
             </div>
             {needsPhone && (
               <div className="flex justify-between gap-4">

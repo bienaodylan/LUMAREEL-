@@ -1,4 +1,4 @@
--- LUMARÉEL — Restore NFC registry after QR/printing migration.
+-- LUMAREEL — Restore NFC registry after QR/printing migration.
 -- Migration 202611100002 removed this table with CASCADE. NFC remains part of the
 -- physical-card roadmap, so restore a metadata-only registry without key material.
 -- Never store DESFire master keys, diversification secrets, or raw card UIDs here.

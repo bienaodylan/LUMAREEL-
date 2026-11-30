@@ -2,7 +2,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * ============================================================================
- * ARCHITECTURE SUPABASE HAUTE PERFORMANCE & SCALABILITÉ — LUMARÉEL CO.
+ * ARCHITECTURE SUPABASE HAUTE PERFORMANCE & SCALABILITÉ — LUMAREEL CO.
  * ============================================================================
  * Conçu pour absorber des pics de trafic intenses (> 10 000 utilisateurs simultanés)
  * sans saturer les sockets PostgreSQL ni faire tomber le client web.

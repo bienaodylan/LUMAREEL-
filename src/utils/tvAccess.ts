@@ -277,7 +277,7 @@ export async function fetchTvPlans(): Promise<TvPlansResponse> {
 }
 
 /**
- * Resolves LUMARÉEL TV entitlement directly from front-end fictif state
+ * Resolves LUMAREEL TV entitlement directly from front-end fictif state
  * (active local TV Pass subscription or stored Black Card).
  */
 export async function fetchTvEntitlement(

@@ -74,7 +74,7 @@ export function generatePersonalizedTicketEmail(
     ),
     ``,
     `Présentez vos billets au contrôle d'accès sur votre smartphone ou imprimés au format A4.`,
-    `Assistance & Conciergerie LUMARÉEL CO. : ${event.infoline || '+225 01 53 508 210'}.`,
+    `Assistance & Conciergerie LUMAREEL CO. : ${event.infoline || '+225 01 53 508 210'}.`,
   ].join('\n');
 
   const htmlContent = `
@@ -260,7 +260,7 @@ export function generatePersonalizedTicketEmail(
     <div class="card">
       <div class="header">
         <div style="font-size: 20px; font-weight: 900; letter-spacing: 0.25em; color: #ffffff; text-transform: uppercase; margin-bottom: 8px;">
-          LUMARÉEL <span style="color: #d4af37;">CO.</span>
+          LUMAREEL <span style="color: #d4af37;">CO.</span>
         </div>
         <div class="badge">Confirmation officielle &amp; Billetterie certifiée</div>
       </div>
@@ -345,7 +345,7 @@ export function generatePersonalizedTicketEmail(
     </div>
 
     <div class="footer">
-      LUMARÉEL CO. — Agence de AREEL GROUPE, spécialisée dans l’Organisation et la Promotion d’Événements Festifs.<br>
+      LUMAREEL CO. — Agence de AREEL GROUPE, spécialisée dans l’Organisation et la Promotion d’Événements Festifs.<br>
       Abidjan, Côte d'Ivoire · Infoline : ${event.infoline || '+225 01 53 508 210'} · conciergerie@lumareel.co
     </div>
   </div>

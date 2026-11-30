@@ -499,7 +499,7 @@ export const AdminWorkshopView: React.FC = () => {
   return (
     <div className="space-y-6 text-[#EFEFEF] font-agrandir-regular select-none pb-12">
       
-      {/* Header : Club Privé LUMARÉEL Card System */}
+      {/* Header : Club Privé LUMAREEL Card System */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-3xl bg-[#0c0c0c] border border-white/10 shadow-2xl">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/30 text-[10px] font-agrandir-bold tracking-widest text-white uppercase">

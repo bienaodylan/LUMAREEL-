@@ -7,7 +7,7 @@ import {
 } from '../_lib/supabase.js';
 
 /**
- * Liste des comptes LUMARÉEL.
+ * Liste des comptes LUMAREEL.
  *
  * Les comptes Auth sont la source de vérité pour les inscriptions. Le profil
  * public.users est fusionné par ID afin d'afficher aussi les comptes dont le

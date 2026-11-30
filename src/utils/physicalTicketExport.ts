@@ -17,9 +17,9 @@ function downloadBlob(blob: Blob, filename: string) {
 export async function exportPhysicalTicketsToExcel(tickets: PrintTicketItem[], fileBaseName: string): Promise<void> {
   if (!tickets.length) throw new Error('Aucun billet à exporter.');
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'LUMARÉEL CO.';
+  workbook.creator = 'LUMAREEL CO.';
   workbook.subject = 'Registre des QR codes et numéros de série';
-  workbook.title = 'Registre QR LUMARÉEL';
+  workbook.title = 'Registre QR LUMAREEL';
   workbook.created = new Date();
   const sheet = workbook.addWorksheet('Registre');
   sheet.columns = [

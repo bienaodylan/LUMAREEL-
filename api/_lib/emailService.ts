@@ -63,8 +63,15 @@ export function isResendConfigured(): boolean {
   return Boolean((process.env.RESEND_API_KEY || '').trim());
 }
 
+export function normalizeLumareelBrand(value: string): string {
+  return String(value || '')
+    .replace(/LUMAR[ÉÈÊË]EL/g, 'LUMAREEL')
+    .replace(/Lumar[éèêë]el/g, 'Lumareel')
+    .replace(/lumar[éèêë]el/g, 'lumareel');
+}
+
 export function getResendFromAddress(): string {
-  const custom = (process.env.RESEND_FROM_EMAIL || '').trim();
+  const custom = normalizeLumareelBrand((process.env.RESEND_FROM_EMAIL || '').trim());
   return custom || DEFAULT_FROM;
 }
 
@@ -124,13 +131,17 @@ export async function sendResendEmail(params: {
     return { sent: false, provider: 'none', reason };
   }
 
+  const normalizedSubject = normalizeLumareelBrand(params.subject);
+  const normalizedHtml = normalizeLumareelBrand(params.html);
+  const normalizedText = normalizeLumareelBrand(params.text);
+
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   if (!apiKey) {
     const reason = 'RESEND_API_KEY non configurée dans les variables d’environnement serveur.';
     console.error(`[email] ${params.type} non envoyé à ${recipient} : ${reason}`);
     await logEmailToSupabase(params.db || null, {
       recipient,
-      subject: params.subject,
+      subject: normalizedSubject,
       type: params.type,
       orderRef: params.orderRef,
       status: 'failed',
@@ -140,7 +151,7 @@ export async function sendResendEmail(params: {
   }
 
   const emailAttachments = [...(params.attachments || [])];
-  if (params.html.includes('cid:lumareel-logo') && !emailAttachments.some((item) => item.content_id === 'lumareel-logo')) {
+  if (normalizedHtml.includes('cid:lumareel-logo') && !emailAttachments.some((item) => item.content_id === 'lumareel-logo')) {
     try {
       const logo = await loadOfficialLogo();
       emailAttachments.push({ filename: 'logo-lumareel.png', content: logo.toString('base64'), content_id: 'lumareel-logo' });
@@ -160,9 +171,9 @@ export async function sendResendEmail(params: {
       body: JSON.stringify({
         from: getResendFromAddress(),
         to: [recipient],
-        subject: params.subject,
-        html: params.html,
-        text: params.text,
+        subject: normalizedSubject,
+        html: normalizedHtml,
+        text: normalizedText,
         ...(emailAttachments.length ? { attachments: emailAttachments } : {}),
       }),
     });
@@ -180,7 +191,7 @@ export async function sendResendEmail(params: {
       console.error(`[email] Resend a refusé ${params.type} pour ${recipient} : ${reason}`);
       await logEmailToSupabase(params.db || null, {
         recipient,
-        subject: params.subject,
+        subject: normalizedSubject,
         type: params.type,
         orderRef: params.orderRef,
         status: 'failed',
@@ -191,7 +202,7 @@ export async function sendResendEmail(params: {
 
     await logEmailToSupabase(params.db || null, {
       recipient,
-      subject: params.subject,
+      subject: normalizedSubject,
       type: params.type,
       orderRef: params.orderRef,
       status: 'sent',
@@ -208,7 +219,7 @@ export async function sendResendEmail(params: {
     console.error(`[email] Erreur réseau ${params.type} pour ${recipient} : ${reason}`);
     await logEmailToSupabase(params.db || null, {
       recipient,
-      subject: params.subject,
+      subject: normalizedSubject,
       type: params.type,
       orderRef: params.orderRef,
       status: 'failed',

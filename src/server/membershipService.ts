@@ -189,7 +189,7 @@ export class MembershipService {
 
     const foundersEdition: MembershipEdition = {
       id: editionId,
-      name: 'LUMARÉEL FOUNDERS EDITION',
+      name: 'LUMAREEL FOUNDERS EDITION',
       editionCode: 'FOUNDERS_2026',
       description:
         'Adhésion 3 ans limitée à 100 membres. Carte noire officielle avec 8 avantages VIP & partenaires.',
@@ -207,9 +207,9 @@ export class MembershipService {
     const foundersPlan: MembershipPlan = {
       id: planId,
       editionId,
-      name: 'LUMARÉEL Black Card 3 Ans',
+      name: 'LUMAREEL Black Card 3 Ans',
       description:
-        'Accès complet 3 ans : carte noire officielle LUMARÉEL, accès prioritaire, parking réservé, placement VIP aux premiers rangs, rafraîchissement offert, préventes, Meet & Greet et réductions partenaires.',
+        'Accès complet 3 ans : carte noire officielle LUMAREEL, accès prioritaire, parking réservé, placement VIP aux premiers rangs, rafraîchissement offert, préventes, Meet & Greet et réductions partenaires.',
       price: 50000,
       currency: 'FCFA',
       durationMonths: 36,
@@ -225,7 +225,7 @@ export class MembershipService {
     const initialBenefits: Array<Omit<MembershipBenefit, 'id' | 'createdAt' | 'updatedAt'>> = [
       {
         name: 'Prévente Privée Exclusive',
-        description: 'Accès prioritaire 48 heures avant l’ouverture de la billetterie générale pour tous les concerts officiels LUMARÉEL.',
+        description: 'Accès prioritaire 48 heures avant l’ouverture de la billetterie générale pour tous les concerts officiels LUMAREEL.',
         benefitType: 'private_presale',
         editionId,
         startsAt: now,
@@ -235,7 +235,7 @@ export class MembershipService {
       },
       {
         name: 'Coupe-File & Accueil Prioritaire',
-        description: 'Accès dédié par la voie rapide lors de chaque événement LUMARÉEL pour le titulaire et un accompagnant.',
+        description: 'Accès dédié par la voie rapide lors de chaque événement LUMAREEL pour le titulaire et un accompagnant.',
         benefitType: 'priority_access',
         editionId,
         startsAt: now,
@@ -318,10 +318,10 @@ export class MembershipService {
     const inv1: PrivateInvitation = {
       id: 'inv_founders_gala_01',
       title: 'Gala d’Inauguration & Acoustic Showcase',
-      subtitle: 'Célébration des 100 Membres Fondateurs LUMARÉEL',
+      subtitle: 'Célébration des 100 Membres Fondateurs LUMAREEL',
       description: 'Soirée privée exclusive sous les étoiles d’Abidjan avec showcase acoustique privé, dégustation de champagne et remise des coffrets collector Founders Edition.',
       category: 'exclusive_gala',
-      host: 'Direction Générale LUMARÉEL & AREEL GROUPE',
+      host: 'Direction Générale LUMAREEL & AREEL GROUPE',
       eventDate: '2026-12-18',
       eventTime: '19:30',
       venue: 'Hôtel Ivoire · Salon d’Honneur & Terrasse Lagunaire',
@@ -346,10 +346,10 @@ export class MembershipService {
       subtitle: 'Session d’Écoute Privée Avant-Concert',
       description: 'Accès ultra-confidentiel au studio acoustique éphémère. Écoute exclusive en avant-première des morceaux inédits avec les artistes et les producteurs de la saison.',
       category: 'artist_meet',
-      host: 'LUMARÉEL Music Studio',
+      host: 'LUMAREEL Music Studio',
       eventDate: '2026-11-28',
       eventTime: '18:00',
-      venue: 'LUMARÉEL Creative Studio · Cocody Danga',
+      venue: 'LUMAREEL Creative Studio · Cocody Danga',
       city: 'Abidjan',
       recipientEmail: 'bienaodylan428@gmail.com',
       recipientName: 'Dylan Bienao',
@@ -587,7 +587,7 @@ export class MembershipService {
     card.chipUid = cleanChipUid;
     card.chipType = params.chipType || 'NXP_DESFire_EV3';
     card.chipEncodedAt = now;
-    card.chipEncodedBy = params.operatorId || 'Atelier Encodage LUMARÉEL (Vérifié)';
+    card.chipEncodedBy = params.operatorId || 'Atelier Encodage LUMAREEL (Vérifié)';
     card.chipLockStatus = 'locked_aes128';
     card.physicalCardStatus = 'ready_for_dispatch';
     if (card.walletBalance === undefined) card.walletBalance = 205000;
@@ -638,7 +638,7 @@ export class MembershipService {
     }
 
     this.logAdminEvent({
-      actorId: params.operatorId || 'Atelier Encodage LUMARÉEL (Vérifié)',
+      actorId: params.operatorId || 'Atelier Encodage LUMAREEL (Vérifié)',
       actionType: 'CHIP_ENCODED',
       entityType: 'membership_card',
       entityId: card.id,
@@ -651,7 +651,7 @@ export class MembershipService {
         previousChipUid: previousChipUid || null,
         lockStatus: card.chipLockStatus,
         action: isReassociation ? 'REASSOCIATION' : 'ASSOCIATION_INITIALE',
-        terminal: 'Lecteur NFC/RFID Bureau (Atelier LUMARÉEL)',
+        terminal: 'Lecteur NFC/RFID Bureau (Atelier LUMAREEL)',
         verificationStatus: 'VERIFIED_ACTIVE',
         editionCode: 'FOUNDERS_2026',
       },
@@ -671,7 +671,7 @@ export class MembershipService {
       if (dylanCard && dylanCard.chipUid) {
         const seedLog: MembershipEventLog = {
           id: 'mev_chip_seed_001',
-          actorId: 'Atelier Encodage LUMARÉEL (Vérifié)',
+          actorId: 'Atelier Encodage LUMAREEL (Vérifié)',
           actionType: 'CHIP_ENCODED',
           entityType: 'membership_card',
           entityId: dylanCard.id,
@@ -809,7 +809,7 @@ export class MembershipService {
     }
 
     this.logAdminEvent({
-      actorId: params.operatorId || 'Atelier Sécurité LUMARÉEL',
+      actorId: params.operatorId || 'Atelier Sécurité LUMAREEL',
       actionType: 'CHIP_REVOKED',
       entityType: 'membership_card',
       entityId: card.id,
@@ -851,7 +851,7 @@ export class MembershipService {
     card.chipUid = cleanNewUid;
     card.cardStatus = 'active';
     card.chipEncodedAt = now;
-    card.chipEncodedBy = params.operatorId || 'Atelier Remplacement LUMARÉEL (Vérifié)';
+    card.chipEncodedBy = params.operatorId || 'Atelier Remplacement LUMAREEL (Vérifié)';
     card.chipLockStatus = 'locked_aes128';
     card.revokedAt = undefined;
     card.revocationReason = undefined;
@@ -901,7 +901,7 @@ export class MembershipService {
     }
 
     const log = this.logAdminEvent({
-      actorId: params.operatorId || 'Atelier Remplacement LUMARÉEL (Vérifié)',
+      actorId: params.operatorId || 'Atelier Remplacement LUMAREEL (Vérifié)',
       actionType: 'CHIP_ENCODED',
       entityType: 'membership_card',
       entityId: card.id,
@@ -914,7 +914,7 @@ export class MembershipService {
         lockStatus: 'locked_aes128',
         action: 'REASSOCIATION',
         reason: params.reason,
-        terminal: 'Lecteur NFC/RFID Bureau (Atelier LUMARÉEL)',
+        terminal: 'Lecteur NFC/RFID Bureau (Atelier LUMAREEL)',
         verificationStatus: 'VERIFIED_ACTIVE',
         editionCode: 'FOUNDERS_2026',
       },
@@ -1122,7 +1122,7 @@ export class MembershipService {
   }
 
   /**
-   * Émission officielle d'une adhésion LUMARÉEL CARD après confirmation du paiement.
+   * Émission officielle d'une adhésion LUMAREEL CARD après confirmation du paiement.
    * Crée la carte permanente, le jeton QR haute sécurité et la commande physique PVC.
    */
   public issueMembershipCard(params: {
@@ -1246,7 +1246,7 @@ export class MembershipService {
       historyNotes: [
         {
           timestamp: validFrom,
-          operator: 'Système Billetterie LUMARÉEL',
+          operator: 'Système Billetterie LUMAREEL',
           status: 'approved',
           note: 'Paiement confirmé. Carte physique approuvée pour production immédiate en atelier.',
         },
@@ -1483,7 +1483,7 @@ export class MembershipService {
         valid: false,
         outcome: 'INVALID',
         status: 'NOT_FOUND',
-        message: 'Ce QR code ne correspond à aucune LUMARÉEL CARD officielle authentique.',
+        message: 'Ce QR code ne correspond à aucune LUMAREEL CARD officielle authentique.',
       };
     }
 
@@ -1493,7 +1493,7 @@ export class MembershipService {
 
     // Détermination de l'état précis
     let outcome: 'VALID' | 'EXPIRED' | 'SUSPENDED' | 'REVOKED' | 'INVALID' = 'VALID';
-    let message = 'Carte officielle LUMARÉEL CARD authentique et active.';
+    let message = 'Carte officielle LUMAREEL CARD authentique et active.';
 
     if (matchedToken && matchedToken.status === 'revoked') {
       outcome = 'REVOKED';
@@ -1530,7 +1530,7 @@ export class MembershipService {
       outcome,
       status: matchedCard.cardStatus,
       maskedCardNumber: maskedNumber,
-      editionName: edition?.name || 'LUMARÉEL FOUNDERS EDITION',
+      editionName: edition?.name || 'LUMAREEL FOUNDERS EDITION',
       editionCode: edition?.editionCode || 'FOUNDERS_2026',
       cardholderInitials: initials,
       cardholderDisplayName: initials,
@@ -1626,7 +1626,7 @@ export class MembershipService {
     }
 
     const edition = this.editions.get(card.editionId);
-    const editionName = edition?.name || 'LUMARÉEL FOUNDERS EDITION';
+    const editionName = edition?.name || 'LUMAREEL FOUNDERS EDITION';
     const nowTime = Date.now();
     const isExpired = new Date(card.expiresAt).getTime() < nowTime;
 
@@ -1727,7 +1727,7 @@ export class MembershipService {
           editionName,
           zone: accessPointType,
           hasConcertTicket: false,
-          reason: 'LUMARÉEL CARD valide mais aucun billet de concert associé à ce compte pour ce soir.',
+          reason: 'LUMAREEL CARD valide mais aucun billet de concert associé à ce compte pour ce soir.',
         };
       }
     }
@@ -2157,7 +2157,7 @@ export class MembershipService {
         cardNumber: card.cardNumber,
         cardholderName: card.cardholderName,
         cardholderEmail: card.cardholderEmail,
-        editionName: 'LUMARÉEL FOUNDERS EDITION',
+        editionName: 'LUMAREEL FOUNDERS EDITION',
         shippingAddress: {
           street: 'Atelier Central / Réimpression',
           city: 'Abidjan',
@@ -2460,14 +2460,14 @@ export class MembershipService {
     const token = `INV_${crypto.randomBytes(16).toString('hex').toUpperCase()}`;
     const inv: PrivateInvitation = {
       id,
-      title: data.title || 'Invitation Privée LUMARÉEL',
+      title: data.title || 'Invitation Privée LUMAREEL',
       subtitle: data.subtitle,
       description: data.description || 'Expérience confidentielle réservée aux invités officiels.',
       category: data.category || 'exclusive_gala',
-      host: data.host || 'LUMARÉEL CO.',
+      host: data.host || 'LUMAREEL CO.',
       eventDate: data.eventDate || new Date().toISOString().slice(0, 10),
       eventTime: data.eventTime || '20:00',
-      venue: data.venue || 'Salon Privé LUMARÉEL',
+      venue: data.venue || 'Salon Privé LUMAREEL',
       city: data.city || 'Abidjan',
       recipientEmail: data.recipientEmail || '',
       recipientName: data.recipientName || 'Invité Privilégié',
@@ -2507,7 +2507,7 @@ export class MembershipService {
     return Array.from(this.redemptions.values()).filter((r) => r.cardId === cardId);
   }
 
-  // --- LUMARÉEL WALLET UNIFIÉ ---
+  // --- LUMAREEL WALLET UNIFIÉ ---
   public getWalletOverview(params: {
     email: string;
     userName?: string;
@@ -2549,7 +2549,7 @@ export class MembershipService {
         amount: co.amount,
         currency: co.currency || 'FCFA',
         method: co.paymentMethod || 'wave',
-        product: 'LUMARÉEL CARD · Founders Edition 2026',
+        product: 'LUMAREEL CARD · Founders Edition 2026',
         status: co.paymentStatus === 'completed' ? 'completed' : 'pending',
         date: co.completedAt || co.createdAt,
       });
@@ -2637,7 +2637,7 @@ export class MembershipService {
 
     return {
       user: {
-        name: params.userName || card?.cardholderName || 'Membre LUMARÉEL',
+        name: params.userName || card?.cardholderName || 'Membre LUMAREEL',
         email: normEmail,
         role: card ? 'Founders Member' : 'Client',
       },
@@ -2836,7 +2836,7 @@ export class MembershipService {
       }
     }
 
-    // 3. Détection type Carte de Membre LUMARÉEL (URL /card/verify/{token} ou LMR_SEC_...)
+    // 3. Détection type Carte de Membre LUMAREEL (URL /card/verify/{token} ou LMR_SEC_...)
     let tokenValue = raw;
     if (raw.includes('/card/verify/')) {
       const parts = raw.split('/card/verify/');
@@ -2941,7 +2941,7 @@ export class MembershipService {
       scannedAt: now,
       operatorId: operator,
       flaggedAnomaly: true,
-      message: 'QR code ou titre non reconnu dans l’écosystème LUMARÉEL.',
+      message: 'QR code ou titre non reconnu dans l’écosystème LUMAREEL.',
     };
   }
 

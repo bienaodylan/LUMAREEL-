@@ -121,8 +121,8 @@ export const OrganizersView: React.FC = () => {
           quota: Number(newEvent.categoryQuota),
           sold: 0,
           description: isEn
-            ? 'Official ticket issued via the LUMARÉEL marketplace'
-            : 'Billet officiel émis via la marketplace LUMARÉEL',
+            ? 'Official ticket issued via the LUMAREEL marketplace'
+            : 'Billet officiel émis via la marketplace LUMAREEL',
           perks: isEn
             ? ['Guaranteed entry', 'Tamper-proof QR code']
             : ['Entrée garantie', 'QR Code infalsifiable'],
@@ -284,8 +284,8 @@ export const OrganizersView: React.FC = () => {
                 </h4>
                 <p className="font-agrandir-regular text-xs text-[#777]">
                   {isEn
-                    ? 'LUMARÉEL reviews compliance and unlocks your event creator access.'
-                    : "L'équipe LUMARÉEL valide la conformité et active vos accès créateur d'événements."}
+                    ? 'LUMAREEL reviews compliance and unlocks your event creator access.'
+                    : "L'équipe LUMAREEL valide la conformité et active vos accès créateur d'événements."}
                 </p>
               </div>
 
@@ -316,7 +316,7 @@ export const OrganizersView: React.FC = () => {
 
             <div className="mt-10 pt-6 border-t border-[#1a1a1a] flex flex-col sm:flex-row items-center justify-between gap-4">
               <span className="text-xs font-agrandir-regular text-[#888]">
-                {isEn ? 'Ready to host your concert on LUMARÉEL?' : 'Prêt à diffuser votre concert sur LUMARÉEL ?'}
+                {isEn ? 'Ready to host your concert on LUMAREEL?' : 'Prêt à diffuser votre concert sur LUMAREEL ?'}
               </span>
               <button
                 onClick={() => setActiveTab('register')}

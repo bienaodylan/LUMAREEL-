@@ -100,7 +100,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
         }
       }
     } catch {
-      showToast('Impossible de charger la configuration LUMARÉEL TV.', 'error');
+      showToast('Impossible de charger la configuration LUMAREEL TV.', 'error');
     } finally {
       setLoading(false);
     }
@@ -130,7 +130,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
       setPlanBillingLabel('Par mois');
       setPlanDescription('');
       setPlanRenewalPolicy('Renouvellement mensuel résiliable à tout moment.');
-      setPlanConditions('Accès personnel LUMARÉEL TV sans carte physique.');
+      setPlanConditions('Accès personnel LUMAREEL TV sans carte physique.');
       setPlanAutoRenew(true);
       setPlanStatus('active');
     }
@@ -166,7 +166,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
       setPlans(data.plans || []);
       setShowPlanForm(false);
       emitStoreSync('tv_pass');
-      showToast('Formule LUMARÉEL TV Pass enregistrée.', 'success');
+      showToast('Formule LUMAREEL TV Pass enregistrée.', 'success');
     } finally {
       setSaving(false);
     }
@@ -185,7 +185,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
       if (res.ok && data?.success) {
         setCardEligibility(data.cardEligibility);
         emitStoreSync('tv_pass');
-        showToast('Permissions LUMARÉEL Card mises à jour.', 'success');
+        showToast('Permissions LUMAREEL Card mises à jour.', 'success');
       }
     } catch {
       showToast('Erreur de sauvegarde des règles carte.', 'error');
@@ -224,7 +224,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
       setGrantEmail('');
       setGrantName('');
       emitStoreSync('tv_pass');
-      showToast('Accès LUMARÉEL TV Pass attribué.', 'success');
+      showToast('Accès LUMAREEL TV Pass attribué.', 'success');
     } finally {
       setSaving(false);
     }
@@ -251,7 +251,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
   if (loading) {
     return (
       <div className="rounded-2xl border border-white/[0.1] bg-[#0B0B0B] p-8 text-xs text-neutral-400">
-        Chargement de la gestion LUMARÉEL TV Pass & permissions…
+        Chargement de la gestion LUMAREEL TV Pass & permissions…
       </div>
     );
   }
@@ -275,7 +275,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
           <div className="text-xs">
             <p className="font-agrandir-extrabold text-white">
               {paymentReady
-                ? 'Passerelle JekoPay active pour LUMARÉEL TV Pass'
+                ? 'Passerelle JekoPay active pour LUMAREEL TV Pass'
                 : 'Paiement en ligne JekoPay non configuré (zéro simulation active)'}
             </p>
             <p className="text-neutral-300 mt-0.5">
@@ -295,7 +295,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
         </button>
       </div>
 
-      {/* 1. FORMULES LUMARÉEL TV PASS */}
+      {/* 1. FORMULES LUMAREEL TV PASS */}
       <section className="rounded-2xl border border-white/[0.1] bg-[#0B0B0B] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -303,7 +303,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
               ABONNEMENTS INDÉPENDANTS
             </p>
             <h2 className="font-agrandir-extrabold text-base text-white">
-              Formules LUMARÉEL TV Pass
+              Formules LUMAREEL TV Pass
             </h2>
           </div>
           <button
@@ -329,7 +329,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
                   required
                   value={planName}
                   onChange={(e) => setPlanName(e.target.value)}
-                  placeholder="LUMARÉEL TV Pass · Mensuel"
+                  placeholder="LUMAREEL TV Pass · Mensuel"
                   className="w-full min-h-[38px] px-3 rounded-lg bg-[#1A1A1A] border border-white/[0.12] text-xs text-white"
                 />
               </div>
@@ -470,12 +470,12 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
         </div>
       </section>
 
-      {/* 2. RÈGLES D'ÉLIGIBILITÉ LUMARÉEL CARD */}
+      {/* 2. RÈGLES D'ÉLIGIBILITÉ LUMAREEL CARD */}
       <section className="rounded-2xl border border-white/[0.1] bg-[#0B0B0B] p-5 space-y-4">
         <div className="flex items-center gap-2">
           <CreditCard className="w-4 h-4 text-[#D4AF6A]" />
           <h2 className="font-agrandir-extrabold text-base text-white">
-            Éligibilité LUMARÉEL Card (système central de permissions)
+            Éligibilité LUMAREEL Card (système central de permissions)
           </h2>
         </div>
 
@@ -489,7 +489,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
               }
               className="accent-[#D4AF6A]"
             />
-            <span>Activer l’accès LUMARÉEL TV inclus via LUMARÉEL Card</span>
+            <span>Activer l’accès LUMAREEL TV inclus via LUMAREEL Card</span>
           </label>
 
           <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -508,7 +508,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
         {membershipPlans.length > 0 && (
           <div className="space-y-2">
             <p className="text-[11px] text-neutral-400">
-              Formules de carte donnant automatiquement accès à LUMARÉEL TV (sans imposer de TV Pass) :
+              Formules de carte donnant automatiquement accès à LUMAREEL TV (sans imposer de TV Pass) :
             </p>
             <div className="flex flex-wrap gap-2">
               {membershipPlans.map((mp) => {
@@ -540,7 +540,7 @@ export const AdminLumareelTvSubscriptionsPanel: React.FC<
             SUIVI RÉEL DES DROITS
           </p>
           <h2 className="font-agrandir-extrabold text-base text-white">
-            Abonnements LUMARÉEL TV Pass ({subscriptions.length})
+            Abonnements LUMAREEL TV Pass ({subscriptions.length})
           </h2>
         </div>
 

@@ -338,7 +338,7 @@ export const ConcertMemoriesView: React.FC = () => {
     try {
       if (navigator.share) {
         await navigator.share({
-          title: `${photo.title} — LUMARÉEL`,
+          title: `${photo.title} — LUMAREEL`,
           text: `${photo.artist} · ${photo.eventTitle}`,
           url: shareUrl,
         });
@@ -571,7 +571,7 @@ export const ConcertMemoriesView: React.FC = () => {
             ))}
           </div>
         ) : activeTab === 'collections' ? (
-          /* COLLECTIONS ÉDITORIALES LUMARÉEL */
+          /* COLLECTIONS ÉDITORIALES LUMAREEL */
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {editorialCollections.map((col) => {
               const thumbs = col.photoKeys

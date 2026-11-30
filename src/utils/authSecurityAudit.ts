@@ -611,7 +611,7 @@ export function runAuthSecuritySelfDiagnostic(): AuthSecuritySelfDiagnosticRepor
 
   if (typeof console !== 'undefined') {
     console.groupCollapsed(
-      `[LUMARÉEL Auth Security Audit] ${passedCases}/${cases.length} contrôles conformes`
+      `[LUMAREEL Auth Security Audit] ${passedCases}/${cases.length} contrôles conformes`
     );
     cases.forEach((c) => {
       console.info(

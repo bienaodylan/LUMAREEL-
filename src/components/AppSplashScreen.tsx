@@ -7,10 +7,10 @@ interface AppSplashScreenProps {
 }
 
 /**
- * Splash page d'ouverture LUMARÉEL :
+ * Splash page d'ouverture LUMAREEL :
  * - Ambiance noire cinématique & halo doré discret
  * - Barre d'évolution fluide (0% -> 100%)
- * - Logo actuel LUMARÉEL affiché en bas de l'écran
+ * - Logo actuel LUMAREEL affiché en bas de l'écran
  */
 export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
   logoUrl = '/assets/logo-lumareel.png',
@@ -56,7 +56,7 @@ export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] } }}
       className="fixed inset-0 z-[200] bg-black text-white flex flex-col justify-between overflow-hidden select-none"
-      aria-label="Chargement LUMARÉEL"
+      aria-label="Chargement LUMAREEL"
     >
       {/* Halo scénique doré très discret */}
       <div
@@ -64,7 +64,7 @@ export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(212,175,106,0.13),transparent_58%)]"
       />
 
-      {/* Centre : uniquement le logo officiel LUMARÉEL, bien centré */}
+      {/* Centre : uniquement le logo officiel LUMAREEL, bien centré */}
       <div className="relative z-10 flex-1 flex items-center justify-center px-6">
         <motion.div
           initial={{ opacity: 0, scale: 0.94 }}
@@ -74,7 +74,7 @@ export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
         >
           <img
             src="/assets/logo-lumareel.png"
-            alt="LUMARÉEL"
+            alt="LUMAREEL"
             className="h-12 sm:h-16 w-auto max-w-[240px] sm:max-w-[300px] object-contain"
           />
         </motion.div>

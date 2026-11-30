@@ -16,7 +16,7 @@ interface DigitalMembershipCardProps {
 }
 
 /**
- * Présentation réaliste de la carte membre LUMARÉEL (format CR-80 85.6 × 53.98 mm, coins réalistes).
+ * Présentation réaliste de la carte membre LUMAREEL (format CR-80 85.6 × 53.98 mm, coins réalistes).
  * Strictement Noir & Blanc, réactif aux modes Clair et Sombre.
  */
 export const DigitalMembershipCard: React.FC<DigitalMembershipCardProps> = ({
@@ -31,7 +31,7 @@ export const DigitalMembershipCard: React.FC<DigitalMembershipCardProps> = ({
   const [isFlipped, setIsFlipped] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
 
-  const cleanMemberName = (card.cardholderName || 'MEMBRE LUMARÉEL')
+  const cleanMemberName = (card.cardholderName || 'MEMBRE LUMAREEL')
     .replace(/^(mr\.?|mme\.?|m\.|dr\.?|pr\.?|ceo|founder|vip|président|ambassadeur)\s+/i, '')
     .trim();
 
@@ -75,7 +75,7 @@ export const DigitalMembershipCard: React.FC<DigitalMembershipCardProps> = ({
               setIsFlipped((prev) => !prev);
             }
           }}
-          aria-label={isEn ? 'Flip your LUMARÉEL card' : 'Retourner ta carte LUMARÉEL'}
+          aria-label={isEn ? 'Flip your LUMAREEL card' : 'Retourner ta carte LUMAREEL'}
         >
           <motion.div
             animate={{ rotateY: isFlipped ? 180 : 0 }}
@@ -93,7 +93,7 @@ export const DigitalMembershipCard: React.FC<DigitalMembershipCardProps> = ({
             >
               <img
                 src={CARD_FRONT_IMG}
-                alt={isEn ? 'LUMARÉEL Black Card — Front' : 'LUMARÉEL Black Card — Face avant'}
+                alt={isEn ? 'LUMAREEL Black Card — Front' : 'LUMAREEL Black Card — Face avant'}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
@@ -110,7 +110,7 @@ export const DigitalMembershipCard: React.FC<DigitalMembershipCardProps> = ({
             >
               <img
                 src={CARD_BACK_IMG}
-                alt={isEn ? 'LUMARÉEL Black Card — Back' : 'LUMARÉEL Black Card — Face arrière'}
+                alt={isEn ? 'LUMAREEL Black Card — Back' : 'LUMAREEL Black Card — Face arrière'}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />

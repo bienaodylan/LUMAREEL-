@@ -189,7 +189,7 @@ export const CardVerificationView: React.FC<{ token?: string; onBack?: () => voi
                       {t('verify.edition')}
                     </span>
                     <strong className="text-sm font-agrandir-bold text-white">
-                      {result.editionName || 'LUMARÉEL FOUNDERS EDITION'}
+                      {result.editionName || 'LUMAREEL FOUNDERS EDITION'}
                     </strong>
                   </div>
 
@@ -220,7 +220,7 @@ export const CardVerificationView: React.FC<{ token?: string; onBack?: () => voi
                     <span>{t('verify.cryptoNote')}</span>
                   </span>
                   <span className="font-mono text-[10px] text-neutral-500">
-                    LUMARÉEL CO. · AREEL GROUPE
+                    LUMAREEL CO. · AREEL GROUPE
                   </span>
                 </div>
               </div>

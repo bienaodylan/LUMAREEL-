@@ -85,8 +85,8 @@ export const ContributorPortalView: React.FC = () => {
     if (!matched) {
       showToast(
         isEn
-          ? 'Invalid or revoked contributor credentials. Contact LUMARÉEL administration.'
-          : 'Identifiants collaborateur invalides ou révoqués. Contactez l’administration LUMARÉEL.',
+          ? 'Invalid or revoked contributor credentials. Contact LUMAREEL administration.'
+          : 'Identifiants collaborateur invalides ou révoqués. Contactez l’administration LUMAREEL.',
         'error'
       );
       return;
@@ -230,8 +230,8 @@ export const ContributorPortalView: React.FC = () => {
         title={isEn ? 'Photographer & Media Studio' : 'Studio Photographes & Médias'}
         subtitle={
           isEn
-            ? 'Upload photos and videos for your assigned concerts. All submissions remain private drafts until validated by LUMARÉEL administration.'
-            : 'Déposez vos photos et vidéos pour les concerts qui vous sont associés. Vos contenus restent en brouillon jusqu’à validation par l’administration LUMARÉEL.'
+            ? 'Upload photos and videos for your assigned concerts. All submissions remain private drafts until validated by LUMAREEL administration.'
+            : 'Déposez vos photos et vidéos pour les concerts qui vous sont associés. Vos contenus restent en brouillon jusqu’à validation par l’administration LUMAREEL.'
         }
         onBack={goBack}
         backLabel={isEn ? 'Back' : 'Retour'}
@@ -258,8 +258,8 @@ export const ContributorPortalView: React.FC = () => {
             <Shield className="w-4 h-4 text-white shrink-0 mt-0.5" />
             <p>
               {isEn
-                ? 'Enter the email and personal accreditation code provided by LUMARÉEL administration. This space does not grant access to ticketing, orders or user data.'
-                : 'Saisissez l’adresse e-mail et le code d’accréditation fournis par l’administration LUMARÉEL. Cet espace est isolé de la billetterie, des paiements et des données clients.'}
+                ? 'Enter the email and personal accreditation code provided by LUMAREEL administration. This space does not grant access to ticketing, orders or user data.'
+                : 'Saisissez l’adresse e-mail et le code d’accréditation fournis par l’administration LUMAREEL. Cet espace est isolé de la billetterie, des paiements et des données clients.'}
             </p>
           </div>
 
@@ -366,7 +366,7 @@ export const ContributorPortalView: React.FC = () => {
                       placement === 'lumareel_tv' || placement === 'memories' ? 'bg-white text-black' : 'text-neutral-400'
                     }`}
                   >
-                    LUMARÉEL TV
+                    LUMAREEL TV
                   </button>
                   <button
                     type="button"
@@ -518,7 +518,7 @@ export const ContributorPortalView: React.FC = () => {
                         {sub.title}
                       </p>
                       <p className="text-[11px] text-neutral-500 truncate">
-                        {sub.placement === 'backstage' ? 'Backstage' : 'LUMARÉEL TV'}
+                        {sub.placement === 'backstage' ? 'Backstage' : 'LUMAREEL TV'}
                         {sub.albumTitle ? ` · ${sub.albumTitle}` : ''}
                       </p>
                     </div>

@@ -131,7 +131,7 @@ export const AdminSystemStatusBar: React.FC = () => {
       const checks: HeartbeatCheck[] = [
         {
           id: 'api',
-          label: 'Serveur API LUMARÉEL',
+          label: 'Serveur API LUMAREEL',
           ok: apiOk,
           weight: 25,
           latencyMs: apiLatencyMs,

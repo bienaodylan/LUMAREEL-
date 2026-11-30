@@ -1,4 +1,4 @@
-# Déploiement de la billetterie physique LUMARÉEL
+# Déploiement de la billetterie physique LUMAREEL
 
 ## 1. Préparer Supabase
 
@@ -28,7 +28,7 @@ Redéployer après ajout des variables.
 ## 3. Créer le compte administrateur
 
 1. Activer Email/Password dans Supabase → Authentication → Providers.
-2. Créer le compte administrateur depuis la fenêtre de connexion LUMARÉEL et confirmer l'adresse e-mail.
+2. Créer le compte administrateur depuis la fenêtre de connexion LUMAREEL et confirmer l'adresse e-mail.
 3. Dans SQL Editor, attribuer le rôle après vérification de l'adresse :
 
 ```sql

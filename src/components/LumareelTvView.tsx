@@ -242,10 +242,10 @@ const TvHorizontalShelf: React.FC<HorizontalShelfProps> = ({
 };
 
 /**
- * LUMARÉEL TV — Plateforme de contenus exclusifs (streaming Apple TV / Netflix).
- * - Utilisateur autorisé (LUMARÉEL Card éligible OU TV Pass actif) : expérience streaming cinématique.
+ * LUMAREEL TV — Plateforme de contenus exclusifs (streaming Apple TV / Netflix).
+ * - Utilisateur autorisé (LUMAREEL Card éligible OU TV Pass actif) : expérience streaming cinématique.
  * - Utilisateur sans accès : page de découverte premium avec aperçus, contenus verrouillés,
- *   avantages et souscription réelle au TV Pass ou LUMARÉEL Card (zéro paiement simulé).
+ *   avantages et souscription réelle au TV Pass ou LUMAREEL Card (zéro paiement simulé).
  */
 export const LumareelTvView: React.FC = () => {
   const {
@@ -400,8 +400,8 @@ export const LumareelTvView: React.FC = () => {
     if (!currentUser) {
       showToast(
         isEn
-          ? 'Sign in to link your LUMARÉEL TV Pass to your account.'
-          : 'Connectez-vous pour associer votre LUMARÉEL TV Pass à votre compte.',
+          ? 'Sign in to link your LUMAREEL TV Pass to your account.'
+          : 'Connectez-vous pour associer votre LUMAREEL TV Pass à votre compte.',
         'info'
       );
       setIsAuthModalOpen(true);
@@ -490,8 +490,8 @@ export const LumareelTvView: React.FC = () => {
       setIsSubscribeSheetOpen(false);
       showToast(
         isEn
-          ? 'LUMARÉEL TV Pass activated! Welcome to LUMARÉEL TV.'
-          : 'LUMARÉEL TV Pass activé ! Bienvenue sur LUMARÉEL TV.',
+          ? 'LUMAREEL TV Pass activated! Welcome to LUMAREEL TV.'
+          : 'LUMAREEL TV Pass activé ! Bienvenue sur LUMAREEL TV.',
         'success'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -512,8 +512,8 @@ export const LumareelTvView: React.FC = () => {
     if (!entitlement.hasAccess) return null;
     if (entitlement.source === 'lumareel_card' || entitlement.source === 'both') {
       return isEn
-        ? 'Included · LUMARÉEL Card'
-        : 'Inclus · LUMARÉEL Card';
+        ? 'Included · LUMAREEL Card'
+        : 'Inclus · LUMAREEL Card';
     }
     const exp = formatDateShort(entitlement.subscriptionAccess.expiresAt, isEn);
     return exp
@@ -531,15 +531,15 @@ export const LumareelTvView: React.FC = () => {
     const subStatus = entitlement.subscriptionAccess.status;
     if (subStatus === 'expired') {
       return isEn
-        ? 'Your LUMARÉEL TV Pass has expired. Renew below to restore access.'
-        : 'Votre LUMARÉEL TV Pass a expiré. Renouvelez votre abonnement pour retrouver l’accès.';
+        ? 'Your LUMAREEL TV Pass has expired. Renew below to restore access.'
+        : 'Votre LUMAREEL TV Pass a expiré. Renouvelez votre abonnement pour retrouver l’accès.';
     }
     if (subStatus === 'revoked' || subStatus === 'cancelled') {
       return (
         entitlement.subscriptionAccess.reason ||
         (isEn
-          ? 'Your LUMARÉEL TV Pass is no longer active.'
-          : 'Votre LUMARÉEL TV Pass n’est plus actif.')
+          ? 'Your LUMAREEL TV Pass is no longer active.'
+          : 'Votre LUMAREEL TV Pass n’est plus actif.')
       );
     }
     if (
@@ -547,8 +547,8 @@ export const LumareelTvView: React.FC = () => {
       entitlement.cardAccess.cardStatus !== 'active'
     ) {
       return isEn
-        ? `Your LUMARÉEL Card status is "${entitlement.cardAccess.cardStatus}". Active card or TV Pass required.`
-        : `Votre LUMARÉEL Card est au statut « ${entitlement.cardAccess.cardStatus} ». Une carte active ou un TV Pass est requis.`;
+        ? `Your LUMAREEL Card status is "${entitlement.cardAccess.cardStatus}". Active card or TV Pass required.`
+        : `Votre LUMAREEL Card est au statut « ${entitlement.cardAccess.cardStatus} ». Une carte active ou un TV Pass est requis.`;
     }
     return null;
   }, [entitlement, currentUser, isEn]);
@@ -584,7 +584,7 @@ export const LumareelTvView: React.FC = () => {
       ? isEn && featuredItem.titleEn
         ? featuredItem.titleEn
         : featuredItem.title
-      : 'LUMARÉEL TV';
+      : 'LUMAREEL TV';
     const heroDesc = featuredItem
       ? isEn && featuredItem.descriptionEn
         ? featuredItem.descriptionEn
@@ -611,7 +611,7 @@ export const LumareelTvView: React.FC = () => {
             <span className="text-white/20">·</span>
             <span className="inline-flex items-center gap-1.5 text-xs font-agrandir-extrabold tracking-[0.14em] uppercase text-white">
               <Tv className="w-3.5 h-3.5 text-[#D4AF6A]" strokeWidth={1.7} />
-              <span>LUMARÉEL TV</span>
+              <span>LUMAREEL TV</span>
             </span>
           </div>
 
@@ -803,7 +803,7 @@ export const LumareelTvView: React.FC = () => {
         </div>
       )}
 
-      {/* HERO DE DÉCOUVERTE LUMARÉEL TV — ADAPTÉ MOBILE & DESKTOP */}
+      {/* HERO DE DÉCOUVERTE LUMAREEL TV — ADAPTÉ MOBILE & DESKTOP */}
       <section className="relative mb-8 sm:mb-10 rounded-[20px] overflow-hidden bg-[#0B0B0B] border border-white/[0.11]">
         {/* Version mobile compacte et équilibrée */}
         <div className="sm:hidden">
@@ -811,7 +811,7 @@ export const LumareelTvView: React.FC = () => {
             {featuredItem && (
               <img
                 src={featuredItem.thumbnailUrl || featuredItem.url}
-                alt="LUMARÉEL TV"
+                alt="LUMAREEL TV"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover brightness-[0.68]"
               />
@@ -825,7 +825,7 @@ export const LumareelTvView: React.FC = () => {
 
           <div className="px-4 pb-4 pt-1 space-y-3">
             <h1 className="font-agrandir-extrabold text-[24px] text-white tracking-tight leading-none">
-              LUMARÉEL TV
+              LUMAREEL TV
             </h1>
 
             <p className="text-[12.5px] text-[#BDBDBD] leading-[1.45]">
@@ -850,7 +850,7 @@ export const LumareelTvView: React.FC = () => {
                 className="w-full min-h-[38px] px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-white text-[11.5px] font-agrandir-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <CreditCard className="w-3.5 h-3.5 text-[#D4AF6A]" strokeWidth={1.6} />
-                <span>{isEn ? 'See LUMARÉEL Black Card' : 'Voir la LUMARÉEL Black Card'}</span>
+                <span>{isEn ? 'See LUMAREEL Black Card' : 'Voir la LUMAREEL Black Card'}</span>
               </button>
             </div>
           </div>
@@ -861,7 +861,7 @@ export const LumareelTvView: React.FC = () => {
           {featuredItem && (
             <img
               src={featuredItem.thumbnailUrl || featuredItem.url}
-              alt="LUMARÉEL TV"
+              alt="LUMAREEL TV"
               referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover brightness-[0.48]"
             />
@@ -876,13 +876,13 @@ export const LumareelTvView: React.FC = () => {
             </div>
 
             <h1 className="font-agrandir-extrabold text-4xl lg:text-5xl text-white tracking-tight leading-[1.02]">
-              LUMARÉEL TV
+              LUMAREEL TV
             </h1>
 
             <p className="text-sm lg:text-base text-[#D0D0D0] leading-relaxed">
               {isEn
-                ? 'Live concerts, backstage vlogs and artist interviews. Included with the LUMARÉEL Black Card or via TV Pass.'
-                : 'Concerts filmés, coulisses et interviews d’artistes. Inclus avec la LUMARÉEL Black Card ou via le TV Pass.'}
+                ? 'Live concerts, backstage vlogs and artist interviews. Included with the LUMAREEL Black Card or via TV Pass.'
+                : 'Concerts filmés, coulisses et interviews d’artistes. Inclus avec la LUMAREEL Black Card ou via le TV Pass.'}
             </p>
 
             <div className="pt-1 flex flex-wrap items-center gap-3">
@@ -901,7 +901,7 @@ export const LumareelTvView: React.FC = () => {
                 className="min-h-[44px] px-5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.18] text-white text-sm font-agrandir-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <CreditCard className="w-4 h-4 text-[#D4AF6A]" strokeWidth={1.6} />
-                <span>{isEn ? 'See LUMARÉEL Black Card' : 'Voir la LUMARÉEL Black Card'}</span>
+                <span>{isEn ? 'See LUMAREEL Black Card' : 'Voir la LUMAREEL Black Card'}</span>
               </button>
             </div>
           </div>
@@ -916,8 +916,8 @@ export const LumareelTvView: React.FC = () => {
               kicker={isEn ? 'CATALOGUE PREVIEW' : 'APERÇU DU CATALOGUE'}
               title={
                 isEn
-                  ? 'Available on LUMARÉEL TV'
-                  : 'À découvrir sur LUMARÉEL TV'
+                  ? 'Available on LUMAREEL TV'
+                  : 'À découvrir sur LUMAREEL TV'
               }
               items={publishedItems}
               entitlement={entitlement}
@@ -928,7 +928,7 @@ export const LumareelTvView: React.FC = () => {
           </ScrollReveal>
         )}
 
-        {/* AVANTAGES DE L'ACCÈS PREMIUM (LIGNES ÉDITORIALES LUMARÉEL) */}
+        {/* AVANTAGES DE L'ACCÈS PREMIUM (LIGNES ÉDITORIALES LUMAREEL) */}
         <ScrollReveal>
           <section className="space-y-2">
             <div>
@@ -936,7 +936,7 @@ export const LumareelTvView: React.FC = () => {
                 {isEn ? 'PREMIUM ACCESS' : 'AVANTAGES PREMIUM'}
               </p>
               <h2 className="mt-0.5 font-agrandir-extrabold text-xl sm:text-2xl text-white tracking-tight">
-                {isEn ? 'What LUMARÉEL TV unlocks' : 'Ce que débloque LUMARÉEL TV'}
+                {isEn ? 'What LUMAREEL TV unlocks' : 'Ce que débloque LUMAREEL TV'}
               </h2>
             </div>
 
@@ -953,7 +953,7 @@ export const LumareelTvView: React.FC = () => {
               />
               <EditorialRow
                 index="03"
-                title={isEn ? 'Included with LUMARÉEL Black Card' : 'Inclus avec la LUMARÉEL Black Card'}
+                title={isEn ? 'Included with LUMAREEL Black Card' : 'Inclus avec la LUMAREEL Black Card'}
                 subtitle={isEn ? 'Cardholders enter directly.' : 'Accès direct sans abonnement en plus.'}
                 rightText={isEn ? 'See Card' : 'Voir la carte'}
                 onClick={() => setCurrentPage('member_card')}
@@ -962,13 +962,13 @@ export const LumareelTvView: React.FC = () => {
           </section>
         </ScrollReveal>
 
-        {/* FORMULES LUMARÉEL TV PASS (CONFIGURÉES EN ADMINISTRATION) */}
+        {/* FORMULES LUMAREEL TV PASS (CONFIGURÉES EN ADMINISTRATION) */}
         <ScrollReveal>
           <section ref={plansSectionRef} className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.22em] text-[#D4AF6A]">
-                  LUMARÉEL TV PASS
+                  LUMAREEL TV PASS
                 </p>
                 <h2 className="mt-0.5 font-agrandir-extrabold text-xl sm:text-2xl text-white tracking-tight">
                   {isEn ? 'Choose your pass' : 'Choisir votre abonnement'}
@@ -1028,8 +1028,8 @@ export const LumareelTvView: React.FC = () => {
             ) : (
               <div className="rounded-[14px] bg-[#0E0E0E] border border-white/[0.12] p-6 text-xs text-[#9A9A9A]">
                 {isEn
-                  ? 'No active LUMARÉEL TV Pass plans are published yet. Configure plans in Administration.'
-                  : 'Aucune formule LUMARÉEL TV Pass active n’est encore configurée depuis l’administration.'}
+                  ? 'No active LUMAREEL TV Pass plans are published yet. Configure plans in Administration.'
+                  : 'Aucune formule LUMAREEL TV Pass active n’est encore configurée depuis l’administration.'}
               </div>
             )}
           </section>
@@ -1040,7 +1040,7 @@ export const LumareelTvView: React.FC = () => {
       <BottomSheet
         open={isSubscribeSheetOpen}
         onClose={() => setIsSubscribeSheetOpen(false)}
-        title="LUMARÉEL TV Pass"
+        title="LUMAREEL TV Pass"
       >
         <form onSubmit={handleInitiateTvPassPayment} className="space-y-5">
           {selectedPlan && (

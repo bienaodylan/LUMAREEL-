@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
 import { serviceDb } from '../_lib/supabase.js';
+import { normalizeLumareelBrand } from '../_lib/emailService.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -50,8 +51,8 @@ function verifyResendSignature(rawBody: string, req: VercelRequest): boolean {
 }
 
 function stringArray(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map((item) => String(item)).filter(Boolean);
-  return value ? [String(value)] : [];
+  if (Array.isArray(value)) return value.map((item) => normalizeLumareelBrand(String(item))).filter(Boolean);
+  return value ? [normalizeLumareelBrand(String(value))] : [];
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -107,13 +108,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { error } = await db.from('inbound_emails').upsert({
       provider_event_id: eventId,
       provider_email_id: emailId,
-      sender: String(message?.from || metadata?.from || ''),
+      sender: normalizeLumareelBrand(String(message?.from || metadata?.from || '')),
       recipients: stringArray(message?.to || metadata?.to),
       cc: stringArray(message?.cc || metadata?.cc),
       bcc: stringArray(message?.bcc || metadata?.bcc),
-      subject: String(message?.subject || metadata?.subject || ''),
-      text_body: typeof message?.text === 'string' ? message.text : null,
-      html_body: typeof message?.html === 'string' ? message.html : null,
+      subject: normalizeLumareelBrand(String(message?.subject || metadata?.subject || '')),
+      text_body: typeof message?.text === 'string' ? normalizeLumareelBrand(message.text) : null,
+      html_body: typeof message?.html === 'string' ? normalizeLumareelBrand(message.html) : null,
       message_id: message?.message_id || metadata?.message_id || null,
       attachments: Array.isArray(message?.attachments) ? message.attachments : (Array.isArray(metadata?.attachments) ? metadata.attachments : []),
       raw_metadata: metadata,

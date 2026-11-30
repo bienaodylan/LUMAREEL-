@@ -655,7 +655,7 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
       {/* TAB 4: BILLETTERIE & TARIFS (TICKETS) */}
       {currentTab === 'tickets' && (
         <div className="space-y-6">
-          {/* CARTE PROFESSIONNELLE LUMARÉEL : IMPRESSION BILLETS PHYSIQUES */}
+          {/* CARTE PROFESSIONNELLE LUMAREEL : IMPRESSION BILLETS PHYSIQUES */}
           <div className="p-6 rounded-3xl bg-[#0e0e0e] border border-white/30 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-5 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full blur-3xl pointer-events-none" />
             <div className="flex items-start gap-4 z-10">
@@ -664,7 +664,7 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
               </div>
               <div>
                 <div className="text-[10px] font-agrandir-bold tracking-widest text-white uppercase">
-                  Service Régie &amp; Guichet Officiel LUMARÉEL
+                  Service Régie &amp; Guichet Officiel LUMAREEL
                 </div>
                 <h3 className="font-agrandir-extrabold text-base text-white tracking-wide mt-0.5">
                   Demande d'impression des billets physiques

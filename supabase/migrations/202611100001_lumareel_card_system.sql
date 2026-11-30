@@ -1,5 +1,5 @@
 -- ============================================================================
--- LUMARÉEL CO. — LUMARÉEL CARD & MEMBERSHIP INFRASTRUCTURE
+-- LUMAREEL CO. — LUMAREEL CARD & MEMBERSHIP INFRASTRUCTURE
 -- Migration : 202611100001_lumareel_card_system.sql
 -- Modules :
 -- 1. membership_editions (Éditions de membership ex: Founders Edition 100 membres)
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS public.membership_orders (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 5. IDENTITÉ PERMANENTE DES CARTES LUMARÉEL CARD
+-- 5. IDENTITÉ PERMANENTE DES CARTES LUMAREEL CARD
 CREATE TABLE IF NOT EXISTS public.membership_cards (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,

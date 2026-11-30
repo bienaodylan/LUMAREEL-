@@ -166,7 +166,7 @@ function mapCardRowToFrontend(row: any) {
     cardholderName: row.cardholder_name,
     cardholderEmail: row.cardholder_email,
     cardholderPhone: row.cardholder_phone || '',
-    tier: 'LUMARÉEL Black Card',
+    tier: 'LUMAREEL Black Card',
     status: row.card_status || 'active',
     issuedAt: row.issued_at || row.created_at,
     expiresAt: row.expires_at,
@@ -183,7 +183,7 @@ function buildPreviewCard(payload: any) {
 
   const seq = Math.floor(15 + Math.random() * 80);
   const cardNumber = `LMR-BC-${String(seq).padStart(4, '0')}`;
-  const cardholderName = String(payload?.customerName || payload?.fullName || 'MEMBRE LUMARÉEL')
+  const cardholderName = String(payload?.customerName || payload?.fullName || 'MEMBRE LUMAREEL')
     .trim()
     .toUpperCase();
   const cardholderEmail = String(payload?.customerEmail || payload?.email || '')
@@ -201,7 +201,7 @@ function buildPreviewCard(payload: any) {
     cardholderName,
     cardholderEmail,
     cardholderPhone,
-    tier: 'LUMARÉEL Black Card',
+    tier: 'LUMAREEL Black Card',
     status: 'active',
     issuedAt: now.toISOString(),
     expiresAt: expires.toISOString(),
@@ -254,7 +254,7 @@ async function ensureSupabaseUserId(
 }
 
 /**
- * Émet ou retrouve de manière idempotente une LUMARÉEL Black Card dans Supabase Postgres.
+ * Émet ou retrouve de manière idempotente une LUMAREEL Black Card dans Supabase Postgres.
  */
 async function issueOrGetSupabaseBlackCard(
   db: SupabaseClient,
@@ -271,7 +271,7 @@ async function issueOrGetSupabaseBlackCard(
   }
 ) {
   const cleanEmail = params.email.trim().toLowerCase();
-  const cleanName = (params.name || 'MEMBRE LUMARÉEL').trim().toUpperCase();
+  const cleanName = (params.name || 'MEMBRE LUMAREEL').trim().toUpperCase();
 
   // 1. Idempotence : si une carte active existe déjà pour cet e-mail, la retourner
   const { data: existingCard } = await db
@@ -300,9 +300,9 @@ async function issueOrGetSupabaseBlackCard(
     const { data: createdEd } = await db
       .from('membership_editions')
       .insert({
-        name: 'LUMARÉEL Black Card',
+        name: 'LUMAREEL Black Card',
         edition_code: 'BLACK_2026',
-        description: 'LUMARÉEL Black Card valable 3 ans avec vos 8 avantages inclus.',
+        description: 'LUMAREEL Black Card valable 3 ans avec vos 8 avantages inclus.',
         quota: 100,
         allocated_count: 0,
         starts_at: new Date().toISOString(),
@@ -329,8 +329,8 @@ async function issueOrGetSupabaseBlackCard(
       .from('membership_plans')
       .insert({
         edition_id: edition.id,
-        name: 'LUMARÉEL Black Card 3 Ans',
-        description: 'Accès complet 3 ans : carte noire officielle LUMARÉEL et vos 8 avantages inclus.',
+        name: 'LUMAREEL Black Card 3 Ans',
+        description: 'Accès complet 3 ans : carte noire officielle LUMAREEL et vos 8 avantages inclus.',
         price: 50000,
         currency: 'XOF',
         duration_months: 36,
@@ -665,10 +665,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const activeEdition = {
       id: 'ed_founders_2026',
-      name: 'LUMARÉEL Black Card',
+      name: 'LUMAREEL Black Card',
       editionCode: 'BLACK_2026',
       description:
-        'LUMARÉEL Black Card valable 3 ans avec accès prioritaire, parking réservé, premiers rangs VIP, boisson offerte, préventes, Meet & Greet et réductions partenaires.',
+        'LUMAREEL Black Card valable 3 ans avec accès prioritaire, parking réservé, premiers rangs VIP, boisson offerte, préventes, Meet & Greet et réductions partenaires.',
       quota: 100,
       allocatedCount: 14,
       isActive: true,
@@ -678,8 +678,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       {
         id: 'plan_founders_annual',
         editionId: 'ed_founders_2026',
-        name: 'LUMARÉEL Black Card 3 Ans',
-        description: 'Accès complet 3 ans : carte noire officielle LUMARÉEL et vos 8 avantages inclus.',
+        name: 'LUMAREEL Black Card 3 Ans',
+        description: 'Accès complet 3 ans : carte noire officielle LUMAREEL et vos 8 avantages inclus.',
         price: 50000,
         currency: 'FCFA',
         durationMonths: 36,
@@ -751,9 +751,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const emailResult = await sendResendEmail({
       to,
-      subject: 'Test Resend réussi — LUMARÉEL CO.',
-      html: '<div style="background:#050505;color:#fff;padding:24px;font-family:sans-serif;"><h2 style="color:#d4af37;">LUMARÉEL CO.</h2><p>Votre intégration Resend est active et prête à envoyer les billets et confirmations LUMARÉEL Black Card.</p></div>',
-      text: 'LUMARÉEL CO. — Votre intégration Resend est active et prête pour la production.',
+      subject: 'Test Resend réussi — LUMAREEL CO.',
+      html: '<div style="background:#050505;color:#fff;padding:24px;font-family:sans-serif;"><h2 style="color:#d4af37;">LUMAREEL CO.</h2><p>Votre intégration Resend est active et prête à envoyer les billets et confirmations LUMAREEL Black Card.</p></div>',
+      text: 'LUMAREEL CO. — Votre intégration Resend est active et prête pour la production.',
       type: 'system_test',
       db,
     });
@@ -764,7 +764,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // ==========================================================================
-  // 5. Get User's Active LUMARÉEL Black Card (Supabase persistent, JWT-verified)
+  // 5. Get User's Active LUMAREEL Black Card (Supabase persistent, JWT-verified)
   // ==========================================================================
   if (route === 'my-card') {
     const auth = await getAuthenticatedUser(req);
@@ -886,7 +886,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ? [
             {
               id: `act_card_${card.id}`,
-              title: 'LUMARÉEL Black Card activée',
+              title: 'LUMAREEL Black Card activée',
               description: `Référence membre ${card.cardNumber} active pour 3 ans.`,
               timestamp: card.issuedAt,
             },
@@ -1260,7 +1260,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     try {
-      // A. Webhook pour LUMARÉEL Black Card
+      // A. Webhook pour LUMAREEL Black Card
       const isCardRef =
         reference.toUpperCase().startsWith('JEKO-CARD-') ||
         reference.toUpperCase().startsWith('PMT-CARD-');
@@ -1275,7 +1275,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (status === 'SUCCESS') {
           const meta = (orderRow?.metadata || {}) as Record<string, any>;
           const email = String(meta.customerEmail || payload?.customer?.email || '').trim().toLowerCase();
-          const name = String(meta.customerName || payload?.customer?.name || 'MEMBRE LUMARÉEL').trim();
+          const name = String(meta.customerName || payload?.customer?.name || 'MEMBRE LUMAREEL').trim();
 
           if (email) {
             const card = await issueOrGetSupabaseBlackCard(db, {
@@ -1480,7 +1480,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const card = meta.customerEmail
             ? await issueOrGetSupabaseBlackCard(db, {
                 email: meta.customerEmail,
-                name: meta.customerName || 'MEMBRE LUMARÉEL',
+                name: meta.customerName || 'MEMBRE LUMAREEL',
                 phone: meta.customerPhone,
                 userId: orderRow?.user_id,
                 orderReference: refParam,
@@ -1543,7 +1543,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const reference = String(body.reference || `JEKO-CARD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`);
 
       const cleanEmail = String(payload?.customerEmail || payload?.email || '').trim().toLowerCase();
-      const cleanName = String(payload?.customerName || payload?.fullName || 'MEMBRE LUMARÉEL').trim();
+      const cleanName = String(payload?.customerName || payload?.fullName || 'MEMBRE LUMAREEL').trim();
 
       // Persister dans Supabase si SUPABASE_SERVICE_ROLE_KEY est déjà connecté
       let card: any = null;
@@ -1637,7 +1637,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             contact_email: String(order.customerEmail).trim().toLowerCase(),
             customer_phone: order.customerPhone || null,
             event_id: order.eventId,
-            event_title: order.eventTitle || 'Concert LUMARÉEL',
+            event_title: order.eventTitle || 'Concert LUMAREEL',
             event_date: order.eventDate || '',
             event_venue: order.eventVenue || '',
             category_id: order.categoryId || 'standard',
@@ -1687,7 +1687,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             : verifiedEmail,
           customerName: order.customerName || 'Client',
           orderReference: order.reference,
-          eventTitle: order.eventTitle || 'Concert LUMARÉEL',
+          eventTitle: order.eventTitle || 'Concert LUMAREEL',
           eventDate: order.eventDate || '',
           eventVenue: order.eventVenue || '',
           categoryName: order.categoryName || 'Standard',
@@ -1799,7 +1799,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const result = await sendTicketTransferEmail({
         to: ticket.holder_email,
         recipientName: ticket.holder_name || auth.user.email,
-        senderName: 'LUMARÉEL CO.',
+        senderName: 'LUMAREEL CO.',
         eventTitle: ticket.event_title,
         eventDate: ticket.event_date,
         eventVenue: ticket.event_venue,
@@ -1873,7 +1873,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .maybeSingle();
         if (recipientLookupError) throw recipientLookupError;
         if (!recipientUser?.email) {
-          return res.status(404).json({ success: false, error: 'Aucun compte LUMARÉEL ne correspond à ce nom d’utilisateur.' });
+          return res.status(404).json({ success: false, error: 'Aucun compte LUMAREEL ne correspond à ce nom d’utilisateur.' });
         }
         if (String(recipientUser.email).trim().toLowerCase() === resolvedSenderEmail) {
           return res.status(400).json({ success: false, error: 'Tu ne peux pas transférer un billet vers ton propre compte.' });
