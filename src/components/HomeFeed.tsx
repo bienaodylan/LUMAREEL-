@@ -65,7 +65,6 @@ export const HomeFeed: React.FC = () => {
         event.subtitle,
         event.venue,
         event.city,
-        event.genre,
       ]
         .filter(Boolean)
         .join(' ')

@@ -1170,18 +1170,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      return res.status(200).json({
-        success: true,
-        transaction: {
-          id: `jeko_${crypto.randomBytes(6).toString('hex')}`,
-          reference,
-          status: 'INITIATED',
-          amount: Math.round(amount),
-          currency: 'XOF',
-          channel: safeChannel,
-          mode: 'awaiting_keys',
-          environment: envName,
-        },
+      return res.status(503).json({
+        success: false,
+        error: 'Mode réel actif : configurez JEKOPAY_API_KEY_ID, JEKOPAY_API_KEY_SECRET et JEKOPAY_STORE_ID côté serveur pour lancer un paiement réel.',
       });
     } catch (error: any) {
       return res.status(500).json({
@@ -1531,72 +1522,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method !== 'POST') {
       return res.status(405).json({ success: false, error: 'Méthode non autorisée.' });
     }
-    if (isLiveConfigured || process.env.NODE_ENV === 'production') {
-      return res.status(403).json({
-        success: false,
-        error: 'En production, la validation passe uniquement par la confirmation sécurisée du prestataire de paiement.',
-      });
-    }
-    try {
-      const { parsed: body } = parseJsonBody(req);
-      const payload = route === 'confirm-preview' ? body.previewPayload || body : body;
-      const reference = String(body.reference || `JEKO-CARD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`);
-
-      const cleanEmail = String(payload?.customerEmail || payload?.email || '').trim().toLowerCase();
-      const cleanName = String(payload?.customerName || payload?.fullName || 'MEMBRE LUMAREEL').trim();
-
-      // Persister dans Supabase si SUPABASE_SERVICE_ROLE_KEY est déjà connecté
-      let card: any = null;
-      if (db && EMAIL_REGEX.test(cleanEmail)) {
-        card = await issueOrGetSupabaseBlackCard(db, {
-          email: cleanEmail,
-          name: cleanName,
-          phone: payload?.customerPhone || payload?.phone,
-          userId: payload?.userId,
-          orderReference: reference,
-          amount: 50000,
-          channel: payload?.channel || payload?.paymentMethod || 'wave',
-          shippingAddress: payload?.shippingAddress,
-        });
-      }
-      if (!card) {
-        card = buildPreviewCard(payload);
-      }
-
-      // Envoyer l'e-mail de confirmation si RESEND_API_KEY est configurée
-      if (EMAIL_REGEX.test(card.cardholderEmail)) {
-        await sendBlackCardActivationEmail({
-          to: card.cardholderEmail,
-          cardholderName: card.cardholderName,
-          cardNumber: card.cardNumber,
-          expiresAt: card.expiresAt,
-          orderReference: reference,
-          db,
-        });
-      }
-
-      if (route === 'order') {
-        return res.status(200).json({ success: true, card });
-      }
-
-      return res.status(200).json({
-        success: true,
-        transaction: {
-          reference,
-          status: 'SUCCESS',
-          paidAt: new Date().toISOString(),
-        },
-        fulfillment: {
-          kind: 'membership_card',
-          card,
-        },
-      });
-    } catch (error: any) {
-      return res.status(500).json({
-        success: false,
-        error: error?.message || 'Impossible de confirmer la commande.',
-      });
-    }
+    return res.status(403).json({
+      success: false,
+      error: 'Mode réel strict actif : la validation passe uniquement par la confirmation sécurisée du prestataire de paiement JekoPay.',
+    });
   }
 
   // ==========================================================================
@@ -1618,13 +1547,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const verifiedEmail = (auth?.user?.email || String(order.customerEmail)).trim().toLowerCase();
-      // En mode live / production, seul le webhook JekoPay signé peut passer une commande à 'completed'
-      const safePaymentStatus =
-        isLiveConfigured || process.env.NODE_ENV === 'production'
-          ? 'pending'
-          : order.paymentStatus === 'completed'
-          ? 'completed'
-          : 'pending';
+      // En mode réel strict, seul le webhook ou la vérification JekoPay confirmée peut passer une commande à 'completed'
+      const safePaymentStatus = 'pending';
 
       if (db) {
         await db.from('orders').upsert(
@@ -1650,7 +1574,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             payment_provider: order.paymentProvider || 'jekopay',
             payment_ref: order.paymentRef || order.reference,
             created_at: order.createdAt || new Date().toISOString(),
-            paid_at: safePaymentStatus === 'completed' ? order.paidAt || new Date().toISOString() : null,
+            paid_at: null,
           },
           { onConflict: 'id' }
         );
@@ -1671,38 +1595,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             token: `LMR-TKT-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
             holder_name: t.holderName || order.customerName,
             holder_email: verifiedEmail,
-            // La commande est encore en attente : le billet n'est activé qu'après confirmation Jèko.
-            status: safePaymentStatus === 'completed' ? (t.status || 'valid') : 'cancelled',
+            // La commande est encore en attente : le billet n'est activé qu'après confirmation JekoPay réelle.
+            status: 'cancelled',
             issued_at: t.issuedAt || new Date().toISOString(),
           }));
           await db.from('tickets').upsert(ticketRows, { onConflict: 'id' });
         }
       }
 
-      let emailResult = { sent: false, provider: 'none' as const } as any;
-      if (safePaymentStatus === 'completed') {
-        emailResult = await sendTicketConfirmationEmail({
-          to: verifiedEmail.endsWith('@membres.lumareel.co')
-            ? String(order.customerEmail).trim().toLowerCase()
-            : verifiedEmail,
-          customerName: order.customerName || 'Client',
-          orderReference: order.reference,
-          eventTitle: order.eventTitle || 'Concert LUMAREEL',
-          eventDate: order.eventDate || '',
-          eventVenue: order.eventVenue || '',
-          categoryName: order.categoryName || 'Standard',
-          totalAmount: Number(order.totalAmount || 0),
-          currency: order.currency || 'FCFA',
-          tickets: Array.isArray(order.tickets)
-            ? order.tickets.map((t: any) => ({
-                serialNumber: t.serialNumber || t.id,
-                holderName: t.holderName || order.customerName,
-              }))
-            : [],
-          db,
-        });
-      }
-
+      const emailResult = { sent: false, provider: 'none' as const };
       return res.status(200).json({ success: true, orderId: order.id, email: emailResult });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error?.message || 'Erreur commande.' });
@@ -1719,6 +1620,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     if (!db) return res.status(200).json({ success: true, orders: [] });
     try {
+      const normalizedAuthEmail = auth.user.email.trim().toLowerCase();
       const { data: ordersData } = await db.from('orders').select('*')
         .eq('customer_id', auth.user.id || '').eq('payment_status', 'completed')
         .order('created_at', { ascending: false });
@@ -1727,10 +1629,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data: ticketsData } = orderIds.length
         ? await db.from('tickets').select('*').in('order_id', orderIds)
         : { data: [] as any[] };
-      // Les billets transférés restent liés à la commande d'origine. On les
-      // récupère aussi par titulaire pour qu'ils apparaissent chez le destinataire.
+      // Filtrer strictement les billets rattachés aux commandes d'origine par titulaire :
+      // un billet transféré et réémis au nom d'un autre destinataire ne doit plus jamais
+      // apparaître dans les billets actifs de l'expéditeur (seul son ancien billet 'cancelled' reste en historique transféré).
+      const ownedTicketsData = (ticketsData || []).filter((ticket: any) => {
+        const holderEmail = String(ticket.holder_email || '').trim().toLowerCase();
+        return !holderEmail || holderEmail === normalizedAuthEmail;
+      });
+      // Les billets transférés reçus sont récupérés par titulaire pour apparaître chez le destinataire.
       const { data: heldTicketsData } = await db.from('tickets').select('*')
-        .eq('holder_email', auth.user.email.trim().toLowerCase()).eq('status', 'valid');
+        .eq('holder_email', normalizedAuthEmail).in('status', ['valid', 'used']);
 
       const orders = safeOrders.map((row: any) => ({
         id: row.id, reference: row.reference, customerId: row.customer_id,
@@ -1742,7 +1650,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         currency: row.currency || 'FCFA', paymentStatus: row.payment_status,
         paymentProvider: row.payment_provider, paymentRef: row.payment_ref,
         createdAt: row.created_at, paidAt: row.paid_at,
-        tickets: (ticketsData || []).filter((ticket: any) => ticket.order_id === row.id).map((ticket: any) => ({
+        tickets: ownedTicketsData.filter((ticket: any) => ticket.order_id === row.id).map((ticket: any) => ({
           id: ticket.id, orderId: ticket.order_id, orderRef: ticket.order_ref,
           eventId: ticket.event_id, eventTitle: ticket.event_title, eventDate: ticket.event_date,
           eventTime: ticket.event_time, eventVenue: ticket.event_venue,
@@ -1751,9 +1659,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           holderEmail: ticket.holder_email, status: ticket.status, issuedAt: ticket.issued_at,
         })),
       }));
-      const ownedTicketIds = new Set((ticketsData || []).map((ticket: any) => ticket.id));
+      const ownedTicketIds = new Set(ownedTicketsData.map((ticket: any) => ticket.id));
       const incomingTransferOrders = (heldTicketsData || [])
-        .filter((ticket: any) => !ownedTicketIds.has(ticket.id) && !orderIds.includes(ticket.order_id))
+        .filter((ticket: any) => !ownedTicketIds.has(ticket.id))
         .map((ticket: any) => ({
           id: `transfer_${ticket.id}`, reference: ticket.order_ref || ticket.serial_number,
           customerId: auth.user.id, customerName: ticket.holder_name || auth.user.email,

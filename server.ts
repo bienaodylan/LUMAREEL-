@@ -15,12 +15,16 @@ import { lumareelTvService } from './src/server/tvService';
 import { ecosystemService } from './src/server/ecosystemService';
 import {
   getResendFromAddress,
+  isDeliverableEmailAddress,
   isResendConfigured,
+  normalizeLumareelBrand,
   sendBlackCardActivationEmail,
   sendPasswordResetEmail,
   sendResendEmail,
   sendTicketConfirmationEmail,
+  sendTicketDeliveryEmail,
   sendTicketTransferEmail,
+  sendTicketTransferSenderNoticeEmail,
 } from './api/_lib/emailService';
 import {
   checkSupabaseHealth,
@@ -649,7 +653,7 @@ async function startServer() {
   app.get('/api/events', (req: Request, res: Response) => {
     try {
       let events = db.getAllEvents();
-      const { q, genre, city, status, organizerType } = req.query;
+      const { q, city, status, organizerType } = req.query;
 
       if (q && typeof q === 'string') {
         const query = q.toLowerCase();
@@ -657,13 +661,8 @@ async function startServer() {
           e.title.toLowerCase().includes(query) ||
           e.artist.toLowerCase().includes(query) ||
           e.venue.toLowerCase().includes(query) ||
-          e.city.toLowerCase().includes(query) ||
-          e.genre.toLowerCase().includes(query)
+          e.city.toLowerCase().includes(query)
         );
-      }
-
-      if (genre && typeof genre === 'string' && genre !== 'all') {
-        events = events.filter(e => e.genre.toLowerCase() === genre.toLowerCase());
       }
 
       if (city && typeof city === 'string' && city !== 'all') {
@@ -1897,7 +1896,8 @@ async function startServer() {
     if (tx.kind === 'ticket_order') {
       const confirmed = db.confirmPaymentAndIssueTickets(tx.orderId, providerTxId || tx.reference);
       if (confirmed?.success && confirmed.order) {
-        void syncOrderAndTicketsToSupabase(confirmed.order, confirmed.tickets || confirmed.order.tickets || []);
+        const issuedTickets = confirmed.tickets || confirmed.order.tickets || [];
+        void syncOrderAndTicketsToSupabase(confirmed.order, issuedTickets);
         try {
           ecosystemService.onOrderCompleted({
             customerEmail: confirmed.order.customerEmail,
@@ -1910,20 +1910,54 @@ async function startServer() {
         } catch (loyaltyErr) {
           console.warn('[LOYALTY ORDER HOOK WARN]', loyaltyErr);
         }
-        void sendTicketConfirmationEmail({
-          to: confirmed.order.customerEmail,
-          customerName: confirmed.order.customerName,
-          orderReference: confirmed.order.reference,
-          eventTitle: confirmed.order.eventTitle,
-          eventDate: confirmed.order.eventDate,
-          eventVenue: confirmed.order.eventVenue,
-          categoryName: confirmed.order.categoryName,
-          totalAmount: Number(confirmed.order.totalAmount || 0),
-          currency: confirmed.order.currency || 'FCFA',
-          tickets: (confirmed.order.tickets || []).map((t: any) => ({
-            serialNumber: t.serialNumber,
-            holderName: t.holderName,
-          })),
+
+        const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+        const emailDb = sbUrl && sbServiceKey
+          ? createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+          : null;
+        const matchedEvent = db.getEvent(confirmed.order.eventId);
+
+        void (async () => {
+          await sendTicketConfirmationEmail({
+            to: confirmed.order!.customerEmail,
+            customerName: confirmed.order!.customerName,
+            orderReference: confirmed.order!.reference,
+            eventTitle: confirmed.order!.eventTitle,
+            eventDate: confirmed.order!.eventDate,
+            eventTime: matchedEvent?.time || issuedTickets[0]?.eventTime,
+            eventVenue: confirmed.order!.eventVenue,
+            eventDescription: matchedEvent?.description,
+            eventImage: matchedEvent?.officialPoster || matchedEvent?.bannerImage,
+            categoryName: confirmed.order!.categoryName,
+            totalAmount: Number(confirmed.order!.totalAmount || 0),
+            currency: confirmed.order!.currency || 'FCFA',
+            tickets: issuedTickets.map((t: any) => ({
+              serialNumber: t.serialNumber,
+              holderName: t.holderName,
+            })),
+            db: emailDb,
+          });
+
+          await sendTicketDeliveryEmail({
+            to: confirmed.order!.customerEmail,
+            customerName: confirmed.order!.customerName,
+            orderReference: confirmed.order!.reference,
+            eventTitle: confirmed.order!.eventTitle,
+            eventDate: confirmed.order!.eventDate,
+            eventTime: matchedEvent?.time || issuedTickets[0]?.eventTime,
+            eventVenue: confirmed.order!.eventVenue,
+            categoryName: confirmed.order!.categoryName,
+            artistName: matchedEvent?.artist,
+            categoryPrice: Number(confirmed.order!.unitPrice || 0),
+            tickets: issuedTickets.map((t: any) => ({
+              serialNumber: t.serialNumber,
+              holderName: t.holderName,
+              token: t.token,
+            })),
+            db: emailDb,
+          });
+        })().catch((emailErr) => {
+          console.error('[TICKET REAL EMAIL DELIVERY ERROR]', emailErr);
         });
       }
       return confirmed;
@@ -2193,39 +2227,12 @@ async function startServer() {
     }
   });
 
-  // Preview-only confirmation when JekoPay API keys have not been added yet (strictly disabled in production or once keys are configured)
-  app.post('/api/payments/jekopay/confirm-preview', async (req: Request, res: Response) => {
-    try {
-      if (jekopayService.isConfigured() || isProduction) {
-        return res.status(403).json({
-          success: false,
-          error: 'Mode live actif : la validation passe uniquement par JekoPay.',
-        });
-      }
-
-      const { reference } = req.body || {};
-      if (!reference) {
-        return res.status(400).json({ success: false, error: 'Référence de transaction requise.' });
-      }
-
-      const tx = await jekopayService.updateTransactionStatus(
-        String(reference),
-        'SUCCESS',
-        `jeko_preview_${Date.now()}`
-      );
-      if (!tx) {
-        return res.status(404).json({ success: false, error: 'Transaction introuvable.' });
-      }
-
-      const fulfillment = fulfillJekoPayTransaction(tx.reference, tx.providerTransactionId);
-      return res.json({
-        success: true,
-        transaction: tx,
-        fulfillment,
-      });
-    } catch (error: any) {
-      return res.status(500).json({ success: false, error: error.message });
-    }
+  // Mode réel strict : aucune validation simulée / prévisualisation autorisée
+  app.post('/api/payments/jekopay/confirm-preview', (_req: Request, res: Response) => {
+    return res.status(403).json({
+      success: false,
+      error: 'Mode réel strict actif : la validation des billets passe uniquement par le paiement réel JekoPay et son webhook signé.',
+    });
   });
 
   // Authentic JekoPay Webhook (/api/payments/jekopay/webhook) with timing-safe HMAC-SHA256 verification (Jeko-Signature) & idempotent fulfillment
@@ -2455,50 +2462,200 @@ async function startServer() {
     }
   });
 
-  // Real Server-Side Ticket Transfer (revokes old QR token, issues fresh ticket to recipient)
+  // Real Server-Side Ticket Transfer (revokes old QR token, issues fresh ticket to recipient, sends real Resend emails)
   app.post('/api/tickets/transfer', async (req: Request, res: Response) => {
     try {
-      const { ticketId, senderEmail, recipientName, recipientEmail, recipientPhone } = req.body || {};
-      if (!ticketId || !recipientName || !recipientEmail) {
+      const { ticketId, senderEmail, recipientName, recipientEmail, recipientIdentifier, recipientPhone } = req.body || {};
+      const cleanRecipientIdentifier = String(recipientIdentifier || recipientEmail || '').trim().toLowerCase().replace(/^@/, '');
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const usernameRegex = /^(?=.{3,20}$)[a-z0-9](?:[a-z0-9._]*[a-z0-9_])?$/;
+      const isRecipientEmail = emailRegex.test(cleanRecipientIdentifier);
+      const isRecipientUsername =
+        usernameRegex.test(cleanRecipientIdentifier) &&
+        !cleanRecipientIdentifier.includes('..') &&
+        !['admin', 'administrator', 'lumareel', 'support', 'help', 'security', 'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined'].includes(cleanRecipientIdentifier);
+
+      if (!ticketId || !recipientName || (!isRecipientEmail && !isRecipientUsername)) {
         return res.status(400).json({
           success: false,
-          error: 'Billet, nom et adresse e-mail du destinataire requis.',
+          error: 'Billet, nom et e-mail ou nom d’utilisateur valide du destinataire requis.',
         });
       }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(String(recipientEmail).trim())) {
+      const { url: sbUrl, anonKey: sbAnonKey, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      const sbAdmin = sbUrl && sbServiceKey
+        ? createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+        : null;
+
+      // Resolve authenticated email from Supabase Bearer token when present
+      let resolvedSenderEmail = String(senderEmail || '').trim().toLowerCase();
+      const bearer = String(req.headers.authorization || '');
+      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
+      if (token && sbUrl && (sbAnonKey || sbServiceKey)) {
+        try {
+          const client = createClient(sbUrl, sbAnonKey || sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data } = await client.auth.getUser(token);
+          if (data?.user?.email) {
+            resolvedSenderEmail = data.user.email.trim().toLowerCase();
+          }
+        } catch {
+          // fallback handled below
+        }
+      }
+
+      // Real mode Supabase atomic transfer
+      if (sbAdmin) {
+        if (!resolvedSenderEmail) {
+          return res.status(401).json({
+            success: false,
+            error: 'Session utilisateur authentifiée requise pour transférer un billet.',
+          });
+        }
+
+        const { data: ticket } = await sbAdmin
+          .from('tickets')
+          .select('*')
+          .eq('id', String(ticketId))
+          .maybeSingle();
+
+        if (ticket) {
+          if (String(ticket.holder_email || '').trim().toLowerCase() !== resolvedSenderEmail) {
+            return res.status(403).json({ success: false, error: 'Ce billet ne vous appartient pas.' });
+          }
+          if (ticket.status !== 'valid') {
+            return res.status(400).json({ success: false, error: 'Ce billet a déjà été utilisé ou transféré.' });
+          }
+
+          let cleanRecipientEmail = cleanRecipientIdentifier;
+          if (isRecipientUsername) {
+            const { data: recipientUser, error: recipientLookupError } = await sbAdmin
+              .from('users')
+              .select('id,email,username')
+              .eq('username', cleanRecipientIdentifier)
+              .maybeSingle();
+            if (recipientLookupError) throw recipientLookupError;
+            if (!recipientUser?.email) {
+              return res.status(404).json({ success: false, error: 'Aucun compte LUMAREEL ne correspond à ce nom d’utilisateur.' });
+            }
+            cleanRecipientEmail = String(recipientUser.email).trim().toLowerCase();
+          }
+
+          if (cleanRecipientEmail === resolvedSenderEmail) {
+            return res.status(400).json({ success: false, error: 'Vous ne pouvez pas transférer un billet vers votre propre compte.' });
+          }
+
+          if (!(await isDeliverableEmailAddress(cleanRecipientEmail))) {
+            return res.status(400).json({
+              success: false,
+              error: 'Adresse e-mail invalide ou domaine sans serveur de réception vérifiable.',
+            });
+          }
+
+          const cleanRecipientName = String(recipientName).trim();
+          const newTicketId = `tkt_${crypto.randomBytes(6).toString('hex')}`;
+          const newToken = `LMR-TKT-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
+          const newSerial = `${ticket.serial_number}-TRF-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+          const { data: transferResult, error: transferErr } = await sbAdmin.rpc('transfer_lumareel_ticket', {
+            p_ticket_id: String(ticket.id),
+            p_sender_email: resolvedSenderEmail,
+            p_recipient_name: cleanRecipientName,
+            p_recipient_email: cleanRecipientEmail,
+            p_new_ticket_id: newTicketId,
+            p_new_token: newToken,
+            p_new_serial: newSerial,
+          });
+
+          if (transferErr || !transferResult?.ticket) {
+            const conflict = /déjà|appartient|introuvable|état/i.test(String(transferErr?.message || ''));
+            return res.status(conflict ? 409 : 500).json({
+              success: false,
+              error: transferErr?.message || 'Impossible de finaliser le transfert du billet.',
+            });
+          }
+
+          const createdTicket = transferResult.ticket;
+          const revokedTicketId = transferResult.revokedTicketId || ticket.id;
+
+          // Synchroniser la révocation si le billet existait en cache local
+          const localTicket = db.getTicketByToken(String(revokedTicketId));
+          if (localTicket) {
+            localTicket.status = 'cancelled';
+          }
+
+          let recipientEmailResult: any = null;
+          try {
+            recipientEmailResult = await sendTicketTransferEmail({
+              to: cleanRecipientEmail,
+              recipientName: cleanRecipientName,
+              senderName: ticket.holder_name || resolvedSenderEmail,
+              eventTitle: ticket.event_title,
+              eventDate: ticket.event_date,
+              eventVenue: ticket.event_venue,
+              categoryName: ticket.category_name,
+              serialNumber: newSerial,
+              ticketToken: newToken,
+              db: sbAdmin,
+            });
+          } catch (emailErr: any) {
+            console.error('[ticket-transfer] recipient email failed:', emailErr?.message || emailErr);
+          }
+
+          if (resolvedSenderEmail && resolvedSenderEmail !== cleanRecipientEmail) {
+            try {
+              await sendTicketTransferSenderNoticeEmail({
+                to: resolvedSenderEmail,
+                senderName: ticket.holder_name || resolvedSenderEmail,
+                recipientName: cleanRecipientName,
+                recipientEmail: cleanRecipientEmail,
+                eventTitle: ticket.event_title,
+                serialNumber: ticket.serial_number,
+                db: sbAdmin,
+              });
+            } catch (emailErr: any) {
+              console.error('[ticket-transfer] sender notice failed:', emailErr?.message || emailErr);
+            }
+          }
+
+          return res.json({
+            success: true,
+            emailSent: Boolean(recipientEmailResult?.sent),
+            emailWarning: recipientEmailResult?.sent
+              ? undefined
+              : (recipientEmailResult?.reason || 'Le transfert est effectué, mais l’e-mail du destinataire n’a pas été envoyé.'),
+            transferToken: newToken,
+            revokedTicketId,
+            ticket: {
+              id: createdTicket.id,
+              serialNumber: createdTicket.serial_number,
+              token: createdTicket.token,
+              holderName: createdTicket.holder_name,
+              holderEmail: createdTicket.holder_email,
+              status: createdTicket.status,
+            },
+          });
+        }
+      }
+
+      if (!isRecipientEmail) {
         return res.status(400).json({
           success: false,
           error: 'Veuillez saisir une adresse e-mail valide pour le destinataire.',
         });
       }
 
-      // Resolve authenticated email from Supabase Bearer token when present
-      let resolvedSenderEmail = String(senderEmail || '').trim().toLowerCase();
-      const bearer = String(req.headers.authorization || '');
-      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
-      if (token) {
-        try {
-          const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-          const key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
-          if (url && key) {
-            const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-            const { data } = await client.auth.getUser(token);
-            if (data?.user?.email) {
-              resolvedSenderEmail = data.user.email.toLowerCase();
-            }
-          }
-        } catch {
-          // fallback to senderEmail checked against ticket owner in db.transferTicket
-        }
+      if (!(await isDeliverableEmailAddress(cleanRecipientIdentifier))) {
+        return res.status(400).json({
+          success: false,
+          error: 'Adresse e-mail invalide ou domaine sans serveur de réception vérifiable.',
+        });
       }
 
       const result = db.transferTicket({
         ticketId: String(ticketId),
         senderEmail: resolvedSenderEmail,
         recipientName: String(recipientName),
-        recipientEmail: String(recipientEmail),
+        recipientEmail: cleanRecipientIdentifier,
         recipientPhone: recipientPhone ? String(recipientPhone) : undefined,
       });
 
@@ -2506,9 +2663,10 @@ async function startServer() {
         return res.status(400).json(result);
       }
 
+      let recipientEmailResult: any = null;
       if (result.newTicket) {
-        void sendTicketTransferEmail({
-          to: String(recipientEmail),
+        recipientEmailResult = await sendTicketTransferEmail({
+          to: cleanRecipientIdentifier,
           recipientName: String(recipientName),
           senderName: resolvedSenderEmail || 'Un membre LUMAREEL',
           eventTitle: result.newTicket.eventTitle,
@@ -2517,11 +2675,25 @@ async function startServer() {
           categoryName: result.newTicket.categoryName,
           serialNumber: result.newTicket.serialNumber,
           ticketToken: result.newTicket.token,
+          db: sbAdmin,
         });
+        if (resolvedSenderEmail && resolvedSenderEmail !== cleanRecipientIdentifier) {
+          await sendTicketTransferSenderNoticeEmail({
+            to: resolvedSenderEmail,
+            senderName: resolvedSenderEmail,
+            recipientName: String(recipientName),
+            recipientEmail: cleanRecipientIdentifier,
+            eventTitle: result.newTicket.eventTitle,
+            serialNumber: result.newTicket.serialNumber,
+            db: sbAdmin,
+          });
+        }
       }
 
       return res.json({
         success: true,
+        emailSent: Boolean(recipientEmailResult?.sent),
+        emailWarning: recipientEmailResult?.sent ? undefined : recipientEmailResult?.reason,
         transferToken: result.transferToken,
         ticket: result.newTicket,
         revokedTicketId: result.revokedTicketId,
@@ -2531,14 +2703,344 @@ async function startServer() {
     }
   });
 
-  // Customer Space
-  app.get('/api/customer/orders', (req: Request, res: Response) => {
+  // Real resend of an active transferred ticket email via Resend
+  app.post('/api/tickets/resend-transfer', async (req: Request, res: Response) => {
     try {
-      const email = req.query.email as string;
-      if (!email) {
-        return res.status(400).json({ success: false, error: 'Email requis pour afficher vos billets.' });
+      const ticketId = String(req.body?.ticketId || '').trim();
+      if (!ticketId) {
+        return res.status(400).json({ success: false, error: 'Identifiant de billet requis.' });
       }
-      const orders = db.getOrdersForCustomer(email);
+      const { url: sbUrl, anonKey: sbAnonKey, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      if (!sbUrl || !sbServiceKey) {
+        return res.status(503).json({ success: false, error: 'Base Supabase serveur indisponible.' });
+      }
+      const bearer = String(req.headers.authorization || '');
+      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
+      let callerEmail = '';
+      if (token) {
+        const pub = createClient(sbUrl, sbAnonKey || sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data } = await pub.auth.getUser(token);
+        callerEmail = String(data?.user?.email || '').trim().toLowerCase();
+      }
+      if (!callerEmail) {
+        return res.status(401).json({ success: false, error: 'Authentification requise.' });
+      }
+      const sbAdmin = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: ticket, error } = await sbAdmin.from('tickets').select('*').eq('id', ticketId).maybeSingle();
+      if (error) throw error;
+      if (!ticket || ticket.status !== 'valid' || !String(ticket.serial_number || '').includes('-TRF-')) {
+        return res.status(409).json({ success: false, error: 'Seul un billet transféré actif peut recevoir un nouvel e-mail.' });
+      }
+      const { data: parentOrder } = await sbAdmin.from('orders').select('customer_email').eq('id', ticket.order_id).maybeSingle();
+      const isAllowed =
+        String(ticket.holder_email || '').trim().toLowerCase() === callerEmail ||
+        String(parentOrder?.customer_email || '').trim().toLowerCase() === callerEmail;
+      if (!isAllowed) {
+        return res.status(403).json({ success: false, error: 'Accès non autorisé à ce billet.' });
+      }
+      const result = await sendTicketTransferEmail({
+        to: ticket.holder_email,
+        recipientName: ticket.holder_name || ticket.holder_email,
+        senderName: 'LUMAREEL CO.',
+        eventTitle: ticket.event_title,
+        eventDate: ticket.event_date,
+        eventVenue: ticket.event_venue,
+        categoryName: ticket.category_name,
+        serialNumber: ticket.serial_number,
+        ticketToken: ticket.token,
+        db: sbAdmin,
+      });
+      return res.status(result.sent ? 200 : 502).json({
+        success: result.sent,
+        emailSent: result.sent,
+        error: result.sent ? undefined : (result.reason || 'Le renvoi du billet a échoué.'),
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message || 'Impossible de renvoyer le billet.' });
+    }
+  });
+
+  // Real Resend Inbound Email Webhook (/api/webhooks/resend)
+  app.post('/api/webhooks/resend', async (req: Request, res: Response) => {
+    try {
+      const secret = (process.env.RESEND_WEBHOOK_SECRET || '').trim();
+      const svixId = String(req.headers['svix-id'] || '');
+      const svixTimestamp = String(req.headers['svix-timestamp'] || '');
+      const svixSignatures = String(req.headers['svix-signature'] || '');
+      const rawBody = (req as any).rawBody || JSON.stringify(req.body || {});
+
+      if (!secret || !svixId || !svixTimestamp || !svixSignatures) {
+        return res.status(401).json({ success: false, error: 'Signature Resend invalide.' });
+      }
+      const tsNum = Number(svixTimestamp);
+      if (!Number.isFinite(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > 300) {
+        return res.status(401).json({ success: false, error: 'Horodatage Resend expiré.' });
+      }
+      const encodedSecret = secret.startsWith('whsec_') ? secret.slice(6) : secret;
+      const key = Buffer.from(encodedSecret, 'base64');
+      const expected = crypto.createHmac('sha256', key).update(`${svixId}.${svixTimestamp}.${rawBody}`, 'utf8').digest();
+      const verified = svixSignatures.split(' ').some((entry) => {
+        const [version, value] = entry.split(',', 2);
+        if (version !== 'v1' || !value) return false;
+        try {
+          const buf = Buffer.from(value, 'base64');
+          return buf.length === expected.length && crypto.timingSafeEqual(expected, buf);
+        } catch {
+          return false;
+        }
+      });
+      if (!verified) {
+        return res.status(401).json({ success: false, error: 'Signature Resend invalide.' });
+      }
+
+      const event = req.body || {};
+      if (event?.type !== 'email.received') {
+        return res.status(200).json({ received: true, ignored: true, type: event?.type || 'unknown' });
+      }
+
+      const emailId = String(event?.data?.email_id || '').trim();
+      const apiKey = (process.env.RESEND_API_KEY || '').trim();
+      const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      if (!emailId || !apiKey || !sbUrl || !sbServiceKey) {
+        return res.status(503).json({ success: false, error: 'Service de réception Resend/Supabase non configuré.' });
+      }
+
+      const response = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}`, {
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+      });
+      const responseText = await response.text();
+      let received: any = {};
+      try { received = responseText ? JSON.parse(responseText) : {}; } catch { received = {}; }
+      if (!response.ok) {
+        return res.status(502).json({ success: false, error: 'Impossible de récupérer le message reçu auprès de Resend.' });
+      }
+
+      const message = received?.data || received;
+      const metadata = event.data || {};
+      const toStrArray = (v: unknown) =>
+        (Array.isArray(v) ? v : v ? [v] : []).map((item) => normalizeLumareelBrand(String(item))).filter(Boolean);
+
+      const sbAdmin = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { error } = await sbAdmin.from('inbound_emails').upsert({
+        provider_event_id: svixId,
+        provider_email_id: emailId,
+        sender: normalizeLumareelBrand(String(message?.from || metadata?.from || '')),
+        recipients: toStrArray(message?.to || metadata?.to),
+        cc: toStrArray(message?.cc || metadata?.cc),
+        bcc: toStrArray(message?.bcc || metadata?.bcc),
+        subject: normalizeLumareelBrand(String(message?.subject || metadata?.subject || '')),
+        text_body: typeof message?.text === 'string' ? normalizeLumareelBrand(message.text) : null,
+        html_body: typeof message?.html === 'string' ? normalizeLumareelBrand(message.html) : null,
+        message_id: message?.message_id || metadata?.message_id || null,
+        attachments: Array.isArray(message?.attachments) ? message.attachments : (Array.isArray(metadata?.attachments) ? metadata.attachments : []),
+        raw_metadata: metadata,
+        received_at: message?.created_at || event?.created_at || new Date().toISOString(),
+      }, { onConflict: 'provider_event_id', ignoreDuplicates: true });
+
+      if (error) {
+        return res.status(500).json({ success: false, error: 'Enregistrement du message entrant impossible.' });
+      }
+      return res.status(200).json({ received: true, stored: true });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Erreur lors du traitement du message entrant.' });
+    }
+  });
+
+  // Real Admin Inbound Emails Reader (/api/admin/inbound-emails)
+  app.get('/api/admin/inbound-emails', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+    if (!sbUrl || !sbServiceKey) {
+      return res.status(503).json({ success: false, error: 'Connexion serveur à Supabase indisponible.' });
+    }
+    try {
+      const sbAdmin = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const requestedId = typeof req.query.id === 'string' ? req.query.id.trim() : '';
+      const sanitizeRow = (item: Record<string, any>) => ({
+        ...item,
+        ...(typeof item.sender === 'string' ? { sender: normalizeLumareelBrand(item.sender) } : {}),
+        ...(typeof item.subject === 'string' ? { subject: normalizeLumareelBrand(item.subject) } : {}),
+        ...(typeof item.text_body === 'string' ? { text_body: normalizeLumareelBrand(item.text_body) } : {}),
+        ...(typeof item.html_body === 'string' ? { html_body: normalizeLumareelBrand(item.html_body) } : {}),
+        ...(Array.isArray(item.recipients) ? { recipients: item.recipients.map((v: any) => normalizeLumareelBrand(String(v))) } : {}),
+      });
+
+      if (requestedId) {
+        const { data, error } = await sbAdmin
+          .from('inbound_emails')
+          .select('id,sender,recipients,cc,bcc,subject,text_body,html_body,attachments,message_id,received_at')
+          .eq('id', requestedId)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return res.status(404).json({ success: false, error: 'Message introuvable.' });
+        return res.json({ success: true, email: sanitizeRow(data) });
+      }
+
+      const { data, error } = await sbAdmin
+        .from('inbound_emails')
+        .select('id,sender,recipients,subject,received_at')
+        .order('received_at', { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return res.json({ success: true, emails: (data || []).map((row: any) => sanitizeRow(row)) });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Impossible de charger la boîte de réception.' });
+    }
+  });
+
+  // Customer Space (Real Supabase + strict transfer ownership filtering)
+  app.get('/api/customer/orders', async (req: Request, res: Response) => {
+    try {
+      const { url: sbUrl, anonKey: sbAnonKey, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      const bearer = String(req.headers.authorization || '');
+      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
+
+      let authUserId = '';
+      let authEmail = String(req.query.email || '').trim().toLowerCase();
+
+      if (token && sbUrl && (sbAnonKey || sbServiceKey)) {
+        try {
+          const client = createClient(sbUrl, sbAnonKey || sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data } = await client.auth.getUser(token);
+          if (data?.user?.email) {
+            authUserId = String(data.user.id || '');
+            authEmail = data.user.email.trim().toLowerCase();
+          }
+        } catch {
+          // fallback below
+        }
+      }
+
+      if (!authEmail) {
+        return res.status(401).json({ success: false, error: 'Authentification requise pour afficher vos billets.', orders: [] });
+      }
+
+      if (sbUrl && sbServiceKey && authUserId) {
+        const sbAdmin = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: ordersData } = await sbAdmin
+          .from('orders')
+          .select('*')
+          .eq('customer_id', authUserId)
+          .eq('payment_status', 'completed')
+          .order('created_at', { ascending: false });
+
+        const safeOrders = ordersData || [];
+        const orderIds = safeOrders.map((o: any) => o.id);
+        const { data: ticketsData } = orderIds.length
+          ? await sbAdmin.from('tickets').select('*').in('order_id', orderIds)
+          : { data: [] as any[] };
+
+        const ownedTicketsData = (ticketsData || []).filter((ticket: any) => {
+          const holderEmail = String(ticket.holder_email || '').trim().toLowerCase();
+          return !holderEmail || holderEmail === authEmail;
+        });
+
+        const { data: heldTicketsData } = await sbAdmin
+          .from('tickets')
+          .select('*')
+          .eq('holder_email', authEmail)
+          .in('status', ['valid', 'used']);
+
+        const orders = safeOrders.map((row: any) => ({
+          id: row.id,
+          reference: row.reference,
+          customerId: row.customer_id,
+          customerName: row.customer_name,
+          customerEmail: row.customer_email,
+          customerPhone: row.customer_phone,
+          eventId: row.event_id,
+          eventTitle: row.event_title,
+          eventDate: row.event_date,
+          eventVenue: row.event_venue,
+          categoryId: row.category_id,
+          categoryName: row.category_name,
+          quantity: row.quantity,
+          unitPrice: Number(row.unit_price),
+          totalAmount: Number(row.total_amount),
+          currency: row.currency || 'FCFA',
+          paymentStatus: row.payment_status,
+          paymentProvider: row.payment_provider,
+          paymentRef: row.payment_ref,
+          createdAt: row.created_at,
+          paidAt: row.paid_at,
+          tickets: ownedTicketsData
+            .filter((ticket: any) => ticket.order_id === row.id)
+            .map((ticket: any) => ({
+              id: ticket.id,
+              orderId: ticket.order_id,
+              orderRef: ticket.order_ref,
+              eventId: ticket.event_id,
+              eventTitle: ticket.event_title,
+              eventDate: ticket.event_date,
+              eventTime: ticket.event_time,
+              eventVenue: ticket.event_venue,
+              categoryId: ticket.category_id,
+              categoryName: ticket.category_name,
+              serialNumber: ticket.serial_number,
+              token: ticket.token,
+              holderName: ticket.holder_name,
+              holderEmail: ticket.holder_email,
+              status: ticket.status,
+              issuedAt: ticket.issued_at,
+            })),
+        }));
+
+        const ownedTicketIds = new Set(ownedTicketsData.map((ticket: any) => ticket.id));
+        const incomingTransferOrders = (heldTicketsData || [])
+          .filter((ticket: any) => !ownedTicketIds.has(ticket.id))
+          .map((ticket: any) => ({
+            id: `transfer_${ticket.id}`,
+            reference: ticket.order_ref || ticket.serial_number,
+            customerId: authUserId,
+            customerName: ticket.holder_name || authEmail,
+            customerEmail: authEmail,
+            customerPhone: '',
+            eventId: ticket.event_id,
+            eventTitle: ticket.event_title,
+            eventDate: ticket.event_date,
+            eventVenue: ticket.event_venue,
+            categoryId: ticket.category_id,
+            categoryName: ticket.category_name,
+            quantity: 1,
+            unitPrice: 0,
+            totalAmount: 0,
+            currency: 'FCFA',
+            paymentStatus: 'completed',
+            paymentProvider: 'transfer',
+            paymentRef: ticket.order_ref || ticket.serial_number,
+            createdAt: ticket.issued_at,
+            paidAt: ticket.issued_at,
+            tickets: [{
+              id: ticket.id,
+              orderId: ticket.order_id,
+              orderRef: ticket.order_ref,
+              eventId: ticket.event_id,
+              eventTitle: ticket.event_title,
+              eventDate: ticket.event_date,
+              eventTime: ticket.event_time,
+              eventVenue: ticket.event_venue,
+              categoryId: ticket.category_id,
+              categoryName: ticket.category_name,
+              serialNumber: ticket.serial_number,
+              token: ticket.token,
+              holderName: ticket.holder_name,
+              holderEmail: ticket.holder_email,
+              status: ticket.status,
+              issuedAt: ticket.issued_at,
+            }],
+          }));
+
+        return res.json({ success: true, orders: [...incomingTransferOrders, ...orders] });
+      }
+
+      const orders = db.getOrdersForCustomer(authEmail).map((ord) => ({
+        ...ord,
+        tickets: (ord.tickets || []).filter((t) => {
+          const holderEmail = String(t.holderEmail || '').trim().toLowerCase();
+          return !holderEmail || holderEmail === authEmail;
+        }),
+      }));
       res.json({ success: true, orders });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });

@@ -48,7 +48,7 @@ export interface ConcertEvent {
   organizerType: 'lumareel' | 'partner';
   organizerName: string;
   organizerId?: string;
-  genre: string; // 'Rap / Hip-Hop' | 'Électro & Expérimental' | 'Afrobeats / Live' | etc.
+  genre?: string;
   platformFeePercent?: number; // Configurable commission
   infoline?: string; // Contact phone for ticketing
   categories: TicketCategory[];

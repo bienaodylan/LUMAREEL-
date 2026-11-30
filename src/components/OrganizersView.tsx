@@ -50,7 +50,6 @@ export const OrganizersView: React.FC = () => {
     venue: '',
     city: 'Abidjan',
     country: 'Côte d’Ivoire',
-    genre: 'Rap Français / Trap',
     description: '',
     categoryName: 'ENTRÉE GÉNÉRALE',
     categoryPrice: 15000,
@@ -105,7 +104,7 @@ export const OrganizersView: React.FC = () => {
       venue: newEvent.venue,
       city: newEvent.city,
       country: newEvent.country,
-      genre: newEvent.genre,
+      genre: '',
       description: newEvent.description,
       organizerType: 'partner',
       organizerName: regForm.companyName || (isEn ? 'Dope Music Hub (Partner)' : 'Dope Music Hub (Partenaire)'),
@@ -422,7 +421,7 @@ export const OrganizersView: React.FC = () => {
                       required
                       value={newEvent.title}
                       onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
-                      placeholder={isEn ? 'e.g. DRILL & BASS NIGHT' : 'Ex: NUIT DRILL & BASS'}
+                      placeholder={isEn ? 'e.g. ABIDJAN LIVE NIGHT' : 'Ex: NUIT LIVE ABIDJAN'}
                       className="w-full bg-[#161616] border border-[#333] px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-white font-agrandir-regular"
                     />
                   </div>
@@ -468,23 +467,6 @@ export const OrganizersView: React.FC = () => {
                       placeholder="20:30"
                       className="w-full bg-[#161616] border border-[#333] px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-white font-agrandir-regular"
                     />
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] text-[#777] uppercase mb-1 font-agrandir-regular">
-                      {isEn ? 'MUSIC GENRE *' : 'GENRE MUSICAL *'}
-                    </label>
-                    <select
-                      value={newEvent.genre}
-                      onChange={(e) => setNewEvent({ ...newEvent, genre: e.target.value })}
-                      className="w-full bg-[#161616] border border-[#333] px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-white font-agrandir-regular uppercase"
-                    >
-                      <option value="Rap / Hip-Hop">Rap / Hip-Hop</option>
-                      <option value="Rap Français / Trap">{isEn ? 'French Rap / Trap' : 'Rap Français / Trap'}</option>
-                      <option value="Électro & Expérimental">{isEn ? 'Electronic & Experimental' : 'Électro & Expérimental'}</option>
-                      <option value="Électro-Afro / Club">{isEn ? 'Afro-Electronic / Club' : 'Électro-Afro / Club'}</option>
-                      <option value="Afro-Rap / Live Band">Afro-Rap / Live Band</option>
-                    </select>
                   </div>
                 </div>
 
@@ -604,7 +586,6 @@ export const OrganizersView: React.FC = () => {
 
                   <div className="md:col-span-3 text-xs font-agrandir-regular text-[#aaa]">
                     <div>{evt.date} · {evt.time}</div>
-                    <div className="text-[#666] text-[11px]">{evt.genre}</div>
                   </div>
 
                   <div className="md:col-span-2 text-xs font-agrandir-regular">

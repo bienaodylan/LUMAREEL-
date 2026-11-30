@@ -750,9 +750,9 @@ const SEED_SUGGESTIONS: CommunitySuggestion[] = [
   {
     id: 'sug_4',
     type: 'general_event',
-    title: 'Festival Afro-Électro & Scénographie Lumière',
+    title: 'Festival & Scénographie Lumière',
     cityOrVenue: 'Dakar · Grand Théâtre',
-    description: 'Deux nuits dédiées aux DJs et producteurs afro-house avec installations visuelles monumentales.',
+    description: 'Deux nuits dédiées aux performances scéniques avec installations visuelles monumentales.',
     authorName: 'Cheikh N.',
     votes: 74,
     votedByKeys: [],

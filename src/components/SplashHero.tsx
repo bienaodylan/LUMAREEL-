@@ -191,7 +191,7 @@ export const SplashHero: React.FC = () => {
                   COLLECTIFS ASSOCIÉS
                 </span>
                 <p className="text-white font-agrandir-semibold">Dope Music Hub &amp; Nyokobop</p>
-                <p className="text-[#777] text-[11px]">Co-productions urbaines &amp; électro</p>
+                <p className="text-[#777] text-[11px]">Co-productions &amp; expériences live</p>
               </div>
 
               <div className="p-3 bg-[#111] border border-[#222]">

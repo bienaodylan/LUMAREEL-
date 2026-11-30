@@ -165,7 +165,7 @@ function mapDbRowToEvent(row: any): ConcertEvent {
     organizerType: row.organizer_type || row.organizerType || 'lumareel',
     organizerName: row.organizer_name || row.organizerName || 'LUMAREEL CO.',
     organizerId: row.organizer_id || row.organizerId,
-    genre: row.genre || 'Concert Live',
+    genre: '',
     platformFeePercent: row.platform_fee_percent ? Number(row.platform_fee_percent) : 0,
     infoline: row.infoline || '+225 01 53 508 210',
     categories: Array.isArray(row.categories) ? row.categories : [],
@@ -196,7 +196,7 @@ function mapEventToDbRow(event: ConcertEvent): any {
     organizer_type: event.organizerType,
     organizer_name: event.organizerName,
     organizer_id: event.organizerId || null,
-    genre: event.genre,
+    genre: '',
     platform_fee_percent: event.platformFeePercent || 0,
     infoline: event.infoline || '+225 01 53 508 210',
     categories: (event.categories || []).map(({ ticketImageFile, ...category }: any) => category),
@@ -1219,31 +1219,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           .order('created_at', { ascending: false });
 
         if (!ordersErr && ordersData) {
-          if (ordersData.length === 0) {
-            setCustomerOrders([]);
-            cacheTimestamps.current.orders = Date.now();
-            return;
-          }
-
-          // Récupère uniquement les billets des commandes payées appartenant à ce compte.
+          const normalizedUserEmail = String(currentUser.email || '').trim().toLowerCase();
           const orderIds = ordersData.map((o) => o.id);
-          const { data: ticketsData } = await supabase
-            .from('tickets')
-            .select('*')
-            .in('order_id', orderIds);
+          const { data: ticketsData } = orderIds.length > 0
+            ? await supabase
+                .from('tickets')
+                .select('*')
+                .in('order_id', orderIds)
+            : { data: [] as any[] };
 
-          // Les billets transférés gardent leur commande d'origine pour préserver
-          // l'historique du premier acheteur. On récupère donc aussi les billets
-          // actifs dont l'utilisateur connecté est désormais le titulaire.
-          const { data: heldTicketsData } = await supabase
-            .from('tickets')
-            .select('*')
-            .eq('holder_email', String(currentUser.email || '').trim().toLowerCase())
-            .eq('status', 'valid');
+          // Toujours récupérer les billets reçus par transfert même si le compte n'a aucune commande directe.
+          const { data: heldTicketsData } = normalizedUserEmail
+            ? await supabase
+                .from('tickets')
+                .select('*')
+                .eq('holder_email', normalizedUserEmail)
+                .in('status', ['valid', 'used'])
+            : { data: [] as any[] };
 
-          const ownedTicketIds = new Set((ticketsData || []).map((ticket) => ticket.id));
+          // Pour chaque commande achetée par l'utilisateur, ne jamais inclure un billet réémis
+          // au nom d'un autre titulaire (destinataire d'un transfert) : seuls ses propres billets
+          // actifs/utilisés et ses anciens billets révoqués (status = 'cancelled') restent attachés.
+          const ownedTickets = (ticketsData || []).filter((t) => {
+            const holderEmail = String(t.holder_email || '').trim().toLowerCase();
+            if (!normalizedUserEmail || !holderEmail) return true;
+            return holderEmail === normalizedUserEmail;
+          });
+
+          const ownedTicketIds = new Set(ownedTickets.map((ticket) => ticket.id));
           const incomingTransferOrders: Order[] = (heldTicketsData || [])
-            .filter((ticket) => !ownedTicketIds.has(ticket.id) && !orderIds.includes(ticket.order_id))
+            .filter((ticket) => !ownedTicketIds.has(ticket.id))
             .map((ticket) => ({
               id: `transfer_${ticket.id}`,
               reference: ticket.order_ref || ticket.serial_number,
@@ -1289,7 +1294,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }));
 
           const formattedOrders: Order[] = ordersData.map((row) => {
-            const rawTickets = (ticketsData || []).filter((t) => t.order_id === row.id);
+            const rawTickets = ownedTickets.filter((t) => t.order_id === row.id);
             const mappedTickets: Ticket[] = rawTickets.map((t) => ({
               id: t.id,
               orderId: t.order_id,
@@ -1329,7 +1334,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               totalAmount: Number(row.total_amount),
               currency: row.currency || 'FCFA',
               paymentStatus: row.payment_status || 'completed',
-              paymentProvider: row.payment_provider || 'geniuspay',
+              paymentProvider: row.payment_provider || 'jekopay',
               paymentRef: row.payment_ref,
               createdAt: row.created_at,
               paidAt: row.paid_at,
@@ -1350,7 +1355,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setIsLoadingOrders(false);
     }
-  }, [currentUser?.id]);
+  }, [currentUser?.id, currentUser?.email]);
 
   const fetchCustomerOrdersFromBackend = async () => {
     try {

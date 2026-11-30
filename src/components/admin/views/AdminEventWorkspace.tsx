@@ -501,19 +501,6 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-[10px] font-agrandir-semibold uppercase tracking-wider text-[#888] mb-1.5">
-                Genre Musical
-              </label>
-              <input
-                type="text"
-                value={formData.genre}
-                onChange={(e) => handleChange('genre', e.target.value)}
-                placeholder="Rap / Hip-Hop, Afrobeats..."
-                className="w-full bg-[#141414] border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-white font-agrandir-regular"
-              />
-            </div>
-
             <div className="md:col-span-2">
               <label className="block text-[10px] font-agrandir-semibold uppercase tracking-wider text-[#888] mb-1.5">
                 Description &amp; Note Scénique

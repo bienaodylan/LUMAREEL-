@@ -22,7 +22,7 @@ export const INITIAL_EVENTS: ConcertEvent[] = [
     isFeatured: true,
     organizerType: 'lumareel',
     organizerName: 'LUMAREEL CO.',
-    genre: 'Rap / Drill Ivoire',
+    genre: '',
     platformFeePercent: 0,
     infoline: '+225 07 03 847 316 / +225 05 05 227 122',
     categories: [
@@ -71,7 +71,7 @@ export const INITIAL_EVENTS: ConcertEvent[] = [
     city: 'Abidjan',
     country: 'Côte d’Ivoire',
     address: 'Route de l’Aéroport International Félix Houphouët-Boigny, Port-Bouët',
-    description: 'Le prodige de la mélo débarque à Abidjan pour une date historique. Le spectacle M’POINT M s’installe au Parc des Expositions pour une communion explosive devant plus de 10 000 spectateurs.',
+    description: 'Tiakola débarque à Abidjan pour une date historique. Le spectacle M’POINT M s’installe au Parc des Expositions pour une communion explosive devant plus de 10 000 spectateurs.',
     artistPortrait: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_15.46.36__2__2459f9b9.jpeg',
     officialPoster: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31_ef0db41e.jpeg',
     bannerImage: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31_ef0db41e.jpeg',
@@ -79,7 +79,7 @@ export const INITIAL_EVENTS: ConcertEvent[] = [
     isFeatured: true,
     organizerType: 'lumareel',
     organizerName: 'LUMAREEL CO.',
-    genre: 'Mélodie / Rap Français',
+    genre: '',
     platformFeePercent: 0,
     infoline: '+225 07 78 78 41 78',
     categories: [
@@ -136,7 +136,7 @@ export const INITIAL_EVENTS: ConcertEvent[] = [
     isFeatured: true,
     organizerType: 'lumareel',
     organizerName: 'LUMAREEL CO.',
-    genre: 'Afro-Trap / Nouvelle Vague',
+    genre: '',
     platformFeePercent: 0,
     infoline: '+225 01 53 508 210',
     categories: [
@@ -193,7 +193,7 @@ export const INITIAL_EVENTS: ConcertEvent[] = [
     isFeatured: true,
     organizerType: 'lumareel',
     organizerName: 'LUMAREEL CO.',
-    genre: 'Afro-Rap / Live Band',
+    genre: '',
     platformFeePercent: 0,
     infoline: '+225 07 87 37 83 26',
     categories: [

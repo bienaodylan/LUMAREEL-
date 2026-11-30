@@ -250,7 +250,7 @@ const AdminDashboardContent: React.FC = () => {
         isFeatured: true,
         organizerType: 'lumareel',
         organizerName: 'LUMAREEL CO.',
-        genre: 'Concert Live',
+        genre: '',
         platformFeePercent: 0,
         infoline: '+225 01 53 508 210',
         categories: defaultCategories,

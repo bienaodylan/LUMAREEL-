@@ -604,7 +604,7 @@ export const INITIAL_MEDIA_HUB_ITEMS: MediaHubItem[] = [
     visualContextRole: 'concert',
     submittedByName: 'Équipe LUMAREEL',
     submittedByRole: 'super_admin',
-    notes: ['Rap live et 18 musiciens sur la même scène.'],
+    notes: ['Performance live et 18 musiciens sur la même scène.'],
     createdAt: '2026-11-05T19:30:00Z',
   },
   {
