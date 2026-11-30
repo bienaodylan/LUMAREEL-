@@ -90,7 +90,7 @@ export const ClubExplorer: React.FC<Props> = ({ isEn, points, creditFcfa, active
             transition={{ delay: 0.2, duration: 0.6 }}
             className="text-[11px] tracking-[0.32em] uppercase text-white mb-3"
           >
-            {isEn ? 'LUMARÉEL Club' : 'Club LUMARÉEL'}
+            {isEn ? 'LUMAREEL Club' : 'Club LUMAREEL'}
           </motion.p>
           <h1 className="font-agrandir-extrabold text-4xl sm:text-6xl leading-[0.98] tracking-tight overflow-hidden">
             {(isEn ? ['Explore', 'the Club.'] : ['Explorez', 'le Club.']).map((line, i) => (
