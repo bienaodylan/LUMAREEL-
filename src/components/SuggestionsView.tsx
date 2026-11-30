@@ -13,8 +13,11 @@ type Suggestion = {
   id: string;
   suggestion_type: SuggestionType;
   title: string;
+  description?: string | null;
   status: string;
+  admin_response?: string | null;
   created_at: string;
+  updated_at?: string | null;
 };
 
 const STATUS_LABELS: Record<string, { fr: string; en: string }> = {
@@ -97,10 +100,10 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
       }
       const { data, error: queryError } = await supabase
         .from('club_suggestions')
-        .select('id,suggestion_type,title,status,created_at')
+        .select('id,suggestion_type,title,description,status,admin_response,created_at,updated_at')
         .eq('user_id', auth.user.id)
         .order('created_at', { ascending: false });
-      if (!queryError) setItems(data || []);
+      if (!queryError) setItems((data as Suggestion[]) || []);
     } catch {
       setItems([]);
     }
@@ -457,20 +460,31 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
               {(items.length > 0 ? items : PREVIEW_SUGGESTIONS).map((item) => {
                 const statusLabel =
                   STATUS_LABELS[item.status]?.[isEn ? 'en' : 'fr'] || item.status;
+                const reply = typeof item.admin_response === 'string' ? item.admin_response.trim() : '';
                 return (
                   <li
                     key={item.id}
-                    className="py-3.5 flex items-baseline justify-between gap-4"
+                    className="py-4 space-y-2.5"
                   >
-                    <div className="min-w-0">
-                      <p className="text-[15px] text-[#111111] dark:text-white truncate">{item.title}</p>
-                      <p className="text-[12px] text-[#86868B] dark:text-white/45 mt-0.5">
-                        {formatDate(item.created_at, isEn)}
-                      </p>
+                    <div className="flex items-baseline justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="text-[15px] text-[#111111] dark:text-white truncate">{item.title}</p>
+                        <p className="text-[12px] text-[#86868B] dark:text-white/45 mt-0.5">
+                          {formatDate(item.created_at, isEn)}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-[13px] text-[#6E6E73] dark:text-white/55">
+                        {statusLabel}
+                      </span>
                     </div>
-                    <span className="shrink-0 text-[13px] text-[#6E6E73] dark:text-white/55">
-                      {statusLabel}
-                    </span>
+                    {reply && (
+                      <div className="border border-black/[0.08] dark:border-white/[0.1] bg-black/[0.02] dark:bg-white/[0.03] px-4 py-3 text-[13px] leading-relaxed">
+                        <p className="text-[11px] font-medium text-[#6E6E73] dark:text-[#D4AF37] mb-1">
+                          {isEn ? 'Reply from LUMAREEL CO.' : 'Réponse de LUMAREEL CO.'}
+                        </p>
+                        <p className="text-[#1D1D1F] dark:text-neutral-200 whitespace-pre-wrap">{reply}</p>
+                      </div>
+                    )}
                   </li>
                 );
               })}
