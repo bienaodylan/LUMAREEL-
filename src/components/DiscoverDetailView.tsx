@@ -163,8 +163,8 @@ export const DiscoverDetailView: React.FC = () => {
     if (matchedExp.mode === 'black_card' && !activeBlackCard) {
       showToast(
         isEn
-          ? 'Active LUMARÉEL Black Card required for this experience.'
-          : 'Une LUMARÉEL Black Card active est requise pour cette expérience.',
+          ? 'Active LUMAREEL Black Card required for this experience.'
+          : 'Une LUMAREEL Black Card active est requise pour cette expérience.',
         'info'
       );
       setCurrentPage('member_card');
@@ -424,8 +424,8 @@ export const DiscoverDetailView: React.FC = () => {
                 >
                   {matchedExp.mode === 'black_card' && !activeBlackCard
                     ? isEn
-                      ? 'Discover LUMARÉEL Black Card'
-                      : 'Découvrir la LUMARÉEL Black Card'
+                      ? 'Discover LUMAREEL Black Card'
+                      : 'Découvrir la LUMAREEL Black Card'
                     : matchedExp.mode === 'points' && matchedExp.pointsCost
                     ? `${getExperienceActionLabel(matchedExp.actionType, isEn)} · ${matchedExp.pointsCost} pts`
                     : getExperienceActionLabel(matchedExp.actionType, isEn)}
