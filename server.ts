@@ -1423,7 +1423,12 @@ async function startServer() {
     try {
       const email = (session.user.email || '').toLowerCase();
       const stored = db.getUserByEmail(email);
-      const effectiveUser = stored
+      const memberProfile = ecosystemService.ensureMemberProfile({
+        email,
+        userId: session.user.id,
+        name: stored?.name || (session.user as any).name,
+      });
+      const baseUser = stored
         ? db.sanitizeUser(stored)
         : {
             id: session.user.id,
@@ -1434,6 +1439,23 @@ async function startServer() {
             emailVerified: true,
             createdAt: new Date().toISOString(),
           };
+      const effectiveDisplayName =
+        memberProfile.displayName || memberProfile.name || baseUser.name || email.split('@')[0];
+      const effectiveUser = {
+        ...baseUser,
+        name: effectiveDisplayName,
+        displayName: effectiveDisplayName,
+        firstName: memberProfile.firstName || '',
+        lastName: memberProfile.lastName || '',
+        bio: memberProfile.bio || '',
+        phone: memberProfile.phone || '',
+        city: memberProfile.city || '',
+        birthDate: memberProfile.birthDate || null,
+        avatarUrl:
+          memberProfile.avatarUrl ??
+          ('avatarUrl' in baseUser ? baseUser.avatarUrl : null) ??
+          null,
+      };
       const adminApiKey = issueAdminSessionApiKey({
         id: effectiveUser.id,
         email: effectiveUser.email,
@@ -4674,8 +4696,15 @@ async function startServer() {
   // ============================================================================
   const resolveVerifiedMember = async (req: Request): Promise<{ id?: string; email: string; name?: string } | null> => {
     const bearer = String(req.headers.authorization || '');
-    const token = bearer.startsWith('Bearer ') ? bearer.slice(7).trim() : '';
+    const bearerToken = bearer.startsWith('Bearer ') ? bearer.slice(7).trim() : '';
+    const cookieToken = !bearerToken ? parseCookies(req)[SESSION_COOKIE_NAME] || '' : '';
+    const token = bearerToken || cookieToken;
+    const usedCookie = !bearerToken && Boolean(cookieToken);
     if (!token) return null;
+
+    if (usedCookie && req.method !== 'GET' && req.method !== 'HEAD' && !verifyCsrfForCookieMutation(req)) {
+      return null;
+    }
 
     // 1. Signed LUMAREEL local session token
     const localPayload = verifyLocalAuthToken(token);
@@ -4702,6 +4731,7 @@ async function startServer() {
             id: data.user.id,
             email: data.user.email.toLowerCase(),
             name:
+              (data.user.user_metadata?.display_name as string) ||
               (data.user.user_metadata?.full_name as string) ||
               (data.user.user_metadata?.name as string) ||
               data.user.email.split('@')[0],
@@ -4713,6 +4743,172 @@ async function startServer() {
     }
 
     return null;
+  };
+
+  // Helpers pour synchroniser le profil membre avec Supabase (public.users + auth.users metadata)
+  const getAdminSupabaseForMember = () => {
+    const { url, serviceKey } = getSupabaseServerConfig();
+    if (!url || !serviceKey) return null;
+    return createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  };
+
+  const resolveSupabaseUserId = async (
+    adminClient: any,
+    member: { id?: string; email: string }
+  ): Promise<string | null> => {
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (member.id && uuidRe.test(member.id)) return member.id;
+    try {
+      const { data } = await adminClient
+        .from('users')
+        .select('id')
+        .eq('email', member.email.toLowerCase())
+        .maybeSingle();
+      if (data?.id && uuidRe.test(String(data.id))) return String(data.id);
+    } catch {
+      // ignore
+    }
+    return null;
+  };
+
+  const syncProfileFromSupabase = async (member: { id?: string; email: string; name?: string }) => {
+    const baseProfile = ecosystemService.ensureMemberProfile({
+      email: member.email,
+      userId: member.id,
+      name: member.name,
+    });
+    const adminClient = getAdminSupabaseForMember();
+    if (!adminClient) return baseProfile;
+
+    try {
+      const { data: row } = await adminClient
+        .from('users')
+        .select('*')
+        .eq('email', member.email.toLowerCase())
+        .maybeSingle();
+
+      let meta: Record<string, any> = {};
+      const supaId = (row?.id as string | undefined) || (await resolveSupabaseUserId(adminClient, member));
+      if (supaId) {
+        try {
+          const { data: authRes } = await adminClient.auth.admin.getUserById(supaId);
+          meta = (authRes?.user?.user_metadata as Record<string, any>) || {};
+        } catch {
+          // ignore
+        }
+      }
+
+      const hydratedDisplayName =
+        String(row?.display_name || meta.display_name || row?.name || meta.name || baseProfile.displayName || baseProfile.name || '').trim() ||
+        member.email.split('@')[0];
+
+      return ecosystemService.updateMemberProfile(member.email, {
+        userId: supaId || member.id,
+        displayName: hydratedDisplayName,
+        name: hydratedDisplayName,
+        firstName: typeof row?.first_name === 'string' ? row.first_name : typeof meta.first_name === 'string' ? meta.first_name : baseProfile.firstName,
+        lastName: typeof row?.last_name === 'string' ? row.last_name : typeof meta.last_name === 'string' ? meta.last_name : baseProfile.lastName,
+        bio: typeof row?.bio === 'string' ? row.bio : typeof meta.bio === 'string' ? meta.bio : baseProfile.bio,
+        phone: typeof row?.phone === 'string' ? row.phone : typeof meta.phone === 'string' ? meta.phone : baseProfile.phone,
+        city: typeof row?.city === 'string' ? row.city : typeof meta.city === 'string' ? meta.city : baseProfile.city,
+        birthDate: row?.birth_date !== undefined ? row.birth_date : meta.birth_date !== undefined ? meta.birth_date : baseProfile.birthDate,
+        avatarUrl: row?.avatar_url !== undefined ? row.avatar_url : meta.avatar_url !== undefined ? meta.avatar_url : baseProfile.avatarUrl,
+        avatarPath: row?.avatar_path !== undefined ? row.avatar_path : meta.avatar_path !== undefined ? meta.avatar_path : baseProfile.avatarPath,
+        notificationPreferences:
+          (row?.notification_preferences && typeof row.notification_preferences === 'object'
+            ? row.notification_preferences
+            : meta.notification_preferences && typeof meta.notification_preferences === 'object'
+              ? meta.notification_preferences
+              : undefined),
+        privacyPreferences:
+          (row?.privacy_preferences && typeof row.privacy_preferences === 'object'
+            ? row.privacy_preferences
+            : meta.privacy_preferences && typeof meta.privacy_preferences === 'object'
+              ? meta.privacy_preferences
+              : undefined),
+        deletionRequestedAt:
+          row?.deletion_requested_at !== undefined
+            ? row.deletion_requested_at
+            : meta.deletion_requested_at !== undefined
+              ? meta.deletion_requested_at
+              : baseProfile.deletionRequestedAt,
+      });
+    } catch (err) {
+      console.warn('[member/profile] Supabase read fallback:', (err as Error)?.message);
+      return baseProfile;
+    }
+  };
+
+  const persistProfileToSupabase = async (
+    member: { id?: string; email: string },
+    profile: ReturnType<typeof ecosystemService.ensureMemberProfile>
+  ) => {
+    const adminClient = getAdminSupabaseForMember();
+    if (!adminClient) return;
+    const email = member.email.toLowerCase();
+    const supaId = await resolveSupabaseUserId(adminClient, member);
+    const nowIso = new Date().toISOString();
+
+    const fullUpdate: Record<string, any> = {
+      name: profile.displayName || profile.name,
+      display_name: profile.displayName || profile.name,
+      first_name: profile.firstName || null,
+      last_name: profile.lastName || null,
+      bio: profile.bio || null,
+      phone: profile.phone || null,
+      birth_date: profile.birthDate || null,
+      city: profile.city || null,
+      avatar_url: profile.avatarUrl || null,
+      avatar_path: profile.avatarPath || null,
+      notification_preferences: profile.notificationPreferences,
+      privacy_preferences: profile.privacyPreferences,
+      deletion_requested_at: profile.deletionRequestedAt || null,
+      updated_at: nowIso,
+    };
+
+    try {
+      const target = supaId
+        ? adminClient.from('users').update(fullUpdate).eq('id', supaId)
+        : adminClient.from('users').update(fullUpdate).eq('email', email);
+      const { error } = await target;
+      if (error) {
+        // Fallback sûr si les nouvelles colonnes SQL n'ont pas encore été appliquées
+        const baseUpdate = { name: profile.displayName || profile.name, updated_at: nowIso };
+        const retry = supaId
+          ? adminClient.from('users').update(baseUpdate).eq('id', supaId)
+          : adminClient.from('users').update(baseUpdate).eq('email', email);
+        await retry;
+      }
+    } catch (err) {
+      console.warn('[member/profile] public.users update warning:', (err as Error)?.message);
+    }
+
+    if (supaId) {
+      try {
+        const { data: existingAuth } = await adminClient.auth.admin.getUserById(supaId);
+        const existingMeta = (existingAuth?.user?.user_metadata as Record<string, any>) || {};
+        await adminClient.auth.admin.updateUserById(supaId, {
+          user_metadata: {
+            ...existingMeta,
+            name: profile.displayName || profile.name,
+            display_name: profile.displayName || profile.name,
+            first_name: profile.firstName || '',
+            last_name: profile.lastName || '',
+            bio: profile.bio || '',
+            phone: profile.phone || '',
+            birth_date: profile.birthDate || null,
+            city: profile.city || '',
+            avatar_url: profile.avatarUrl || null,
+            avatar_path: profile.avatarPath || null,
+            notification_preferences: profile.notificationPreferences,
+            privacy_preferences: profile.privacyPreferences,
+            deletion_requested_at: profile.deletionRequestedAt || null,
+          },
+        });
+      } catch (err) {
+        console.warn('[member/profile] auth metadata update warning:', (err as Error)?.message);
+      }
+    }
   };
 
   // --- PUBLIC CMS ---
@@ -4982,11 +5178,7 @@ async function startServer() {
       return res.status(401).json({ success: false, error: 'Authentification requise.' });
     }
     try {
-      const profile = ecosystemService.ensureMemberProfile({
-        email: member.email,
-        userId: member.id,
-        name: member.name,
-      });
+      const profile = await syncProfileFromSupabase(member);
       const loyalty = ecosystemService.computeBalance(member.email);
       const card = membershipService.getCardByEmail(member.email);
       const notifications = ecosystemService.getNotifications(member.email);
@@ -5011,15 +5203,606 @@ async function startServer() {
       return res.status(401).json({ success: false, error: 'Authentification requise.' });
     }
     try {
+      const rawDisplayName =
+        typeof req.body?.displayName === 'string'
+          ? req.body.displayName.trim()
+          : typeof req.body?.name === 'string'
+            ? req.body.name.trim()
+            : undefined;
+
+      if (rawDisplayName !== undefined) {
+        if (rawDisplayName.length < 2 || rawDisplayName.length > 60) {
+          return res.status(400).json({
+            success: false,
+            error: 'Le nom affiché doit contenir entre 2 et 60 caractères.',
+          });
+        }
+        if (/[<>]/.test(rawDisplayName)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Le nom affiché contient des caractères non autorisés.',
+          });
+        }
+      }
+
+      const rawBirthDate = req.body?.birthDate;
+      if (rawBirthDate !== undefined && rawBirthDate !== null && String(rawBirthDate).trim() !== '') {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(rawBirthDate).trim())) {
+          return res.status(400).json({
+            success: false,
+            error: 'Format de date de naissance invalide (AAAA-MM-JJ).',
+          });
+        }
+      }
+
+      const rawBio = typeof req.body?.bio === 'string' ? req.body.bio.trim() : undefined;
+      if (rawBio !== undefined && rawBio.length > 200) {
+        return res.status(400).json({
+          success: false,
+          error: 'La biographie ne doit pas dépasser 200 caractères.',
+        });
+      }
+
       const profile = ecosystemService.updateMemberProfile(member.email, {
         userId: member.id,
-        name: req.body?.name,
-        phone: req.body?.phone,
-        city: req.body?.city,
+        displayName: rawDisplayName,
+        name: rawDisplayName,
+        firstName: typeof req.body?.firstName === 'string' ? req.body.firstName : undefined,
+        lastName: typeof req.body?.lastName === 'string' ? req.body.lastName : undefined,
+        bio: rawBio,
+        phone: typeof req.body?.phone === 'string' ? req.body.phone : undefined,
+        birthDate: rawBirthDate !== undefined ? (rawBirthDate ? String(rawBirthDate).trim() : null) : undefined,
+        city: typeof req.body?.city === 'string' ? req.body.city : undefined,
       });
+
+      await persistProfileToSupabase(member, profile);
+      db.updateUserDisplayProfile(member.email, {
+        name: profile.displayName || profile.name,
+        displayName: profile.displayName || profile.name,
+        avatarUrl: profile.avatarUrl ?? null,
+      });
+
       return res.json({ success: true, profile });
     } catch (error: any) {
-      return res.status(400).json({ success: false, error: error.message });
+      return res.status(400).json({ success: false, error: error.message || 'Impossible de mettre à jour votre profil.' });
+    }
+  });
+
+  // Upload sécurisé de la photo de profil vers Supabase Storage (avatars/{user_id}/...)
+  app.post('/api/member/avatar', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const dataUrl = String(req.body?.imageDataUrl || '').trim();
+      const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) {
+        return res.status(400).json({
+          success: false,
+          error: 'Format d’image non pris en charge. Utilisez JPG, PNG ou WebP.',
+        });
+      }
+      const mimeType = match[1];
+      const buffer = Buffer.from(match[2], 'base64');
+      const MAX_AVATAR_BYTES = 3 * 1024 * 1024;
+      if (buffer.length === 0 || buffer.length > MAX_AVATAR_BYTES) {
+        return res.status(400).json({
+          success: false,
+          error: 'La photo dépasse la taille maximale autorisée (3 Mo).',
+        });
+      }
+
+      // Validation stricte des signatures magiques d'image
+      const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      const isPng =
+        buffer.length >= 8 &&
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47;
+      const isWebp =
+        buffer.length >= 12 &&
+        buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+
+      if (
+        (mimeType === 'image/jpeg' && !isJpeg) ||
+        (mimeType === 'image/png' && !isPng) ||
+        (mimeType === 'image/webp' && !isWebp)
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: 'Le contenu du fichier ne correspond pas à une image valide.',
+        });
+      }
+
+      const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+      const existingProfile = await syncProfileFromSupabase(member);
+      const adminClient = getAdminSupabaseForMember();
+      if (!adminClient) {
+        return res.status(503).json({
+          success: false,
+          error: 'Le stockage cloud Supabase n’est pas configuré sur le serveur.',
+        });
+      }
+
+      const supaId = (await resolveSupabaseUserId(adminClient, member)) || member.id;
+      if (!supaId) {
+        return res.status(400).json({
+          success: false,
+          error: 'Identifiant utilisateur introuvable pour le stockage de la photo.',
+        });
+      }
+
+      const safeFolderId = String(supaId).replace(/[^a-zA-Z0-9_-]/g, '');
+      const objectPath = `${safeFolderId}/profile-${Date.now()}.${ext}`;
+
+      // S'assure que le bucket avatars existe
+      try {
+        const { data: buckets } = await adminClient.storage.listBuckets();
+        if (!Array.isArray(buckets) || !buckets.some((b) => b.id === 'avatars')) {
+          await adminClient.storage.createBucket('avatars', {
+            public: true,
+            fileSizeLimit: 5 * 1024 * 1024,
+            allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+          });
+        }
+      } catch {
+        // Bucket déjà existant ou géré par migration
+      }
+
+      const { error: uploadError } = await adminClient.storage.from('avatars').upload(objectPath, buffer, {
+        contentType: mimeType,
+        cacheControl: '3600',
+        upsert: true,
+      });
+
+      if (uploadError) {
+        return res.status(502).json({
+          success: false,
+          error: uploadError.message || 'Échec de l’envoi de la photo vers le stockage.',
+        });
+      }
+
+      // Supprime l'ancienne photo de profil de l'utilisateur si présente
+      if (existingProfile.avatarPath && existingProfile.avatarPath.startsWith(`${safeFolderId}/`)) {
+        try {
+          await adminClient.storage.from('avatars').remove([existingProfile.avatarPath]);
+        } catch {
+          // Nettoyage best-effort
+        }
+      }
+
+      const { data: publicUrlData } = adminClient.storage.from('avatars').getPublicUrl(objectPath);
+      const publicAvatarUrl = publicUrlData?.publicUrl || null;
+
+      const updatedProfile = ecosystemService.updateMemberProfile(member.email, {
+        userId: supaId,
+        avatarUrl: publicAvatarUrl,
+        avatarPath: objectPath,
+      });
+
+      await persistProfileToSupabase({ id: supaId, email: member.email }, updatedProfile);
+      db.updateUserDisplayProfile(member.email, { avatarUrl: publicAvatarUrl });
+
+      return res.json({
+        success: true,
+        avatarUrl: publicAvatarUrl,
+        profile: updatedProfile,
+      });
+    } catch (error: any) {
+      return res.status(500).json({
+        success: false,
+        error: error?.message || 'Erreur lors de la mise à jour de la photo de profil.',
+      });
+    }
+  });
+
+  app.delete('/api/member/avatar', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const existingProfile = await syncProfileFromSupabase(member);
+      const adminClient = getAdminSupabaseForMember();
+      const supaId = adminClient ? (await resolveSupabaseUserId(adminClient, member)) || member.id : member.id;
+      const safeFolderId = String(supaId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+
+      if (adminClient && existingProfile.avatarPath && safeFolderId && existingProfile.avatarPath.startsWith(`${safeFolderId}/`)) {
+        try {
+          await adminClient.storage.from('avatars').remove([existingProfile.avatarPath]);
+        } catch {
+          // Nettoyage best-effort
+        }
+      }
+
+      const updatedProfile = ecosystemService.updateMemberProfile(member.email, {
+        userId: supaId,
+        avatarUrl: null,
+        avatarPath: null,
+      });
+
+      await persistProfileToSupabase({ id: supaId, email: member.email }, updatedProfile);
+      db.updateUserDisplayProfile(member.email, { avatarUrl: null });
+
+      return res.json({ success: true, profile: updatedProfile });
+    } catch (error: any) {
+      return res.status(500).json({
+        success: false,
+        error: error?.message || 'Impossible de supprimer votre photo de profil.',
+      });
+    }
+  });
+
+  app.patch('/api/member/preferences', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const notifBody = req.body?.notificationPreferences;
+      const privBody = req.body?.privacyPreferences;
+
+      const sanitizedNotifications =
+        notifBody && typeof notifBody === 'object'
+          ? {
+              ordersAndTickets: true as const,
+              ...(typeof notifBody.newEvents === 'boolean' ? { newEvents: notifBody.newEvents } : {}),
+              ...(typeof notifBody.favoriteArtistsAndEvents === 'boolean'
+                ? { favoriteArtistsAndEvents: notifBody.favoriteArtistsAndEvents }
+                : {}),
+              ...(typeof notifBody.flashSales === 'boolean' ? { flashSales: notifBody.flashSales } : {}),
+              ...(typeof notifBody.promotionsAndOffers === 'boolean'
+                ? { promotionsAndOffers: notifBody.promotionsAndOffers }
+                : {}),
+              ...(typeof notifBody.lumareelNews === 'boolean' ? { lumareelNews: notifBody.lumareelNews } : {}),
+              ...(typeof notifBody.clubAndBenefits === 'boolean' ? { clubAndBenefits: notifBody.clubAndBenefits } : {}),
+            }
+          : undefined;
+
+      const sanitizedPrivacy =
+        privBody && typeof privBody === 'object'
+          ? {
+              ...(typeof privBody.showDisplayNameInClub === 'boolean'
+                ? { showDisplayNameInClub: privBody.showDisplayNameInClub }
+                : {}),
+              ...(typeof privBody.personalizedRecommendations === 'boolean'
+                ? { personalizedRecommendations: privBody.personalizedRecommendations }
+                : {}),
+              ...(typeof privBody.allowOrganizerEventUpdates === 'boolean'
+                ? { allowOrganizerEventUpdates: privBody.allowOrganizerEventUpdates }
+                : {}),
+            }
+          : undefined;
+
+      const profile = ecosystemService.updateMemberProfile(member.email, {
+        userId: member.id,
+        notificationPreferences: sanitizedNotifications,
+        privacyPreferences: sanitizedPrivacy,
+      });
+
+      await persistProfileToSupabase(member, profile);
+
+      return res.json({
+        success: true,
+        profile,
+        notificationPreferences: profile.notificationPreferences,
+        privacyPreferences: profile.privacyPreferences,
+      });
+    } catch (error: any) {
+      return res.status(400).json({
+        success: false,
+        error: error?.message || 'Impossible d’enregistrer vos préférences.',
+      });
+    }
+  });
+
+  app.post('/api/member/security/password', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const currentPassword = String(req.body?.currentPassword || '');
+      const newPassword = String(req.body?.newPassword || '');
+      if (!currentPassword || !newPassword) {
+        return res.status(400).json({
+          success: false,
+          error: 'Veuillez renseigner votre mot de passe actuel et votre nouveau mot de passe.',
+        });
+      }
+      if (
+        newPassword.length < 8 ||
+        !/[a-z]/.test(newPassword) ||
+        !/[A-Z]/.test(newPassword) ||
+        !/[0-9]/.test(newPassword) ||
+        !/[^A-Za-z0-9\s]/.test(newPassword)
+      ) {
+        return res.status(400).json({
+          success: false,
+          error:
+            'Le nouveau mot de passe doit contenir au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un caractère spécial.',
+        });
+      }
+
+      const { url, anonKey, serviceKey } = getSupabaseServerConfig();
+      if (url && anonKey && serviceKey) {
+        const verifyClient = createClient(url, anonKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const { error: signInErr } = await verifyClient.auth.signInWithPassword({
+          email: member.email,
+          password: currentPassword,
+        });
+        if (signInErr) {
+          return res.status(400).json({
+            success: false,
+            error: 'Le mot de passe actuel est incorrect.',
+          });
+        }
+        const adminClient = createClient(url, serviceKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const supaId = await resolveSupabaseUserId(adminClient, member);
+        if (!supaId) {
+          return res.status(404).json({
+            success: false,
+            error: 'Compte d’authentification introuvable.',
+          });
+        }
+        const { error: updateErr } = await adminClient.auth.admin.updateUserById(supaId, {
+          password: newPassword,
+        });
+        if (updateErr) {
+          return res.status(400).json({
+            success: false,
+            error: updateErr.message || 'Impossible de modifier votre mot de passe.',
+          });
+        }
+      } else {
+        const verified = db.authenticateUser(member.email, currentPassword);
+        if (!verified) {
+          return res.status(400).json({
+            success: false,
+            error: 'Le mot de passe actuel est incorrect.',
+          });
+        }
+      }
+
+      return res.json({
+        success: true,
+        message: 'Votre mot de passe a été modifié avec succès.',
+      });
+    } catch (error: any) {
+      return res.status(500).json({
+        success: false,
+        error: error?.message || 'Impossible de mettre à jour votre mot de passe.',
+      });
+    }
+  });
+
+  app.get('/api/member/support-requests', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const localRequests = ecosystemService.listSupportRequests(member.email);
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          const { data, error } = await adminClient
+            .from('member_support_requests')
+            .select('*')
+            .eq('user_email', member.email.toLowerCase())
+            .order('created_at', { ascending: false })
+            .limit(50);
+          if (!error && Array.isArray(data) && data.length > 0) {
+            const mapped = data.map((row: any) => ({
+              id: String(row.id),
+              userId: row.user_id ? String(row.user_id) : undefined,
+              userEmail: String(row.user_email),
+              userName: String(row.user_name || member.name || 'Membre LUMAREEL'),
+              category: row.category,
+              subject: String(row.subject),
+              orderReference: row.order_reference ? String(row.order_reference) : undefined,
+              message: String(row.message),
+              status: row.status || 'received',
+              createdAt: String(row.created_at),
+              updatedAt: String(row.updated_at || row.created_at),
+            }));
+            return res.json({ success: true, requests: mapped });
+          }
+        } catch {
+          // Table non migrée : bascule sur le stockage local persisté
+        }
+      }
+      return res.json({ success: true, requests: localRequests });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.post('/api/member/support-requests', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const allowedCategories = new Set([
+        'ticket_issue',
+        'payment_issue',
+        'order',
+        'account',
+        'lumareel_card',
+        'gift_points',
+        'other',
+      ]);
+      const category = String(req.body?.category || '').trim();
+      const subject = String(req.body?.subject || '').trim();
+      const message = String(req.body?.message || '').trim();
+      const orderReference = req.body?.orderReference ? String(req.body.orderReference).trim().slice(0, 60) : undefined;
+
+      if (!allowedCategories.has(category)) {
+        return res.status(400).json({ success: false, error: 'Catégorie de demande invalide.' });
+      }
+      if (subject.length < 3 || subject.length > 140) {
+        return res.status(400).json({ success: false, error: 'L’objet doit contenir entre 3 et 140 caractères.' });
+      }
+      if (message.length < 10 || message.length > 3000) {
+        return res.status(400).json({ success: false, error: 'Votre message doit contenir au moins 10 caractères.' });
+      }
+
+      const profile = ecosystemService.ensureMemberProfile({ email: member.email, userId: member.id });
+      const userName = profile.displayName || profile.name || member.name || member.email.split('@')[0];
+
+      let createdId: string | undefined;
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          const supaId = await resolveSupabaseUserId(adminClient, member);
+          const { data: inserted, error: insertErr } = await adminClient
+            .from('member_support_requests')
+            .insert({
+              user_id: supaId,
+              user_email: member.email.toLowerCase(),
+              user_name: userName,
+              category,
+              subject,
+              order_reference: orderReference || null,
+              message,
+              status: 'received',
+            })
+            .select('id')
+            .single();
+          if (!insertErr && inserted?.id) {
+            createdId = String(inserted.id);
+          }
+        } catch {
+          // Table non migrée : enregistrement garanti ci-dessous + envoi e-mail
+        }
+      }
+
+      const record = ecosystemService.createSupportRequest({
+        id: createdId,
+        userId: member.id,
+        userEmail: member.email,
+        userName,
+        category: category as any,
+        subject,
+        orderReference,
+        message,
+      });
+
+      // Envoi réel de la demande à l'équipe support via Resend si configuré
+      if (isResendConfigured()) {
+        const escapeHtml = (value: string) =>
+          value
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        const supportInbox = process.env.SUPPORT_EMAIL || 'support@lumareel.co';
+        void sendResendEmail({
+          to: supportInbox,
+          subject: `[Support LUMAREEL · ${category}] ${subject}`,
+          html: `
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #111; max-width: 600px; margin: 0 auto; padding: 24px;">
+              <p style="font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #666;">LUMAREEL CO. · SUPPORT MEMBRE</p>
+              <h2 style="margin: 8px 0 16px;">${escapeHtml(subject)}</h2>
+              <p style="font-size: 13px; color: #444;">
+                <strong>Membre :</strong> ${escapeHtml(userName)} (${escapeHtml(member.email)})<br/>
+                <strong>Catégorie :</strong> ${escapeHtml(category)}<br/>
+                ${orderReference ? `<strong>Référence commande :</strong> ${escapeHtml(orderReference)}<br/>` : ''}
+                <strong>Référence demande :</strong> ${escapeHtml(record.id)}
+              </p>
+              <div style="margin-top: 16px; padding: 16px; background: #f6f6f6; border-radius: 6px; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">${escapeHtml(message)}</div>
+            </div>
+          `,
+          text: `Support LUMAREEL CO.\nMembre: ${userName} (${member.email})\nCatégorie: ${category}\n${orderReference ? `Commande: ${orderReference}\n` : ''}Demande: ${record.id}\n\n${message}`,
+          type: 'support_request',
+          orderRef: orderReference || record.id,
+        }).catch((err) => {
+          console.warn('[support-request] Resend dispatch warning:', err?.message);
+        });
+      }
+
+      return res.json({
+        success: true,
+        request: record,
+        message: 'Votre demande a bien été transmise à l’équipe support LUMAREEL CO.',
+      });
+    } catch (error: any) {
+      return res.status(500).json({
+        success: false,
+        error: error?.message || 'Impossible de transmettre votre demande pour le moment.',
+      });
+    }
+  });
+
+  app.post('/api/member/deletion-request', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const confirmation = String(req.body?.confirmation || '').trim().toUpperCase();
+      const reason = String(req.body?.reason || '').trim().slice(0, 500);
+      if (confirmation !== 'SUPPRIMER' && confirmation !== 'DELETE') {
+        return res.status(400).json({
+          success: false,
+          error: 'Veuillez saisir SUPPRIMER pour confirmer votre demande.',
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const profile = ecosystemService.updateMemberProfile(member.email, {
+        userId: member.id,
+        deletionRequestedAt: nowIso,
+      });
+      await persistProfileToSupabase(member, profile);
+
+      ecosystemService.createSupportRequest({
+        userId: member.id,
+        userEmail: member.email,
+        userName: profile.displayName || profile.name || member.email.split('@')[0],
+        category: 'account',
+        subject: 'Demande de suppression de compte LUMAREEL',
+        message:
+          reason ||
+          'L’utilisateur a confirmé sa demande de suppression de compte depuis les paramètres. Les données liées aux commandes et obligations légales sont conservées conformément à la réglementation.',
+      });
+
+      if (isResendConfigured()) {
+        const escapeHtml = (value: string) =>
+          value
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        const supportInbox = process.env.SUPPORT_EMAIL || 'support@lumareel.co';
+        void sendResendEmail({
+          to: supportInbox,
+          subject: `[Suppression de compte] ${member.email}`,
+          text: `Demande de suppression de compte enregistrée le ${nowIso}\nEmail: ${member.email}\nNom affiché: ${profile.displayName || profile.name}\nMotif: ${reason || 'Non précisé'}\nNote: Conserver les justificatifs comptables et commandes conformément aux obligations légales.`,
+          html: `<p>Demande de suppression de compte enregistrée le ${escapeHtml(nowIso)} pour <strong>${escapeHtml(member.email)}</strong>.</p><p>Motif : ${escapeHtml(reason || 'Non précisé')}</p>`,
+          type: 'account_deletion_request',
+        }).catch(() => {});
+      }
+
+      return res.json({
+        success: true,
+        deletionRequestedAt: nowIso,
+        message:
+          'Votre demande de suppression de compte a été enregistrée. Les données liées aux commandes sont conservées conformément aux obligations légales.',
+      });
+    } catch (error: any) {
+      return res.status(500).json({
+        success: false,
+        error: error?.message || 'Impossible d’enregistrer votre demande de suppression.',
+      });
     }
   });
 

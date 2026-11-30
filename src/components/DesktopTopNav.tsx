@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp, PageView } from '../context/AppContext';
-import { User, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { UserAvatar } from './account/UserAvatar';
 
 /**
  * Navigation desktop horizontale en haut de page LUMAREEL :
@@ -190,11 +191,16 @@ export const DesktopTopNav: React.FC = () => {
             <button
               type="button"
               onClick={() => setCurrentPage('profile')}
-              className="min-h-[36px] px-3.5 rounded-full border border-white/[0.12] bg-[#0E0E0E] hover:border-white/30 inline-flex items-center gap-2 text-xs text-white transition-colors cursor-pointer whitespace-nowrap lum-press"
+              className="min-h-[36px] pl-1.5 pr-3.5 rounded-full border border-white/[0.12] bg-[#0E0E0E] hover:border-white/30 inline-flex items-center gap-2 text-xs text-white transition-colors cursor-pointer whitespace-nowrap lum-press"
             >
-              <User className="w-3.5 h-3.5 text-[#D4AF6A]" strokeWidth={1.6} />
-              <span className="max-w-[110px] truncate font-agrandir-semibold">
-                {currentUser.name.split(' ')[0]}
+              <UserAvatar
+                src={currentUser.avatarUrl}
+                name={currentUser.displayName || currentUser.name}
+                email={currentUser.email}
+                size="xs"
+              />
+              <span className="max-w-[120px] truncate font-agrandir-semibold">
+                {(currentUser.displayName || currentUser.name).split(' ')[0]}
               </span>
             </button>
           ) : (

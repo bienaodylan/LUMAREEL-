@@ -192,13 +192,78 @@ export interface LoyaltyRedemption {
   createdAt: string;
 }
 
+export interface MemberNotificationPreferences {
+  ordersAndTickets: true; // Toujours actif pour les informations essentielles de commande/billet
+  newEvents: boolean;
+  favoriteArtistsAndEvents: boolean;
+  flashSales: boolean;
+  promotionsAndOffers: boolean;
+  lumareelNews: boolean;
+  clubAndBenefits: boolean;
+}
+
+export interface MemberPrivacyPreferences {
+  showDisplayNameInClub: boolean;
+  personalizedRecommendations: boolean;
+  allowOrganizerEventUpdates: boolean;
+}
+
+export type SupportRequestCategory =
+  | 'ticket_issue'
+  | 'payment_issue'
+  | 'order'
+  | 'account'
+  | 'lumareel_card'
+  | 'gift_points'
+  | 'other';
+
+export interface MemberSupportRequest {
+  id: string;
+  userId?: string;
+  userEmail: string;
+  userName: string;
+  category: SupportRequestCategory;
+  subject: string;
+  orderReference?: string;
+  message: string;
+  status: 'received' | 'in_progress' | 'resolved' | 'closed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const DEFAULT_MEMBER_NOTIFICATION_PREFERENCES: MemberNotificationPreferences = {
+  ordersAndTickets: true,
+  newEvents: true,
+  favoriteArtistsAndEvents: true,
+  flashSales: true,
+  promotionsAndOffers: false,
+  lumareelNews: true,
+  clubAndBenefits: true,
+};
+
+export const DEFAULT_MEMBER_PRIVACY_PREFERENCES: MemberPrivacyPreferences = {
+  showDisplayNameInClub: true,
+  personalizedRecommendations: true,
+  allowOrganizerEventUpdates: true,
+};
+
 export interface MemberProfileRecord {
   userKey: string;
   userId?: string;
   email: string;
   name: string;
+  displayName?: string;
+  firstName?: string;
+  lastName?: string;
+  bio?: string;
   phone: string;
+  birthDate?: string | null;
   city: string;
+  avatarUrl?: string | null;
+  avatarPath?: string | null;
+  notificationPreferences?: MemberNotificationPreferences;
+  privacyPreferences?: MemberPrivacyPreferences;
+  deletionRequestedAt?: string | null;
   referralCode: string;
   createdAt: string;
   updatedAt: string;
@@ -241,6 +306,7 @@ interface EcosystemStore {
   loyaltyRedemptions: LoyaltyRedemption[];
   memberProfiles: MemberProfileRecord[];
   notifications: MemberNotification[];
+  supportRequests: MemberSupportRequest[];
   auditLogs: AdminAuditLog[];
 }
 
@@ -790,6 +856,7 @@ function createDefaultStore(): EcosystemStore {
     loyaltyRedemptions: [],
     memberProfiles: [],
     notifications: [],
+    supportRequests: [],
     auditLogs: [],
   };
 }
@@ -878,7 +945,20 @@ class EcosystemService {
   // ============================================================================
   // MEMBER PROFILES & NOTIFICATIONS
   // ============================================================================
-  public ensureMemberProfile(params: { email: string; userId?: string; name?: string; phone?: string; city?: string }): MemberProfileRecord {
+  public ensureMemberProfile(params: {
+    email: string;
+    userId?: string;
+    name?: string;
+    displayName?: string;
+    firstName?: string;
+    lastName?: string;
+    bio?: string;
+    phone?: string;
+    birthDate?: string | null;
+    city?: string;
+    avatarUrl?: string | null;
+    avatarPath?: string | null;
+  }): MemberProfileRecord {
     const email = normalizeEmail(params.email);
     if (!email) {
       throw new Error('Adresse e-mail membre requise.');
@@ -890,13 +970,24 @@ class EcosystemService {
       while (this.store.memberProfiles.some((p) => p.referralCode === code)) {
         code = generateReferralCode(`${email}-${Math.random()}`);
       }
+      const initialName = (params.displayName || params.name || email.split('@')[0] || 'Membre LUMAREEL').trim();
       profile = {
         userKey: email,
         userId: params.userId,
         email,
-        name: (params.name || email.split('@')[0] || 'Membre LUMAREEL').trim(),
+        name: initialName,
+        displayName: initialName,
+        firstName: (params.firstName || '').trim(),
+        lastName: (params.lastName || '').trim(),
+        bio: (params.bio || '').trim(),
         phone: (params.phone || '').trim(),
-        city: (params.city || 'Abidjan').trim(),
+        birthDate: params.birthDate || null,
+        city: (params.city || '').trim(),
+        avatarUrl: params.avatarUrl || null,
+        avatarPath: params.avatarPath || null,
+        notificationPreferences: { ...DEFAULT_MEMBER_NOTIFICATION_PREFERENCES },
+        privacyPreferences: { ...DEFAULT_MEMBER_PRIVACY_PREFERENCES },
+        deletionRequestedAt: null,
         referralCode: code,
         createdAt: now,
         updatedAt: now,
@@ -909,8 +1000,24 @@ class EcosystemService {
         profile.userId = params.userId;
         dirty = true;
       }
+      if (!profile.displayName) {
+        profile.displayName = profile.name || params.name || email.split('@')[0];
+        dirty = true;
+      }
+      if (!profile.notificationPreferences) {
+        profile.notificationPreferences = { ...DEFAULT_MEMBER_NOTIFICATION_PREFERENCES };
+        dirty = true;
+      } else if (profile.notificationPreferences.ordersAndTickets !== true) {
+        profile.notificationPreferences.ordersAndTickets = true;
+        dirty = true;
+      }
+      if (!profile.privacyPreferences) {
+        profile.privacyPreferences = { ...DEFAULT_MEMBER_PRIVACY_PREFERENCES };
+        dirty = true;
+      }
       if (params.name && (!profile.name || profile.name === email.split('@')[0])) {
         profile.name = params.name.trim();
+        profile.displayName = params.name.trim();
         dirty = true;
       }
       if (dirty) {
@@ -921,20 +1028,129 @@ class EcosystemService {
     return profile;
   }
 
-  public updateMemberProfile(email: string, updates: { name?: string; phone?: string; city?: string; userId?: string }): MemberProfileRecord {
+  public updateMemberProfile(
+    email: string,
+    updates: {
+      name?: string;
+      displayName?: string;
+      firstName?: string;
+      lastName?: string;
+      bio?: string;
+      phone?: string;
+      birthDate?: string | null;
+      city?: string;
+      avatarUrl?: string | null;
+      avatarPath?: string | null;
+      notificationPreferences?: Partial<MemberNotificationPreferences>;
+      privacyPreferences?: Partial<MemberPrivacyPreferences>;
+      deletionRequestedAt?: string | null;
+      userId?: string;
+    }
+  ): MemberProfileRecord {
     const profile = this.ensureMemberProfile({ email, userId: updates.userId });
-    if (typeof updates.name === 'string' && updates.name.trim().length >= 2) {
-      profile.name = updates.name.trim().slice(0, 120);
+    const nextDisplayName =
+      typeof updates.displayName === 'string'
+        ? updates.displayName.trim()
+        : typeof updates.name === 'string'
+          ? updates.name.trim()
+          : undefined;
+
+    if (typeof nextDisplayName === 'string' && nextDisplayName.length >= 2) {
+      const safeName = nextDisplayName.slice(0, 60);
+      profile.displayName = safeName;
+      profile.name = safeName;
+    }
+    if (typeof updates.firstName === 'string') {
+      profile.firstName = updates.firstName.trim().slice(0, 60);
+    }
+    if (typeof updates.lastName === 'string') {
+      profile.lastName = updates.lastName.trim().slice(0, 60);
+    }
+    if (typeof updates.bio === 'string') {
+      profile.bio = updates.bio.trim().slice(0, 200);
     }
     if (typeof updates.phone === 'string') {
       profile.phone = updates.phone.trim().slice(0, 40);
     }
+    if (updates.birthDate !== undefined) {
+      profile.birthDate = updates.birthDate ? String(updates.birthDate).trim().slice(0, 10) : null;
+    }
     if (typeof updates.city === 'string') {
       profile.city = updates.city.trim().slice(0, 80);
+    }
+    if (updates.avatarUrl !== undefined) {
+      profile.avatarUrl = updates.avatarUrl;
+    }
+    if (updates.avatarPath !== undefined) {
+      profile.avatarPath = updates.avatarPath;
+    }
+    if (updates.notificationPreferences) {
+      profile.notificationPreferences = {
+        ...DEFAULT_MEMBER_NOTIFICATION_PREFERENCES,
+        ...(profile.notificationPreferences || {}),
+        ...updates.notificationPreferences,
+        ordersAndTickets: true,
+      };
+    }
+    if (updates.privacyPreferences) {
+      profile.privacyPreferences = {
+        ...DEFAULT_MEMBER_PRIVACY_PREFERENCES,
+        ...(profile.privacyPreferences || {}),
+        ...updates.privacyPreferences,
+      };
+    }
+    if (updates.deletionRequestedAt !== undefined) {
+      profile.deletionRequestedAt = updates.deletionRequestedAt;
     }
     profile.updatedAt = new Date().toISOString();
     this.persist();
     return profile;
+  }
+
+  public listSupportRequests(email: string): MemberSupportRequest[] {
+    const clean = normalizeEmail(email);
+    if (!clean) return [];
+    if (!Array.isArray(this.store.supportRequests)) {
+      this.store.supportRequests = [];
+    }
+    return this.store.supportRequests
+      .filter((r) => normalizeEmail(r.userEmail) === clean)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  public createSupportRequest(params: {
+    id?: string;
+    userId?: string;
+    userEmail: string;
+    userName: string;
+    category: SupportRequestCategory;
+    subject: string;
+    orderReference?: string;
+    message: string;
+  }): MemberSupportRequest {
+    if (!Array.isArray(this.store.supportRequests)) {
+      this.store.supportRequests = [];
+    }
+    const now = new Date().toISOString();
+    const record: MemberSupportRequest = {
+      id: params.id || `sup_${crypto.randomBytes(6).toString('hex')}`,
+      userId: params.userId,
+      userEmail: normalizeEmail(params.userEmail),
+      userName: String(params.userName || '').trim().slice(0, 80) || 'Membre LUMAREEL',
+      category: params.category,
+      subject: String(params.subject || '').trim().slice(0, 140),
+      orderReference: params.orderReference ? String(params.orderReference).trim().slice(0, 60) : undefined,
+      message: String(params.message || '').trim().slice(0, 3000),
+      status: 'received',
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.store.supportRequests.unshift(record);
+    if (this.store.supportRequests.length > 1000) {
+      this.store.supportRequests = this.store.supportRequests.slice(0, 1000);
+    }
+    this.persist();
+    return record;
   }
 
   public deleteMemberByEmail(email: string): void {

@@ -568,7 +568,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const isSuperAdmin = email === 'bienaodylan428@gmail.com';
         const { data: profile } = await supabase
           .from('users')
-          .select('id,email,name,username,role,email_verified')
+          .select('*')
           .eq('email', email)
           .maybeSingle();
         if (!active) return;
@@ -577,38 +577,78 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const emailBase = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 14) || 'membre';
         const generatedUsername = emailBase + '_' + authUser.id.slice(0, 5).toLowerCase();
         const username = profile?.username || (authUser.user_metadata?.username as string) || generatedUsername;
+        const meta = (authUser.user_metadata || {}) as Record<string, any>;
         const displayName =
-          username ||
-          profile?.name ||
-          (authUser.user_metadata?.name as string) ||
-          (isSuperAdmin ? 'Dylan B.' : email.split('@')[0]);
+          String(
+            profile?.display_name ||
+              meta.display_name ||
+              profile?.name ||
+              meta.name ||
+              meta.full_name ||
+              username ||
+              (isSuperAdmin ? 'Dylan B.' : email.split('@')[0])
+          ).trim();
+        const avatarUrl =
+          (typeof profile?.avatar_url === 'string' && profile.avatar_url.trim()) ||
+          (typeof meta.avatar_url === 'string' && meta.avatar_url.trim()) ||
+          null;
 
         if (!profile?.username) {
           try {
             await supabase.rpc('create_lumareel_member_profile', {
               p_username: username,
-              p_name: username,
+              p_name: displayName,
             });
           } catch {
             // The AuthModal signup flow performs the authoritative profile write and reports errors.
           }
         }
 
-        const user = {
+        const user: User = {
           id: authUser.id,
           email,
           name: displayName,
+          displayName,
+          firstName: (profile?.first_name as string) || (meta.first_name as string) || '',
+          lastName: (profile?.last_name as string) || (meta.last_name as string) || '',
+          avatarUrl,
+          bio: (profile?.bio as string) || (meta.bio as string) || '',
+          phone: (profile?.phone as string) || (meta.phone as string) || '',
+          city: (profile?.city as string) || (meta.city as string) || '',
+          birthDate: (profile?.birth_date as string) || (meta.birth_date as string) || null,
           username,
           role,
           emailVerified: Boolean(authUser.email_confirmed_at) || isSuperAdmin,
           createdAt: authUser.created_at,
-        } as User;
+        };
 
         setCurrentUserState(user);
         writeLocal(STORAGE_KEYS.CURRENT_USER, user);
 
-        // Sync member profile & apply any captured referral code (email signup OR Google OAuth)
-        void apiFetchJson('/api/member/profile').catch(() => {});
+        // Sync member profile & hydrate any server-persisted display name / avatar
+        void apiFetchJson<{ success?: boolean; profile?: Record<string, any> }>('/api/member/profile')
+          .then((res) => {
+            if (!active || !res?.success || !res.profile) return;
+            const syncedName =
+              String(res.profile.displayName || res.profile.name || '').trim() || user.name;
+            const syncedAvatar =
+              res.profile.avatarUrl !== undefined ? res.profile.avatarUrl : user.avatarUrl;
+            const nextUser: User = {
+              ...user,
+              name: syncedName,
+              displayName: syncedName,
+              firstName: typeof res.profile.firstName === 'string' ? res.profile.firstName : user.firstName,
+              lastName: typeof res.profile.lastName === 'string' ? res.profile.lastName : user.lastName,
+              bio: typeof res.profile.bio === 'string' ? res.profile.bio : user.bio,
+              phone: typeof res.profile.phone === 'string' ? res.profile.phone : user.phone,
+              city: typeof res.profile.city === 'string' ? res.profile.city : user.city,
+              birthDate: res.profile.birthDate !== undefined ? res.profile.birthDate : user.birthDate,
+              avatarUrl: syncedAvatar,
+            };
+            setCurrentUserState(nextUser);
+            writeLocal(STORAGE_KEYS.CURRENT_USER, nextUser);
+          })
+          .catch(() => {});
         void applyPendingReferral();
       } catch (err) {
         console.warn('[Auth Sync]', err);
@@ -705,11 +745,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
           if (data?.success && data.user?.email) {
+            const effectiveDisplayName =
+              data.user.displayName || data.user.name || data.user.username || String(data.user.email).split('@')[0];
             const hydrated: User = {
               id: data.user.id,
               email: String(data.user.email).toLowerCase(),
-              name: data.user.name || data.user.username || String(data.user.email).split('@')[0],
-              username: data.user.username || data.user.name,
+              name: effectiveDisplayName,
+              displayName: effectiveDisplayName,
+              firstName: data.user.firstName || '',
+              lastName: data.user.lastName || '',
+              bio: data.user.bio || '',
+              phone: data.user.phone || '',
+              city: data.user.city || '',
+              birthDate: data.user.birthDate || null,
+              avatarUrl: data.user.avatarUrl ?? null,
+              username: data.user.username || effectiveDisplayName,
               role:
                 String(data.user.email).toLowerCase() === 'bienaodylan428@gmail.com'
                   ? 'super_admin'

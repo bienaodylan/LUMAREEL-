@@ -4,6 +4,14 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  displayName?: string;
+  firstName?: string;
+  lastName?: string;
+  avatarUrl?: string | null;
+  bio?: string;
+  phone?: string;
+  city?: string;
+  birthDate?: string | null;
   username?: string;
   role: Role;
   emailVerified: boolean;

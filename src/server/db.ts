@@ -922,6 +922,8 @@ class LumareelDatabase {
     id: string;
     email: string;
     name?: string;
+    displayName?: string;
+    avatarUrl?: string | null;
     username?: string;
     role?: User['role'];
     emailVerified?: boolean;
@@ -938,11 +940,16 @@ class LumareelDatabase {
       ? 'super_admin'
       : incoming.role || existing?.role || 'customer';
 
+    const effectiveDisplayName =
+      incoming.displayName || incoming.name || existing?.displayName || existing?.name || cleanUsername;
+
     const merged: User = {
       id: existing?.id || incoming.id,
       email: cleanEmail,
       username: cleanUsername,
-      name: incoming.name || existing?.name || cleanUsername,
+      name: effectiveDisplayName,
+      displayName: effectiveDisplayName,
+      avatarUrl: incoming.avatarUrl !== undefined ? incoming.avatarUrl : existing?.avatarUrl ?? null,
       role: assignedRole,
       emailVerified: Boolean(incoming.emailVerified ?? existing?.emailVerified ?? true),
       createdAt: incoming.createdAt || existing?.createdAt || new Date().toISOString(),
@@ -955,7 +962,33 @@ class LumareelDatabase {
     if (merged.username) {
       this.users.set(`uname:${merged.username.toLowerCase()}`, merged);
     }
+    this.saveUsersToDisk();
     return merged;
+  }
+
+  public updateUserDisplayProfile(
+    email: string,
+    updates: { name?: string; displayName?: string; avatarUrl?: string | null; passwordHash?: string }
+  ): User | null {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const existing = this.getUserByEmail(cleanEmail);
+    if (!existing) return null;
+    const nextName = updates.displayName || updates.name || existing.name;
+    const updated: User = {
+      ...existing,
+      name: nextName,
+      displayName: nextName,
+      avatarUrl: updates.avatarUrl !== undefined ? updates.avatarUrl : existing.avatarUrl ?? null,
+      passwordHash: updates.passwordHash !== undefined ? updates.passwordHash : existing.passwordHash,
+    };
+    this.users.set(updated.id, updated);
+    this.users.set(cleanEmail, updated);
+    this.users.set(`canon:${canonicalizeEmail(cleanEmail)}`, updated);
+    if (updated.username) {
+      this.users.set(`uname:${updated.username.toLowerCase()}`, updated);
+    }
+    this.saveUsersToDisk();
+    return updated;
   }
 
   public hydrateOrderAndTickets(order: Order, tickets: Ticket[] = []): void {

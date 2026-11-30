@@ -1,55 +1,49 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useApp } from '../context/AppContext';
-import { MembershipCard } from '../types';
-import { loadStoredMemberCard } from '../utils/memberCardStorage';
-import { apiFetchJson } from '../lib/apiClient';
-import { supabase } from '../lib/supabaseClient';
 import {
   Bell,
-  Bookmark,
-  Check,
   ChevronRight,
-  CreditCard,
-  Gift,
-  Globe,
+  Heart,
+  HelpCircle,
+  Info,
+  Loader2,
   LogOut,
-  Moon,
+  MapPin,
+  Settings,
   Shield,
-  Sun,
-  Ticket,
   User as UserIcon,
+  Users,
+  Wallet,
 } from 'lucide-react';
+import { useApp, PageView } from '../context/AppContext';
+import { loadStoredMemberCard } from '../utils/memberCardStorage';
+import { apiFetchJson, setLocalAuthToken } from '../lib/apiClient';
+import { supabase } from '../lib/supabaseClient';
+import {
+  AccountSubPage,
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  DEFAULT_PRIVACY_PREFERENCES,
+  MemberHubData,
+  MemberProfilePayload,
+  NotificationPreferences,
+  PrivacyPreferences,
+} from './account/types';
+import { UserAvatar } from './account/UserAvatar';
+import { MyPageView } from './account/MyPageView';
+import { AccountFavoritesView } from './account/AccountFavoritesView';
+import { AccountCommunityView } from './account/AccountCommunityView';
+import { AccountWalletView } from './account/AccountWalletView';
+import { AccountNotificationsView } from './account/AccountNotificationsView';
+import { AccountSettingsView } from './account/AccountSettingsView';
+import { AccountSalesPointsView } from './account/AccountSalesPointsView';
+import { AccountSupportView } from './account/AccountSupportView';
+import { AccountAboutView } from './account/AccountAboutView';
 
-interface MemberNotificationItem {
-  id: string;
-  type: string;
-  title: string;
-  body: string;
-  linkPage?: string;
-  isRead: boolean;
-  createdAt: string;
-}
-
-interface MemberCollectionSummary {
-  id: string;
-  title: string;
-  coverUrl: string;
-  photoKeys: string[];
-}
-
-interface MemberHubResponse {
-  success: boolean;
-  profile: {
-    name: string;
-    email: string;
-    phone: string;
-    city: string;
-    referralCode: string;
-  };
-  loyalty: { balance: number; earned: number; used: number };
-  card: MembershipCard | null;
-  notifications: MemberNotificationItem[];
-  personalCollections: MemberCollectionSummary[];
+interface AccountMenuItem {
+  id: AccountSubPage;
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  badge?: number;
 }
 
 export const ProfileView: React.FC = () => {
@@ -58,6 +52,10 @@ export const ProfileView: React.FC = () => {
     setCurrentUser,
     setIsAuthModalOpen,
     setCurrentPage,
+    setSelectedEventSlug,
+    events,
+    favoriteEventIds,
+    toggleFavoriteEvent,
     customerOrders,
     language,
     setLanguage,
@@ -67,35 +65,113 @@ export const ProfileView: React.FC = () => {
   } = useApp();
 
   const isEn = language === 'en';
-  const [hub, setHub] = useState<MemberHubResponse | null>(null);
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [nameInput, setNameInput] = useState('');
-  const [phoneInput, setPhoneInput] = useState('');
-  const [cityInput, setCityInput] = useState('');
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
+  const [subPage, setSubPage] = useState<AccountSubPage>('menu');
+  const [hub, setHub] = useState<MemberHubData | null>(null);
+  const [loadingHub, setLoadingHub] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const openSubPage = useCallback((next: AccountSubPage) => {
+    setSubPage(next);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
 
   const loadMemberHub = useCallback(async () => {
     if (!currentUser?.email) {
       setHub(null);
       return;
     }
+    setLoadingHub(true);
     try {
-      const data = await apiFetchJson<MemberHubResponse>('/api/member/profile');
-      if (data?.success) {
+      const data = await apiFetchJson<MemberHubData>('/api/member/profile');
+      if (data?.success && data.profile) {
         setHub(data);
-        setNameInput(currentUser.username || data.profile.name || currentUser.name);
-        setPhoneInput(data.profile.phone || '');
-        setCityInput(data.profile.city || 'Abidjan');
+        const syncedDisplayName =
+          data.profile.displayName || data.profile.name || currentUser.displayName || currentUser.name;
+        const syncedAvatar = data.profile.avatarUrl ?? currentUser.avatarUrl ?? null;
+        if (
+          syncedDisplayName !== (currentUser.displayName || currentUser.name) ||
+          syncedAvatar !== (currentUser.avatarUrl ?? null) ||
+          data.profile.firstName !== currentUser.firstName ||
+          data.profile.lastName !== currentUser.lastName ||
+          data.profile.bio !== currentUser.bio ||
+          data.profile.phone !== currentUser.phone ||
+          data.profile.city !== currentUser.city ||
+          data.profile.birthDate !== currentUser.birthDate
+        ) {
+          setCurrentUser({
+            ...currentUser,
+            name: syncedDisplayName,
+            displayName: syncedDisplayName,
+            avatarUrl: syncedAvatar,
+            firstName: data.profile.firstName ?? currentUser.firstName,
+            lastName: data.profile.lastName ?? currentUser.lastName,
+            bio: data.profile.bio ?? currentUser.bio,
+            phone: data.profile.phone ?? currentUser.phone,
+            city: data.profile.city ?? currentUser.city,
+            birthDate: data.profile.birthDate ?? currentUser.birthDate,
+          });
+        }
       }
     } catch {
-      setNameInput(currentUser.username || currentUser.name);
+      // Fallback gracefully to currentUser state when offline or transient failure
+    } finally {
+      setLoadingHub(false);
     }
-  }, [currentUser?.email, currentUser?.name, currentUser?.username]);
+  }, [currentUser?.email]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     void loadMemberHub();
   }, [loadMemberHub]);
+
+  // Reset to root menu when user logs out
+  useEffect(() => {
+    if (!currentUser) {
+      setSubPage('menu');
+      setLogoutModalOpen(false);
+    }
+  }, [currentUser]);
+
+  const resolvedProfile: MemberProfilePayload | null = useMemo(() => {
+    if (!currentUser) return null;
+    const remote = hub?.profile;
+    const displayName =
+      remote?.displayName ||
+      remote?.name ||
+      currentUser.displayName ||
+      currentUser.name ||
+      currentUser.email.split('@')[0];
+    return {
+      userKey: remote?.userKey || currentUser.email.toLowerCase(),
+      userId: remote?.userId || currentUser.id,
+      email: remote?.email || currentUser.email,
+      name: displayName,
+      displayName,
+      firstName: remote?.firstName ?? currentUser.firstName ?? '',
+      lastName: remote?.lastName ?? currentUser.lastName ?? '',
+      bio: remote?.bio ?? currentUser.bio ?? '',
+      phone: remote?.phone ?? currentUser.phone ?? '',
+      birthDate: remote?.birthDate ?? currentUser.birthDate ?? null,
+      city: remote?.city ?? currentUser.city ?? '',
+      avatarUrl: remote?.avatarUrl !== undefined ? remote.avatarUrl : (currentUser.avatarUrl ?? null),
+      avatarPath: remote?.avatarPath ?? null,
+      notificationPreferences: {
+        ...DEFAULT_NOTIFICATION_PREFERENCES,
+        ...(remote?.notificationPreferences || {}),
+        ordersAndTickets: true,
+      },
+      privacyPreferences: {
+        ...DEFAULT_PRIVACY_PREFERENCES,
+        ...(remote?.privacyPreferences || {}),
+      },
+      deletionRequestedAt: remote?.deletionRequestedAt ?? null,
+      referralCode: remote?.referralCode,
+      createdAt: remote?.createdAt,
+      updatedAt: remote?.updatedAt,
+    };
+  }, [currentUser, hub?.profile]);
 
   const localStoredCard = useMemo(
     () => (currentUser?.email ? loadStoredMemberCard(currentUser.email) : null),
@@ -106,74 +182,270 @@ export const ProfileView: React.FC = () => {
   const userOrders = useMemo(() => {
     if (!currentUser?.email) return [];
     const email = currentUser.email.toLowerCase();
-    return customerOrders.filter(
-      (o) => (o.customerEmail || '').toLowerCase() === email
-    );
+    return customerOrders.filter((o) => (o.customerEmail || '').toLowerCase() === email);
   }, [customerOrders, currentUser?.email]);
 
-  const activeTicketsCount = useMemo(
-    () =>
-      userOrders.reduce(
-        (sum, order) =>
-          sum +
-          (Array.isArray(order.tickets) && order.tickets.length > 0
-            ? order.tickets.filter((ticket) => ticket.status === 'valid').length
-            : Number(order.quantity || 0)),
-        0
-      ),
-    [userOrders]
-  );
+  const favoriteEvents = useMemo(() => {
+    if (!favoriteEventIds.length) return [];
+    const set = new Set(favoriteEventIds);
+    return events.filter((ev) => set.has(ev.id));
+  }, [events, favoriteEventIds]);
 
-  const unreadNotifications = useMemo(
+  const unreadNotificationsCount = useMemo(
     () => (hub?.notifications || []).filter((n) => !n.isRead).length,
     [hub?.notifications]
   );
 
-  const savedSouvenirsCount = useMemo(() => {
-    const unique = new Set<string>();
-    (hub?.personalCollections || []).forEach((c) => c.photoKeys.forEach((k) => unique.add(k)));
-    return unique.size;
-  }, [hub?.personalCollections]);
-
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanUsername = nameInput.trim().toLowerCase();
-    if (!/^[a-z0-9][a-z0-9_]{2,19}$/.test(cleanUsername)) {
-      showToast(isEn ? 'Username must contain 3–20 lowercase letters, numbers or underscores.' : 'Le nom d’utilisateur doit contenir 3 à 20 caractères : minuscules, chiffres ou tirets bas.', 'error');
-      return;
-    }
-    setSavingProfile(true);
+  const handleSaveProfile = async (updates: {
+    displayName: string;
+    firstName: string;
+    lastName: string;
+    bio: string;
+    phone: string;
+    birthDate: string | null;
+    city: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) return { ok: false, error: isEn ? 'Session required.' : 'Session requise.' };
     try {
-      const { error: usernameError } = await supabase.rpc('create_lumareel_member_profile', {
-        p_username: cleanUsername,
-        p_name: cleanUsername,
+      const res = await apiFetchJson<{
+        success?: boolean;
+        profile?: MemberProfilePayload;
+        error?: string;
+      }>('/api/member/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
       });
-      if (usernameError) throw usernameError;
-      const res = await apiFetchJson<{ success: boolean; profile: MemberHubResponse['profile'] }>(
-        '/api/member/profile',
-        {
-          method: 'PATCH',
-          body: JSON.stringify({
-            name: cleanUsername,
-            phone: phoneInput.trim(),
-            city: cityInput.trim(),
-          }),
-        }
-      );
-      if (res?.profile && currentUser) {
-        setCurrentUser({ ...currentUser, name: cleanUsername, username: cleanUsername });
-        setHub((prev) => (prev ? { ...prev, profile: res.profile } : prev));
-        setEditingProfile(false);
-        showToast(isEn ? 'Profile updated!' : 'Profil mis à jour !', 'success');
+      if (!res?.success || !res.profile) {
+        return {
+          ok: false,
+          error:
+            res?.error ||
+            (isEn ? 'Unable to update your profile.' : 'Impossible de mettre à jour votre profil.'),
+        };
       }
+      const nextDisplayName = res.profile.displayName || res.profile.name || updates.displayName;
+      setHub((prev) =>
+        prev ? { ...prev, profile: { ...prev.profile, ...res.profile } } : prev
+      );
+      setCurrentUser({
+        ...currentUser,
+        name: nextDisplayName,
+        displayName: nextDisplayName,
+        firstName: res.profile.firstName ?? updates.firstName,
+        lastName: res.profile.lastName ?? updates.lastName,
+        bio: res.profile.bio ?? updates.bio,
+        phone: res.profile.phone ?? updates.phone,
+        city: res.profile.city ?? updates.city,
+        birthDate: res.profile.birthDate ?? updates.birthDate,
+      });
+      showToast(
+        isEn ? 'Your profile has been updated.' : 'Votre profil a été mis à jour.',
+        'success'
+      );
+      return { ok: true };
     } catch (err: any) {
-      showToast(err?.message || 'Erreur lors de la mise à jour.', 'error');
-    } finally {
-      setSavingProfile(false);
+      return {
+        ok: false,
+        error:
+          err?.message ||
+          (isEn ? 'Unable to update your profile.' : 'Impossible de mettre à jour votre profil.'),
+      };
     }
   };
 
-  const handleMarkAllRead = async () => {
+  const handleSaveAvatar = async (imageDataUrl: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) return { ok: false, error: isEn ? 'Session required.' : 'Session requise.' };
+    try {
+      const res = await apiFetchJson<{
+        success?: boolean;
+        avatarUrl?: string;
+        avatarPath?: string | null;
+        profile?: MemberProfilePayload;
+        error?: string;
+      }>('/api/member/avatar', {
+        method: 'POST',
+        body: JSON.stringify({ imageDataUrl }),
+      });
+      if (!res?.success || !res.avatarUrl) {
+        return {
+          ok: false,
+          error:
+            res?.error ||
+            (isEn
+              ? 'Unable to save your profile photo.'
+              : 'Impossible d’enregistrer votre photo de profil.'),
+        };
+      }
+      setHub((prev) =>
+        prev
+          ? {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                ...(res.profile || {}),
+                avatarUrl: res.avatarUrl,
+                avatarPath: res.avatarPath ?? prev.profile.avatarPath,
+              },
+            }
+          : prev
+      );
+      setCurrentUser({
+        ...currentUser,
+        avatarUrl: res.avatarUrl,
+      });
+      showToast(
+        isEn ? 'Profile photo updated.' : 'Votre photo de profil a été mise à jour.',
+        'success'
+      );
+      return { ok: true };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error:
+          err?.message ||
+          (isEn
+            ? 'Unable to save your profile photo.'
+            : 'Impossible d’enregistrer votre photo de profil.'),
+      };
+    }
+  };
+
+  const handleRemoveAvatar = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) return { ok: false, error: isEn ? 'Session required.' : 'Session requise.' };
+    try {
+      const res = await apiFetchJson<{ success?: boolean; error?: string }>('/api/member/avatar', {
+        method: 'DELETE',
+      });
+      if (!res?.success) {
+        return {
+          ok: false,
+          error:
+            res?.error ||
+            (isEn
+              ? 'Unable to remove your profile photo.'
+              : 'Impossible de supprimer votre photo de profil.'),
+        };
+      }
+      setHub((prev) =>
+        prev
+          ? {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                avatarUrl: null,
+                avatarPath: null,
+              },
+            }
+          : prev
+      );
+      setCurrentUser({
+        ...currentUser,
+        avatarUrl: null,
+      });
+      showToast(
+        isEn ? 'Profile photo removed.' : 'Votre photo de profil a été supprimée.',
+        'info'
+      );
+      return { ok: true };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error:
+          err?.message ||
+          (isEn
+            ? 'Unable to remove your profile photo.'
+            : 'Impossible de supprimer votre photo de profil.'),
+      };
+    }
+  };
+
+  const handleSaveNotificationPrefs = async (
+    next: NotificationPreferences
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const res = await apiFetchJson<{
+        success?: boolean;
+        notificationPreferences?: NotificationPreferences;
+        error?: string;
+      }>('/api/member/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ notificationPreferences: next }),
+      });
+      if (!res?.success) {
+        return {
+          ok: false,
+          error:
+            res?.error ||
+            (isEn ? 'Unable to save preferences.' : 'Impossible d’enregistrer vos préférences.'),
+        };
+      }
+      const saved = res.notificationPreferences || { ...next, ordersAndTickets: true };
+      setHub((prev) =>
+        prev
+          ? {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                notificationPreferences: saved,
+              },
+            }
+          : prev
+      );
+      return { ok: true };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error:
+          err?.message ||
+          (isEn ? 'Unable to save preferences.' : 'Impossible d’enregistrer vos préférences.'),
+      };
+    }
+  };
+
+  const handleSavePrivacyPrefs = async (
+    next: PrivacyPreferences
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const res = await apiFetchJson<{
+        success?: boolean;
+        privacyPreferences?: PrivacyPreferences;
+        error?: string;
+      }>('/api/member/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ privacyPreferences: next }),
+      });
+      if (!res?.success) {
+        return {
+          ok: false,
+          error:
+            res?.error ||
+            (isEn ? 'Unable to save privacy settings.' : 'Impossible d’enregistrer vos réglages.'),
+        };
+      }
+      const saved = res.privacyPreferences || next;
+      setHub((prev) =>
+        prev
+          ? {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                privacyPreferences: saved,
+              },
+            }
+          : prev
+      );
+      return { ok: true };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error:
+          err?.message ||
+          (isEn ? 'Unable to save privacy settings.' : 'Impossible d’enregistrer vos réglages.'),
+      };
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
     try {
       await apiFetchJson('/api/member/notifications/read', {
         method: 'POST',
@@ -188,394 +460,481 @@ export const ProfileView: React.FC = () => {
           : prev
       );
     } catch {
-      // ignore
+      // ignore transient errors
     }
   };
 
-  const handleLogout = async () => {
+  const handleConfirmLogout = async () => {
+    setLoggingOut(true);
     try {
-      await supabase.auth.signOut();
-    } catch {
-      // ignore
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // ignore if supabase client is not active
+      }
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        });
+      } catch {
+        // ignore network error on server logout
+      }
+      setLocalAuthToken(null);
+      setCurrentUser(null);
+      setHub(null);
+      setLogoutModalOpen(false);
+      setSubPage('menu');
+      showToast(isEn ? 'You have been signed out.' : 'Vous êtes déconnecté.', 'info');
+      setCurrentPage('home');
+    } finally {
+      setLoggingOut(false);
     }
-    setCurrentUser(null);
-    showToast(isEn ? 'You have been signed out.' : 'Tu es déconnecté.', 'info');
-    setCurrentPage('home');
   };
 
-  if (!currentUser) {
+  // ÉTAT DÉCONNECTÉ
+  if (!currentUser || !resolvedProfile) {
     return (
-      <div className="h-[calc(100dvh-7.5rem)] md:h-[calc(100dvh-3rem)] w-full overflow-hidden flex items-center justify-center px-5 py-4 bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white font-agrandir-regular">
-        <div className="w-full max-w-md mx-auto flex flex-col items-center text-center gap-5">
-          <div className="w-14 h-14 rounded-full bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center">
-            <UserIcon className="w-6 h-6" />
+      <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-[calc(100dvh-5rem)] w-full flex items-center justify-center px-5 py-10 bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white font-agrandir-regular">
+        <div className="w-full max-w-md mx-auto flex flex-col items-center text-center gap-6">
+          <div className="w-14 h-14 rounded-full border border-black/15 dark:border-white/15 flex items-center justify-center">
+            <UserIcon className="w-6 h-6 opacity-75" strokeWidth={1.6} />
           </div>
-          <div className="space-y-3">
-            <p className="text-[10px] uppercase tracking-[0.24em] text-black/40 dark:text-white/40">LUMAREEL · CLUB</p>
-            <h1 className="font-agrandir-extrabold text-3xl sm:text-4xl tracking-tight">
-              {isEn ? 'My LUMAREEL Space' : 'Mon espace LUMAREEL'}
+
+          <div className="space-y-2.5">
+            <p className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45">
+              LUMAREEL CO.
+            </p>
+            <h1 className="font-agrandir-extrabold text-3xl tracking-tight">
+              {isEn ? 'My Account' : 'Mon compte'}
             </h1>
-            <p className="text-sm text-black/60 dark:text-white/60 leading-relaxed">
+            <p className="text-sm text-black/55 dark:text-white/55 leading-relaxed">
               {isEn
-                ? 'Sign in to access your tickets, LUMAREEL Black Card, Gift Points, referrals and saved Souvenirs.'
-                : 'Connecte-toi pour retrouver tes billets, ta LUMAREEL Black Card, tes Gift Points, ton parrainage et tes Souvenirs enregistrés.'}
+                ? 'Sign in to manage your personal profile, favorites, LUMAREEL community access, Gift Points and settings.'
+                : 'Connectez-vous pour gérer votre profil, vos favoris, votre espace communauté, vos Gift Points et vos paramètres.'}
             </p>
           </div>
+
           <button
             type="button"
             onClick={() => setIsAuthModalOpen(true)}
-            className="w-full min-h-[50px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold text-xs uppercase tracking-wider cursor-pointer"
+            className="w-full min-h-[48px] rounded-md bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold text-xs uppercase tracking-[0.12em] cursor-pointer hover:opacity-90 transition-opacity"
           >
-            {isEn ? 'Sign in / Create account' : 'Connexion / Inscription'}
+            {isEn ? 'Sign in / Create account' : 'Se connecter / Créer un compte'}
           </button>
-          <div className="flex items-center justify-center gap-6 pt-1 text-[11px] text-black/55 dark:text-white/55">
-            <div className="flex items-center gap-2">
-              <span>{isEn ? 'Appearance' : 'Apparence'}</span>
-              <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className="underline">
-                {theme === 'dark' ? (isEn ? 'Dark' : 'Sombre') : (isEn ? 'Light' : 'Clair')}
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              <span>{isEn ? 'Language' : 'Langue'}</span>
-              <button type="button" onClick={() => setLanguage(language === 'fr' ? 'en' : 'fr')} className="underline">
-                {language.toUpperCase()}
-              </button>
-            </div>
+
+          <div className="flex items-center justify-center gap-6 pt-2 text-xs text-black/55 dark:text-white/55">
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              className="underline hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              {theme === 'dark'
+                ? isEn
+                  ? 'Theme: Dark'
+                  : 'Apparence : Sombre'
+                : isEn
+                  ? 'Theme: Light'
+                  : 'Apparence : Clair'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setLanguage(language === 'fr' ? 'en' : 'fr')}
+              className="underline hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              {language === 'fr' ? 'Langue : Français' : 'Language: English'}
+            </button>
           </div>
         </div>
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-8 sm:pt-12 pb-28 sm:pb-20 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
-      <div className="max-w-3xl mx-auto space-y-8">
-        {/* EN-TÊTE MEMBRE + NOTIFICATIONS */}
-        <section className="flex items-start justify-between gap-4 pb-6 border-b border-black/10 dark:border-white/10">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="w-14 h-14 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold text-xl flex items-center justify-center shrink-0">
-              {(hub?.profile?.name || currentUser.name || 'M').slice(0, 1).toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight truncate">
-                {currentUser.username || hub?.profile?.name || currentUser.name}
-              </h1>
-              <p className="text-xs text-black/55 dark:text-white/55 truncate">{currentUser.email}</p>
-              {hub?.profile?.city && (
-                <p className="text-[11px] text-black/45 dark:text-white/45 mt-0.5">
-                  {hub.profile.city} {hub.profile.phone ? `· ${hub.profile.phone}` : ''}
-                </p>
-              )}
-            </div>
-          </div>
+  const personalMenu: AccountMenuItem[] = [
+    {
+      id: 'my_page',
+      label: isEn ? 'My Page' : 'Ma page',
+      description: isEn
+        ? 'Manage your profile photo, display name and personal details.'
+        : 'Accéder à votre profil et gérer vos informations personnelles.',
+      icon: UserIcon,
+    },
+    {
+      id: 'favorites',
+      label: isEn ? 'My Favorites' : 'Mes favoris',
+      description: isEn
+        ? 'Find your saved artists, events and Souvenirs collections.'
+        : 'Retrouver les artistes, événements ou contenus enregistrés.',
+      icon: Heart,
+    },
+    {
+      id: 'community',
+      label: isEn ? 'My Community' : 'Ma communauté',
+      description: isEn
+        ? 'Access your Club space, LUMAREEL Card, Backstage and benefits.'
+        : 'Accéder à votre espace Club, votre LUMAREEL Card et vos avantages.',
+      icon: Users,
+    },
+    {
+      id: 'wallet',
+      label: isEn ? 'My Wallet' : 'Mon portefeuille',
+      description: isEn
+        ? 'View your Gift Points, rewards, referrals and payment history.'
+        : 'Retrouver vos Gift Points, récompenses et historique de paiements.',
+      icon: Wallet,
+    },
+  ];
 
-          <div className="flex items-center gap-2 shrink-0">
+  const managementMenu: AccountMenuItem[] = [
+    {
+      id: 'notifications',
+      label: 'Notifications',
+      description: isEn
+        ? 'Choose which event, club and editorial alerts you wish to receive.'
+        : 'Gérer vos préférences d’alertes et vos notifications récentes.',
+      icon: Bell,
+      badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
+    },
+    {
+      id: 'settings',
+      label: isEn ? 'Settings' : 'Paramètres',
+      description: isEn
+        ? 'Account, privacy, security, language and display appearance.'
+        : 'Compte, confidentialité, sécurité, langue et apparence.',
+      icon: Settings,
+    },
+  ];
+
+  const servicesMenu: AccountMenuItem[] = [
+    {
+      id: 'sales_points',
+      label: isEn ? 'Points of Sale' : 'Point de vente',
+      description: isEn
+        ? 'Official LUMAREEL CO. box offices and ticketing verification.'
+        : 'Billetterie officielle et points de retrait agréés LUMAREEL CO.',
+      icon: MapPin,
+    },
+    {
+      id: 'support',
+      label: isEn ? 'Support & Assistance' : 'Support & assistance',
+      description: isEn
+        ? 'Contact LUMAREEL CO. Support and track your requests.'
+        : 'Contacter l’équipe LUMAREEL CO. et suivre vos demandes.',
+      icon: HelpCircle,
+    },
+    {
+      id: 'about',
+      label: isEn ? 'About LUMAREEL' : 'À propos de LUMAREEL',
+      description: isEn
+        ? 'Platform details, terms of use, privacy policy and legal notices.'
+        : 'Présentation, conditions d’utilisation, confidentialité et mentions légales.',
+      icon: Info,
+    },
+  ];
+
+  const renderMenuGroup = (title: string, items: AccountMenuItem[]) => (
+    <section className="space-y-2.5">
+      <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+        {title}
+      </h2>
+      <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
             <button
+              key={item.id}
               type="button"
-              onClick={() => setShowNotifications((prev) => !prev)}
-              className="relative w-10 h-10 rounded-full bg-black/[0.06] dark:bg-white/[0.08] flex items-center justify-center cursor-pointer"
-              aria-label="Notifications"
+              onClick={() => openSubPage(item.id)}
+              className="w-full py-4 flex items-center justify-between gap-4 text-left hover:opacity-75 transition-opacity cursor-pointer"
             >
-              <Bell className="w-4 h-4" />
-              {unreadNotifications > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[10px] font-agrandir-extrabold flex items-center justify-center">
-                  {unreadNotifications}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditingProfile((prev) => !prev)}
-              className="min-h-[38px] px-3.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-xs font-agrandir-semibold cursor-pointer"
-            >
-              {editingProfile ? (isEn ? 'Cancel' : 'Fermer') : isEn ? 'Edit' : 'Modifier'}
-            </button>
-          </div>
-        </section>
-
-        {/* FORMULAIRE ÉDITION PROFIL SYNCHRONISÉ */}
-        {editingProfile && (
-          <form
-            onSubmit={handleSaveProfile}
-            className="rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] p-5 space-y-4"
-          >
-            <h2 className="font-agrandir-extrabold text-sm">
-              {isEn ? 'Personal information' : 'Mes informations'}
-            </h2>
-            <div className="grid sm:grid-cols-3 gap-3">
-              <input
-                type="text"
-                required
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder={isEn ? 'Username' : 'Nom d’utilisateur'}
-                className="min-h-[42px] rounded-xl bg-white dark:bg-black/60 border border-black/10 dark:border-white/15 px-3 text-sm outline-none"
-              />
-              <input
-                type="tel"
-                value={phoneInput}
-                onChange={(e) => setPhoneInput(e.target.value)}
-                placeholder={isEn ? 'Phone' : 'Téléphone'}
-                className="min-h-[42px] rounded-xl bg-white dark:bg-black/60 border border-black/10 dark:border-white/15 px-3 text-sm outline-none"
-              />
-              <input
-                type="text"
-                value={cityInput}
-                onChange={(e) => setCityInput(e.target.value)}
-                placeholder={isEn ? 'City' : 'Ville'}
-                className="min-h-[42px] rounded-xl bg-white dark:bg-black/60 border border-black/10 dark:border-white/15 px-3 text-sm outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={savingProfile}
-              className="min-h-[40px] px-5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>{savingProfile ? '...' : isEn ? 'Save' : 'Enregistrer'}</span>
-            </button>
-          </form>
-        )}
-
-        {/* CENTRE DE NOTIFICATIONS MEMBRE */}
-        {showNotifications && (
-          <section className="rounded-2xl border border-black/10 dark:border-white/12 p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-agrandir-extrabold text-sm">
-                Notifications ({hub?.notifications?.length || 0})
-              </h2>
-              {unreadNotifications > 0 && (
-                <button
-                  type="button"
-                  onClick={() => void handleMarkAllRead()}
-                  className="text-xs underline text-black/60 dark:text-white/60 cursor-pointer"
-                >
-                  {isEn ? 'Mark all read' : 'Tout marquer comme lu'}
-                </button>
-              )}
-            </div>
-            {!hub?.notifications?.length ? (
-              <p className="text-xs text-black/50 dark:text-white/50 py-3">
-                {isEn ? 'No notifications yet.' : 'Aucune notification pour le moment.'}
-              </p>
-            ) : (
-              <div className="divide-y divide-black/10 dark:divide-white/10">
-                {hub.notifications.slice(0, 10).map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => {
-                      if (n.linkPage) setCurrentPage(n.linkPage as any);
-                    }}
-                    className="w-full py-3 text-left flex items-start justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="space-y-0.5">
-                      <p className={`text-xs ${n.isRead ? 'font-agrandir-semibold opacity-70' : 'font-agrandir-extrabold'}`}>
-                        {n.title}
-                      </p>
-                      <p className="text-[11px] text-black/55 dark:text-white/55">{n.body}</p>
-                    </div>
-                    {!n.isRead && (
-                      <span className="w-2 h-2 rounded-full bg-[#111111] dark:bg-white mt-1.5 shrink-0" />
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* SYNTHÈSE ÉCOSYSTÈME CONNECTÉ (4 ACCÈS DIRECTS) */}
-        <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <button
-            type="button"
-            onClick={() => setCurrentPage('rewards')}
-            className="rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] p-4 text-left space-y-2 hover:bg-black/[0.07] dark:hover:bg-white/[0.08] transition cursor-pointer"
-          >
-            <Gift className="w-4 h-4 opacity-60" />
-            <p className="font-agrandir-extrabold text-xl tabular-nums">
-              {(hub?.loyalty?.balance ?? 0).toLocaleString('fr-FR')}
-            </p>
-            <p className="text-[11px] text-black/55 dark:text-white/55">Gift Points</p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCurrentPage('client_space')}
-            className="rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] p-4 text-left space-y-2 hover:bg-black/[0.07] dark:hover:bg-white/[0.08] transition cursor-pointer"
-          >
-            <Ticket className="w-4 h-4 opacity-60" />
-            <p className="font-agrandir-extrabold text-xl tabular-nums">{activeTicketsCount}</p>
-            <p className="text-[11px] text-black/55 dark:text-white/55">
-              {isEn ? 'Tickets' : 'Billets'}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCurrentPage('member_card')}
-            className="rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] p-4 text-left space-y-2 hover:bg-black/[0.07] dark:hover:bg-white/[0.08] transition cursor-pointer"
-          >
-            <CreditCard className="w-4 h-4 opacity-60" />
-            <p className="font-agrandir-extrabold text-base truncate">
-              {memberCard ? (isEn ? 'Active' : 'Active') : isEn ? 'Discover' : 'Découvrir'}
-            </p>
-            <p className="text-[11px] text-black/55 dark:text-white/55">LUMAREEL Black Card</p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCurrentPage('memories')}
-            className="rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] p-4 text-left space-y-2 hover:bg-black/[0.07] dark:hover:bg-white/[0.08] transition cursor-pointer"
-          >
-            <Bookmark className="w-4 h-4 opacity-60" />
-            <p className="font-agrandir-extrabold text-xl tabular-nums">{savedSouvenirsCount}</p>
-            <p className="text-[11px] text-black/55 dark:text-white/55">
-              {isEn ? 'Saved memories' : 'Souvenirs sauvés'}
-            </p>
-          </button>
-        </section>
-
-        {/* NAVIGATION UNIFIÉE DU COMPTE */}
-        <section className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
-          {[
-            {
-              label: isEn ? 'My Tickets & Concert History' : 'Mes billets & historique concerts',
-              sub: `${userOrders.length} ${isEn ? 'order(s)' : 'commande(s)'}`,
-              onClick: () => setCurrentPage('client_space'),
-            },
-            {
-              label: 'LUMAREEL Black Card',
-              sub: memberCard
-                ? `N° ${memberCard.cardNumber}`
-                : isEn
-                  ? 'Explore all 7 benefits'
-                  : 'Découvrir les 7 privilèges',
-              onClick: () => setCurrentPage('member_card'),
-            },
-            {
-              label: isEn ? 'Gift Points, Rewards & Referrals' : 'Gift Points, Récompenses & Parrainage',
-              sub: hub?.profile?.referralCode
-                ? `Code : ${hub.profile.referralCode}`
-                : `${hub?.loyalty?.balance ?? 0} GP`,
-              onClick: () => setCurrentPage('rewards'),
-            },
-            {
-              label: isEn ? 'My Souvenirs & Collections' : 'Mes Souvenirs & Collections',
-              sub: `${hub?.personalCollections?.length || 0} ${isEn ? 'collection(s)' : 'collection(s)'}`,
-              onClick: () => setCurrentPage('memories'),
-            },
-          ].map((row) => (
-            <button
-              key={row.label}
-              type="button"
-              onClick={row.onClick}
-              className="w-full py-4 flex items-center justify-between gap-4 text-left hover:opacity-75 transition cursor-pointer"
-            >
-              <div>
-                <p className="text-sm font-agrandir-extrabold">{row.label}</p>
-                <p className="text-xs text-black/50 dark:text-white/50">{row.sub}</p>
-              </div>
-              <ChevronRight className="w-4 h-4 text-black/35 dark:text-white/35 shrink-0" />
-            </button>
-          ))}
-
-          {currentUser.role === 'super_admin' && (
-            <button
-              type="button"
-              onClick={() => setCurrentPage('admin')}
-              className="w-full py-4 flex items-center justify-between gap-4 text-left hover:opacity-75 transition cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5">
-                <Shield className="w-4 h-4" />
-                <div>
-                  <p className="text-sm font-agrandir-extrabold">Centre de contrôle Admin</p>
-                  <p className="text-xs text-black/50 dark:text-white/50">
-                    CMS, Media Library, Concerts, Souvenirs, Fidélité & Audit
+              <div className="flex items-start gap-3.5 min-w-0">
+                <Icon
+                  className="w-[18px] h-[18px] text-black/65 dark:text-white/65 shrink-0 mt-0.5"
+                  strokeWidth={1.6}
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-sm font-agrandir-semibold text-[#111111] dark:text-white">
+                    {item.label}
+                  </p>
+                  <p className="text-xs text-black/50 dark:text-white/50 leading-relaxed">
+                    {item.description}
                   </p>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-black/35 dark:text-white/35 shrink-0" />
+              <div className="flex items-center gap-2 shrink-0">
+                {item.badge !== undefined && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums">
+                    {item.badge}
+                  </span>
+                )}
+                <ChevronRight className="w-4 h-4 text-black/35 dark:text-white/35" />
+              </div>
             </button>
-          )}
-        </section>
-
-        {/* PRÉFÉRENCES (THÈME + LANGUE + DÉCONNEXION) */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-agrandir-semibold flex items-center gap-2">
-              {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-              {isEn ? 'Theme' : 'Mode d’affichage'}
-            </span>
-            <div className="flex p-1 rounded-full bg-black/[0.05] dark:bg-white/[0.08]">
-              <button
-                type="button"
-                onClick={() => setTheme('light')}
-                className={`px-3.5 py-1 rounded-full text-xs cursor-pointer ${
-                  theme === 'light'
-                    ? 'bg-white text-black font-agrandir-extrabold shadow-sm'
-                    : 'opacity-60'
-                }`}
-              >
-                {isEn ? 'Light' : 'Clair'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme('dark')}
-                className={`px-3.5 py-1 rounded-full text-xs cursor-pointer ${
-                  theme === 'dark'
-                    ? 'bg-white text-black font-agrandir-extrabold shadow-sm'
-                    : 'opacity-60'
-                }`}
-              >
-                {isEn ? 'Dark' : 'Sombre'}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-agrandir-semibold flex items-center gap-2">
-              <Globe className="w-4 h-4" />
-              {isEn ? 'Language' : 'Langue'}
-            </span>
-            <div className="flex p-1 rounded-full bg-black/[0.05] dark:bg-white/[0.08]">
-              <button
-                type="button"
-                onClick={() => setLanguage('fr')}
-                className={`px-3.5 py-1 rounded-full text-xs cursor-pointer ${
-                  language === 'fr'
-                    ? 'bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold'
-                    : 'opacity-60'
-                }`}
-              >
-                FR
-              </button>
-              <button
-                type="button"
-                onClick={() => setLanguage('en')}
-                className={`px-3.5 py-1 rounded-full text-xs cursor-pointer ${
-                  language === 'en'
-                    ? 'bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold'
-                    : 'opacity-60'
-                }`}
-              >
-                EN
-              </button>
-            </div>
-          </div>
-
-          <div className="pt-4">
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="min-h-[44px] px-5 rounded-full border border-black/15 dark:border-white/15 text-xs font-agrandir-semibold text-red-600 dark:text-red-400 inline-flex items-center gap-2 hover:bg-red-500/10 transition cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>{isEn ? 'Sign out' : 'Se déconnecter'}</span>
-            </button>
-          </div>
-        </section>
+          );
+        })}
       </div>
+    </section>
+  );
+
+  return (
+    <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-8 sm:pt-12 pb-28 sm:pb-20 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
+      <div className="max-w-2xl mx-auto">
+        {subPage === 'menu' && (
+          <div className="space-y-9">
+            {/* EN-TÊTE MON COMPTE */}
+            <header className="pb-6 border-b border-black/10 dark:border-white/10">
+              <div className="flex items-center justify-between gap-4">
+                <button
+                  type="button"
+                  onClick={() => openSubPage('my_page')}
+                  className="flex items-center gap-4 min-w-0 text-left group cursor-pointer"
+                >
+                  <UserAvatar
+                    src={resolvedProfile.avatarUrl}
+                    name={resolvedProfile.displayName || resolvedProfile.name}
+                    email={resolvedProfile.email}
+                    size="lg"
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <h1 className="font-agrandir-extrabold text-xl sm:text-2xl tracking-tight truncate group-hover:opacity-80 transition-opacity">
+                      {resolvedProfile.displayName || resolvedProfile.name}
+                    </h1>
+                    <p className="text-xs text-black/55 dark:text-white/55 truncate">
+                      {resolvedProfile.email}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openSubPage('my_page')}
+                  className="min-h-[38px] px-3.5 rounded-md border border-black/15 dark:border-white/15 hover:border-black dark:hover:border-white text-xs font-agrandir-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                >
+                  <span>{isEn ? 'My Page' : 'Ma page'}</span>
+                  <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                </button>
+              </div>
+              {loadingHub && !hub && (
+                <div className="mt-3 flex items-center gap-1.5 text-[11px] text-black/45 dark:text-white/45">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>{isEn ? 'Syncing your account…' : 'Synchronisation de votre compte…'}</span>
+                </div>
+              )}
+            </header>
+
+            {/* ESPACE PERSONNEL */}
+            {renderMenuGroup(isEn ? 'Personal space' : 'Espace personnel', personalMenu)}
+
+            {/* GESTION DU COMPTE */}
+            {renderMenuGroup(isEn ? 'Account management' : 'Gestion du compte', managementMenu)}
+
+            {/* SERVICES & ASSISTANCE */}
+            {renderMenuGroup(isEn ? 'Services & assistance' : 'Services & assistance', servicesMenu)}
+
+            {/* ACCÈS ADMINISTRATION (SUPER ADMIN UNIQUEMENT) */}
+            {currentUser.role === 'super_admin' && (
+              <section className="space-y-2.5">
+                <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+                  Administration
+                </h2>
+                <div className="border-t border-b border-black/10 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage('admin')}
+                    className="w-full py-4 flex items-center justify-between gap-4 text-left hover:opacity-75 transition-opacity cursor-pointer"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <Shield
+                        className="w-[18px] h-[18px] text-black/65 dark:text-white/65 shrink-0 mt-0.5"
+                        strokeWidth={1.6}
+                      />
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-sm font-agrandir-semibold">
+                          {isEn ? 'Administration portal' : 'Espace administration'}
+                        </p>
+                        <p className="text-xs text-black/50 dark:text-white/50">
+                          {isEn
+                            ? 'Events, ticketing, Club, Backstage and communications.'
+                            : 'Gestion des événements, billetterie, Club, Backstage et communications.'}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-black/35 dark:text-white/35 shrink-0" />
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* DÉCONNEXION */}
+            <section className="pt-2">
+              <button
+                type="button"
+                onClick={() => setLogoutModalOpen(true)}
+                className="w-full min-h-[46px] rounded-md border border-red-500/30 hover:bg-red-500/[0.06] text-red-600 dark:text-red-400 text-xs font-agrandir-extrabold uppercase tracking-[0.1em] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" strokeWidth={1.7} />
+                <span>{isEn ? 'Sign out' : 'Se déconnecter'}</span>
+              </button>
+            </section>
+          </div>
+        )}
+
+        {subPage === 'my_page' && (
+          <MyPageView
+            profile={resolvedProfile}
+            isEn={isEn}
+            onBack={() => openSubPage('menu')}
+            onGoToSettings={() => openSubPage('settings')}
+            onSaveProfile={handleSaveProfile}
+            onSaveAvatar={handleSaveAvatar}
+            onRemoveAvatar={handleRemoveAvatar}
+          />
+        )}
+
+        {subPage === 'favorites' && (
+          <AccountFavoritesView
+            isEn={isEn}
+            favoriteEvents={favoriteEvents}
+            personalCollections={hub?.personalCollections || []}
+            onBack={() => openSubPage('menu')}
+            onOpenEvent={(event) => {
+              setSelectedEventSlug(event.slug);
+              setCurrentPage('event_detail');
+            }}
+            onRemoveFavoriteEvent={(eventId) => toggleFavoriteEvent(eventId)}
+            onOpenMemories={() => setCurrentPage('memories')}
+            onExploreEvents={() => setCurrentPage('home')}
+          />
+        )}
+
+        {subPage === 'community' && (
+          <AccountCommunityView
+            isEn={isEn}
+            memberCard={memberCard}
+            onBack={() => openSubPage('menu')}
+            onNavigate={(page) => setCurrentPage(page)}
+          />
+        )}
+
+        {subPage === 'wallet' && (
+          <AccountWalletView
+            isEn={isEn}
+            orders={userOrders}
+            fallbackBalance={hub?.loyalty?.balance ?? 0}
+            fallbackEarned={hub?.loyalty?.earned ?? 0}
+            fallbackUsed={hub?.loyalty?.used ?? 0}
+            fallbackReferralCode={resolvedProfile.referralCode}
+            onBack={() => openSubPage('menu')}
+            onOpenRewardsHub={() => setCurrentPage('rewards')}
+            onOpenTickets={() => setCurrentPage('client_space')}
+          />
+        )}
+
+        {subPage === 'notifications' && (
+          <AccountNotificationsView
+            isEn={isEn}
+            preferences={resolvedProfile.notificationPreferences}
+            notifications={hub?.notifications || []}
+            onBack={() => openSubPage('menu')}
+            onSavePreferences={handleSaveNotificationPrefs}
+            onMarkAllRead={handleMarkAllNotificationsRead}
+            onOpenNotificationLink={(page) => {
+              if (page) setCurrentPage(page as PageView);
+            }}
+          />
+        )}
+
+        {subPage === 'settings' && (
+          <AccountSettingsView
+            isEn={isEn}
+            profile={resolvedProfile}
+            language={language}
+            setLanguage={setLanguage}
+            theme={theme}
+            setTheme={setTheme}
+            onBack={() => openSubPage('menu')}
+            onGoToMyPage={() => openSubPage('my_page')}
+            onGoToNotifications={() => openSubPage('notifications')}
+            onSavePrivacy={handleSavePrivacyPrefs}
+            onRequestLogout={() => setLogoutModalOpen(true)}
+            onDeletionSubmitted={(requestedAt) => {
+              setHub((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      profile: { ...prev.profile, deletionRequestedAt: requestedAt },
+                    }
+                  : prev
+              );
+            }}
+          />
+        )}
+
+        {subPage === 'sales_points' && (
+          <AccountSalesPointsView
+            isEn={isEn}
+            onBack={() => openSubPage('menu')}
+            onOpenTicketing={() => setCurrentPage('home')}
+            onOpenSupport={() => openSubPage('support')}
+          />
+        )}
+
+        {subPage === 'support' && (
+          <AccountSupportView
+            isEn={isEn}
+            orders={userOrders}
+            userEmail={resolvedProfile.email}
+            onBack={() => openSubPage('menu')}
+          />
+        )}
+
+        {subPage === 'about' && (
+          <AccountAboutView isEn={isEn} onBack={() => openSubPage('menu')} />
+        )}
+      </div>
+
+      {/* MODALE DE CONFIRMATION DE DÉCONNEXION */}
+      {logoutModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-confirm-title"
+        >
+          <div className="w-full max-w-sm rounded-lg border border-black/15 dark:border-white/15 bg-white dark:bg-[#0B0B0B] p-6 space-y-5">
+            <div className="space-y-1.5">
+              <h2 id="logout-confirm-title" className="font-agrandir-extrabold text-base">
+                {isEn ? 'Sign out of LUMAREEL?' : 'Se déconnecter de LUMAREEL ?'}
+              </h2>
+              <p className="text-xs text-black/60 dark:text-white/60 leading-relaxed">
+                {isEn
+                  ? 'You will need to sign in again to access your tickets, LUMAREEL Card and personal settings.'
+                  : 'Vous devrez vous reconnecter pour accéder à vos billets, votre LUMAREEL Card et vos paramètres personnels.'}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => setLogoutModalOpen(false)}
+                className="min-h-[40px] px-4 rounded-md border border-black/15 dark:border-white/15 text-xs font-agrandir-semibold hover:border-black dark:hover:border-white transition-colors cursor-pointer disabled:opacity-45"
+              >
+                {isEn ? 'Cancel' : 'Annuler'}
+              </button>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => void handleConfirmLogout()}
+                className="min-h-[40px] px-4 rounded-md bg-red-600 text-white text-xs font-agrandir-extrabold inline-flex items-center gap-2 hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-45"
+              >
+                {loggingOut && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isEn ? 'Sign out' : 'Se déconnecter'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
