@@ -737,7 +737,7 @@ export const CustomerSpace: React.FC = () => {
 
       {/* VUE DÉTAILLÉE DU BILLET */}
       {selectedTicketForQr && (
-        <div className="ticket-detail-overlay fixed inset-x-0 top-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-[40] h-auto w-full bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex flex-col overflow-hidden md:bottom-0 md:z-[95]">
+        <div className="ticket-detail-overlay fixed inset-0 z-[110] h-[100dvh] w-full bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex flex-col overflow-hidden">
           <div
             className="shrink-0 z-20 bg-[#FBFBFD]/92 dark:bg-black/90 backdrop-blur-xl border-b border-black/[0.08] dark:border-white/[0.08] px-4 sm:px-6 py-3 flex items-center justify-between"
             style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}
