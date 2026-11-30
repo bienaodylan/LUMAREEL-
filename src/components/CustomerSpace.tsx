@@ -162,8 +162,8 @@ export const CustomerSpace: React.FC = () => {
     if (!isRecipientEmail && !isRecipientUsername) {
       showToast(
         isEn
-          ? 'Enter a valid recipient email or LUMARÉEL username.'
-          : 'Entre un e-mail valide ou le nom d’utilisateur LUMARÉEL du destinataire.',
+          ? 'Enter a valid recipient email or LUMAREEL username.'
+          : 'Entre un e-mail valide ou le nom d’utilisateur LUMAREEL du destinataire.',
         'error'
       );
       return;
@@ -271,8 +271,8 @@ export const CustomerSpace: React.FC = () => {
           title={isEn ? 'Sign in to access your tickets' : 'Connecte-toi pour voir tes billets'}
           description={
             isEn
-              ? 'Your official QR passes, payment receipts and ticket transfers are linked to your LUMARÉEL account.'
-              : 'Tes billets officiels, tes reçus et tes transferts sont liés à ton compte LUMARÉEL.'
+              ? 'Your official QR passes, payment receipts and ticket transfers are linked to your LUMAREEL account.'
+              : 'Tes billets officiels, tes reçus et tes transferts sont liés à ton compte LUMAREEL.'
           }
           actionLabel={isEn ? 'Sign in' : 'Se connecter'}
           onAction={() => setIsAuthModalOpen(true)}
@@ -677,7 +677,7 @@ export const CustomerSpace: React.FC = () => {
               </span>
             </button>
             <span className="text-[9px] uppercase tracking-[0.2em] text-black/55 dark:text-white/60 font-agrandir-extrabold">
-              LUMARÉEL · {isEn ? 'YOUR PASS' : 'TON BILLET'}
+              LUMAREEL · {isEn ? 'YOUR PASS' : 'TON BILLET'}
             </span>
             <button
               type="button"
