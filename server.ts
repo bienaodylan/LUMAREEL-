@@ -3411,6 +3411,15 @@ async function startServer() {
     }
   });
 
+  app.get('/api/membership/benefits', (_req: Request, res: Response) => {
+    try {
+      const benefits = membershipService.getAllBenefits();
+      res.json({ success: true, benefits });
+    } catch (error: any) {
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   app.put('/api/membership/plans/:id', async (req: Request, res: Response) => {
     if(!await requireMemberAdmin(req,res,['super_admin']))return;
     try {
@@ -3688,9 +3697,26 @@ async function startServer() {
     try{const session=await requireMemberAdmin(req,res,['super_admin']);if(!session)return;const {status,reason}=req.body;const card=membershipService.getCardById(req.params.id);if(!card)return res.status(404).json({success:false,error:'Carte introuvable.'});return res.json({success:true,card:membershipService.updateCardStatus(req.params.id,status,reason,session.user.id)});}
     catch(error:any){return res.status(400).json({success:false,error:'Modification du statut refusée.'});}
   });
+  app.post('/api/membership/admin/cards/:id/physical-status',async(req:Request,res:Response)=>{
+    try{
+      const session=await requireMemberAdmin(req,res,['super_admin']);if(!session)return;
+      const {physicalStatus,trackingNumber}=req.body||{};
+      const allowed=['in_production','shipped','delivered'];
+      if(!allowed.includes(physicalStatus))return res.status(400).json({success:false,error:'Statut physique invalide.'});
+      const card=membershipService.updateCardPhysicalStatus(req.params.id,physicalStatus,trackingNumber,session.user.id);
+      return res.json({success:true,card});
+    }catch(error:any){return res.status(400).json({success:false,error:error?.message||'Mise à jour physique refusée.'});}
+  });
   app.post('/api/membership/admin/cards/:id/rotate-token',async(req:Request,res:Response)=>{
-    try{const session=await requireMemberSession(req,res);if(!session)return;const card=membershipService.getCardByUserId(session.user.id);if(!card||card.id!==req.params.id)return res.status(403).json({success:false,error:'Cette carte ne vous appartient pas.'});const result=membershipService.rotateCardQrToken(req.params.id,'Rotation demandée par le titulaire',session.user.id);const qrDataUrl=await QRCode.toDataURL(result.newQrToken,{margin:1,color:{dark:'#000000',light:'#ffffff'},width:400});return res.json({success:true,card:result.card,newQrToken:result.newQrToken,qrDataUrl});}
-    catch(error:any){return res.status(400).json({success:false,error:'Rotation du QR refusée.'});}
+    try{
+      const session=await requireMemberSession(req,res);if(!session)return;
+      const isAdminUser=session.user.role==='super_admin'||isAdminEmail(session.user.email);
+      const card=isAdminUser?membershipService.getCardById(req.params.id):membershipService.getCardByUserId(session.user.id);
+      if(!card||card.id!==req.params.id)return res.status(403).json({success:false,error:'Accès non autorisé à cette carte.'});
+      const result=membershipService.rotateCardQrToken(req.params.id,isAdminUser?'Rotation administrative':'Rotation demandée par le titulaire',session.user.id);
+      const qrDataUrl=await QRCode.toDataURL(result.newQrToken,{margin:1,color:{dark:'#000000',light:'#ffffff'},width:400});
+      return res.json({success:true,card:result.card,newQrToken:result.newQrToken,qrDataUrl});
+    }catch(error:any){return res.status(400).json({success:false,error:'Rotation du QR refusée.'});}
   });
 
   // 7b. ENCODAGE & ASSOCIATION PUCE NFC / RFID
@@ -4283,6 +4309,116 @@ async function startServer() {
       res.json({ success: true, orders });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.post('/api/admin/orders', async (req: Request, res: Response) => {
+    if (!await requireMemberAdmin(req, res, ['super_admin', 'box_office'])) return;
+    try {
+      const orderId = String(req.body?.orderId || '').trim();
+      if (!orderId) {
+        return res.status(400).json({ success: false, error: 'Identifiant de commande requis.' });
+      }
+
+      const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
+      const sb = sbUrl && sbServiceKey
+        ? createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+        : null;
+
+      let order: any = db.getAllOrders().find((o: any) => o.id === orderId) || null;
+      let orderTickets: any[] = order?.tickets || [];
+
+      if (!order && sb) {
+        const { data: ordRow } = await sb.from('orders').select('*').eq('id', orderId).maybeSingle();
+        if (ordRow) {
+          const { data: tktRows } = await sb.from('tickets').select('*').eq('order_id', orderId);
+          order = {
+            id: ordRow.id,
+            reference: ordRow.reference,
+            customerName: ordRow.customer_name,
+            customerEmail: ordRow.contact_email || ordRow.customer_email,
+            eventId: ordRow.event_id,
+            eventTitle: ordRow.event_title,
+            eventDate: ordRow.event_date,
+            eventVenue: ordRow.event_venue,
+            categoryName: ordRow.category_name,
+            totalAmount: Number(ordRow.total_amount || 0),
+            currency: ordRow.currency || 'FCFA',
+            paymentStatus: ordRow.payment_status,
+          };
+          orderTickets = (tktRows || []).map((t: any) => ({
+            id: t.id,
+            serialNumber: t.serial_number,
+            token: t.token,
+            holderName: t.holder_name,
+            holderEmail: t.holder_email,
+            categoryName: t.category_name,
+            eventTime: t.event_time,
+          }));
+        }
+      }
+
+      if (!order) {
+        return res.status(404).json({ success: false, error: 'Commande introuvable.' });
+      }
+      if (!order.customerEmail || !isDeliverableEmailAddress(order.customerEmail)) {
+        return res.status(400).json({ success: false, error: 'Adresse e-mail client invalide ou absente.' });
+      }
+
+      const matchedEvent = db.getEvent(order.eventId);
+      await sendTicketConfirmationEmail({
+        to: order.customerEmail,
+        customerName: order.customerName || 'Client LUMAREEL',
+        orderReference: order.reference,
+        eventTitle: order.eventTitle,
+        eventDate: order.eventDate,
+        eventTime: matchedEvent?.time || orderTickets[0]?.eventTime,
+        eventVenue: order.eventVenue,
+        eventDescription: matchedEvent?.description,
+        eventImage: matchedEvent?.officialPoster || matchedEvent?.bannerImage,
+        categoryName: order.categoryName,
+        totalAmount: Number(order.totalAmount || 0),
+        currency: order.currency || 'FCFA',
+        tickets: orderTickets.map((t: any) => ({
+          serialNumber: t.serialNumber,
+          holderName: t.holderName,
+        })),
+        db: sb,
+      });
+
+      const delivery = await sendTicketDeliveryEmail({
+        to: order.customerEmail,
+        customerName: order.customerName || 'Client LUMAREEL',
+        orderReference: order.reference,
+        eventTitle: order.eventTitle,
+        eventDate: order.eventDate,
+        eventTime: matchedEvent?.time || orderTickets[0]?.eventTime,
+        eventVenue: order.eventVenue,
+        categoryName: order.categoryName,
+        artistName: matchedEvent?.artist,
+        categoryPrice: Number(order.unitPrice || 0),
+        tickets: orderTickets.map((t: any) => ({
+          serialNumber: String(t.serialNumber || ''),
+          holderName: String(t.holderName || order.customerName || 'Client LUMAREEL'),
+          token: String(t.token || t.serialNumber || ''),
+        })),
+        db: sb,
+      });
+
+      if (!delivery.sent && isResendConfigured()) {
+        return res.status(502).json({
+          success: false,
+          error: delivery.reason || 'Échec de l’envoi des billets par e-mail.',
+        });
+      }
+
+      return res.json({
+        success: true,
+        deliveredTo: order.customerEmail,
+        deliveredAt: new Date().toISOString(),
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Erreur lors de l’envoi des billets.' });
     }
   });
 

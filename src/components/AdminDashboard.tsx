@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
-import { ConcertEvent, Order, TransactionalEmail, AdminStats, ArchiveProduction } from '../types';
+import { ConcertEvent, Order, TransactionalEmail, AdminStats } from '../types';
 import { AdminSidebar, AdminSection } from './admin/AdminSidebar';
 import { AdminHeader } from './admin/AdminHeader';
 import { AdminSystemStatusBar } from './admin/AdminSystemStatusBar';
@@ -8,65 +8,87 @@ import { AdminOverviewView } from './admin/views/AdminOverviewView';
 import { AdminEventsListView } from './admin/views/AdminEventsListView';
 import { AdminEventWorkspace } from './admin/views/AdminEventWorkspace';
 import { AdminOrdersView } from './admin/views/AdminOrdersView';
-import { AdminArchivesView } from './admin/views/AdminArchivesView';
 import { AdminEmailsView } from './admin/views/AdminEmailsView';
-import { AdminInboxView } from './admin/views/AdminInboxView';
 import { AdminMembershipView } from './admin/views/AdminMembershipView';
-import { AdminWorkshopView } from './admin/views/AdminWorkshopView';
-import { ClubAdminView } from './admin/views/ClubAdminView';
+import { ClubAdminDashboard } from './ClubAdminDashboard';
 import { AdminCmsView } from './admin/views/AdminCmsView';
-import { AdminMediaLibraryView } from './admin/views/AdminMediaLibraryView';
-import { AdminSouvenirsCmsView } from './admin/views/AdminSouvenirsCmsView';
 import { AdminLoyaltyView } from './admin/views/AdminLoyaltyView';
 import { AdminUsersView } from './admin/views/AdminUsersView';
-import { AdminActivityLogsView } from './admin/views/AdminActivityLogsView';
 import { TicketBatchPrintModal } from './TicketBatchPrintModal';
 import { getAuthHeaders } from '../lib/apiClient';
-import { Plus, Shield, X, ArrowLeft, Lock } from 'lucide-react';
+import { supabase } from '../lib/supabaseClient';
+import { isMessageUnread, ReceptionMessage } from './admin/views/club/types';
+import { ArrowLeft, Lock, Shield, X } from 'lucide-react';
+
+const VALID_SECTIONS: AdminSection[] = [
+  'overview',
+  'events',
+  'orders',
+  'users',
+  'cms',
+  'media',
+  'loyalty',
+  'membership',
+  'emails',
+];
+
+function normalizeAdminSection(raw?: string | null): AdminSection {
+  if (!raw) return 'overview';
+  if ((VALID_SECTIONS as string[]).includes(raw)) {
+    return raw as AdminSection;
+  }
+  switch (raw) {
+    case 'souvenirs':
+    case 'archives':
+    case 'media_library':
+      return 'media';
+    case 'inbox':
+      return 'emails';
+    case 'workshop':
+    case 'activity_logs':
+    default:
+      return 'overview';
+  }
+}
 
 const AdminDashboardContent: React.FC = () => {
-  const { 
+  const {
     currentUser,
     setIsAuthModalOpen,
     adminInitialSection,
-    events, 
-    refreshEvents, 
+    events,
+    refreshEvents,
     saveEvent,
     deleteEvent,
-    archives, 
-    saveArchive, 
-    deleteArchive, 
-    showToast, 
-    setCurrentPage, 
-    setSelectedEventSlug 
+    showToast,
+    setCurrentPage,
+    setSelectedEventSlug,
   } = useApp();
 
   const isSuperAdmin =
     currentUser?.role === 'super_admin' ||
     currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
 
-  // Navigation State (Shopify 3-Level Architecture)
-  const [currentSection, setCurrentSection] = useState<AdminSection>(
-    (adminInitialSection as AdminSection) || 'overview'
+  const [currentSection, setCurrentSection] = useState<AdminSection>(() =>
+    normalizeAdminSection(adminInitialSection)
   );
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (adminInitialSection) {
-      setCurrentSection(adminInitialSection as AdminSection);
+      setCurrentSection(normalizeAdminSection(adminInitialSection));
       setSelectedEventId(null);
     }
   }, [adminInitialSection]);
 
-  // Batch Physical Ticket Printing Modal State
   const [isBatchPrintModalOpen, setIsBatchPrintModalOpen] = useState(false);
   const [batchPrintEventId, setBatchPrintEventId] = useState<string | undefined>(undefined);
 
-  // Backend Data
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [emails, setEmails] = useState<TransactionalEmail[]>([]);
+  const [unreadClubCount, setUnreadClubCount] = useState<number>(0);
 
   // New Event Modal
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -77,8 +99,7 @@ const AdminDashboardContent: React.FC = () => {
   const [newEventVenue, setNewEventVenue] = useState('Palais de la Culture Bernard Binlin-Dadié');
   const [newEventCity, setNewEventCity] = useState('Abidjan');
 
-  // Fetch admin stats, orders, and emails
-  const fetchAdminData = async () => {
+  const fetchAdminData = useCallback(async () => {
     try {
       const headers = await getAuthHeaders({}, { requireAdminKey: true });
       const [resStats, resOrders, resEmails] = await Promise.all([
@@ -88,25 +109,57 @@ const AdminDashboardContent: React.FC = () => {
       ]);
 
       const [dataStats, dataOrders, dataEmails] = await Promise.all([
-        resStats.json(),
-        resOrders.json(),
-        resEmails.json(),
+        resStats.json().catch(() => ({})),
+        resOrders.json().catch(() => ({})),
+        resEmails.json().catch(() => ({})),
       ]);
 
-      if (dataStats.success) setStats(dataStats.stats);
-      if (dataOrders.success) setOrders(dataOrders.orders);
-      if (dataEmails.success) setEmails(dataEmails.emails);
+      if (dataStats?.success) setStats(dataStats.stats);
+      if (dataOrders?.success) setOrders(dataOrders.orders);
+      if (dataEmails?.success) setEmails(dataEmails.emails);
     } catch (err) {
       console.warn('Admin data fetch warning', err);
     }
-  };
+  }, []);
+
+  const refreshUnreadClubCount = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data } = await supabase.from('club_suggestions').select('*');
+      if (Array.isArray(data)) {
+        const count = (data as ReceptionMessage[]).filter(isMessageUnread).length;
+        setUnreadClubCount(count);
+      }
+    } catch {
+      // Non-blocking badge sync
+    }
+  }, []);
 
   useEffect(() => {
     if (!isSuperAdmin) return;
-    fetchAdminData();
-  }, [events, isSuperAdmin]);
+    void fetchAdminData();
+  }, [events, isSuperAdmin, fetchAdminData]);
 
-  // Live bidirectional sync: refresh Admin stats & events when Store or another Admin tab changes data
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    void refreshUnreadClubCount();
+    if (!supabase) return;
+    const channel = supabase
+      .channel('admin-sidebar-club-unread')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_suggestions' },
+        () => {
+          void refreshUnreadClubCount();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [isSuperAdmin, refreshUnreadClubCount]);
+
   useEffect(() => {
     if (!isSuperAdmin) return;
     const onSync = () => {
@@ -120,31 +173,33 @@ const AdminDashboardContent: React.FC = () => {
         bc = new BroadcastChannel('lumareel_live_sync');
         bc.onmessage = () => onSync();
       }
-    } catch {}
+    } catch {
+      // Ignore BroadcastChannel unavailability
+    }
     return () => {
       window.removeEventListener('lumareel-store-sync', onSync);
       if (bc) bc.close();
     };
-  }, [isSuperAdmin, refreshEvents]);
+  }, [isSuperAdmin, refreshEvents, fetchAdminData]);
 
   if (!isSuperAdmin) {
     return (
-      <div className="min-h-screen bg-black text-white flex items-center justify-center px-6 py-16 font-agrandir-regular">
-        <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0c0c0c] p-8 text-center space-y-6">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
-            {currentUser ? <Lock className="w-6 h-6 text-white" /> : <Shield className="w-6 h-6 text-white" />}
+      <div className="flex min-h-screen items-center justify-center bg-[#050505] px-6 py-16 text-white">
+        <div className="w-full max-w-md space-y-6 rounded-xl border border-white/10 bg-[#0b0b0b] p-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg border border-white/10 bg-[#141414] text-[#D4AF37]">
+            {currentUser ? <Lock className="h-5 w-5" /> : <Shield className="h-5 w-5" />}
           </div>
           <div className="space-y-2">
-            <p className="text-[10px] uppercase tracking-[0.24em] text-neutral-400">
-              LUMAREEL · ADMINISTRATION
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+              LUMAREEL · Administration
             </p>
-            <h1 className="text-2xl font-agrandir-extrabold uppercase tracking-tight">
+            <h1 className="text-xl font-semibold tracking-tight text-white">
               {currentUser ? 'Accès administrateur requis' : 'Connexion administrateur'}
             </h1>
-            <p className="text-xs leading-relaxed text-neutral-400">
+            <p className="text-xs leading-relaxed text-[#a3a3a3]">
               {currentUser
-                ? 'Ce compte ne dispose pas des droits administrateur pour accéder à la console de gestion du Store.'
-                : 'Connecte-toi ou inscris-toi avec ton adresse e-mail administrateur pour accéder à la console de gestion du Store.'}
+                ? 'Ce compte ne dispose pas des droits administrateur pour accéder à la console de gestion LUMAREEL.'
+                : 'Connectez-vous avec votre compte administrateur pour accéder à la console de gestion LUMAREEL.'}
             </p>
           </div>
           <div className="flex flex-col gap-2.5">
@@ -152,18 +207,18 @@ const AdminDashboardContent: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsAuthModalOpen(true)}
-                className="w-full min-h-[46px] rounded-full bg-white text-black hover:bg-neutral-200 font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                className="w-full rounded-md bg-[#D4AF37] px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-[#e3c04f] cursor-pointer"
               >
-                Se connecter / S’inscrire
+                Se connecter
               </button>
             )}
             <button
               type="button"
               onClick={() => setCurrentPage('home')}
-              className="w-full min-h-[46px] rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white font-agrandir-semibold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-white/15 bg-[#141414] px-4 py-2.5 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1c1c1c] cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Retour au Store</span>
+              <ArrowLeft className="h-4 w-4" />
+              <span>Retour au site public</span>
             </button>
           </div>
         </div>
@@ -171,15 +226,12 @@ const AdminDashboardContent: React.FC = () => {
     );
   }
 
-  // Find currently active event if in Level 3 workspace
   const activeEvent = events.find((e) => e.id === selectedEventId);
 
-  // Save Event Handler (persists via AppContext Supabase Cloud DB + mirror)
   const handleSaveEvent = async (updatedEvent: ConcertEvent) => {
     await saveEvent(updatedEvent);
   };
 
-  // Delete Event Handler (persists via AppContext Supabase Cloud DB)
   const handleDeleteEvent = async (eventId: string) => {
     try {
       await deleteEvent(eventId);
@@ -191,13 +243,11 @@ const AdminDashboardContent: React.FC = () => {
     }
   };
 
-  // Batch print modal opener
   const handleOpenBatchPrint = (eventId?: string) => {
     setBatchPrintEventId(eventId || selectedEventId || undefined);
     setIsBatchPrintModalOpen(true);
   };
 
-  // Create New Event Handler
   const handleCreateNewEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEventArtist.trim() || !newEventTitle.trim()) {
@@ -231,7 +281,11 @@ const AdminDashboardContent: React.FC = () => {
 
       const newEvt: ConcertEvent = {
         id: `evt_${Date.now()}`,
-        slug: newEventTitle.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+        slug: newEventTitle
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)/g, ''),
         artist: newEventArtist.trim(),
         title: newEventTitle.trim(),
         subtitle: `En concert exceptionnel · ${newEventVenue}`,
@@ -242,7 +296,7 @@ const AdminDashboardContent: React.FC = () => {
         city: newEventCity,
         country: 'Côte d’Ivoire',
         address: newEventVenue,
-        description: `Concert live exceptionnel et performance scénique.`,
+        description: 'Concert live exceptionnel et performance scénique.',
         artistPortrait: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_15.46.36__3__e428cb5c.jpeg',
         officialPoster: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31__2__4a5b834d.jpeg',
         bannerImage: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31__2__4a5b834d.jpeg',
@@ -257,24 +311,22 @@ const AdminDashboardContent: React.FC = () => {
       };
 
       await saveEvent(newEvt);
-      showToast(`Concert "${newEvt.artist}" créé avec succès !`, 'success');
+      showToast(`Concert « ${newEvt.artist} » créé avec succès.`, 'success');
       setIsCreateModalOpen(false);
       setSelectedEventId(newEvt.id);
       setCurrentSection('events');
     } catch (err: any) {
-      showToast(err.message || 'Erreur lors de la création du concert', 'error');
+      showToast(err.message || 'Erreur lors de la création du concert.', 'error');
     }
   };
 
   const handlePreviewPublic = (slug: string) => {
     setSelectedEventSlug(slug);
-    setCurrentPage('home');
+    setCurrentPage('event_detail');
   };
 
   return (
-    <div className="min-h-screen bg-black text-white flex select-none font-agrandir-regular relative">
-      
-      {/* 1. Persistent Sidebar (Inspirée de Shopify) */}
+    <div className="relative flex min-h-screen bg-[#050505] text-white">
       <AdminSidebar
         currentSection={currentSection}
         onSelectSection={(sec) => {
@@ -282,22 +334,20 @@ const AdminDashboardContent: React.FC = () => {
           setSelectedEventId(null);
         }}
         selectedEventId={selectedEventId}
-        selectedEventTitle={activeEvent ? `${activeEvent.artist} — ${activeEvent.title}` : undefined}
+        selectedEventTitle={
+          activeEvent ? `${activeEvent.artist} — ${activeEvent.title}` : undefined
+        }
         onClearSelectedEvent={() => setSelectedEventId(null)}
         eventsCount={events.length}
         ordersCount={orders.length}
-        archivesCount={archives.length}
+        unreadClubCount={unreadClubCount}
         onExitAdmin={() => setCurrentPage('home')}
-        onOpenRewardsStore={() => setCurrentPage('rewards')}
         isMobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onOpenBatchPrint={() => handleOpenBatchPrint()}
       />
 
-      {/* 2. Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        
-        {/* Top Header with Breadcrumbs */}
+      <div className="flex min-w-0 flex-1 flex-col">
         <AdminHeader
           currentSection={currentSection}
           selectedEventTitle={activeEvent ? activeEvent.artist : undefined}
@@ -315,13 +365,9 @@ const AdminDashboardContent: React.FC = () => {
           onOpenBatchPrint={() => handleOpenBatchPrint()}
         />
 
-        {/* Persistent Real-Mode System Status & Supabase Heartbeat Bar */}
         <AdminSystemStatusBar />
 
-        {/* View Router */}
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto pb-20">
-          
-          {/* LEVEL 3 : Espace individuel d'un événement sélectionné */}
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-20 sm:px-8 sm:py-8">
           {selectedEventId && activeEvent ? (
             <AdminEventWorkspace
               key={activeEvent.id}
@@ -343,48 +389,22 @@ const AdminDashboardContent: React.FC = () => {
               }}
             />
           ) : (
-            /* LEVEL 1 & 2 : Vues transversales */
             <>
               {currentSection === 'overview' && (
                 <AdminOverviewView
                   events={events}
                   orders={orders}
                   stats={stats}
+                  unreadClubCount={unreadClubCount}
                   onSelectEvent={(eventId) => {
                     setSelectedEventId(eventId);
                     setCurrentSection('events');
                   }}
                   onNavigateSection={(sec) => setCurrentSection(sec)}
+                  onNavigatePublicPage={(page) => setCurrentPage(page)}
+                  onPreviewEventPublic={handlePreviewPublic}
                   onCreateEvent={() => setIsCreateModalOpen(true)}
                 />
-              )}
-
-              {currentSection === 'users' && (
-                <AdminUsersView showToast={showToast} />
-              )}
-
-              {currentSection === 'cms' && (
-                <AdminCmsView showToast={showToast} />
-              )}
-
-              {currentSection === 'media_library' && (
-                <AdminMediaLibraryView showToast={showToast} />
-              )}
-
-              {currentSection === 'souvenirs' && (
-                <AdminSouvenirsCmsView showToast={showToast} />
-              )}
-
-              {currentSection === 'loyalty' && (
-                <AdminLoyaltyView showToast={showToast} />
-              )}
-
-              {currentSection === 'workshop' && (
-                <AdminWorkshopView />
-              )}
-
-              {currentSection === 'membership' && (
-                <AdminMembershipView />
               )}
 
               {currentSection === 'events' && (
@@ -396,157 +416,141 @@ const AdminDashboardContent: React.FC = () => {
                 />
               )}
 
-              {currentSection === 'orders' && (
-                <AdminOrdersView orders={orders} />
-              )}
+              {currentSection === 'orders' && <AdminOrdersView orders={orders} />}
+
+              {currentSection === 'users' && <AdminUsersView showToast={showToast} />}
+
+              {currentSection === 'cms' && <AdminCmsView showToast={showToast} />}
 
               {currentSection === 'media' && (
-                <ClubAdminView />
+                <ClubAdminDashboard onUnreadCountChange={setUnreadClubCount} />
               )}
 
-              {currentSection === 'archives' && (
-                <AdminArchivesView
-                  archives={archives}
-                  onSaveArchive={saveArchive}
-                  onDeleteArchive={deleteArchive}
-                  showToast={showToast}
-                />
-              )}
+              {currentSection === 'loyalty' && <AdminLoyaltyView showToast={showToast} />}
 
-              {currentSection === 'activity_logs' && (
-                <AdminActivityLogsView showToast={showToast} />
-              )}
+              {currentSection === 'membership' && <AdminMembershipView />}
 
-              {currentSection === 'inbox' && (
-                <AdminInboxView />
-              )}
-
-              {currentSection === 'emails' && (
-                <AdminEmailsView emails={emails} />
-              )}
+              {currentSection === 'emails' && <AdminEmailsView emails={emails} />}
             </>
           )}
-
         </main>
-
       </div>
 
-      {/* 3. Modal de Création Rapide de Concert (Shopify Style) */}
+      {/* Create Event Modal */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="bg-[#0e0e0e] border border-white/20 rounded-3xl max-w-xl w-full p-6 sm:p-8 space-y-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0b0b0b] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
               <div>
-                <div className="text-[10px] font-agrandir-semibold text-[#d4af37] uppercase">
-                  NOUVEAU PRODUIT / ÉVÉNEMENT
-                </div>
-                <h2 className="font-agrandir-extrabold text-xl text-white uppercase">
-                  CRÉER UN CONCERT OFFICIEL
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D4AF37]">
+                  Nouvel événement
+                </p>
+                <h2 className="mt-0.5 text-base font-semibold text-white">
+                  Créer un concert officiel
                 </h2>
               </div>
               <button
+                type="button"
                 onClick={() => setIsCreateModalOpen(false)}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-400 hover:text-white"
+                className="rounded-md border border-white/10 p-1.5 text-[#a3a3a3] hover:text-white"
+                aria-label="Fermer"
               >
-                <X className="w-4 h-4" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateNewEvent} className="space-y-4">
-              <div>
-                <label className="block text-[10px] font-agrandir-semibold uppercase text-[#888] mb-1">
-                  Nom de l'Artiste / Tête d'Affiche *
+            <form onSubmit={handleCreateNewEvent} className="space-y-4 overflow-y-auto px-6 py-5">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-[#d4d4d4]">
+                  Nom de l’artiste / Tête d’affiche *
                 </label>
                 <input
                   type="text"
                   required
                   value={newEventArtist}
                   onChange={(e) => setNewEventArtist(e.target.value)}
-                  placeholder="Ex: TIAKOLA, JEUNE LION, WANTCHÉ..."
-                  className="w-full bg-[#161616] border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-white font-agrandir-bold"
+                  placeholder="Ex. Nom de l’artiste"
+                  className="w-full rounded-md border border-white/15 bg-[#121212] px-3 py-2 text-sm text-white placeholder-[#737373] focus:border-[#D4AF37]/60 focus:outline-none"
                 />
               </div>
 
-              <div>
-                <label className="block text-[10px] font-agrandir-semibold uppercase text-[#888] mb-1">
-                  Titre du Concert *
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-[#d4d4d4]">
+                  Titre du concert *
                 </label>
                 <input
                   type="text"
                   required
                   value={newEventTitle}
                   onChange={(e) => setNewEventTitle(e.target.value)}
-                  placeholder="Ex: M’POINT M ABIDJAN, LIVE AU PALAIS..."
-                  className="w-full bg-[#161616] border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-white font-agrandir-bold"
+                  placeholder="Ex. Live au Palais de la Culture"
+                  className="w-full rounded-md border border-white/15 bg-[#121212] px-3 py-2 text-sm text-white placeholder-[#737373] focus:border-[#D4AF37]/60 focus:outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-agrandir-semibold uppercase text-[#888] mb-1">
-                    Date de l'événement
-                  </label>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#d4d4d4]">Date *</label>
                   <input
                     type="date"
                     required
                     value={newEventDate}
                     onChange={(e) => setNewEventDate(e.target.value)}
-                    className="w-full bg-[#161616] border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-white font-mono"
+                    className="w-full rounded-md border border-white/15 bg-[#121212] px-3 py-2 text-sm text-white tabular-nums focus:border-[#D4AF37]/60 focus:outline-none"
                   />
-                  <label className="block text-[10px] uppercase tracking-widest text-[#888] mb-2 mt-4">Heure du concert</label>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#d4d4d4]">Heure *</label>
                   <input
                     type="time"
                     required
                     value={newEventTime}
                     onChange={(e) => setNewEventTime(e.target.value)}
-                    className="w-full bg-[#161616] border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-white font-mono"
+                    className="w-full rounded-md border border-white/15 bg-[#121212] px-3 py-2 text-sm text-white tabular-nums focus:border-[#D4AF37]/60 focus:outline-none"
                   />
                 </div>
-
-                <div>
-                  <label className="block text-[10px] font-agrandir-semibold uppercase text-[#888] mb-1">
-                    Ville
-                  </label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#d4d4d4]">Ville *</label>
                   <input
                     type="text"
                     required
                     value={newEventCity}
                     onChange={(e) => setNewEventCity(e.target.value)}
-                    className="w-full bg-[#161616] border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-white"
+                    className="w-full rounded-md border border-white/15 bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#D4AF37]/60 focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[10px] font-agrandir-semibold uppercase text-[#888] mb-1">
-                  Salle / Lieu de la Scène
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-[#d4d4d4]">
+                  Salle / Lieu *
                 </label>
                 <input
                   type="text"
                   required
                   value={newEventVenue}
                   onChange={(e) => setNewEventVenue(e.target.value)}
-                  className="w-full bg-[#161616] border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-white"
+                  className="w-full rounded-md border border-white/15 bg-[#121212] px-3 py-2 text-sm text-white focus:border-[#D4AF37]/60 focus:outline-none"
                 />
               </div>
 
-              <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-[11px] text-[#888] leading-relaxed">
-                Une fois le concert initialisé, sa fiche complète s'ouvrira automatiquement pour vous permettre de téléverser l'affiche officielle, le portrait d'artiste et de configurer vos tarifs &amp; quotas.
-              </div>
+              <p className="rounded-md border border-white/10 bg-[#101010] px-3.5 py-2.5 text-xs text-[#a3a3a3] leading-relaxed">
+                Une fois créé, la fiche complète du concert s’ouvrira automatiquement pour vous permettre d’importer l’affiche officielle et de configurer vos tarifs et quotas.
+              </p>
 
-              <div className="pt-4 border-t border-white/10 flex items-center justify-end gap-3">
+              <div className="flex items-center justify-end gap-2 border-t border-white/10 pt-4">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs text-[#888] hover:text-white"
+                  className="rounded-md border border-white/15 bg-[#141414] px-4 py-2 text-xs font-medium text-white hover:bg-[#1c1c1c]"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors shadow-lg"
+                  className="rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-black hover:bg-[#e3c04f]"
                 >
-                  Créer et ouvrir la fiche &rarr;
+                  Créer et ouvrir la fiche
                 </button>
               </div>
             </form>
@@ -554,70 +558,60 @@ const AdminDashboardContent: React.FC = () => {
         </div>
       )}
 
-      {/* Ticket Batch Print Modal (Régie & Guichet LUMAREEL) */}
       <TicketBatchPrintModal
         isOpen={isBatchPrintModalOpen}
         onClose={() => setIsBatchPrintModalOpen(false)}
         initialEventId={batchPrintEventId || selectedEventId || undefined}
       />
-
     </div>
   );
 };
 
-
-/**
- * Secours de la console : si une vue de gestion plante au rendu,
- * l'administrateur conserve un accès direct au générateur de billets.
- */
 const AdminDashboardRecovery: React.FC<{ error: Error }> = ({ error }) => {
-  const { events, setCurrentPage, goBack } = useApp();
-  const [printOpen, setPrintOpen] = useState(true);
+  const { events, goBack } = useApp();
+  const [printOpen, setPrintOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-black text-white p-6 sm:p-10 font-agrandir-regular">
-      <div className="max-w-3xl mx-auto border border-amber-500/30 bg-[#101010] rounded-3xl p-6 sm:p-8">
-        <div className="text-[#d4af37] text-xs font-bold uppercase tracking-widest mb-3">
-          Console LUMAREEL — mode de récupération
-        </div>
-        <h1 className="text-2xl font-bold mb-3">Accès impression disponible</h1>
-        <p className="text-sm text-neutral-300 mb-5">
-          Une erreur empêche le chargement complet du tableau de bord. Le générateur de billets reste accessible ci-dessous.
+    <div className="min-h-screen bg-[#050505] p-6 text-white sm:p-10">
+      <div className="mx-auto max-w-2xl space-y-5 rounded-xl border border-amber-500/30 bg-[#0b0b0b] p-6 sm:p-8">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+          Console LUMAREEL · Mode de récupération
         </p>
-        <div className="text-xs text-neutral-500 bg-black rounded-xl p-3 mb-5 break-words">
-          {error.message || 'Erreur de rendu inconnue'}
+        <h1 className="text-xl font-semibold text-white">Une erreur de rendu est survenue</h1>
+        <p className="text-sm text-[#a3a3a3]">
+          L’impression des billets reste disponible pendant la résolution du problème.
+        </p>
+        <div className="rounded-md border border-white/10 bg-black p-3 text-xs text-[#a3a3a3] break-words">
+          {error.message || 'Erreur inconnue'}
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2.5">
           <button
             type="button"
             onClick={() => setPrintOpen(true)}
-            className="px-5 py-3 rounded-xl bg-[#d4af37] text-black font-bold text-sm"
+            className="rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-black hover:bg-[#e3c04f]"
           >
-            Ouvrir l'impression des billets
+            Ouvrir l’impression des billets
           </button>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="px-5 py-3 rounded-xl border border-white/20 text-white text-sm"
+            className="rounded-md border border-white/15 bg-[#141414] px-4 py-2 text-xs font-medium text-white hover:bg-[#1c1c1c]"
           >
             Recharger la console
           </button>
           <button
             type="button"
             onClick={goBack}
-            className="px-5 py-3 rounded-xl border border-white/20 text-white text-sm cursor-pointer"
+            className="rounded-md border border-white/15 bg-[#141414] px-4 py-2 text-xs font-medium text-white hover:bg-[#1c1c1c]"
           >
-            Retour à la page précédente
+            Retour
           </button>
         </div>
-        <p className="text-xs text-neutral-500 mt-5">
-          {events.length} événement(s) actuellement disponibles dans cette session.
+        <p className="text-xs text-[#737373] tabular-nums">
+          {events.length} événement(s) chargé(s) dans cette session.
         </p>
       </div>
-      <TicketBatchPrintModal
-        isOpen={printOpen}
-        onClose={() => setPrintOpen(false)}
-      />
+      <TicketBatchPrintModal isOpen={printOpen} onClose={() => setPrintOpen(false)} />
     </div>
   );
 };

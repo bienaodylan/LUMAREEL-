@@ -1344,6 +1344,34 @@ export class MembershipService {
     return card;
   }
 
+  public updateCardPhysicalStatus(
+    cardId: string,
+    physicalStatus: 'in_production' | 'shipped' | 'delivered',
+    trackingNumber?: string,
+    actorId = 'ADMIN'
+  ): MembershipCard {
+    const card = this.cards.get(cardId);
+    if (!card) throw new Error('Carte introuvable.');
+
+    const now = new Date().toISOString();
+    (card as any).physicalCardStatus = physicalStatus;
+    if (typeof trackingNumber === 'string' && trackingNumber.trim()) {
+      (card as any).physicalTrackingNumber = trackingNumber.trim();
+    }
+    card.updatedAt = now;
+
+    this.logAdminEvent({
+      actorId,
+      actionType: `CARD_PHYSICAL_${physicalStatus.toUpperCase()}`,
+      entityType: 'membership_card',
+      entityId: cardId,
+      details: { physicalStatus, trackingNumber: trackingNumber || null },
+    });
+
+    this.saveToDisk();
+    return card;
+  }
+
   /**
    * Rotation cryptographique du jeton QR.
    * Révoque l'ancien jeton (anti-copie/rejeu) et génère un nouveau jeton 256 bits,
@@ -2322,6 +2350,10 @@ export class MembershipService {
   }
 
   // --- PRIVILÈGES & CONSOMMATIONS ---
+  public getAllBenefits(): MembershipBenefit[] {
+    return Array.from(this.benefits.values());
+  }
+
   public getBenefitsForCard(cardId: string): Array<{
     benefit: MembershipBenefit;
     entitlement?: MembershipEntitlement;

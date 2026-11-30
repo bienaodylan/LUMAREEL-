@@ -1,20 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Film,
   Plus,
   Search,
   Eye,
   Pencil,
-  Archive,
   Trash2,
-  CheckCircle2,
   X,
   Play,
-  RotateCcw,
   Loader2,
   AlertCircle,
+  Upload,
 } from 'lucide-react';
-import { supabase } from '../../../../lib/supabaseClient';
+import { useBackstageVideos } from '../../../../hooks/useBackstageVideos';
 import { SingleMediaDropzone } from './MediaDropzone';
 import {
   BackstageVideo,
@@ -23,16 +21,15 @@ import {
   STATUS_LABELS,
   extractVideoMetadata,
   formatFrDate,
-  removeClubStorageFile,
   resolveMediaUrl,
-  uploadClubFile,
+  validateClubFile,
 } from './types';
 
-interface BackstageSectionProps {
-  videos: BackstageVideo[];
+export interface BackstageSectionProps {
+  videos?: BackstageVideo[];
   events: ClubEventOption[];
-  signedUrls: Record<string, string>;
-  onRefresh: () => Promise<void>;
+  signedUrls?: Record<string, string>;
+  onRefresh?: () => Promise<void>;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -45,6 +42,7 @@ interface VideoFormState {
   artist_name: string;
   event_id: string;
   duration: string;
+  status: PublishStatus;
   existingVideoPath: string | null;
   existingExternalUrl: string | null;
   existingThumbPath: string | null;
@@ -57,22 +55,49 @@ const EMPTY_FORM: VideoFormState = {
   artist_name: '',
   event_id: '',
   duration: '',
+  status: 'draft',
   existingVideoPath: null,
   existingExternalUrl: null,
   existingThumbPath: null,
 };
 
+const STATUS_OPTIONS: Array<{ value: PublishStatus; label: string }> = [
+  { value: 'draft', label: 'Brouillon' },
+  { value: 'published', label: 'Publié' },
+  { value: 'archived', label: 'Archivé' },
+];
+
 export const BackstageSection: React.FC<BackstageSectionProps> = ({
-  videos,
+  videos: initialVideos,
   events,
-  signedUrls,
+  signedUrls: initialSignedUrls,
   onRefresh,
   onNotify,
 }) => {
+  const {
+    videos,
+    signedUrls,
+    loading,
+    error: dbError,
+    busyId,
+    counts,
+    saveVideo,
+    updateVideoStatus,
+    deleteVideo,
+  } = useBackstageVideos({
+    initialVideos,
+    initialSignedUrls,
+    onMutated: onRefresh,
+  });
+
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Quick inline drag-and-drop uploader state
+  const quickInputRef = useRef<HTMLInputElement>(null);
+  const [isQuickDragging, setIsQuickDragging] = useState(false);
+  const [quickDropError, setQuickDropError] = useState<string | null>(null);
 
   // Create / Edit modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -83,7 +108,7 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
   const [videoUploadProgress, setVideoUploadProgress] = useState<number | null>(null);
   const [thumbUploadProgress, setThumbUploadProgress] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [savingTarget, setSavingTarget] = useState<'draft' | 'published' | null>(null);
+  const [savingTarget, setSavingTarget] = useState<PublishStatus | null>(null);
 
   // Preview modal state
   const [previewItem, setPreviewItem] = useState<{
@@ -118,15 +143,6 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
     return map;
   }, [events]);
 
-  const counts = useMemo(() => {
-    return {
-      all: videos.length,
-      published: videos.filter((v) => v.status === 'published').length,
-      draft: videos.filter((v) => v.status === 'draft').length,
-      archived: videos.filter((v) => v.status === 'archived').length,
-    };
-  }, [videos]);
-
   const filteredVideos = useMemo(() => {
     const q = search.trim().toLowerCase();
     return videos.filter((v) => {
@@ -158,6 +174,7 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
 
   const openCreateModal = () => {
     resetModal();
+    setQuickDropError(null);
     setIsModalOpen(true);
   };
 
@@ -170,6 +187,7 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
       artist_name: video.artist_name || '',
       event_id: video.event_id || '',
       duration: video.duration || '',
+      status: video.status || 'draft',
       existingVideoPath: video.storage_path || null,
       existingExternalUrl: video.external_url || null,
       existingThumbPath: video.thumbnail_path || null,
@@ -193,12 +211,24 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
       if (autoThumbPreview) URL.revokeObjectURL(autoThumbPreview);
       setAutoThumbPreview(meta.previewThumbUrl);
     }
-    if (!form.title.trim()) {
-      const cleanedName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
-      if (cleanedName) {
-        setForm((prev) => (prev.title.trim() ? prev : { ...prev, title: cleanedName }));
-      }
+    const cleanedName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+    if (cleanedName) {
+      setForm((prev) => (prev.title.trim() ? prev : { ...prev, title: cleanedName }));
     }
+  };
+
+  const handleQuickDropFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const picked = fileList[0];
+    const validationErr = validateClubFile(picked, 'video');
+    if (validationErr) {
+      setQuickDropError(validationErr);
+      return;
+    }
+    setQuickDropError(null);
+    resetModal();
+    setIsModalOpen(true);
+    await handleVideoFileSelected(picked);
   };
 
   const openPreviewFromRow = (video: BackstageVideo) => {
@@ -252,148 +282,68 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
     });
   };
 
-  const handleSave = async (targetStatus: 'draft' | 'published') => {
-    if (!supabase) {
-      setFormError('Connexion à la base de données indisponible.');
-      return;
-    }
-    if (!form.title.trim()) {
-      setFormError('Veuillez renseigner un titre pour cette vidéo.');
-      return;
-    }
-    const hasVideoSource = Boolean(
-      videoFile || form.existingVideoPath || form.existingExternalUrl
-    );
-    if (!hasVideoSource) {
-      setFormError('Veuillez importer un fichier vidéo avant d’enregistrer.');
-      return;
-    }
-
+  const handleSave = async (targetStatus: PublishStatus) => {
     setFormError(null);
     setSavingTarget(targetStatus);
 
-    try {
-      let storagePath = form.existingVideoPath;
-      let thumbnailPath = form.existingThumbPath;
+    const result = await saveVideo({
+      id: form.id,
+      title: form.title,
+      description: form.description,
+      artist_name: form.artist_name,
+      event_id: form.event_id,
+      duration: form.duration,
+      videoFile,
+      thumbnailFile: thumbFile,
+      existingVideoPath: form.existingVideoPath,
+      existingExternalUrl: form.existingExternalUrl,
+      existingThumbPath: form.existingThumbPath,
+      status: targetStatus,
+      onVideoProgress: (p) => setVideoUploadProgress(p),
+      onThumbProgress: (p) => setThumbUploadProgress(p),
+    });
 
-      if (videoFile) {
-        const uploaded = await uploadClubFile(videoFile, 'backstage/videos', (p) =>
-          setVideoUploadProgress(p)
-        );
-        if (uploaded.error) {
-          setFormError(uploaded.error);
-          setSavingTarget(null);
-          return;
-        }
-        storagePath = uploaded.path;
-      }
-
-      if (thumbFile) {
-        const uploadedThumb = await uploadClubFile(thumbFile, 'backstage/thumbnails', (p) =>
-          setThumbUploadProgress(p)
-        );
-        if (!uploadedThumb.error && uploadedThumb.path) {
-          thumbnailPath = uploadedThumb.path;
-        }
-      }
-
-      const nowIso = new Date().toISOString();
-      const payload = {
-        title: form.title.trim(),
-        description: form.description.trim() || null,
-        category: 'backstage',
-        media_type: 'video',
-        storage_path: storagePath,
-        thumbnail_path: thumbnailPath,
-        external_url: storagePath ? null : form.existingExternalUrl,
-        duration: form.duration.trim() || null,
-        artist_name: form.artist_name.trim() || null,
-        event_id: form.event_id || null,
-        access_tier: 'free',
-        status: targetStatus,
-        published_at: targetStatus === 'published' ? nowIso : null,
-        updated_at: nowIso,
-      };
-
-      if (form.id) {
-        const { error } = await supabase
-          .from('club_backstage_media')
-          .update(payload)
-          .eq('id', form.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('club_backstage_media').insert(payload);
-        if (error) throw error;
-      }
-
-      await onRefresh();
-      setIsModalOpen(false);
-      resetModal();
-      onNotify(
-        targetStatus === 'published'
-          ? 'La vidéo est désormais publiée dans l’espace Backstage.'
-          : 'La vidéo a été enregistrée en brouillon.',
-        'success'
-      );
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Impossible d’enregistrer cette vidéo Backstage.';
-      setFormError(msg);
+    if (!result.ok) {
+      setFormError(result.error || 'Impossible d’enregistrer cette vidéo Backstage.');
       setSavingTarget(null);
+      return;
     }
+
+    setIsModalOpen(false);
+    resetModal();
+    const message =
+      targetStatus === 'published'
+        ? 'La vidéo est désormais publiée dans l’espace Backstage.'
+        : targetStatus === 'archived'
+          ? 'La vidéo a été enregistrée dans les archives.'
+          : 'La vidéo a été enregistrée en brouillon.';
+    onNotify(message, 'success');
   };
 
   const handleStatusChange = async (video: BackstageVideo, nextStatus: PublishStatus) => {
-    if (!supabase) return;
-    setBusyId(video.id);
-    try {
-      const nowIso = new Date().toISOString();
-      const { error } = await supabase
-        .from('club_backstage_media')
-        .update({
-          status: nextStatus,
-          published_at: nextStatus === 'published' ? video.published_at || nowIso : video.published_at,
-          updated_at: nowIso,
-        })
-        .eq('id', video.id);
-      if (error) throw error;
-      await onRefresh();
-      const label =
-        nextStatus === 'published'
-          ? 'Vidéo publiée dans Backstage.'
-          : nextStatus === 'draft'
-            ? 'Vidéo dépubliée et replacée en brouillon.'
-            : 'Vidéo archivée.';
-      onNotify(label, 'success');
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Impossible de mettre à jour le statut.',
-        'error'
-      );
-    } finally {
-      setBusyId(null);
+    if (video.status === nextStatus) return;
+    const result = await updateVideoStatus(video, nextStatus);
+    if (!result.ok) {
+      onNotify(result.error || 'Impossible de mettre à jour le statut.', 'error');
+      return;
     }
+    const label =
+      nextStatus === 'published'
+        ? 'Vidéo publiée dans Backstage.'
+        : nextStatus === 'draft'
+          ? 'Vidéo replacée en brouillon.'
+          : 'Vidéo archivée.';
+    onNotify(label, 'success');
   };
 
   const handleDelete = async (video: BackstageVideo) => {
-    if (!supabase) return;
-    setBusyId(video.id);
-    try {
-      const { error } = await supabase.from('club_backstage_media').delete().eq('id', video.id);
-      if (error) throw error;
-      if (video.storage_path) await removeClubStorageFile(video.storage_path);
-      if (video.thumbnail_path) await removeClubStorageFile(video.thumbnail_path);
-      setConfirmDeleteId(null);
-      await onRefresh();
-      onNotify('Vidéo Backstage supprimée.', 'success');
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : 'Impossible de supprimer cette vidéo.',
-        'error'
-      );
-    } finally {
-      setBusyId(null);
+    const result = await deleteVideo(video);
+    if (!result.ok) {
+      onNotify(result.error || 'Impossible de supprimer cette vidéo.', 'error');
+      return;
     }
+    setConfirmDeleteId(null);
+    onNotify('Vidéo Backstage supprimée.', 'success');
   };
 
   return (
@@ -405,7 +355,7 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
             Backstage — Vidéos membres
           </h2>
           <p className="text-sm text-[#a3a3a3]">
-            Toute vidéo publiée ici apparaît directement dans la rubrique Backstage de l’espace membre LUMAREEL.
+            Importez vos vidéos par glisser-déposer et contrôlez leur statut (Brouillon, Publié ou Archivé) dans l’espace Backstage LUMAREEL.
           </p>
         </div>
         <button
@@ -417,6 +367,83 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
           Nouvelle vidéo Backstage
         </button>
       </div>
+
+      {/* Inline Drag-and-Drop Video Upload Interface */}
+      <div className="space-y-2">
+        <input
+          ref={quickInputRef}
+          type="file"
+          accept="video/mp4,video/webm,.mp4,.webm"
+          className="hidden"
+          onChange={(e) => {
+            void handleQuickDropFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
+
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsQuickDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setIsQuickDragging(false);
+            }
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsQuickDragging(false);
+            void handleQuickDropFiles(e.dataTransfer.files);
+          }}
+          className={`rounded-lg border border-dashed p-5 transition-colors ${
+            isQuickDragging
+              ? 'border-[#D4AF37] bg-[#D4AF37]/10'
+              : 'border-white/15 bg-[#0b0b0b] hover:border-white/30'
+          }`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/10 bg-[#141414] text-[#D4AF37]">
+                <Film className="h-5 w-5" />
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium text-white">
+                  {isQuickDragging
+                    ? 'Relâchez pour préparer cette vidéo Backstage'
+                    : 'Glissez-déposez une vidéo Backstage ici'}
+                </p>
+                <p className="text-xs text-[#737373]">
+                  Formats MP4 ou WebM · 50 Mo maximum · Durée et miniature extraites automatiquement avant publication.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => quickInputRef.current?.click()}
+              className="inline-flex items-center justify-center gap-2 rounded-md border border-white/20 bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-[#e5e5e5] whitespace-nowrap shrink-0"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Importer une vidéo
+            </button>
+          </div>
+        </div>
+
+        {quickDropError && (
+          <div className="flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-400" />
+            <span>{quickDropError}</span>
+          </div>
+        )}
+      </div>
+
+      {dbError && (
+        <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-200">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-400" />
+          <span>{dbError}</span>
+        </div>
+      )}
 
       {/* Filter bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-white/10 pb-4">
@@ -463,7 +490,12 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
       </div>
 
       {/* Videos list */}
-      {filteredVideos.length === 0 ? (
+      {loading ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-white/10 bg-[#0b0b0b] py-14">
+          <Loader2 className="h-5 w-5 animate-spin text-[#D4AF37]" />
+          <p className="text-xs text-[#a3a3a3]">Chargement des vidéos Backstage…</p>
+        </div>
+      ) : filteredVideos.length === 0 ? (
         <div className="rounded-lg border border-white/10 bg-[#0b0b0b] p-10 text-center space-y-3">
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-[#141414] text-[#a3a3a3]">
             <Film className="h-5 w-5" />
@@ -476,7 +508,7 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
             </p>
             <p className="text-xs text-[#737373]">
               {videos.length === 0
-                ? 'Importez votre première vidéo pour alimenter l’espace Backstage des membres.'
+                ? 'Déposez un fichier ci-dessus ou cliquez sur « Nouvelle vidéo Backstage » pour alimenter l’espace membres.'
                 : 'Modifiez votre recherche ou changez de statut pour afficher vos contenus.'}
             </p>
           </div>
@@ -505,13 +537,13 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
               return (
                 <div
                   key={video.id}
-                  className="flex flex-col lg:flex-row lg:items-center gap-4 p-4 transition hover:bg-white/[0.02]"
+                  className="flex flex-col xl:flex-row xl:items-center gap-4 p-4 transition hover:bg-white/[0.02]"
                 >
                   {/* Thumbnail / Video preview */}
                   <button
                     type="button"
                     onClick={() => openPreviewFromRow(video)}
-                    className="group relative aspect-video w-full lg:w-44 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black text-left"
+                    className="group relative aspect-video w-full sm:w-52 xl:w-44 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black text-left"
                     title="Prévisualiser la vidéo"
                   >
                     {thumbUrl ? (
@@ -544,7 +576,7 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
                     )}
                   </button>
 
-                  {/* Info */}
+                  {/* Metadata */}
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                       <h3 className="text-sm font-semibold text-white truncate max-w-full">
@@ -594,7 +626,7 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
                     </div>
                   </div>
 
-                  {/* Actions */}
+                  {/* Status controls (Draft / Published / Archived) + Row Actions */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {isConfirmingDelete ? (
                       <div className="flex items-center gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-1.5">
@@ -605,7 +637,7 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
                           onClick={() => handleDelete(video)}
                           className="rounded bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50 whitespace-nowrap shrink-0"
                         >
-                          Supprimer
+                          {isBusy ? 'Suppression…' : 'Supprimer'}
                         </button>
                         <button
                           type="button"
@@ -618,13 +650,46 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
                       </div>
                     ) : (
                       <>
+                        {/* Explicit 3-State Status Switcher */}
+                        <div
+                          role="group"
+                          aria-label={`Statut de ${video.title}`}
+                          className="inline-flex items-center rounded-md border border-white/10 bg-[#050505] p-0.5"
+                        >
+                          {STATUS_OPTIONS.map((opt) => {
+                            const isCurrent = video.status === opt.value;
+                            const activeStyle =
+                              opt.value === 'published'
+                                ? 'bg-[#D4AF37] text-black font-semibold'
+                                : opt.value === 'draft'
+                                  ? 'bg-white text-black font-semibold'
+                                  : 'bg-white/15 text-white font-semibold';
+
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleStatusChange(video, opt.value)}
+                                className={`rounded px-2.5 py-1 text-[11px] transition disabled:opacity-50 whitespace-nowrap ${
+                                  isCurrent
+                                    ? activeStyle
+                                    : 'text-[#8a8a8a] hover:text-white'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
                         <button
                           type="button"
                           onClick={() => openPreviewFromRow(video)}
                           className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#141414] px-2.5 py-1.5 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1c1c1c] whitespace-nowrap shrink-0"
                         >
                           <Eye className="h-3.5 w-3.5" />
-                          Prévisualiser
+                          Aperçu
                         </button>
 
                         <button
@@ -636,44 +701,11 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
                           Modifier
                         </button>
 
-                        {video.status === 'published' ? (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleStatusChange(video, 'draft')}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#141414] px-2.5 py-1.5 text-xs font-medium text-[#d4d4d4] transition hover:border-white/30 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            Dépublier
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleStatusChange(video, 'published')}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-[#D4AF37] px-2.5 py-1.5 text-xs font-semibold text-black transition hover:bg-[#e3c04f] disabled:opacity-50 whitespace-nowrap shrink-0"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Publier
-                          </button>
-                        )}
-
-                        {video.status !== 'archived' && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleStatusChange(video, 'archived')}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#141414] px-2.5 py-1.5 text-xs font-medium text-[#a3a3a3] transition hover:border-white/25 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
-                          >
-                            <Archive className="h-3.5 w-3.5" />
-                            Archiver
-                          </button>
-                        )}
-
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => setConfirmDeleteId(video.id)}
+                          aria-label={`Supprimer ${video.title}`}
                           className="inline-flex items-center gap-1.5 rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/20 disabled:opacity-50 whitespace-nowrap shrink-0"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -716,7 +748,7 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
-              {/* Video upload */}
+              {/* Video upload drag-and-drop */}
               <SingleMediaDropzone
                 mode="video"
                 label="Fichier vidéo *"
@@ -870,6 +902,19 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
               </button>
 
               <div className="flex flex-wrap items-center gap-2">
+                {form.id && (
+                  <button
+                    type="button"
+                    disabled={savingTarget !== null}
+                    onClick={() => handleSave('archived')}
+                    className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#101010] px-3.5 py-2 text-xs font-medium text-[#a3a3a3] transition hover:border-white/30 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
+                  >
+                    {savingTarget === 'archived' && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    Archiver
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={savingTarget !== null}
@@ -885,7 +930,9 @@ export const BackstageSection: React.FC<BackstageSectionProps> = ({
                   onClick={() => handleSave('published')}
                   className="inline-flex items-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-black transition hover:bg-[#e3c04f] disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
-                  {savingTarget === 'published' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {savingTarget === 'published' && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
                   Publier dans Backstage
                 </button>
               </div>

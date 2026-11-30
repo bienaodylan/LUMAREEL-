@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Image as ImageIcon, CreditCard, Home, Loader2, CheckCircle2 } from 'lucide-react';
+import { Save, Image as ImageIcon, CreditCard, Home, Loader2, CheckCircle2, ExternalLink } from 'lucide-react';
 import { apiFetchJson, emitStoreSync } from '../../../lib/apiClient';
+import { useApp } from '../../../context/AppContext';
 import { MediaPickerModal } from '../MediaPickerModal';
 
 interface HomepageCmsConfig {
@@ -46,6 +47,7 @@ interface AdminCmsViewProps {
 }
 
 export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
+  const { setCurrentPage } = useApp();
   const [tab, setTab] = useState<'homepage' | 'black_card'>('black_card');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -130,36 +132,54 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.2em] text-neutral-400">
-            Publication en temps réel
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+            Site public · Publication en direct
           </p>
-          <h1 className="text-2xl font-agrandir-extrabold text-white mt-1">CMS · Vitrine & LUMAREEL Black Card</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">
+            Accueil &amp; LUMAREEL Black Card
+          </h1>
+          <p className="text-sm text-[#a3a3a3]">
+            Modifiez les textes, tarifs et visuels affichés sur la page d’accueil et la page Black Card publiques.
+          </p>
         </div>
 
-        <div className="flex items-center gap-1.5 bg-[#111] border border-white/10 p-1 rounded-2xl w-fit">
-          <button
-            type="button"
-            onClick={() => setTab('black_card')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-agrandir-bold transition-colors cursor-pointer ${
-              tab === 'black_card' ? 'bg-white text-black' : 'text-neutral-400 hover:text-white'
-            }`}
-          >
-            <CreditCard className="w-3.5 h-3.5" />
-            <span>LUMAREEL Black Card</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('homepage')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-agrandir-bold transition-colors cursor-pointer ${
-              tab === 'homepage' ? 'bg-white text-black' : 'text-neutral-400 hover:text-white'
-            }`}
-          >
-            <Home className="w-3.5 h-3.5" />
-            <span>Page d’accueil</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setCurrentPage(tab === 'black_card' ? 'member_card' : 'home')}
+          className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#121212] px-3.5 py-2 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1a1a1a] whitespace-nowrap shrink-0 self-start sm:self-auto"
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          {tab === 'black_card' ? 'Voir Black Card publique' : 'Voir l’accueil public'}
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
+        <button
+          type="button"
+          onClick={() => setTab('black_card')}
+          className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+            tab === 'black_card'
+              ? 'bg-white text-black'
+              : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
+          }`}
+        >
+          <CreditCard className="h-4 w-4" />
+          <span>LUMAREEL Black Card</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('homepage')}
+          className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+            tab === 'homepage'
+              ? 'bg-white text-black'
+              : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
+          }`}
+        >
+          <Home className="h-4 w-4" />
+          <span>Page d’accueil</span>
+        </button>
       </div>
 
       {/* TAB: HOMEPAGE */}

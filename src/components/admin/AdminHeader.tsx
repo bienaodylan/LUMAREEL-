@@ -1,5 +1,5 @@
 import React from 'react';
-import { Menu, Plus, ChevronRight, ExternalLink, QrCode, Printer } from 'lucide-react';
+import { ChevronRight, ExternalLink, Menu, Plus, Printer } from 'lucide-react';
 import { AdminSection } from './AdminSidebar';
 
 interface AdminHeaderProps {
@@ -25,34 +25,22 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     switch (currentSection) {
       case 'overview':
         return 'Tableau de bord';
-      case 'users':
-        return 'Comptes & Utilisateurs';
-      case 'activity_logs':
-        return 'Journal d’activité (Lecture seule)';
-      case 'cms':
-        return 'CMS · Accueil & LUMAREEL Black Card';
-      case 'media_library':
-        return 'Médiathèque Centrale';
-      case 'souvenirs':
-        return 'Souvenirs & Collections Éditoriales';
-      case 'loyalty':
-        return 'Gift Points, Parrainage & Audit';
-      case 'workshop':
-        return 'Cartes Club & Encodage Puces (NFC/RFID)';
-      case 'membership':
-        return 'Adhésions & Membres';
       case 'events':
-        return 'Concerts & Événements';
+        return 'Concerts & Billetterie';
       case 'orders':
         return 'Commandes & Ventes';
+      case 'users':
+        return 'Comptes & Utilisateurs';
+      case 'cms':
+        return 'Accueil & Black Card';
       case 'media':
-        return 'Club · Contenus & communauté';
-      case 'archives':
-        return 'Archives & CMS Vidéo';
-      case 'inbox':
-        return 'Boîte de réception';
+        return 'Club, Communauté & Backstage';
+      case 'loyalty':
+        return 'Gift Points & Parrainage';
+      case 'membership':
+        return 'Adhésions & Black Card';
       case 'emails':
-        return 'Journal Transactionnel';
+        return 'E-mails & Réception';
       default:
         return 'Administration';
     }
@@ -60,71 +48,76 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
   const getSubTabLabel = () => {
     switch (eventSubTab) {
-      case 'overview': return 'Vue générale';
-      case 'details': return 'Informations';
-      case 'media': return 'Médias & Visuels';
-      case 'tickets': return 'Billetterie & Tarifs';
-      case 'orders': return 'Commandes';
-      case 'analytics': return 'Statistiques';
-      case 'settings': return 'Paramètres';
-      default: return '';
+      case 'overview':
+        return 'Vue générale';
+      case 'details':
+        return 'Informations';
+      case 'media':
+        return 'Médias & Visuels';
+      case 'tickets':
+        return 'Billetterie & Tarifs';
+      case 'orders':
+        return 'Commandes';
+      case 'analytics':
+        return 'Statistiques';
+      case 'settings':
+        return 'Paramètres';
+      default:
+        return '';
     }
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-[#060606]/90 backdrop-blur-md border-b border-white/10 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
-      
-      {/* Left: Mobile hamburger & Breadcrumbs */}
-      <div className="flex items-center gap-3">
+    <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-white/10 bg-[#060606]/95 px-4 py-3.5 backdrop-blur-md sm:px-8">
+      {/* Left: Mobile trigger & Breadcrumb */}
+      <div className="flex min-w-0 items-center gap-3">
         <button
+          type="button"
           onClick={onOpenMobileMenu}
-          className="lg:hidden p-2 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10"
-          aria-label="Menu"
+          className="rounded-md border border-white/15 bg-[#121212] p-2 text-white hover:border-white/30 lg:hidden"
+          aria-label="Ouvrir le menu"
         >
-          <Menu className="w-4 h-4" />
+          <Menu className="h-4 w-4" />
         </button>
 
-        {/* Hierarchical Breadcrumbs */}
-        <nav className="flex items-center gap-1.5 text-xs font-agrandir-regular">
-          <span className="text-[#666]">Administration</span>
-          <ChevronRight className="w-3 h-3 text-[#444]" />
+        <nav aria-label="Fil d’Ariane" className="flex min-w-0 items-center gap-1.5 text-xs">
+          <span className="text-[#737373] whitespace-nowrap shrink-0">Administration</span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#525252]" />
 
           {selectedEventTitle ? (
             <>
-              <span className="text-[#888]">Événements</span>
-              <ChevronRight className="w-3 h-3 text-[#444]" />
-              <span className="text-white font-agrandir-bold truncate max-w-[140px] sm:max-w-[220px]">
+              <span className="hidden sm:inline text-[#a3a3a3] whitespace-nowrap shrink-0">
+                Concerts &amp; Billetterie
+              </span>
+              <ChevronRight className="hidden sm:inline h-3.5 w-3.5 shrink-0 text-[#525252]" />
+              <span className="truncate font-semibold text-white max-w-[160px] sm:max-w-[260px]">
                 {selectedEventTitle}
               </span>
               {eventSubTab && (
                 <>
-                  <ChevronRight className="w-3 h-3 text-[#444]" />
-                  <span className="text-neutral-300 font-agrandir-semibold">
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#525252]" />
+                  <span className="text-[#a3a3a3] whitespace-nowrap shrink-0">
                     {getSubTabLabel()}
                   </span>
                 </>
               )}
             </>
           ) : (
-            <span className="text-white font-agrandir-bold">
-              {getSectionTitle()}
-            </span>
+            <span className="truncate font-semibold text-white">{getSectionTitle()}</span>
           )}
         </nav>
       </div>
 
-      {/* Right: Quick actions */}
-      <div className="flex items-center gap-2.5">
+      {/* Right: Clean Single-Line Actions */}
+      <div className="flex shrink-0 items-center gap-2">
         {onNavigatePublic && (
           <button
             type="button"
             onClick={onNavigatePublic}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] border border-white/20 text-xs font-agrandir-bold text-white transition-colors cursor-pointer"
-            title="Ouvrir le site public LUMAREEL"
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#121212] px-3 py-1.5 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1a1a1a] cursor-pointer whitespace-nowrap shrink-0"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-white shrink-0" />
-            <span className="hidden sm:inline">Public Site</span>
-            <span className="sm:hidden">Public Site</span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            <span>Site public</span>
           </button>
         )}
 
@@ -132,11 +125,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenBatchPrint}
-            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/20 text-xs font-agrandir-semibold text-white transition-colors cursor-pointer"
-            title="Demande d'impression de billets physiques sécurisés"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#121212] px-3 py-1.5 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1a1a1a] cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Printer className="w-3.5 h-3.5 text-white" />
-            <span>Impression Billets</span>
+            <Printer className="h-3.5 w-3.5 shrink-0" />
+            <span>Impression</span>
           </button>
         )}
 
@@ -144,15 +136,14 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           <button
             type="button"
             onClick={onCreateEventClick}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors cursor-pointer shadow-lg"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#D4AF37] px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-[#e3c04f] cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Créer un événement</span>
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden sm:inline">Nouveau concert</span>
             <span className="sm:hidden">Créer</span>
           </button>
         )}
       </div>
-
     </header>
   );
 };

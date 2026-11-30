@@ -1,17 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ConcertEvent } from '../../../types';
-import { 
-  Search, 
-  Plus, 
-  ExternalLink, 
-  ChevronRight, 
-  Calendar, 
-  MapPin, 
-  Ticket, 
-  Eye, 
-  TrendingUp, 
-  Filter 
-} from 'lucide-react';
+import { ArrowRight, ExternalLink, Plus, Search, Ticket } from 'lucide-react';
 
 interface AdminEventsListViewProps {
   events: ConcertEvent[];
@@ -27,256 +16,235 @@ export const AdminEventsListView: React.FC<AdminEventsListViewProps> = ({
   onPreviewPublic,
 }) => {
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft' | 'archived'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft' | 'archived'>(
+    'all'
+  );
 
-  const filteredEvents = events.filter((evt) => {
-    const matchesSearch =
-      search === '' ||
-      evt.title.toLowerCase().includes(search.toLowerCase()) ||
-      evt.artist.toLowerCase().includes(search.toLowerCase()) ||
-      evt.venue.toLowerCase().includes(search.toLowerCase());
+  const counts = useMemo(
+    () => ({
+      all: events.length,
+      published: events.filter((e) => e.status === 'published').length,
+      draft: events.filter((e) => e.status === 'draft').length,
+      archived: events.filter((e) => e.status === 'cancelled' || e.status === 'completed').length,
+    }),
+    [events]
+  );
 
-    const matchesStatus =
-      statusFilter === 'all' ||
-      (statusFilter === 'published' && evt.status === 'published') ||
-      (statusFilter === 'draft' && evt.status === 'draft') ||
-      (statusFilter === 'archived' && (evt.status === 'cancelled' || evt.status === 'completed'));
+  const filteredEvents = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return events.filter((evt) => {
+      const matchesStatus =
+        statusFilter === 'all' ||
+        (statusFilter === 'published' && evt.status === 'published') ||
+        (statusFilter === 'draft' && evt.status === 'draft') ||
+        (statusFilter === 'archived' &&
+          (evt.status === 'cancelled' || evt.status === 'completed'));
 
-    return matchesSearch && matchesStatus;
-  });
-
-  const getStatusBadge = (status: ConcertEvent['status']) => {
-    switch (status) {
-      case 'published':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-agrandir-bold uppercase tracking-wider">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Publié</span>
-          </span>
-        );
-      case 'draft':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-agrandir-bold uppercase tracking-wider">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-            <span>Brouillon</span>
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-500/10 text-neutral-400 border border-neutral-500/20 text-[10px] font-agrandir-bold uppercase tracking-wider">
-            <span className="w-1.5 h-1.5 rounded-full bg-neutral-400" />
-            <span>Clôturé</span>
-          </span>
-        );
-    }
-  };
+      if (!matchesStatus) return false;
+      if (!q) return true;
+      return (
+        evt.title.toLowerCase().includes(q) ||
+        evt.artist.toLowerCase().includes(q) ||
+        evt.venue.toLowerCase().includes(q) ||
+        (evt.city || '').toLowerCase().includes(q)
+      );
+    });
+  }, [events, statusFilter, search]);
 
   return (
-    <div className="space-y-6 select-none">
-      
-      {/* 1. Header Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="text-[10px] font-agrandir-semibold tracking-[0.25em] text-white uppercase mb-1">
-            CATALOGUE DE GESTION DES PRODUITS
-          </div>
-          <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white tracking-tight uppercase">
-            CONCERTS &amp; ÉVÉNEMENTS ({events.length})
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+            Pilotage · Billetterie &amp; programmation publique
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">
+            Concerts &amp; Billetterie
           </h1>
+          <p className="text-sm text-[#a3a3a3]">
+            Les événements publiés ici sont immédiatement visibles et réservables sur la page d’accueil publique.
+          </p>
         </div>
 
         <button
+          type="button"
           onClick={onCreateEvent}
-          className="self-start sm:self-auto px-5 py-2.5 rounded-xl bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-2 shadow-lg"
+          className="inline-flex items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-[#e3c04f] whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
-          <Plus className="w-4 h-4" />
-          <span>Créer un concert</span>
+          <Plus className="h-4 w-4" />
+          Nouveau concert
         </button>
       </div>
 
-      {/* 2. Filtres & Recherche inspirés de Shopify */}
-      <div className="bg-[#0c0c0c] border border-white/10 rounded-2xl p-3 sm:p-4 shadow-xl space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          
-          {/* Status Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-            <button
-              onClick={() => setStatusFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-agrandir-semibold transition-all cursor-pointer whitespace-nowrap ${
-                statusFilter === 'all'
-                  ? 'bg-white text-black font-agrandir-extrabold'
-                  : 'text-[#888] hover:text-white hover:bg-white/5'
-              }`}
-            >
-              Tous ({events.length})
-            </button>
-            <button
-              onClick={() => setStatusFilter('published')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-agrandir-semibold transition-all cursor-pointer whitespace-nowrap ${
-                statusFilter === 'published'
-                  ? 'bg-white text-black font-agrandir-extrabold'
-                  : 'text-[#888] hover:text-white hover:bg-white/5'
-              }`}
-            >
-              Publiés ({events.filter(e => e.status === 'published').length})
-            </button>
-            <button
-              onClick={() => setStatusFilter('draft')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-agrandir-semibold transition-all cursor-pointer whitespace-nowrap ${
-                statusFilter === 'draft'
-                  ? 'bg-white text-black font-agrandir-extrabold'
-                  : 'text-[#888] hover:text-white hover:bg-white/5'
-              }`}
-            >
-              Brouillons ({events.filter(e => e.status === 'draft').length})
-            </button>
-            <button
-              onClick={() => setStatusFilter('archived')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-agrandir-semibold transition-all cursor-pointer whitespace-nowrap ${
-                statusFilter === 'archived'
-                  ? 'bg-white text-black font-agrandir-extrabold'
-                  : 'text-[#888] hover:text-white hover:bg-white/5'
-              }`}
-            >
-              Clôturés ({events.filter(e => e.status === 'cancelled' || e.status === 'completed').length})
-            </button>
-          </div>
+      {/* Filters & Search */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'all', label: 'Tous', count: counts.all },
+              { id: 'published', label: 'Publiés', count: counts.published },
+              { id: 'draft', label: 'Brouillons', count: counts.draft },
+              { id: 'archived', label: 'Clôturés', count: counts.archived },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-white text-black'
+                    : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className={`tabular-nums ${active ? 'text-black/70' : 'text-[#737373]'}`}>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-          {/* Search Box */}
-          <div className="relative min-w-[260px]">
-            <Search className="w-4 h-4 text-[#777] absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher par titre, artiste, ville..."
-              className="w-full bg-[#161616] border border-white/10 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-[#555] focus:outline-none focus:border-white font-agrandir-regular"
-            />
-          </div>
-
+        <div className="relative w-full md:w-72">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#737373]" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher un artiste, une salle…"
+            className="w-full rounded-md border border-white/10 bg-[#0c0c0c] py-2 pl-9 pr-3 text-xs text-white placeholder-[#737373] focus:border-[#D4AF37]/60 focus:outline-none"
+          />
         </div>
       </div>
 
-      {/* 3. Table des Concerts (Style Produit Shopify) */}
-      <div className="bg-[#0c0c0c] border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-agrandir-regular">
-            <thead>
-              <tr className="border-b border-white/10 bg-[#121212] text-[10px] text-[#777] uppercase tracking-wider">
-                <th className="py-4 px-6">Événement / Artiste</th>
-                <th className="py-4 px-4">Date &amp; Lieu</th>
-                <th className="py-4 px-4">Statut</th>
-                <th className="py-4 px-4">Ventes / Jauge</th>
-                <th className="py-4 px-4 text-right">CA Réel</th>
-                <th className="py-4 px-6 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {filteredEvents.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-[#666]">
-                    Aucun concert ne correspond à vos critères de recherche.
-                  </td>
-                </tr>
-              ) : (
-                filteredEvents.map((evt) => {
-                  const totalSold = evt.categories.reduce((acc, c) => acc + c.sold, 0);
-                  const totalQuota = evt.categories.reduce((acc, c) => acc + c.quota, 0);
-                  const fillRate = totalQuota > 0 ? Math.round((totalSold / totalQuota) * 100) : 0;
-                  const revenue = evt.categories.reduce((acc, c) => acc + c.sold * c.price, 0);
+      {/* Events List */}
+      {filteredEvents.length === 0 ? (
+        <div className="rounded-lg border border-white/10 bg-[#0b0b0b] p-10 text-center space-y-3">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-[#141414] text-[#a3a3a3]">
+            <Ticket className="h-5 w-5" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-white">
+              {events.length === 0
+                ? 'Aucun concert créé pour le moment'
+                : 'Aucun concert ne correspond à votre filtre'}
+            </p>
+            <p className="text-xs text-[#737373]">
+              Créez un concert officiel pour configurer ses visuels, ses quotas et sa billetterie.
+            </p>
+          </div>
+          {events.length === 0 && (
+            <button
+              type="button"
+              onClick={onCreateEvent}
+              className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-[#e5e5e5]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Créer un concert
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0b0b0b]">
+          <div className="divide-y divide-white/10">
+            {filteredEvents.map((evt) => {
+              const totalSold = (evt.categories || []).reduce((acc, c) => acc + c.sold, 0);
+              const totalQuota = (evt.categories || []).reduce((acc, c) => acc + c.quota, 0);
+              const totalRevenue = (evt.categories || []).reduce(
+                (acc, c) => acc + c.sold * c.price,
+                0
+              );
+              const fillPct =
+                totalQuota > 0 ? Math.min(100, Math.round((totalSold / totalQuota) * 100)) : 0;
 
-                  return (
-                    <tr
-                      key={evt.id}
-                      onClick={() => onSelectEvent(evt.id)}
-                      className="hover:bg-white/[0.03] transition-colors cursor-pointer group"
+              return (
+                <div
+                  key={evt.id}
+                  className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 transition hover:bg-white/[0.02]"
+                >
+                  <div className="flex items-center gap-4 min-w-0 flex-1">
+                    <img
+                      src={evt.officialPoster || evt.bannerImage || '/assets/logo-lumareel.png'}
+                      alt={evt.title}
+                      className="h-16 w-14 shrink-0 rounded-md border border-white/10 object-cover bg-black"
+                    />
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                        <h3 className="truncate text-sm font-semibold text-white">
+                          {evt.artist} — {evt.title}
+                        </h3>
+                        <span
+                          className={`text-xs font-medium ${
+                            evt.status === 'published'
+                              ? 'text-emerald-400'
+                              : evt.status === 'draft'
+                                ? 'text-[#D4AF37]'
+                                : 'text-[#737373]'
+                          }`}
+                        >
+                          {evt.status === 'published'
+                            ? 'Publié'
+                            : evt.status === 'draft'
+                              ? 'Brouillon'
+                              : 'Clôturé'}
+                        </span>
+                        {evt.isFeatured && (
+                          <span className="text-xs text-[#D4AF37]">· À la une</span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#737373] tabular-nums">
+                        <span>{evt.date}</span>
+                        {evt.time && (
+                          <>
+                            <span>·</span>
+                            <span>{evt.time}</span>
+                          </>
+                        )}
+                        <span>·</span>
+                        <span className="text-[#a3a3a3]">{evt.venue}</span>
+                        <span>·</span>
+                        <span>
+                          {totalSold.toLocaleString('fr-FR')} / {totalQuota.toLocaleString('fr-FR')}{' '}
+                          billets ({fillPct}%)
+                        </span>
+                        <span>·</span>
+                        <span className="text-white font-medium">
+                          {totalRevenue.toLocaleString('fr-FR')} FCFA
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onPreviewPublic(evt.slug)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#141414] px-3 py-1.5 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1c1c1c] whitespace-nowrap shrink-0"
                     >
-                      {/* Colonne 1 : Visuel & Titre */}
-                      <td className="py-4 px-6">
-                        <div className="flex items-center gap-3.5">
-                          <img
-                            src={evt.artistPortrait || evt.officialPoster}
-                            alt={evt.artist}
-                            className="w-12 h-12 rounded-xl object-cover object-top border border-white/10 shrink-0 group-hover:border-white/30 transition-colors"
-                          />
-                          <div className="truncate max-w-xs">
-                            <div className="font-agrandir-extrabold text-sm text-white uppercase group-hover:text-white transition-colors truncate">
-                              {evt.artist}
-                            </div>
-                            <div className="text-xs text-[#888] truncate">
-                              {evt.title}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Colonne 2 : Date & Salle */}
-                      <td className="py-4 px-4">
-                        <div className="text-white font-mono">{evt.date}</div>
-                        <div className="text-white text-[11px] font-mono">{evt.time || 'Heure à confirmer'}</div>
-                        <div className="text-[#888] text-[11px] truncate">{evt.venue}</div>
-                        <div className="text-[#666] text-[10px]">{evt.city}</div>
-                      </td>
-
-                      {/* Colonne 3 : Statut */}
-                      <td className="py-4 px-4">
-                        {getStatusBadge(evt.status)}
-                      </td>
-
-                      {/* Colonne 4 : Ventes & Jauge */}
-                      <td className="py-4 px-4 min-w-[160px]">
-                        <div className="flex items-center justify-between text-[11px] mb-1">
-                          <span className="text-white font-mono font-agrandir-bold">{totalSold.toLocaleString()}</span>
-                          <span className="text-[#888]">/ {totalQuota.toLocaleString()} ({fillRate}%)</span>
-                        </div>
-                        <div className="w-full bg-black/60 h-1.5 rounded-full overflow-hidden border border-white/5">
-                          <div
-                            className="bg-gradient-to-r from-white to-white h-full rounded-full"
-                            style={{ width: `${Math.min(100, fillRate)}%` }}
-                          />
-                        </div>
-                      </td>
-
-                      {/* Colonne 5 : CA Réel */}
-                      <td className="py-4 px-4 text-right">
-                        <div className="font-agrandir-extrabold text-white text-sm">
-                          {revenue.toLocaleString()}
-                        </div>
-                        <div className="text-[10px] text-white">FCFA</div>
-                      </td>
-
-                      {/* Colonne 6 : Actions */}
-                      <td className="py-4 px-6 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onPreviewPublic(evt.slug);
-                            }}
-                            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#888] hover:text-white border border-white/10 transition-colors"
-                            title="Aperçu public"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            onClick={() => onSelectEvent(evt.id)}
-                            className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 text-white font-agrandir-semibold text-xs border border-white/10 flex items-center gap-1.5 transition-colors"
-                          >
-                            <span>Gérer</span>
-                            <ChevronRight className="w-3.5 h-3.5 text-white" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Voir sur le site
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectEvent(evt.id)}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-white px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-[#e5e5e5] whitespace-nowrap shrink-0"
+                    >
+                      Ouvrir la fiche
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
-
+      )}
     </div>
   );
 };

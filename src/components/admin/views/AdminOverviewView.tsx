@@ -1,21 +1,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ConcertEvent, Order, AdminStats } from '../../../types';
+import { PageView } from '../../../context/AppContext';
+import { AdminSection } from '../AdminSidebar';
 import { apiFetchJson } from '../../../lib/apiClient';
-import { 
-  TrendingUp, 
-  Ticket, 
-  DollarSign, 
-  Users, 
-  AlertTriangle, 
-  ArrowRight, 
-  ChevronRight, 
-  Calendar, 
-  CheckCircle2, 
-  Clock, 
-  Plus, 
+import {
+  ArrowRight,
+  Camera,
+  CheckCircle2,
+  Crown,
+  ExternalLink,
+  Film,
+  Gift,
+  Plus,
   RefreshCw,
-  ShieldCheck,
-  Sparkles 
+  ShoppingBag,
+  Sliders,
+  Ticket,
+  Users,
 } from 'lucide-react';
 
 interface ProductionReadinessCheck {
@@ -37,8 +38,11 @@ interface AdminOverviewViewProps {
   events: ConcertEvent[];
   orders: Order[];
   stats: AdminStats | null;
+  unreadClubCount?: number;
   onSelectEvent: (eventId: string) => void;
-  onNavigateSection: (section: 'events' | 'orders' | 'archives') => void;
+  onNavigateSection: (section: AdminSection) => void;
+  onNavigatePublicPage: (page: PageView) => void;
+  onPreviewEventPublic: (slug: string) => void;
   onCreateEvent: () => void;
 }
 
@@ -46,8 +50,11 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
   events,
   orders,
   stats,
+  unreadClubCount = 0,
   onSelectEvent,
   onNavigateSection,
+  onNavigatePublicPage,
+  onPreviewEventPublic,
   onCreateEvent,
 }) => {
   const [readiness, setReadiness] = useState<ProductionReadinessReport | null>(null);
@@ -69,7 +76,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
         });
       }
     } catch {
-      // Non-blocking if non-super-admin or offline
+      // Non-blocking check
     } finally {
       setLoadingReadiness(false);
     }
@@ -79,9 +86,8 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
     void loadReadiness();
   }, [loadReadiness]);
 
-  // Calculations based strictly on actual data
   const totalRevenue = events.reduce((acc, evt) => {
-    return acc + (evt.categories || []).reduce((catAcc, cat) => catAcc + (cat.sold * cat.price), 0);
+    return acc + (evt.categories || []).reduce((catAcc, cat) => catAcc + cat.sold * cat.price, 0);
   }, 0);
 
   const totalTicketsSold = events.reduce((acc, evt) => {
@@ -93,206 +99,202 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
   }, 0);
 
   const globalFillRate = totalQuota > 0 ? Math.round((totalTicketsSold / totalQuota) * 100) : 0;
-  const completedOrders = orders.filter(o => o.paymentStatus === 'completed');
-  const averageBasket = completedOrders.length > 0 ? Math.round(totalRevenue / completedOrders.length) : 0;
+  const completedOrders = orders.filter((o) => o.paymentStatus === 'completed');
+  const publishedEvents = events.filter((e) => e.status === 'published');
 
-  // Alerts: Categories with > 80% fill rate or < 100 remaining
-  const quotaAlerts: Array<{ event: ConcertEvent; categoryName: string; remaining: number; fillPercent: number }> = [];
-  events.forEach((evt) => {
-    (evt.categories || []).forEach((cat) => {
-      const remaining = Math.max(0, cat.quota - cat.sold);
-      const fill = cat.quota > 0 ? Math.round((cat.sold / cat.quota) * 100) : 0;
-      if (fill >= 80 || remaining < 150) {
-        quotaAlerts.push({
-          event: evt,
-          categoryName: cat.name,
-          remaining,
-          fillPercent: fill,
-        });
-      }
-    });
-  });
+  const publicConnections: Array<{
+    title: string;
+    description: string;
+    adminSection: AdminSection;
+    publicPage: PageView;
+    publicLabel: string;
+    icon: React.ComponentType<{ className?: string }>;
+    meta?: string;
+  }> = [
+    {
+      title: 'Accueil & Concerts',
+      description: 'Programmation officielle, billetterie et bannière d’accueil.',
+      adminSection: 'events',
+      publicPage: 'home',
+      publicLabel: 'Voir Accueil',
+      icon: Ticket,
+      meta: `${publishedEvents.length} publié(s)`,
+    },
+    {
+      title: 'Backstage & Souvenirs',
+      description: 'Vidéos Backstage, albums photo officiels, collections et messages membres.',
+      adminSection: 'media',
+      publicPage: 'backstage',
+      publicLabel: 'Voir Backstage',
+      icon: Film,
+      meta: unreadClubCount > 0 ? `${unreadClubCount} non lu(s)` : 'Synchronisé',
+    },
+    {
+      title: 'LUMAREEL Black Card',
+      description: 'Page Black Card publique, tarifs, visuels et cartes actives.',
+      adminSection: 'cms',
+      publicPage: 'member_card',
+      publicLabel: 'Voir Black Card',
+      icon: Sliders,
+      meta: 'CMS en direct',
+    },
+    {
+      title: 'Gift Points & Parrainage',
+      description: 'Catalogue récompenses, règles d’attribution et parrainages.',
+      adminSection: 'loyalty',
+      publicPage: 'rewards',
+      publicLabel: 'Voir Récompenses',
+      icon: Gift,
+      meta: 'Actif',
+    },
+  ];
 
   return (
-    <div className="space-y-8 select-none">
-      
-      {/* 1. Top Welcome Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 sm:p-8 rounded-3xl bg-[#0c0c0c] border border-white/10 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-white/5 rounded-full filter blur-3xl pointer-events-none" />
-        
-        <div>
-          <div className="flex items-center gap-2 text-[10px] font-agrandir-semibold tracking-[0.25em] text-white uppercase mb-1">
-            <Sparkles className="w-3 h-3 text-white" />
-            <span>CENTRE DE CONTRÔLE GÉNÉRAL</span>
-          </div>
-          <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white tracking-tight uppercase">
-            VUE D'ENSEMBLE LUMAREEL CO.
-          </h1>
-          <p className="text-xs text-[#888] font-agrandir-regular mt-1 max-w-xl">
-            Surveillance en temps réel des ventes, de la jauge scénique et des performances des 4 productions en billetterie ouverte.
+    <div className="space-y-8">
+      {/* Editorial Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+            Pilotage · Vue d’ensemble LUMAREEL CO.
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">Tableau de bord</h1>
+          <p className="text-sm text-[#a3a3a3]">
+            Pilotez votre billetterie, vos contenus membres et votre site public depuis un espace unifié.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
           <button
+            type="button"
+            onClick={() => onNavigatePublicPage('home')}
+            className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#121212] px-3.5 py-2 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1a1a1a] whitespace-nowrap shrink-0"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            Ouvrir le site public
+          </button>
+          <button
+            type="button"
             onClick={onCreateEvent}
-            className="px-4 py-2.5 rounded-xl bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-xs uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-2 shadow-lg"
+            className="inline-flex items-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-black transition hover:bg-[#e3c04f] whitespace-nowrap shrink-0"
           >
-            <Plus className="w-4 h-4" />
-            <span>Nouveau concert</span>
+            <Plus className="h-4 w-4" />
+            Nouveau concert
           </button>
         </div>
       </div>
 
-      {/* 2. 4 KPIs Majeurs Réels */}
+      {/* 4-Column KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        
-        {/* CA Encaissé */}
-        <div className="bg-[#0f0f0f] border border-white/10 rounded-2xl p-5 shadow-lg space-y-2">
-          <div className="flex items-center justify-between text-[#888]">
-            <span className="text-[10px] font-agrandir-semibold uppercase tracking-wider">
-              CHIFFRE D'AFFAIRES RÉEL
-            </span>
-            <DollarSign className="w-4 h-4 text-white" />
-          </div>
-          <div className="font-agrandir-extrabold text-2xl text-white tracking-tight">
-            {totalRevenue.toLocaleString()} <span className="text-xs text-white">FCFA</span>
-          </div>
-          <div className="text-[11px] text-[#777] font-agrandir-regular">
-            Cumul des catégories vendues
-          </div>
+        <div className="rounded-lg border border-white/10 bg-[#0b0b0b] p-5 space-y-2">
+          <p className="text-xs text-[#a3a3a3]">Chiffre d’affaires billetterie</p>
+          <p className="text-2xl font-semibold text-white tabular-nums">
+            {(stats?.confirmedRevenueXof ?? totalRevenue).toLocaleString('fr-FR')}{' '}
+            <span className="text-xs font-normal text-[#737373]">FCFA</span>
+          </p>
+          <p className="text-xs text-[#737373] tabular-nums">
+            {completedOrders.length} commande{completedOrders.length > 1 ? 's' : ''} confirmée
+            {completedOrders.length > 1 ? 's' : ''}
+          </p>
         </div>
 
-        {/* Billets Émis / Vendus */}
-        <div className="bg-[#0f0f0f] border border-white/10 rounded-2xl p-5 shadow-lg space-y-2">
-          <div className="flex items-center justify-between text-[#888]">
-            <span className="text-[10px] font-agrandir-semibold uppercase tracking-wider">
-              BILLETS VENDUS
-            </span>
-            <Ticket className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="font-agrandir-extrabold text-2xl text-white tracking-tight">
-            {totalTicketsSold.toLocaleString()} <span className="text-xs text-[#888]">/ {totalQuota.toLocaleString()}</span>
-          </div>
-          <div className="text-[11px] text-[#777] font-agrandir-regular">
-            Sur l'ensemble du catalogue
-          </div>
+        <div className="rounded-lg border border-white/10 bg-[#0b0b0b] p-5 space-y-2">
+          <p className="text-xs text-[#a3a3a3]">Billets émis</p>
+          <p className="text-2xl font-semibold text-white tabular-nums">
+            {(stats?.ticketsSold ?? totalTicketsSold).toLocaleString('fr-FR')}
+          </p>
+          <p className="text-xs text-[#737373] tabular-nums">
+            Taux de remplissage global : {globalFillRate}%
+          </p>
         </div>
 
-        {/* Taux de Remplissage */}
-        <div className="bg-[#0f0f0f] border border-white/10 rounded-2xl p-5 shadow-lg space-y-2">
-          <div className="flex items-center justify-between text-[#888]">
-            <span className="text-[10px] font-agrandir-semibold uppercase tracking-wider">
-              TAUX DE REMPLISSAGE
-            </span>
-            <TrendingUp className="w-4 h-4 text-white" />
-          </div>
-          <div className="font-agrandir-extrabold text-2xl text-white tracking-tight">
-            {globalFillRate} %
-          </div>
-          <div className="w-full bg-white/10 h-1.5 rounded-full overflow-hidden mt-2">
-            <div
-              className="bg-gradient-to-r from-white to-white h-full rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(100, globalFillRate)}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Commandes Validées */}
-        <div className="bg-[#0f0f0f] border border-white/10 rounded-2xl p-5 shadow-lg space-y-2">
-          <div className="flex items-center justify-between text-[#888]">
-            <span className="text-[10px] font-agrandir-semibold uppercase tracking-wider">
-              COMMANDES CLIENTS
-            </span>
-            <Users className="w-4 h-4 text-purple-400" />
-          </div>
-          <div className="font-agrandir-extrabold text-2xl text-white tracking-tight">
-            {orders.length}
-          </div>
-          <div className="text-[11px] text-[#777] font-agrandir-regular">
-            Panier moyen : {averageBasket.toLocaleString()} FCFA
-          </div>
-        </div>
-
-      </div>
-
-      {/* 3. Section Comparatif de Performance des Concerts (Graphique / Barres de Comparaison) */}
-      <div className="bg-[#0c0c0c] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
-          <div>
-            <div className="text-[10px] font-agrandir-semibold tracking-[0.2em] text-[#888] uppercase mb-1">
-              ANALYSE COMPARATIVE
-            </div>
-            <h2 className="font-agrandir-extrabold text-lg text-white uppercase tracking-tight">
-              PERFORMANCE RELATIVE DES PRODUCTIONS
-            </h2>
-          </div>
-
+        <div className="rounded-lg border border-white/10 bg-[#0b0b0b] p-5 space-y-2">
+          <p className="text-xs text-[#a3a3a3]">Concerts en ligne</p>
+          <p className="text-2xl font-semibold text-white tabular-nums">
+            {publishedEvents.length}{' '}
+            <span className="text-xs font-normal text-[#737373]">/ {events.length}</span>
+          </p>
           <button
+            type="button"
             onClick={() => onNavigateSection('events')}
-            className="text-xs font-agrandir-semibold text-white hover:text-white transition-colors flex items-center gap-1 self-start sm:self-auto cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#D4AF37] hover:underline"
           >
-            <span>Voir tous les événements ({events.length})</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            Gérer les concerts
+            <ArrowRight className="h-3 w-3" />
           </button>
         </div>
 
-        <div className="space-y-5">
-          {events.map((evt) => {
-            const evtRevenue = (evt.categories || []).reduce((acc, c) => acc + c.sold * c.price, 0);
-            const evtSold = (evt.categories || []).reduce((acc, c) => acc + c.sold, 0);
-            const evtQuota = (evt.categories || []).reduce((acc, c) => acc + c.quota, 0);
-            const evtRate = evtQuota > 0 ? Math.round((evtSold / evtQuota) * 100) : 0;
-            const revenueShare = totalRevenue > 0 ? Math.round((evtRevenue / totalRevenue) * 100) : 0;
+        <div className="rounded-lg border border-white/10 bg-[#0b0b0b] p-5 space-y-2">
+          <p className="text-xs text-[#a3a3a3]">Utilisateurs inscrits</p>
+          <p className="text-2xl font-semibold text-white tabular-nums">
+            {readiness ? readiness.usersCount.toLocaleString('fr-FR') : '—'}
+          </p>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('users')}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#D4AF37] hover:underline"
+          >
+            Voir les comptes
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
 
+      {/* Direct Public Site Connections */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-white">Connexions au site public</h2>
+            <p className="text-xs text-[#737373] mt-0.5">
+              Chaque espace ci-dessous est directement synchronisé avec la page publique correspondante.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {publicConnections.map((item) => {
+            const Icon = item.icon;
             return (
               <div
-                key={evt.id}
-                onClick={() => onSelectEvent(evt.id)}
-                className="group p-4 rounded-2xl bg-[#121212] hover:bg-[#161616] border border-white/10 hover:border-white/20 transition-all cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4"
+                key={item.title}
+                className="flex flex-col justify-between gap-4 rounded-lg border border-white/10 bg-[#0b0b0b] p-5"
               >
-                {/* Visual & Artist Title */}
-                <div className="flex items-center gap-4 min-w-[260px]">
-                  <img
-                    src={evt.artistPortrait || evt.officialPoster}
-                    alt={evt.artist}
-                    className="w-14 h-14 rounded-xl object-cover object-top border border-white/10 shrink-0"
-                  />
-                  <div className="truncate">
-                    <div className="font-agrandir-extrabold text-sm text-white uppercase group-hover:text-white transition-colors truncate">
-                      {evt.artist}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-white/10 bg-[#141414] text-[#D4AF37]">
+                      <Icon className="h-4 w-4" />
                     </div>
-                    <div className="text-xs text-[#888] truncate">{evt.venue}</div>
-                    <div className="text-[10px] text-[#666] font-mono mt-0.5">{evt.date}</div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+                      <p className="mt-1 text-xs text-[#a3a3a3] leading-relaxed">
+                        {item.description}
+                      </p>
+                    </div>
                   </div>
+                  {item.meta && (
+                    <span className="text-xs text-[#737373] whitespace-nowrap shrink-0 tabular-nums">
+                      {item.meta}
+                    </span>
+                  )}
                 </div>
 
-                {/* Progress Bar of Fill Rate */}
-                <div className="flex-1 max-w-md space-y-1.5">
-                  <div className="flex items-center justify-between text-xs font-agrandir-semibold">
-                    <span className="text-[#888]">Remplissage Jauge</span>
-                    <span className="text-white font-mono">{evtRate}% ({evtSold}/{evtQuota})</span>
-                  </div>
-                  <div className="w-full bg-black/60 h-2 rounded-full overflow-hidden border border-white/5">
-                    <div
-                      className="bg-gradient-to-r from-white to-white h-full rounded-full transition-all duration-500"
-                      style={{ width: `${Math.min(100, evtRate)}%` }}
-                    />
-                  </div>
-                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateSection(item.adminSection)}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-black transition hover:bg-[#e5e5e5] whitespace-nowrap shrink-0"
+                  >
+                    Administrer
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
 
-                {/* Revenue & Share */}
-                <div className="text-right shrink-0 min-w-[140px]">
-                  <div className="font-agrandir-extrabold text-base text-white">
-                    {evtRevenue.toLocaleString()} <span className="text-[10px] text-white">FCFA</span>
-                  </div>
-                  <div className="text-[10px] text-[#777]">
-                    {revenueShare}% du CA global
-                  </div>
-                </div>
-
-                <div className="shrink-0 hidden md:block">
-                  <ChevronRight className="w-4 h-4 text-[#666] group-hover:text-white transition-colors" />
+                  <button
+                    type="button"
+                    onClick={() => onNavigatePublicPage(item.publicPage)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#141414] px-3 py-1.5 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1c1c1c] whitespace-nowrap shrink-0"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    {item.publicLabel}
+                  </button>
                 </div>
               </div>
             );
@@ -300,165 +302,196 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
         </div>
       </div>
 
-      {/* 4. Alertes Quotas & Dernières Transactions */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        
-        {/* Colonne Gauche (5 cols) : Alertes Quotas & Interventions */}
-        <div className="lg:col-span-5 bg-[#0c0c0c] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-          <div className="flex items-center justify-between border-b border-white/10 pb-3">
-            <div className="flex items-center gap-2 text-xs font-agrandir-extrabold text-white uppercase">
-              <AlertTriangle className="w-4 h-4 text-amber-400" />
-              <span>ALERTES &amp; JANGES CRITIQUES</span>
-            </div>
-            <span className="text-[10px] text-[#888]">{quotaAlerts.length} alerte(s)</span>
+      {/* Active Concerts Table */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-white">Concerts &amp; billetterie actifs</h2>
+            <p className="text-xs text-[#737373] mt-0.5">
+              Ouvrez un événement pour modifier son affiche, ses tarifs ou envoyer ses billets.
+            </p>
           </div>
-
-          {quotaAlerts.length === 0 ? (
-            <div className="text-center py-8 text-xs text-[#666]">
-              Toutes les jauges sont équilibrées. Aucune rupture imminente.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {quotaAlerts.slice(0, 4).map((alt, idx) => (
-                <div
-                  key={idx}
-                  onClick={() => onSelectEvent(alt.event.id)}
-                  className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20 hover:border-amber-500/40 transition-colors cursor-pointer space-y-1.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-agrandir-bold text-xs text-white">
-                      {alt.event.artist} — {alt.categoryName}
-                    </span>
-                    <span className="text-[10px] font-agrandir-extrabold text-amber-400">
-                      {alt.fillPercent}% COMPLET
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-[#888]">
-                    <span>Places restantes : <strong>{alt.remaining}</strong></span>
-                    <span className="text-white underline text-[10px]">Ajuster quota &rarr;</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => onNavigateSection('events')}
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#121212] px-3 py-1.5 text-xs font-medium text-white hover:border-white/30 whitespace-nowrap shrink-0"
+          >
+            Tout afficher
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
         </div>
 
-        {/* Colonne Droite (7 cols) : Dernières Commandes Récentes */}
-        <div className="lg:col-span-7 bg-[#0c0c0c] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-          <div className="flex items-center justify-between border-b border-white/10 pb-3">
-            <div className="text-xs font-agrandir-extrabold text-white uppercase">
-              DERNIÈRES COMMANDES VALIDÉES
-            </div>
+        {events.length === 0 ? (
+          <div className="rounded-lg border border-white/10 bg-[#0b0b0b] p-10 text-center space-y-3">
+            <p className="text-sm font-medium text-white">Aucun concert configuré</p>
+            <p className="text-xs text-[#737373]">
+              Créez votre premier événement pour ouvrir les ventes sur le site public.
+            </p>
             <button
-              onClick={() => onNavigateSection('orders')}
-              className="text-xs font-agrandir-semibold text-white hover:text-white transition-colors cursor-pointer"
+              type="button"
+              onClick={onCreateEvent}
+              className="inline-flex items-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-black hover:bg-[#e3c04f]"
             >
-              Voir tout &rarr;
+              <Plus className="h-3.5 w-3.5" />
+              Créer un concert
             </button>
           </div>
+        ) : (
+          <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0b0b0b]">
+            <div className="divide-y divide-white/10">
+              {events.slice(0, 6).map((evt) => {
+                const sold = (evt.categories || []).reduce((s, c) => s + c.sold, 0);
+                const quota = (evt.categories || []).reduce((s, c) => s + c.quota, 0);
+                const revenue = (evt.categories || []).reduce((s, c) => s + c.sold * c.price, 0);
+                const fillPct = quota > 0 ? Math.min(100, Math.round((sold / quota) * 100)) : 0;
 
-          {orders.length === 0 ? (
-            <div className="text-center py-8 text-xs text-[#666]">
-              Aucune commande enregistrée pour le moment.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {orders.slice(0, 5).map((ord) => (
-                <div
-                  key={ord.id}
-                  className="flex items-center justify-between p-3 rounded-xl bg-[#121212] border border-white/5 text-xs"
-                >
-                  <div className="flex items-center gap-3 truncate">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
-                      ✓
+                return (
+                  <div
+                    key={evt.id}
+                    className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 transition hover:bg-white/[0.02]"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <img
+                        src={evt.officialPoster || evt.bannerImage || '/assets/logo-lumareel.png'}
+                        alt={evt.title}
+                        className="h-12 w-12 shrink-0 rounded-md border border-white/10 object-cover bg-black"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <h3 className="truncate text-sm font-semibold text-white">
+                            {evt.artist} — {evt.title}
+                          </h3>
+                          <span
+                            className={`text-xs font-medium ${
+                              evt.status === 'published'
+                                ? 'text-emerald-400'
+                                : evt.status === 'draft'
+                                  ? 'text-[#D4AF37]'
+                                  : 'text-[#737373]'
+                            }`}
+                          >
+                            {evt.status === 'published'
+                              ? 'Publié'
+                              : evt.status === 'draft'
+                                ? 'Brouillon'
+                                : 'Clôturé'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#737373] truncate tabular-nums">
+                          {evt.date} · {evt.venue} · {sold.toLocaleString('fr-FR')} /{' '}
+                          {quota.toLocaleString('fr-FR')} places ({fillPct}%) ·{' '}
+                          {revenue.toLocaleString('fr-FR')} FCFA
+                        </p>
+                      </div>
                     </div>
-                    <div className="truncate">
-                      <div className="font-agrandir-bold text-white truncate">{ord.customerName}</div>
-                      <div className="text-[10px] text-[#888] truncate">{ord.eventTitle} · {ord.categoryName}</div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onPreviewEventPublic(evt.slug)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#141414] px-3 py-1.5 text-xs font-medium text-white hover:border-white/30 hover:bg-[#1c1c1c] whitespace-nowrap shrink-0"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Voir sur le site
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectEvent(evt.id)}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-black hover:bg-[#e5e5e5] whitespace-nowrap shrink-0"
+                      >
+                        Gérer
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
-
-                  <div className="text-right shrink-0">
-                    <div className="font-agrandir-extrabold text-white">
-                      {ord.totalAmount.toLocaleString()} FCFA
-                    </div>
-                    <div className="text-[9px] text-[#666] font-mono">
-                      {ord.reference}
-                    </div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
-          )}
-        </div>
-
+          </div>
+        )}
       </div>
 
-      {/* Statut Mise en Production (Services externes & sécurité serveur) */}
-      {readiness && (
-        <div className="bg-[#0c0c0c] border border-white/10 rounded-3xl p-6 shadow-xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
-                  readiness.allReady
-                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                    : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                }`}
-              >
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-xs font-agrandir-extrabold text-white uppercase tracking-wider">
-                  STATUT MISE EN PRODUCTION ({readiness.readyCount}/{readiness.totalCount})
-                </h2>
-                <p className="text-[11px] text-[#888]">
-                  {readiness.allReady
-                    ? 'Tous les services externes et protections serveur sont opérationnels.'
-                    : 'Complétez les clés restantes dans les variables d’environnement pour activer tous les services réels.'}
-                </p>
-              </div>
+      {/* Quick Shortcuts & Production Health */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-5 rounded-lg border border-white/10 bg-[#0b0b0b] p-5 space-y-4">
+          <h2 className="text-sm font-semibold text-white">Raccourcis rapides</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {(
+              [
+                { label: 'Commandes & Ventes', section: 'orders' as AdminSection, icon: ShoppingBag },
+                { label: 'Comptes utilisateurs', section: 'users' as AdminSection, icon: Users },
+                { label: 'Adhésions Black Card', section: 'membership' as AdminSection, icon: Crown },
+                { label: 'Souvenirs & Backstage', section: 'media' as AdminSection, icon: Camera },
+              ] as const
+            ).map((sc) => {
+              const Icon = sc.icon;
+              return (
+                <button
+                  key={sc.section}
+                  type="button"
+                  onClick={() => onNavigateSection(sc.section)}
+                  className="flex items-center justify-between gap-2 rounded-md border border-white/10 bg-[#121212] px-3.5 py-2.5 text-left text-xs font-medium text-white transition hover:border-white/25 hover:bg-[#181818]"
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]" />
+                    <span className="truncate">{sc.label}</span>
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#737373]" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 rounded-lg border border-white/10 bg-[#0b0b0b] p-5 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Conformité production</h2>
+              <p className="text-xs text-[#737373] mt-0.5 tabular-nums">
+                {readiness
+                  ? `${readiness.readyCount} / ${readiness.totalCount} services prêts`
+                  : 'Vérification des services en cours…'}
+              </p>
             </div>
             <button
               type="button"
-              onClick={() => void loadReadiness()}
               disabled={loadingReadiness}
-              className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white font-agrandir-semibold flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+              onClick={() => void loadReadiness()}
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#141414] px-3 py-1.5 text-xs font-medium text-white hover:border-white/30 disabled:opacity-50 whitespace-nowrap shrink-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingReadiness ? 'animate-spin' : ''}`} />
-              <span>Actualiser</span>
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingReadiness ? 'animate-spin' : ''}`} />
+              Vérifier
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {readiness.checks.map((item) => (
-              <div
-                key={item.id}
-                className={`p-3.5 rounded-2xl border ${
-                  item.ready
-                    ? 'bg-emerald-500/[0.06] border-emerald-500/20'
-                    : 'bg-amber-500/[0.06] border-amber-500/20'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-xs font-agrandir-bold text-white">{item.label}</span>
+          {readiness && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {readiness.checks.map((chk) => (
+                <div
+                  key={chk.id}
+                  className="flex items-start justify-between gap-2 rounded-md border border-white/10 bg-[#111111] px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-white truncate">{chk.label}</p>
+                    <p className="text-[11px] text-[#737373] mt-0.5 leading-snug">{chk.detail}</p>
+                  </div>
                   <span
-                    className={`text-[10px] font-agrandir-extrabold uppercase px-2 py-0.5 rounded-full ${
-                      item.ready
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : 'bg-amber-500/20 text-amber-300'
+                    className={`shrink-0 text-[11px] font-medium ${
+                      chk.ready ? 'text-emerald-400' : 'text-[#D4AF37]'
                     }`}
                   >
-                    {item.ready ? 'Actif' : 'À configurer'}
+                    {chk.ready ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    ) : (
+                      'À vérifier'
+                    )}
                   </span>
                 </div>
-                <p className="text-[11px] text-[#999] leading-relaxed">{item.detail}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
-      )}
-
+      </div>
     </div>
   );
 };

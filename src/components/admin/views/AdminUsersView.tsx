@@ -221,39 +221,39 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#0b0b0b] border border-white/10 rounded-2xl p-5">
-        <div>
-          <p className="text-[10px] font-agrandir-bold uppercase tracking-[0.2em] text-neutral-400">
-            COMPTES RÉELS INSCRITS
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+            Pilotage · Comptes vérifiés
           </p>
-          <h2 className="text-xl font-agrandir-extrabold text-white mt-1">
-            Utilisateurs ({users.length})
-          </h2>
-          <p className="text-xs text-neutral-400 mt-1">
-            Chaque adresse e-mail réelle est vérifiée (format strict + anti-jetables + DNS MX) et strictement unique.
+          <h1 className="text-2xl font-semibold tracking-tight text-white tabular-nums">
+            Comptes &amp; Utilisateurs ({users.length})
+          </h1>
+          <p className="text-sm text-[#a3a3a3]">
+            Chaque compte inscrit sur le site public est synchronisé avec Supabase et protégé contre les adresses invalides.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => void loadUsers()}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-agrandir-semibold text-white cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#121212] px-3.5 py-2 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1a1a1a] cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
           </button>
 
           <button
             type="button"
             onClick={() => setSanitizerOpen((v) => !v)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-agrandir-bold text-amber-300 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-md bg-[#D4AF37] px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-[#e3c04f] cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="h-3.5 w-3.5" />
             <span>
               {invalidEmailCount > 0
-                ? `Assainissement utilisateurs (${invalidEmailCount})`
+                ? `Assainissement (${invalidEmailCount})`
                 : 'Assainissement utilisateurs'}
             </span>
           </button>

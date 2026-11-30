@@ -1,260 +1,223 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { TransactionalEmail } from '../../../types';
-import { Mail, Search, CheckCircle2, Eye, Send, Code, Sparkles } from 'lucide-react';
-import { useApp } from '../../../context/AppContext';
+import { Eye, Inbox, Mail, Search, X } from 'lucide-react';
+import { AdminInboxView } from './AdminInboxView';
 
 interface AdminEmailsViewProps {
   emails: TransactionalEmail[];
 }
 
 export const AdminEmailsView: React.FC<AdminEmailsViewProps> = ({ emails }) => {
-  const { showToast } = useApp();
+  const [activeTab, setActiveTab] = useState<'sent' | 'inbox'>('sent');
   const [search, setSearch] = useState('');
   const [selectedEmail, setSelectedEmail] = useState<TransactionalEmail | null>(null);
-  const [previewMode, setPreviewMode] = useState<'html' | 'text'>('html');
-  const [isResending, setIsResending] = useState(false);
 
-  const filteredEmails = emails.filter((eml) => {
-    const q = search.toLowerCase();
-    return (
-      q === '' ||
-      eml.recipient.toLowerCase().includes(q) ||
-      eml.subject.toLowerCase().includes(q) ||
-      (eml.orderRef && eml.orderRef.toLowerCase().includes(q)) ||
-      (eml.customerName && eml.customerName.toLowerCase().includes(q))
+  const filteredEmails = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return emails;
+    return emails.filter(
+      (eml) =>
+        eml.recipient.toLowerCase().includes(q) ||
+        eml.subject.toLowerCase().includes(q) ||
+        (eml.orderRef && eml.orderRef.toLowerCase().includes(q)) ||
+        (eml.customerName && eml.customerName.toLowerCase().includes(q))
     );
-  });
-
-  const handleResend = (eml: TransactionalEmail) => {
-    setIsResending(true);
-    setTimeout(() => {
-      setIsResending(false);
-      showToast(`Email de confirmation réexpédié avec succès à ${eml.recipient}.`, 'success');
-    }, 600);
-  };
+  }, [emails, search]);
 
   return (
-    <div className="space-y-6 select-none font-agrandir-regular">
-      
-      {/* 1. Header Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="text-[10px] font-agrandir-semibold tracking-[0.25em] text-white uppercase mb-1">
-            NOTIFICATIONS CLIENTS &amp; AUDIT TRANSACTIONNEL
-          </div>
-          <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white tracking-tight uppercase">
-            JOURNAL DES EMAILS ({emails.length})
+    <div className="space-y-6">
+      {/* Unified Communication Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+            Communication · E-mails &amp; messagerie
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">
+            E-mails &amp; Réception
           </h1>
-          <p className="text-xs text-[#888] mt-1">
-            Confirmations de billetterie nominatives et notifications personnalisées expédiées aux acheteurs.
+          <p className="text-sm text-[#a3a3a3]">
+            Consultez les confirmations de billets envoyées et les messages entrants adressés à LUMAREEL CO.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-3 bg-[#0c0c0c] border border-white/10 rounded-xl px-3.5 py-2">
-            <img
-              src="/assets/logo-lumareel-avatar.png"
-              alt="LUMAREEL CO."
-              className="w-9 h-9 rounded-full border border-white/20 object-cover bg-[#080808]"
-            />
-            <div>
-              <div className="text-xs font-agrandir-bold text-white leading-tight">LUMAREEL CO.</div>
-              <div className="text-[10px] text-[#888] font-mono">billets@lumareel.co · Avatar actif</div>
-            </div>
+        <div className="flex items-center gap-3 rounded-lg border border-white/10 bg-[#0b0b0b] px-3.5 py-2 shrink-0 self-start sm:self-auto">
+          <img
+            src="/assets/logo-lumareel-avatar.png"
+            alt="LUMAREEL CO."
+            className="h-8 w-8 rounded-full border border-white/15 object-cover bg-black"
+          />
+          <div>
+            <p className="text-xs font-semibold text-white">LUMAREEL CO.</p>
+            <p className="text-[11px] text-[#737373]">billets@lumareel.co</p>
           </div>
+        </div>
+      </div>
 
-          <div className="relative min-w-[260px]">
-            <Search className="w-4 h-4 text-[#777] absolute left-3.5 top-1/2 -translate-y-1/2" />
+      {/* Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('sent')}
+            className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+              activeTab === 'sent'
+                ? 'bg-white text-black'
+                : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
+            }`}
+          >
+            <Mail className="h-3.5 w-3.5" />
+            <span>E-mails envoyés</span>
+            <span
+              className={`tabular-nums ${
+                activeTab === 'sent' ? 'text-black/70' : 'text-[#737373]'
+              }`}
+            >
+              {emails.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('inbox')}
+            className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+              activeTab === 'inbox'
+                ? 'bg-white text-black'
+                : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
+            }`}
+          >
+            <Inbox className="h-3.5 w-3.5" />
+            <span>Boîte de réception</span>
+          </button>
+        </div>
+
+        {activeTab === 'sent' && (
+          <div className="relative w-full md:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#737373]" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher par destinataire, nom, réf..."
-              className="w-full bg-[#121212] border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-[#555] focus:outline-none focus:border-white font-agrandir-regular"
+              placeholder="Destinataire, objet, référence…"
+              className="w-full rounded-md border border-white/10 bg-[#0c0c0c] py-2 pl-9 pr-3 text-xs text-white placeholder-[#737373] focus:border-[#D4AF37]/60 focus:outline-none"
             />
           </div>
-        </div>
+        )}
       </div>
 
-      {/* 2. Table of Emails */}
-      <div className="bg-[#0c0c0c] border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-agrandir-regular">
-            <thead>
-              <tr className="border-b border-white/10 bg-[#121212] text-[10px] text-[#777] uppercase tracking-wider">
-                <th className="py-4 px-6">Destinataire &amp; Client</th>
-                <th className="py-4 px-4">Objet &amp; Événement</th>
-                <th className="py-4 px-4">Type</th>
-                <th className="py-4 px-4">Statut</th>
-                <th className="py-4 px-4 text-right">Horodatage</th>
-                <th className="py-4 px-6 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {filteredEmails.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-16 text-center text-[#666]">
-                    Aucun email transactionnel enregistré.
-                  </td>
+      {activeTab === 'inbox' ? (
+        <AdminInboxView />
+      ) : filteredEmails.length === 0 ? (
+        <div className="rounded-lg border border-white/10 bg-[#0b0b0b] p-10 text-center space-y-2">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-[#141414] text-[#a3a3a3]">
+            <Mail className="h-5 w-5" />
+          </div>
+          <p className="text-sm font-medium text-white">Aucun e-mail envoyé enregistré</p>
+          <p className="text-xs text-[#737373]">
+            Les confirmations de billets et notifications expédiées apparaîtront ici.
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0b0b0b]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 bg-[#101010] text-[11px] font-medium text-[#737373]">
+                  <th className="px-4 py-3">Destinataire</th>
+                  <th className="px-4 py-3">Objet</th>
+                  <th className="px-4 py-3">Type</th>
+                  <th className="px-4 py-3">Statut</th>
+                  <th className="px-4 py-3 text-right">Date</th>
+                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
-              ) : (
-                filteredEmails.map((eml) => (
-                  <tr key={eml.id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="py-4 px-6">
-                      <div className="font-mono text-white text-xs">{eml.recipient}</div>
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {filteredEmails.map((eml) => (
+                  <tr key={eml.id} className="transition hover:bg-white/[0.02]">
+                    <td className="px-4 py-3.5">
+                      <p className="font-medium text-white">{eml.recipient}</p>
                       {eml.customerName && (
-                        <div className="text-[11px] text-[#aaa]">{eml.customerName}</div>
+                        <p className="text-[11px] text-[#737373]">{eml.customerName}</p>
                       )}
                     </td>
-                    <td className="py-4 px-4 max-w-sm">
-                      <div className="font-agrandir-bold text-white truncate">{eml.subject}</div>
+                    <td className="px-4 py-3.5 max-w-sm">
+                      <p className="truncate font-medium text-white">{eml.subject}</p>
                       {eml.orderRef && (
-                        <div className="text-[10px] font-mono text-white">Réf : {eml.orderRef}</div>
+                        <p className="text-[11px] font-mono text-[#737373]">Réf. {eml.orderRef}</p>
                       )}
                     </td>
-                    <td className="py-4 px-4">
-                      <span className="text-white text-[10px] uppercase tracking-wider font-agrandir-bold px-2 py-0.5 rounded-full bg-white/10 border border-white/20">
-                        {eml.type === 'ticket_confirmation' ? 'Confirmation Billet' : eml.type}
-                      </span>
+                    <td className="px-4 py-3.5 text-[#a3a3a3] whitespace-nowrap">
+                      {eml.type === 'ticket_confirmation' ? 'Confirmation billet' : eml.type}
                     </td>
-                    <td className="py-4 px-4">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-agrandir-bold uppercase">
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>Envoyé</span>
-                      </span>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <span className="font-medium text-emerald-400">Envoyé</span>
                     </td>
-                    <td className="py-4 px-4 text-right text-[#777] font-mono text-[11px]">
-                      {new Date(eml.timestamp).toLocaleDateString('fr-FR')} {new Date(eml.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                    <td className="px-4 py-3.5 text-right text-[#a3a3a3] tabular-nums whitespace-nowrap">
+                      {new Date(eml.timestamp).toLocaleString('fr-FR', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                     </td>
-                    <td className="py-4 px-6 text-right">
+                    <td className="px-4 py-3.5 text-right">
                       <button
-                        onClick={() => {
-                          setSelectedEmail(eml);
-                          setPreviewMode(eml.htmlContent ? 'html' : 'text');
-                        }}
-                        className="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-white font-agrandir-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                        type="button"
+                        onClick={() => setSelectedEmail(eml)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#141414] px-2.5 py-1 text-xs font-medium text-white hover:border-white/30 hover:bg-[#1c1c1c] whitespace-nowrap shrink-0"
                       >
-                        <Eye className="w-3 h-3 text-white" />
-                        <span>Consulter</span>
+                        <Eye className="h-3.5 w-3.5" />
+                        Aperçu
                       </button>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Modal Aperçu Contenu Email Personnalisé */}
-      {selectedEmail && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#0f0f0f] border border-white/20 rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-5 shadow-2xl text-white my-8">
-            
-            {/* Modal Header */}
-            <div className="border-b border-white/10 pb-4 flex items-start justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Sparkles className="w-3.5 h-3.5 text-white" />
-                  <span className="text-[10px] font-agrandir-bold tracking-widest text-white uppercase">
-                    APERÇU EMAIL TRANSACTIONNEL PERSONNALISÉ
-                  </span>
-                </div>
-                <h3 className="font-agrandir-bold text-lg text-white leading-tight">
-                  {selectedEmail.subject}
-                </h3>
-              </div>
-              <button
-                onClick={() => setSelectedEmail(null)}
-                className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-neutral-400 hover:text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Meta tags bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#151515] p-3.5 rounded-2xl border border-white/5 text-xs">
-              <div>
-                <span className="text-[#666] block text-[10px] uppercase">Destinataire</span>
-                <span className="font-mono text-white text-xs">{selectedEmail.recipient}</span>
-              </div>
-              <div>
-                <span className="text-[#666] block text-[10px] uppercase">Référence</span>
-                <span className="font-mono text-white font-bold">{selectedEmail.orderRef || 'N/A'}</span>
-              </div>
-              <div>
-                <span className="text-[#666] block text-[10px] uppercase">Horodatage d'envoi</span>
-                <span className="text-[#aaa] text-[11px]">
-                  {new Date(selectedEmail.timestamp).toLocaleString('fr-FR')}
-                </span>
-              </div>
-            </div>
-
-            {/* Mode switch (HTML vs Plain Text) */}
-            {selectedEmail.htmlContent && (
-              <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                <span className="text-[11px] text-[#888]">Format de rendu :</span>
-                <div className="inline-flex rounded-full bg-white/5 p-1 border border-white/10">
-                  <button
-                    onClick={() => setPreviewMode('html')}
-                    className={`px-3 py-1 rounded-full text-[11px] font-agrandir-bold uppercase transition-colors cursor-pointer ${
-                      previewMode === 'html' ? 'bg-white text-black' : 'text-[#888] hover:text-white'
-                    }`}
-                  >
-                    Aperçu Visuel (HTML)
-                  </button>
-                  <button
-                    onClick={() => setPreviewMode('text')}
-                    className={`px-3 py-1 rounded-full text-[11px] font-agrandir-bold uppercase transition-colors cursor-pointer ${
-                      previewMode === 'text' ? 'bg-white text-black' : 'text-[#888] hover:text-white'
-                    }`}
-                  >
-                    Texte Brut
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Email Body View */}
-            {previewMode === 'html' && selectedEmail.htmlContent ? (
-              <div className="rounded-2xl border border-white/10 overflow-hidden bg-black h-96">
-                <iframe
-                  title="Aperçu Email"
-                  srcDoc={selectedEmail.htmlContent}
-                  className="w-full h-full border-0"
-                  sandbox="allow-same-origin"
-                />
-              </div>
-            ) : (
-              <div className="p-4 rounded-2xl bg-[#090909] border border-white/10 text-xs text-neutral-300 leading-relaxed font-mono whitespace-pre-wrap max-h-96 overflow-y-auto">
-                {selectedEmail.contentPreview}
-              </div>
-            )}
-
-            {/* Action Buttons */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => handleResend(selectedEmail)}
-                disabled={isResending}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/40 text-white font-agrandir-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{isResending ? 'Envoi en cours...' : 'Renvoyer l’email au client'}</span>
-              </button>
-
-              <button
-                onClick={() => setSelectedEmail(null)}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-white text-black font-agrandir-extrabold text-xs uppercase tracking-wider hover:bg-neutral-200 transition-colors cursor-pointer"
-              >
-                Fermer
-              </button>
-            </div>
-
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
 
+      {/* Email Preview Modal */}
+      {selectedEmail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0b0b0b] shadow-2xl">
+            <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D4AF37]">
+                  Aperçu e-mail envoyé
+                </p>
+                <h3 className="truncate text-sm font-semibold text-white mt-0.5">
+                  {selectedEmail.subject}
+                </h3>
+                <p className="text-xs text-[#737373] mt-0.5">À : {selectedEmail.recipient}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedEmail(null)}
+                className="rounded-md border border-white/10 p-1.5 text-[#a3a3a3] hover:text-white"
+                aria-label="Fermer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 text-sm text-[#d4d4d4] whitespace-pre-wrap leading-relaxed">
+              {selectedEmail.htmlContent ? (
+                <div className="overflow-hidden rounded-md border border-white/10 bg-white">
+                  <iframe
+                    title="Aperçu HTML de l’e-mail"
+                    srcDoc={selectedEmail.htmlContent}
+                    sandbox=""
+                    referrerPolicy="no-referrer"
+                    className="h-[55vh] w-full border-0"
+                  />
+                </div>
+              ) : (
+                selectedEmail.contentPreview || 'Contenu de l’e-mail archivé.'
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -11,8 +11,10 @@ import {
   Ban,
   History,
   Image as ImageIcon,
+  ExternalLink,
 } from 'lucide-react';
 import { apiFetchJson, emitStoreSync } from '../../../lib/apiClient';
+import { useApp } from '../../../context/AppContext';
 import { MediaPickerModal } from '../MediaPickerModal';
 
 interface LoyaltyRule {
@@ -102,6 +104,7 @@ interface AdminLoyaltyViewProps {
 }
 
 export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast }) => {
+  const { setCurrentPage } = useApp();
   const [tab, setTab] = useState<'overview' | 'rules' | 'rewards' | 'referrals'>('overview');
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
@@ -300,37 +303,54 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.2em] text-neutral-400">
-            Moteur autonome & anti-abus
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+            Club &amp; Fidélité · Récompenses membres
           </p>
-          <h1 className="text-2xl font-agrandir-extrabold text-white mt-1">Gift Points & Parrainage</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">
+            Gift Points &amp; Parrainage
+          </h1>
+          <p className="text-sm text-[#a3a3a3]">
+            Configurez les règles de points, les récompenses disponibles et le suivi des parrainages publiés sur le site.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 bg-[#111] border border-white/10 p-1 rounded-2xl w-fit">
-          {[
-            { id: 'overview', label: 'Membres & Ledger', icon: Users },
-            { id: 'rules', label: 'Règles auto', icon: Sliders },
-            { id: 'rewards', label: 'Récompenses & Bonus', icon: Gift },
-            { id: 'referrals', label: 'Parrainages & Audit', icon: ShieldAlert },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id as any)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-agrandir-bold cursor-pointer transition-colors ${
-                  tab === item.id ? 'bg-white text-black' : 'text-neutral-400 hover:text-white'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <button
+          type="button"
+          onClick={() => setCurrentPage('rewards')}
+          className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#121212] px-3.5 py-2 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1a1a1a] whitespace-nowrap shrink-0 self-start sm:self-auto"
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          Voir Gift Points public
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
+        {[
+          { id: 'overview', label: 'Membres & Solde', icon: Users },
+          { id: 'rules', label: 'Règles auto', icon: Sliders },
+          { id: 'rewards', label: 'Récompenses & Bonus', icon: Gift },
+          { id: 'referrals', label: 'Parrainages & Audit', icon: ShieldAlert },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id as any)}
+              className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                active
+                  ? 'bg-white text-black'
+                  : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {loading ? (

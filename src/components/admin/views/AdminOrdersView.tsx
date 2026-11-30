@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Order } from '../../../types';
-import { Search } from 'lucide-react';
+import { Search, ShoppingBag } from 'lucide-react';
 
 interface AdminOrdersViewProps {
   orders: Order[];
@@ -8,167 +8,191 @@ interface AdminOrdersViewProps {
 
 export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({ orders }) => {
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending' | 'refunded'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending' | 'refunded'>(
+    'all'
+  );
 
-  const filteredOrders = orders.filter((ord) => {
-    const q = search.toLowerCase();
-    const matchesSearch =
-      q === '' ||
-      ord.reference.toLowerCase().includes(q) ||
-      ord.customerName.toLowerCase().includes(q) ||
-      ord.customerEmail.toLowerCase().includes(q) ||
-      ord.eventTitle.toLowerCase().includes(q);
+  const counts = useMemo(
+    () => ({
+      all: orders.length,
+      completed: orders.filter((o) => o.paymentStatus === 'completed').length,
+      pending: orders.filter((o) => o.paymentStatus === 'pending').length,
+    }),
+    [orders]
+  );
 
-    const matchesStatus =
-      statusFilter === 'all' || ord.paymentStatus === statusFilter;
+  const filteredOrders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((ord) => {
+      if (statusFilter !== 'all' && ord.paymentStatus !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        ord.reference.toLowerCase().includes(q) ||
+        ord.customerName.toLowerCase().includes(q) ||
+        ord.customerEmail.toLowerCase().includes(q) ||
+        ord.eventTitle.toLowerCase().includes(q)
+      );
+    });
+  }, [orders, statusFilter, search]);
 
-    return matchesSearch && matchesStatus;
-  });
-
-  const totalVolume = orders
-    .filter((o) => o.paymentStatus === 'completed')
-    .reduce((acc, o) => acc + o.totalAmount, 0);
+  const totalVolume = useMemo(
+    () =>
+      orders
+        .filter((o) => o.paymentStatus === 'completed')
+        .reduce((acc, o) => acc + o.totalAmount, 0),
+    [orders]
+  );
 
   return (
-    <div className="space-y-6 select-none">
-      
-      {/* 1. Header & Quick Stat */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="text-[10px] font-agrandir-semibold tracking-[0.25em] text-white uppercase mb-1">
-            REGISTRE DES TRANSACTIONS
-          </div>
-          <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white tracking-tight uppercase">
-            COMMANDES &amp; VENTES ({orders.length})
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+            Pilotage · Registre des transactions
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">
+            Commandes &amp; Ventes
           </h1>
+          <p className="text-sm text-[#a3a3a3]">
+            Suivez en direct les commandes de billets émises depuis le site public.
+          </p>
         </div>
 
-        <div className="bg-[#0c0c0c] border border-white/10 rounded-2xl px-5 py-3 text-right">
-          <div className="text-[10px] text-[#888] uppercase font-agrandir-semibold">Volume Total Encaissé</div>
-          <div className="font-agrandir-extrabold text-xl text-white">
-            {totalVolume.toLocaleString()} <span className="text-xs text-white">FCFA</span>
-          </div>
+        <div className="rounded-lg border border-white/10 bg-[#0b0b0b] px-4 py-2.5 text-left sm:text-right shrink-0">
+          <p className="text-[11px] text-[#737373]">Volume confirmé</p>
+          <p className="text-lg font-semibold text-white tabular-nums">
+            {totalVolume.toLocaleString('fr-FR')}{' '}
+            <span className="text-xs font-normal text-[#a3a3a3]">FCFA</span>
+          </p>
         </div>
       </div>
 
-      {/* 2. Filtres & Recherche */}
-      <div className="bg-[#0c0c0c] border border-white/10 rounded-2xl p-4 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-          <button
-            onClick={() => setStatusFilter('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-agrandir-semibold transition-all cursor-pointer whitespace-nowrap ${
-              statusFilter === 'all'
-                ? 'bg-white text-black font-agrandir-extrabold'
-                : 'text-[#888] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            Toutes ({orders.length})
-          </button>
-          <button
-            onClick={() => setStatusFilter('completed')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-agrandir-semibold transition-all cursor-pointer whitespace-nowrap ${
-              statusFilter === 'completed'
-                ? 'bg-white text-black font-agrandir-extrabold'
-                : 'text-[#888] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            Confirmées ({orders.filter(o => o.paymentStatus === 'completed').length})
-          </button>
-          <button
-            onClick={() => setStatusFilter('pending')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-agrandir-semibold transition-all cursor-pointer whitespace-nowrap ${
-              statusFilter === 'pending'
-                ? 'bg-white text-black font-agrandir-extrabold'
-                : 'text-[#888] hover:text-white hover:bg-white/5'
-            }`}
-          >
-            En attente ({orders.filter(o => o.paymentStatus === 'pending').length})
-          </button>
+      {/* Filters */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'all', label: 'Toutes', count: counts.all },
+              { id: 'completed', label: 'Confirmées', count: counts.completed },
+              { id: 'pending', label: 'En attente', count: counts.pending },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-white text-black'
+                    : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className={`tabular-nums ${active ? 'text-black/70' : 'text-[#737373]'}`}>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="relative min-w-[280px]">
-          <Search className="w-4 h-4 text-[#777] absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <div className="relative w-full md:w-72">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#737373]" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Rechercher réf, client, concert..."
-            className="w-full bg-[#161616] border border-white/10 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-[#555] focus:outline-none focus:border-white font-agrandir-regular"
+            placeholder="Référence, client, concert…"
+            className="w-full rounded-md border border-white/10 bg-[#0c0c0c] py-2 pl-9 pr-3 text-xs text-white placeholder-[#737373] focus:border-[#D4AF37]/60 focus:outline-none"
           />
         </div>
       </div>
 
-      {/* 3. Table des Commandes */}
-      <div className="bg-[#0c0c0c] border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-agrandir-regular">
-            <thead>
-              <tr className="border-b border-white/10 bg-[#121212] text-[10px] text-[#777] uppercase tracking-wider">
-                <th className="py-4 px-6">Référence</th>
-                <th className="py-4 px-4">Client / Contact</th>
-                <th className="py-4 px-4">Concert / Catégorie</th>
-                <th className="py-4 px-4">Places</th>
-                <th className="py-4 px-4 text-right">Montant</th>
-                <th className="py-4 px-4">Paiement</th>
-                <th className="py-4 px-6 text-right">Date</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {filteredOrders.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-16 text-center text-[#666]">
-                    Aucune commande trouvée.
-                  </td>
+      {/* Table */}
+      {filteredOrders.length === 0 ? (
+        <div className="rounded-lg border border-white/10 bg-[#0b0b0b] p-10 text-center space-y-2">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-[#141414] text-[#a3a3a3]">
+            <ShoppingBag className="h-5 w-5" />
+          </div>
+          <p className="text-sm font-medium text-white">Aucune commande trouvée</p>
+          <p className="text-xs text-[#737373]">
+            Les réservations effectuées sur la billetterie publique apparaîtront ici automatiquement.
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0b0b0b]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 bg-[#101010] text-[11px] font-medium text-[#737373]">
+                  <th className="px-4 py-3">Référence</th>
+                  <th className="px-4 py-3">Client</th>
+                  <th className="px-4 py-3">Concert</th>
+                  <th className="px-4 py-3 text-right">Billets</th>
+                  <th className="px-4 py-3 text-right">Montant</th>
+                  <th className="px-4 py-3">Statut</th>
+                  <th className="px-4 py-3 text-right">Date</th>
                 </tr>
-              ) : (
-                filteredOrders.map((ord) => (
-                  <tr key={ord.id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="py-4 px-6 font-mono font-bold text-white">
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {filteredOrders.map((ord) => (
+                  <tr key={ord.id} className="transition hover:bg-white/[0.02]">
+                    <td className="px-4 py-3.5 font-mono text-white tabular-nums whitespace-nowrap">
                       {ord.reference}
                     </td>
-
-                    <td className="py-4 px-4">
-                      <div className="text-white font-agrandir-bold">{ord.customerName}</div>
-                      <div className="text-[11px] text-[#888]">{ord.customerEmail}</div>
-                      {ord.customerPhone && (
-                        <div className="text-[10px] text-[#666] font-mono">{ord.customerPhone}</div>
+                    <td className="px-4 py-3.5">
+                      <p className="font-medium text-white">{ord.customerName}</p>
+                      <p className="text-[11px] text-[#737373]">{ord.customerEmail}</p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <p className="font-medium text-white">{ord.eventTitle}</p>
+                      <p className="text-[11px] text-[#737373]">{ord.categoryName}</p>
+                    </td>
+                    <td className="px-4 py-3.5 text-right text-white tabular-nums">
+                      {ord.quantity}
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-semibold text-white tabular-nums whitespace-nowrap">
+                      {ord.totalAmount.toLocaleString('fr-FR')} {ord.currency}
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <span
+                        className={`font-medium ${
+                          ord.paymentStatus === 'completed'
+                            ? 'text-emerald-400'
+                            : ord.paymentStatus === 'pending'
+                              ? 'text-[#D4AF37]'
+                              : 'text-red-400'
+                        }`}
+                      >
+                        {ord.paymentStatus === 'completed'
+                          ? 'Payé'
+                          : ord.paymentStatus === 'pending'
+                            ? 'En attente'
+                            : 'Remboursé'}
+                      </span>
+                      {ord.paymentProvider && (
+                        <span className="ml-1.5 text-[#737373] uppercase text-[10px]">
+                          · {ord.paymentProvider}
+                        </span>
                       )}
                     </td>
-
-                    <td className="py-4 px-4">
-                      <div className="text-white font-agrandir-bold truncate max-w-xs">{ord.eventTitle}</div>
-                      <div className="text-[11px] text-white">{ord.categoryName}</div>
-                    </td>
-
-                    <td className="py-4 px-4 font-mono text-white font-bold">
-                      {ord.quantity} billet(s)
-                    </td>
-
-                    <td className="py-4 px-4 text-right font-agrandir-extrabold text-white text-sm">
-                      {ord.totalAmount.toLocaleString()} <span className="text-[10px] text-white">FCFA</span>
-                    </td>
-
-                    <td className="py-4 px-4">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-agrandir-bold uppercase ${
-                        ord.paymentStatus === 'completed'
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                          : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                      }`}>
-                        {ord.paymentStatus === 'completed' ? 'Payé' : 'En attente'}
-                      </span>
-                    </td>
-
-                    <td className="py-4 px-6 text-right text-[#777] text-[11px] font-mono">
-                      {new Date(ord.createdAt).toLocaleDateString('fr-FR')} {new Date(ord.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                    <td className="px-4 py-3.5 text-right text-[#a3a3a3] tabular-nums whitespace-nowrap">
+                      {new Date(ord.createdAt).toLocaleDateString('fr-FR', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
-
+      )}
     </div>
   );
 };
