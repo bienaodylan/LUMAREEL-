@@ -176,10 +176,10 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
     try {
       if (navigator.share) {
         await navigator.share({
-          title: 'LUMARÉEL — Invitation Club',
+          title: 'LUMAREEL — Invitation Club',
           text: isEn
-            ? `Join LUMARÉEL using my code ${referralCode} and earn welcome Gift Points on your first concert!`
-            : `Rejoins LUMARÉEL avec mon code ${referralCode} et profite de l’expérience concerts + Gift Points !`,
+            ? `Join LUMAREEL using my code ${referralCode} and earn welcome Gift Points on your first concert!`
+            : `Rejoins LUMAREEL avec mon code ${referralCode} et profite de l’expérience concerts + Gift Points !`,
           url: referralUrl,
         });
       } else {
@@ -328,8 +328,8 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({ initialTab }) =>
                 </p>
                 <p className="text-xs text-black/55 dark:text-white/55">
                   {isEn
-                    ? 'Your Gift Points are credited automatically once your friend completes their first ticket order or LUMARÉEL Black Card.'
-                    : 'Tes Gift Points sont crédités automatiquement dès le premier billet ou la LUMARÉEL Black Card validée par ton ami.'}
+                    ? 'Your Gift Points are credited automatically once your friend completes their first ticket order or LUMAREEL Black Card.'
+                    : 'Tes Gift Points sont crédités automatiquement dès le premier billet ou la LUMAREEL Black Card validée par ton ami.'}
                 </p>
                 <p className="pt-1 font-mono text-xs text-black/80 dark:text-white/85 truncate">
                   {referralCode}
