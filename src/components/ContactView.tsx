@@ -72,7 +72,7 @@ export const ContactView: React.FC = () => {
             </p>
             <p className="text-white font-agrandir-extrabold text-sm mb-1.5">PARIS / ABIDJAN</p>
             <p className="text-neutral-400 leading-relaxed">
-              LUMARÉEL CO. Production
+              LUMAREEL CO. Production
               <br />
               Pavillon de Création Contemporaine
               <br />
@@ -102,8 +102,8 @@ export const ContactView: React.FC = () => {
               </h2>
               <p className="text-xs sm:text-sm text-neutral-400 max-w-md mx-auto">
                 {isEn
-                  ? 'Your inquiry has been routed to the LUMARÉEL team.'
-                  : 'Votre demande a bien été transmise à l’équipe LUMARÉEL CO.'}
+                  ? 'Your inquiry has been routed to the LUMAREEL team.'
+                  : 'Votre demande a bien été transmise à l’équipe LUMAREEL CO.'}
               </p>
               <button
                 type="button"
