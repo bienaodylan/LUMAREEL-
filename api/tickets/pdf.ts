@@ -18,17 +18,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!ticket) return res.status(404).send('Billet introuvable.');
     if (ticket.status !== 'valid') return res.status(410).send('Ce billet n’est plus valide.');
     let artistName = ''; let categoryPrice: number | undefined;
-    const { data: event } = await db.from('events').select('artist,venue,date,time,categories').eq('id',ticket.event_id).maybeSingle();
+    const { data: event } = await db.from('events').select('title,subtitle,artist,venue,date,time,doors_open,city,country,address,description,official_poster,organizer_name,categories').eq('id',ticket.event_id).maybeSingle();
     artistName = String(event?.artist || '');
     const categories = Array.isArray(event?.categories) ? event.categories : [];
     const category = categories.find((item: any) => String(item?.id) === String(ticket.category_id));
     if (Number.isFinite(Number(category?.price))) categoryPrice = Number(category.price);
     const pdfBase64 = await createOfficialTicketPdf({
-      eventTitle: ticket.event_title || 'Événement LUMAREEL',
-      eventDate: ticket.event_date || event?.date || '',
-      eventTime: ticket.event_time || event?.time || '',
-      eventVenue: ticket.event_venue || event?.venue || '',
-      categoryName: ticket.category_name || 'Standard',
+      eventTitle: event?.title || ticket.event_title || 'Événement LUMAREEL',
+      eventDate: event?.date || ticket.event_date || '',
+      eventTime: [event?.time,event?.doors_open ? 'Ouverture ' + event.doors_open : ''].filter(Boolean).join(' · ') || ticket.event_time || '',
+      eventVenue: [event?.venue,event?.city,event?.country,event?.address].filter(Boolean).join(' · ') || ticket.event_venue || '',
+      categoryName: category?.name || ticket.category_name || 'Standard',
       holderName: ticket.holder_name || 'Invité',
       serialNumber: ticket.serial_number,
       ticketToken: ticket.token, artistName, categoryPrice
