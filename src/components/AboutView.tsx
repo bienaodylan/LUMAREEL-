@@ -12,7 +12,7 @@ export const AboutView: React.FC = () => {
           MANIFESTE &amp; IDENTITÉ
         </div>
         <h1 className="font-agrandir-extrabold text-3xl sm:text-5xl text-white tracking-tight uppercase">
-          À PROPOS DE LUMARÉEL CO.
+          À PROPOS DE LUMAREEL CO.
         </h1>
       </div>
 
@@ -20,7 +20,7 @@ export const AboutView: React.FC = () => {
         
         {/* Curatorial statement with drop cap */}
         <p className="text-lg sm:text-xl text-white font-agrandir-regular font-light leading-relaxed first-letter:text-5xl first-letter:font-agrandir-extrabold first-letter:float-left first-letter:mr-4 first-letter:mt-1 first-letter:text-white">
-          LUMARÉEL CO. est une maison de production de concerts, de scénographies d’ombre et d’expériences musicales fondée sur le refus du divertissement générique. Nous concevons chaque concert non pas comme une prestation scénique standardisée, mais comme une œuvre architecturale vivante où l’acoustique, l’espace et l’obscurité entrent en tension.
+          LUMAREEL CO. est une maison de production de concerts, de scénographies d’ombre et d’expériences musicales fondée sur le refus du divertissement générique. Nous concevons chaque concert non pas comme une prestation scénique standardisée, mais comme une œuvre architecturale vivante où l’acoustique, l’espace et l’obscurité entrent en tension.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-white/10">
