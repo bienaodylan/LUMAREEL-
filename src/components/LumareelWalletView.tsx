@@ -198,7 +198,7 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
     pdf.setTextColor(255, 255, 255);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(19);
-    pdf.text('LUMARÉEL', 14, 20);
+    pdf.text('LUMAREEL', 14, 20);
     pdf.setFontSize(8);
     pdf.setFont('helvetica', 'normal');
     pdf.text('BILLET DE CONCERT', 14, 28);
@@ -206,7 +206,7 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
     pdf.line(14, 34, 134, 34);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(15);
-    const title = pdf.splitTextToSize(ticket.eventTitle || 'Concert LUMARÉEL', 120);
+    const title = pdf.splitTextToSize(ticket.eventTitle || 'Concert LUMAREEL', 120);
     pdf.text(title, 14, 47);
     let y = 47 + title.length * 7 + 5;
     pdf.setFont('helvetica', 'normal');
@@ -298,7 +298,7 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
       ? [
           {
             id: `act_init_${activeCard.id}`,
-            title: isEn ? 'LUMARÉEL Black Card Activated' : 'Ta LUMARÉEL Black Card est active',
+            title: isEn ? 'LUMAREEL Black Card Activated' : 'Ta LUMAREEL Black Card est active',
             description: isEn
               ? `Member reference ${activeCard.cardNumber}.`
               : `Référence ${activeCard.cardNumber}.`,
