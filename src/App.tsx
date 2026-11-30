@@ -103,9 +103,9 @@ const MainApp: React.FC = () => {
           }
           showToast(
             isCard
-              ? (language === 'en' ? 'LUMARÉEL Black Card confirmed! Your card is ready.' : 'Paiement confirmé ! Ta LUMARÉEL Black Card est prête.')
+              ? (language === 'en' ? 'LUMAREEL Black Card confirmed! Your card is ready.' : 'Paiement confirmé ! Ta LUMAREEL Black Card est prête.')
               : isTvPass
-              ? (language === 'en' ? 'LUMARÉEL TV Pass confirmed! Your access is active.' : 'Paiement confirmé ! Ton LUMARÉEL TV Pass est actif.')
+              ? (language === 'en' ? 'LUMAREEL TV Pass confirmed! Your access is active.' : 'Paiement confirmé ! Ton LUMAREEL TV Pass est actif.')
               : (language === 'en' ? 'Payment confirmed! Your tickets are available.' : 'Paiement confirmé ! Tes billets sont dispos.'),
             'success'
           );
@@ -241,7 +241,7 @@ const MainApp: React.FC = () => {
             {currentPage === 'flash_drops' && <RewardsHubView initialTab="gifts" />}
             {currentPage === 'memories' && <ConcertMemoriesView />}
             {currentPage === 'archives' && <ArchiveView />}
-            {currentPage === 'news' && <div className="mx-auto flex min-h-[65vh] max-w-4xl flex-col justify-center px-6 py-16"><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">LUMARÉEL · ACTUALITÉS</p><h1 className="mt-3 text-3xl font-agrandir-extrabold text-white">Actualités</h1><p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">Les communiqués et annonces officielles seront publiés ici.</p></div>}
+            {currentPage === 'news' && <div className="mx-auto flex min-h-[65vh] max-w-4xl flex-col justify-center px-6 py-16"><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">LUMAREEL · ACTUALITÉS</p><h1 className="mt-3 text-3xl font-agrandir-extrabold text-white">Actualités</h1><p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">Les communiqués et annonces officielles seront publiés ici.</p></div>}
             {currentPage === 'suggestions' && <SuggestionsView />}
             {currentPage === 'gate_scanner' && <ScannerView />}
             {currentPage === 'admin' && <AdminDashboard />}
@@ -265,7 +265,7 @@ const MainApp: React.FC = () => {
             <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-emerald-400/40 bg-emerald-400/10 text-emerald-300">
               <span className="text-2xl">✓</span>
             </div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">LUMARÉEL</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">LUMAREEL</p>
             <h2 className="mt-3 text-xl font-agrandir-extrabold">{language === 'en' ? 'Payment confirmed' : 'Paiement confirmé'}</h2>
             <p className="mt-2 text-sm leading-6 text-white/65">{language === 'en' ? 'Your payment has been confirmed. Your tickets are ready in your account.' : 'Ton paiement a bien été confirmé. Tes billets sont disponibles dans ton compte.'}</p>
             <button
@@ -321,7 +321,7 @@ const AdminEmergencyAccess: React.FC<{ error: Error }> = ({ error }) => {
     return (
       <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex items-center justify-center px-6 font-agrandir-regular">
         <div className="w-full max-w-md text-center space-y-4">
-          <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45">LUMARÉEL · CLUB</p>
+          <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45">LUMAREEL · CLUB</p>
           <h1 className="text-2xl font-agrandir-extrabold">{'Un problème est survenu'}</h1>
           <p className="text-sm leading-relaxed text-black/55 dark:text-white/55">
             La page n'a pas pu s'afficher correctement. Recharge l'application pour continuer.
@@ -341,7 +341,7 @@ const AdminEmergencyAccess: React.FC<{ error: Error }> = ({ error }) => {
   return (
     <div className="min-h-screen bg-black text-white p-5 sm:p-10 font-agrandir-regular">
       <div className="max-w-3xl mx-auto mt-8 rounded-3xl border border-[#d4af37]/30 bg-[#101010] p-6 sm:p-8">
-        <p className="mb-3 text-xs font-bold uppercase tracking-widest text-[#d4af37]">LUMARÉEL · Accès de secours</p>
+        <p className="mb-3 text-xs font-bold uppercase tracking-widest text-[#d4af37]">LUMAREEL · Accès de secours</p>
         <h1 className="mb-3 text-2xl font-bold">Console d’administration</h1>
         <p className="mb-5 text-sm text-neutral-300">
           Une erreur empêche le tableau de bord complet de s’afficher. Tu peux néanmoins accéder directement à l’impression des billets.
