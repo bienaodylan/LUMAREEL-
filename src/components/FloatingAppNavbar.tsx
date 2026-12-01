@@ -223,6 +223,7 @@ export const FloatingAppNavbar: React.FC = () => {
             style={{ touchAction: 'pan-y' }}
             onPointerDownCapture={(event) => {
               if (event.button !== 0 || !navRowWidth) return;
+              event.currentTarget.setPointerCapture(event.pointerId);
               dragStateRef.current = { startX: event.clientX, startIndex: activeNavIndex, moved: false };
             }}
             onPointerMoveCapture={(event) => {
