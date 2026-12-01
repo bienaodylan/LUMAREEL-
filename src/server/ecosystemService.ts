@@ -222,6 +222,7 @@ export type SurpriseRewardType =
   | 'concert_ticket'
   | 'vip_ticket'
   | 'backstage_access'
+  | 'car'
   | 'gift_points'
   | 'experience'
   | 'physical_gift'
@@ -229,12 +230,21 @@ export type SurpriseRewardType =
   | 'partner_perk'
   | 'custom';
 
+export type SurpriseRevealStyle =
+  | 'spotlight_veil'
+  | 'curtain_lift'
+  | 'studio_zoom'
+  | 'card_reveal';
+
 export interface ClubSurpriseItem {
   id: string;
+  internalName?: string;
   title: string;
   description: string;
   natureLabel: string;
   coverUrl: string;
+  teaserCoverUrl?: string;
+  revealStyle?: SurpriseRevealStyle;
   availabilityLabel: string;
   conditions: string;
   requiresSecretCode?: boolean;
@@ -243,9 +253,13 @@ export interface ClubSurpriseItem {
   rewardPoints?: number | null;
   rewardTitle?: string;
   rewardSubtitle?: string;
+  eventId?: string | null;
+  stockLimit?: number | null;
+  claimedCount?: number;
+  maxPerUser?: number | null;
   startsAt: string | null;
   endsAt: string | null;
-  status: 'draft' | 'published' | 'archived';
+  status: 'draft' | 'published' | 'disabled' | 'archived';
   createdAt: string;
   updatedAt: string;
 }
@@ -274,6 +288,7 @@ export interface ClubFlashSaleItem {
   stockLimit?: number | null;
   claimedCount?: number;
   maxPerUser?: number | null;
+  isFeatured?: boolean;
   availabilityLabel: string;
   conditions: string;
   actionLabel: string;
@@ -1121,20 +1136,27 @@ function createDefaultStore(): EcosystemStore {
     clubSurprises: [
       {
         id: 'sur_secret_code_1',
-        title: 'Code secret vidéo',
+        internalName: 'Grand Lot Voiture — Campagne Vidéo',
+        title: 'Code secret LUMAREEL',
         description:
-          'Des indices sont dissimulés dans nos vidéos. Saisissez le code à 4 chiffres pour révéler votre récompense.',
+          'Repérez les indices dans nos vidéos officielles et saisissez le code à 4 chiffres.',
         natureLabel: 'Code secret',
-        coverUrl: '',
+        coverUrl: '/assets/surprise-car-reveal.jpg',
+        teaserCoverUrl: '',
+        revealStyle: 'spotlight_veil',
         availabilityLabel: 'Indices vidéo',
         conditions: '1 utilisation par compte membre.',
         requiresSecretCode: true,
         secretCode: '1234',
-        rewardType: 'physical_gift',
+        rewardType: 'car',
         rewardPoints: null,
-        rewardTitle: 'Vous avez gagné une voiture',
+        rewardTitle: 'Voiture — Grand Lot LUMAREEL',
         rewardSubtitle:
-          'Code secret validé. Votre récompense est enregistrée sur votre compte membre LUMAREEL.',
+          'Votre lot est confirmé et enregistré sur votre compte membre LUMAREEL.',
+        eventId: null,
+        stockLimit: null,
+        claimedCount: 0,
+        maxPerUser: 1,
         startsAt: null,
         endsAt: null,
         status: 'published',
@@ -1317,13 +1339,17 @@ class EcosystemService {
             Array.isArray(parsed.clubSurprises) && parsed.clubSurprises.length > 0
               ? parsed.clubSurprises.map((s: ClubSurpriseItem) => {
                   const seedMatch = defaults.clubSurprises.find((d) => d.id === s.id);
-                  return seedMatch
-                    ? {
-                        ...seedMatch,
-                        ...s,
-                        rewardType: s.rewardType || seedMatch.rewardType,
-                      }
-                    : s;
+                  if (!seedMatch) return s;
+                  return {
+                    ...seedMatch,
+                    ...s,
+                    coverUrl: s.coverUrl || seedMatch.coverUrl,
+                    revealStyle: s.revealStyle || seedMatch.revealStyle,
+                    rewardType:
+                      s.id === 'sur_secret_code_1' && (!s.rewardType || s.rewardType === 'physical_gift')
+                        ? 'car'
+                        : s.rewardType || seedMatch.rewardType,
+                  };
                 })
               : defaults.clubSurprises,
           surpriseUnlocks: Array.isArray(parsed.surpriseUnlocks)
@@ -2318,23 +2344,29 @@ class EcosystemService {
       .map((s) => {
         const { secretCode: _hiddenCode, ...safeBase } = s;
         const unlock = unlockBySurprise.get(s.id) || null;
+        const claimedCount = (this.store.surpriseUnlocks || []).filter((u) => u.surpriseId === s.id).length;
         if (s.requiresSecretCode) {
           return {
             ...safeBase,
+            claimedCount,
             requiresSecretCode: true,
             unlocked: Boolean(unlock),
             unlockedAt: unlock?.unlockedAt || null,
-            // Cacher le cadeau tant que le code secret 4 chiffres n'est pas validé
+            // Cacher le cadeau et le visuel final tant que le code secret 4 chiffres n'est pas validé
             rewardTitle: unlock ? s.rewardTitle || s.title : '',
             rewardSubtitle: unlock ? s.rewardSubtitle || '' : '',
             coverUrl: unlock ? s.coverUrl : '',
+            teaserCoverUrl: s.teaserCoverUrl || '',
+            revealStyle: s.revealStyle || 'spotlight_veil',
           };
         }
         return {
           ...safeBase,
+          claimedCount,
           requiresSecretCode: false,
           unlocked: true,
           unlockedAt: null,
+          revealStyle: s.revealStyle || 'spotlight_veil',
         };
       });
 
@@ -2752,12 +2784,22 @@ class EcosystemService {
     const key = profile.userKey;
     const now = new Date().toISOString();
 
-    let unlock = this.store.surpriseUnlocks.find(
-      (u) => u.surpriseId === matched.id && u.userKey === key
+    const totalUnlocksForSurprise = this.store.surpriseUnlocks.filter(
+      (u) => u.surpriseId === matched.id
     );
+    const userUnlocksForSurprise = totalUnlocksForSurprise.filter((u) => u.userKey === key);
+    let unlock = userUnlocksForSurprise[0];
     const alreadyUnlocked = Boolean(unlock);
 
     if (!unlock) {
+      if (
+        typeof matched.stockLimit === 'number' &&
+        matched.stockLimit > 0 &&
+        totalUnlocksForSurprise.length >= matched.stockLimit
+      ) {
+        throw new Error('Cette surprise est épuisée.');
+      }
+
       unlock = {
         id: `sun_${crypto.randomBytes(6).toString('hex')}`,
         surpriseId: matched.id,
@@ -2767,6 +2809,7 @@ class EcosystemService {
         unlockedAt: now,
       };
       this.store.surpriseUnlocks.unshift(unlock);
+      matched.claimedCount = totalUnlocksForSurprise.length + 1;
 
       if (
         matched.rewardType === 'gift_points' &&
@@ -2798,10 +2841,14 @@ class EcosystemService {
         title: matched.title,
         natureLabel: matched.natureLabel,
         coverUrl: matched.coverUrl,
+        teaserCoverUrl: matched.teaserCoverUrl || '',
+        revealStyle: matched.revealStyle || 'spotlight_veil',
         rewardType: matched.rewardType || 'exclusive_surprise',
         rewardPoints: matched.rewardPoints ?? null,
         rewardTitle: matched.rewardTitle || matched.title,
         rewardSubtitle: matched.rewardSubtitle || matched.description,
+        claimedCount: totalUnlocksForSurprise.length + (alreadyUnlocked ? 0 : 1),
+        stockLimit: matched.stockLimit ?? null,
         unlocked: true,
         unlockedAt: unlock.unlockedAt,
       },
@@ -3531,17 +3578,36 @@ class EcosystemService {
     if (!Array.isArray(this.store.clubSurprises)) this.store.clubSurprises = [];
     const now = new Date().toISOString();
     const existing = input.id ? this.store.clubSurprises.find((s) => s.id === input.id) : undefined;
-    const validStatuses: Array<ClubSurpriseItem['status']> = ['draft', 'published', 'archived'];
+    const validStatuses: Array<ClubSurpriseItem['status']> = ['draft', 'published', 'disabled', 'archived'];
     const safeStatus =
       input.status && validStatuses.includes(input.status) ? input.status : existing?.status || 'draft';
 
+    const validRevealStyles: SurpriseRevealStyle[] = [
+      'spotlight_veil',
+      'curtain_lift',
+      'studio_zoom',
+      'card_reveal',
+    ];
+    const safeRevealStyle =
+      input.revealStyle && validRevealStyles.includes(input.revealStyle)
+        ? input.revealStyle
+        : existing?.revealStyle || 'spotlight_veil';
+
     const sanitizeCode = (raw?: string) => String(raw || '').replace(/\D/g, '').slice(0, 4);
+    const parseOptPositiveInt = (val: unknown): number | null => {
+      if (val === undefined || val === null || val === '') return null;
+      const n = Number(val);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+    };
 
     if (existing) {
+      if (typeof input.internalName === 'string') existing.internalName = input.internalName.trim().slice(0, 120);
       if (typeof input.title === 'string' && input.title.trim()) existing.title = input.title.trim().slice(0, 120);
       if (typeof input.description === 'string') existing.description = input.description.trim().slice(0, 800);
       if (typeof input.natureLabel === 'string') existing.natureLabel = input.natureLabel.trim().slice(0, 100);
       if (typeof input.coverUrl === 'string') existing.coverUrl = input.coverUrl.trim().slice(0, 600);
+      if (typeof input.teaserCoverUrl === 'string') existing.teaserCoverUrl = input.teaserCoverUrl.trim().slice(0, 600);
+      existing.revealStyle = safeRevealStyle;
       if (typeof input.availabilityLabel === 'string') {
         existing.availabilityLabel = input.availabilityLabel.trim().slice(0, 120);
       }
@@ -3567,6 +3633,15 @@ class EcosystemService {
             ? null
             : Math.max(0, Math.round(Number(input.rewardPoints)));
       }
+      if (input.eventId !== undefined) {
+        existing.eventId = input.eventId ? String(input.eventId).trim() : null;
+      }
+      if (input.stockLimit !== undefined) {
+        existing.stockLimit = parseOptPositiveInt(input.stockLimit);
+      }
+      if (input.maxPerUser !== undefined) {
+        existing.maxPerUser = parseOptPositiveInt(input.maxPerUser) ?? 1;
+      }
       if (input.startsAt !== undefined) existing.startsAt = input.startsAt || null;
       if (input.endsAt !== undefined) existing.endsAt = input.endsAt || null;
       existing.status = safeStatus;
@@ -3589,10 +3664,13 @@ class EcosystemService {
 
     const created: ClubSurpriseItem = {
       id: `sur_${crypto.randomBytes(6).toString('hex')}`,
+      internalName: String(input.internalName || '').trim().slice(0, 120),
       title: title.slice(0, 120),
       description: String(input.description || '').trim().slice(0, 800),
       natureLabel: String(input.natureLabel || '').trim().slice(0, 100),
       coverUrl: String(input.coverUrl || '').trim().slice(0, 600),
+      teaserCoverUrl: String(input.teaserCoverUrl || '').trim().slice(0, 600),
+      revealStyle: safeRevealStyle,
       availabilityLabel: String(input.availabilityLabel || '').trim().slice(0, 120),
       conditions: String(input.conditions || '').trim().slice(0, 400),
       requiresSecretCode,
@@ -3604,6 +3682,10 @@ class EcosystemService {
           : null,
       rewardTitle: String(input.rewardTitle || '').trim().slice(0, 160),
       rewardSubtitle: String(input.rewardSubtitle || '').trim().slice(0, 500),
+      eventId: input.eventId ? String(input.eventId).trim() : null,
+      stockLimit: parseOptPositiveInt(input.stockLimit),
+      claimedCount: 0,
+      maxPerUser: parseOptPositiveInt(input.maxPerUser) ?? 1,
       startsAt: input.startsAt || null,
       endsAt: input.endsAt || null,
       status: safeStatus,
@@ -3732,6 +3814,9 @@ class EcosystemService {
       if (input.visibility === 'public' || input.visibility === 'members') {
         existing.visibility = input.visibility;
       }
+      if (typeof input.isFeatured === 'boolean') {
+        existing.isFeatured = input.isFeatured;
+      }
       if (input.startsAt !== undefined) existing.startsAt = input.startsAt || null;
       if (input.endsAt !== undefined) existing.endsAt = input.endsAt || null;
       existing.status = safeStatus;
@@ -3771,6 +3856,7 @@ class EcosystemService {
       stockLimit: parseOptionalNum(input.stockLimit, 1),
       claimedCount: 0,
       maxPerUser: parseOptionalNum(input.maxPerUser, 1),
+      isFeatured: Boolean(input.isFeatured),
       availabilityLabel: String(input.availabilityLabel || '').trim().slice(0, 120),
       conditions: String(input.conditions || '').trim().slice(0, 400),
       actionLabel: String(input.actionLabel || 'Acheter').trim().slice(0, 60),

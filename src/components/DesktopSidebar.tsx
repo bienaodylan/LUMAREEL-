@@ -13,6 +13,7 @@ import {
   Sun,
   Ticket,
   UserRound,
+  Zap,
 } from 'lucide-react';
 
 /** Navigation desktop LUMAREEL: sidebar fixe organisée en Principal + Club LUMAREEL + Mode & Langue en bas. */
@@ -38,7 +39,7 @@ export const DesktopSidebar: React.FC = () => {
     currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
 
   const rewardsNoveltyCount =
-    noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;
+    noveltyBadges.challenges + noveltyBadges.surprises;
 
   const mainItems: Array<{
     label: string;
@@ -64,10 +65,16 @@ export const DesktopSidebar: React.FC = () => {
     badgeCount?: number;
   }> = [
     {
-      label: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage',
+      label: isEn ? 'Gift & Referrals' : 'Gift & Parrainage',
       page: 'rewards',
       icon: Gift,
       badgeCount: rewardsNoveltyCount,
+    },
+    {
+      label: isEn ? 'Flash Sales' : 'Ventes Flash',
+      page: 'flash_drops',
+      icon: Zap,
+      badgeCount: noveltyBadges.flash_sales,
     },
     {
       label: 'Backstage',
@@ -147,8 +154,7 @@ export const DesktopSidebar: React.FC = () => {
         </div>
         <nav className="flex flex-col gap-0.5">
           {clubItems.map(({ label, page, icon: Icon, badgeCount }) => {
-            const active =
-              currentPage === page || (page === 'rewards' && currentPage === 'flash_drops');
+            const active = currentPage === page;
             return (
               <button
                 key={page}

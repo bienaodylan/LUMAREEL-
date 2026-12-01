@@ -1,0 +1,1088 @@
+LUMARÉEL — MASTER PROMPT DE RESTRUCTURATION GIFT & PARRAINAGE
+
+Refonte UI / UX, architecture frontend, expériences interactives, gestion administrative et Ventes Flash
+
+Nous devons maintenant corriger et repenser sérieusement l’espace Gift & Parrainage de Lumaréel.
+
+Les précédentes propositions n’ont pas suffisamment respecté la structure réelle de l’espace, particulièrement les Surprises, la grille principale, l’administration et les Ventes Flash.
+
+Je veux que tu analyses l’existant, puis que tu réalises une refonte cohérente, complète et réellement fonctionnelle.
+
+Ne te contente pas d’ajouter du texte, de nouveaux carrés, des sous-titres ou des cartes standards.
+
+L’objectif est de créer une expérience de qualité, simple, immersive et parfaitement organisée.
+
+⸻
+
+1. PÉRIMÈTRE STRICT
+
+Nous travaillons uniquement sur la partie Gift & Parrainage et les fonctionnalités directement liées à cet espace.
+
+La structure administrative générale de Lumaréel ne doit pas être modifiée.
+
+Ne touche pas :
+
+* Pilotage.
+* Contenu média.
+* Communication.
+* Les autres sections de Club & Fidélité qui ne sont pas concernées.
+
+Inspecte le code, les composants, les routes, les stores, les données Supabase, les relations et les fonctionnalités existantes avant toute modification.
+
+Préserve les fonctionnalités opérationnelles.
+
+Ne supprime pas des données ou des systèmes existants pour simplifier le frontend.
+
+⸻
+
+2. DIRECTION ARTISTIQUE CHOISIE
+
+La direction artistique est :
+
+QUIET LUXURY × BLACK & WHITE EDITORIAL × IMMERSIVE INTERACTIONS.
+
+Je veux un mélange de :
+
+* Apple pour la précision, la simplicité et la qualité des interactions.
+* Design éditorial pour la typographie, la hiérarchie et la composition.
+* Minimalisme contemporain pour les surfaces, les espacements et la retenue.
+* Expérience immersive pour les jeux, les révélations et les récompenses.
+
+Palette
+
+Conserver exclusivement l’identité visuelle Lumaréel :
+
+* Noir.
+* Blanc.
+* Gris.
+* Gris foncé.
+* Gris clair.
+* Contrastes subtils.
+
+Pas de doré.
+
+Pas de violet décoratif.
+
+Pas de bleu décoratif.
+
+Pas de dégradés inutiles.
+
+Les couleurs fonctionnelles peuvent être utilisées seulement pour les statuts, les erreurs ou les confirmations lorsque cela est nécessaire.
+
+Formes
+
+Ne pas utiliser des carrés partout.
+
+Ne pas enfermer chaque élément dans un bloc.
+
+Utiliser selon le contenu :
+
+* Des lignes élégantes.
+* Des surfaces discrètes.
+* Des formes légèrement arrondies.
+* Des capsules pour les notifications.
+* Des compositions éditoriales.
+* Des espaces maîtrisés.
+* Des éléments dépliables.
+* Des contenus visuels en pleine largeur lorsque cela est justifié.
+
+La grille principale comporte bien quatre fonctionnalités en deux colonnes, mais cela ne signifie pas que tu dois créer quatre blocs carrés identiques avec des icônes génériques.
+
+Respecte les proportions, les espacements, les arrondis et la composition visuelle.
+
+Typographie
+
+Conserver les typographies existantes.
+
+Ne pas modifier les fonts globaux.
+
+Ne pas utiliser des titres géants pour chaque section.
+
+Ne pas créer de sous-titres inutiles.
+
+Ne pas ajouter de paragraphes marketing.
+
+L’interface doit être silencieuse et visuellement forte.
+
+⸻
+
+3. STRUCTURE EXACTE DE GIFT & PARRAINAGE
+
+La page principale Gift & Parrainage doit contenir exactement quatre fonctionnalités principales.
+
+Disposition :
+
+DEUX EN HAUT.
+
+DEUX EN BAS.
+
+Ligne supérieure
+
+1. Gift Points.
+2. Parrainage.
+
+Ligne inférieure
+
+3. Quiz.
+4. Surprises.
+
+Cette organisation doit être respectée.
+
+Ne rajoute pas une cinquième fonctionnalité à la grille.
+
+Ne rajoute pas « Historique » comme bloc.
+
+Ne rajoute pas « Ventes Flash » dans cette grille.
+
+Les Ventes Flash disposent de leur propre espace et de leur propre entrée dans l’application.
+
+Présentation
+
+La grille doit être équilibrée et cohérente.
+
+Les quatre fonctionnalités doivent occuper deux colonnes sur la page principale.
+
+Sur mobile, respecter la composition 2 × 2, sans créer une longue liste de quatre éléments empilés.
+
+Les éléments peuvent avoir une composition visuelle plus raffinée que de simples carrés.
+
+Je ne veux pas quatre gros blocs carrés identiques.
+
+Utilise un design plus élégant, des proportions maîtrisées, des arrondis, de la typographie, des surfaces subtiles et une hiérarchie propre.
+
+Les quatre fonctionnalités doivent rester clairement identifiables.
+
+Ne rajoute pas des textes explicatifs sous chaque titre si ces textes ne sont pas indispensables.
+
+La page doit être compacte, claire et immédiatement compréhensible.
+
+⸻
+
+4. GIFT POINTS
+
+Conserver le fonctionnement actuel des Gift Points.
+
+Revoir uniquement leur présentation et l’expérience utilisateur si nécessaire.
+
+L’utilisateur doit pouvoir comprendre rapidement :
+
+* Son solde.
+* Ses points obtenus.
+* Ses points utilisés.
+* Ses récompenses.
+* Les moyens de gagner des points.
+
+Ne pas créer une page interminable.
+
+Ne pas afficher tout l’historique en permanence.
+
+Ne pas ajouter un bloc Historique sur la page principale Gift & Parrainage.
+
+Si les mouvements ou l’historique doivent rester accessibles, les placer dans une vue secondaire ou un accès discret, sans ajouter un cinquième bloc à la grille principale.
+
+Conserver les règles réelles d’attribution et d’utilisation des Gift Points.
+
+Ne pas inventer de points.
+
+Ne pas attribuer deux fois une même récompense.
+
+Les attributions doivent rester contrôlées côté backend.
+
+⸻
+
+5. QUIZ
+
+Repenser l’expérience de quiz pour éviter les pages trop longues.
+
+Si plusieurs quiz sont disponibles, les présenter de manière compacte.
+
+Ne pas afficher toutes les questions de tous les quiz simultanément.
+
+Chaque quiz doit pouvoir être ouvert individuellement.
+
+Lorsqu’un quiz est ouvert :
+
+* Une question à la fois.
+* Une progression discrète.
+* Réponses clairement sélectionnables.
+* Une transition fluide entre les questions.
+* Aucun sous-titre inutile.
+* Aucun texte répétitif.
+* Pas de grands blocs carrés autour des questions.
+* Une présentation adaptée au mobile.
+
+Exemple de progression :
+
+2/4.
+
+L’utilisateur doit comprendre où il en est sans voir une grande barre de progression encombrante.
+
+Après le quiz :
+
+* Calculer le score réel.
+* Vérifier les réponses.
+* Calculer les Gift Points.
+* Enregistrer la participation.
+* Empêcher les récompenses dupliquées.
+* Afficher une notification temporaire élégante.
+
+Exemple :
+
+« Quiz réussi — +75 Gift Points. »
+
+Ne pas ajouter une section permanente « Quiz terminé ».
+
+Conserver toutes les règles de quiz existantes.
+
+⸻
+
+6. SURPRISES — RECONSTRUIRE COMPLÈTEMENT LE CONCEPT
+
+C’est l’un des éléments les plus importants de cette refonte.
+
+Le système actuel de révélation n’est pas suffisamment immersif.
+
+Lorsque l’utilisateur saisit un code secret et qu’il gagne une voiture, le système ne doit pas simplement afficher une phrase comme :
+
+« Vous avez gagné une voiture. »
+
+Ce n’est pas une expérience de jeu.
+
+Je veux un véritable mécanisme de dévoilement visuel.
+
+La Surprise doit devenir une expérience interactive, une mini-expérience de jeu, avec un visuel réel de la récompense, une animation, une progression et une révélation.
+
+6.1 — Entrée dans Surprise
+
+Lorsqu’un utilisateur entre dans la fonctionnalité Surprises, il doit découvrir un espace dédié.
+
+L’interface doit être minimaliste.
+
+Ne pas afficher une longue explication.
+
+Ne pas afficher un dashboard.
+
+Ne pas afficher des statistiques inutiles.
+
+La zone de code secret doit être clairement identifiée et visuellement importante.
+
+L’utilisateur doit pouvoir saisir son code puis lancer la découverte.
+
+6.2 — Le code secret
+
+Le code peut être saisi dans une zone élégante.
+
+Le système doit :
+
+* Accepter la saisie.
+* Valider le format si nécessaire.
+* Vérifier le code côté serveur.
+* Vérifier la validité.
+* Vérifier la date.
+* Vérifier s’il a déjà été utilisé.
+* Vérifier le lot associé.
+* Vérifier les conditions.
+* Vérifier que l’utilisateur peut réellement obtenir cette récompense.
+
+Ne jamais exposer les codes sensibles dans le frontend.
+
+Ne jamais attribuer une récompense sur la seule base d’une animation.
+
+La validation réelle doit être effectuée côté backend.
+
+6.3 — UNE VÉRITABLE EXPÉRIENCE DE JEU
+
+Après validation du code, déclencher une véritable séquence interactive.
+
+Ne pas remplacer cette séquence par un message texte.
+
+La révélation doit s’appuyer sur :
+
+* Des images.
+* Des visuels de récompenses.
+* Des animations.
+* Des transitions.
+* Une scène de révélation.
+* Un mouvement visuel.
+* Un effet de suspense maîtrisé.
+* Un véritable contenu graphique.
+
+Exemple : si la récompense est une voiture, le système doit afficher une véritable scène visuelle de voiture.
+
+La voiture doit apparaître dans l’expérience.
+
+Il peut s’agir d’une scène de véhicule dans un espace sombre, d’une silhouette qui se dévoile, d’une couverture qui s’ouvre, d’une lumière qui révèle le véhicule, d’une caméra qui avance ou d’un mécanisme de révélation adapté au design choisi.
+
+Le résultat doit être visuel.
+
+La voiture ne doit pas être uniquement mentionnée dans une phrase.
+
+6.4 — EXEMPLE DE REVEAL D’UNE VOITURE
+
+Le scénario peut être :
+
+1. L’utilisateur saisit son code.
+2. Le code est validé.
+3. L’écran passe dans une scène dédiée.
+4. L’environnement visuel se prépare.
+5. Une silhouette ou un objet est présenté.
+6. Une animation de révélation se déclenche.
+7. La voiture est réellement visible.
+8. La caméra ou la scène accompagne la révélation.
+9. La récompense apparaît clairement.
+10. La confirmation est enregistrée.
+
+La révélation doit être suffisamment immersive pour que l’utilisateur ait l’impression de découvrir un cadeau, pas de consulter une notification.
+
+Ne pas imposer obligatoirement cette animation à toutes les récompenses.
+
+Chaque type de récompense doit pouvoir avoir une expérience adaptée.
+
+6.5 — DIFFÉRENTS TYPES DE SURPRISES
+
+L’architecture doit pouvoir gérer :
+
+* Voiture.
+* Ticket de concert.
+* Ticket VIP.
+* Gift Points.
+* Accès Backstage.
+* Cadeau physique.
+* Expérience spéciale.
+* Récompense partenaire.
+* Autres récompenses personnalisées.
+
+Chaque type de lot peut avoir un visuel, une scène, une animation et un résultat différent.
+
+Ne pas créer un système rigide uniquement pour les voitures.
+
+Créer une architecture extensible permettant de concevoir plusieurs expériences de révélation.
+
+6.6 — L’IA ET LES VISUELS
+
+L’interface de gestion des Surprises doit permettre de créer les visuels de l’expérience.
+
+L’IA doit pouvoir assister la création des visuels, notamment lorsqu’une récompense ne dispose pas encore d’images.
+
+L’administrateur doit pouvoir :
+
+* Générer une image de récompense avec l’IA.
+* Décrire le visuel souhaité.
+* Obtenir des propositions visuelles.
+* Prévisualiser le résultat.
+* Régénérer si nécessaire.
+* Importer ses propres images.
+* Remplacer les visuels.
+* Choisir le visuel final.
+* Associer les visuels au jeu.
+* Configurer la manière dont ils apparaissent.
+
+Exemple :
+
+Récompense : voiture.
+
+L’administrateur peut générer une image d’une voiture adaptée à l’expérience Lumaréel, avec un environnement sombre, une lumière de révélation et une composition cinématique.
+
+L’image doit réellement apparaître dans l’expérience utilisateur.
+
+Ne pas générer uniquement une description textuelle de l’image.
+
+Ne pas prétendre que l’IA génère une animation si le système ne sait réellement générer que des images.
+
+Si le système permet de créer ou d’intégrer des séquences animées, utiliser ce système.
+
+Sinon, créer une expérience d’animation frontend à partir de véritables visuels, de séquences, de transitions ou de ressources disponibles.
+
+Ne pas inventer une capacité technique inexistante.
+
+6.7 — TECHNOLOGIE DE REVEAL
+
+Analyser les technologies déjà présentes dans le projet.
+
+Choisir une solution adaptée parmi les technologies compatibles avec le projet, par exemple :
+
+* Animation frontend.
+* Séquence d’images.
+* Vidéo.
+* Lottie.
+* Rive.
+* Animation CSS.
+* Canvas ou WebGL si cela apporte réellement une valeur et reste compatible avec le projet.
+
+Ne pas ajouter une technologie lourde sans nécessité.
+
+Ne pas créer une animation uniquement décorative.
+
+L’animation doit faire partie du mécanisme de révélation.
+
+6.8 — RÉSULTAT
+
+Après la révélation :
+
+* Confirmer le lot réel.
+* Enregistrer la récompense.
+* Mettre à jour le compte.
+* Mettre à jour les Gift Points si nécessaire.
+* Ajouter le ticket si la récompense est un ticket.
+* Rendre la récompense accessible.
+* Afficher un bandeau temporaire de confirmation.
+
+Ne pas créer un long écran de texte.
+
+Ne pas afficher de section permanente « Récompense terminée ».
+
+6.9 — GESTION DES CODES
+
+Gérer correctement :
+
+* Code valide.
+* Code invalide.
+* Code expiré.
+* Code déjà utilisé.
+* Code désactivé.
+* Code temporairement bloqué.
+* Code associé à un lot.
+* Récompense attribuée.
+* Récompense en attente, si nécessaire.
+
+Ne pas attribuer de récompense fictive.
+
+Ne pas autoriser le contournement des conditions.
+
+Ne pas déclencher plusieurs récompenses avec un même code lorsque cela n’est pas prévu.
+
+⸻
+
+7. ADMINISTRATION DES SURPRISES — CRÉER UN VÉRITABLE STUDIO DE GESTION
+
+La fonctionnalité Surprises ne doit pas être uniquement une expérience côté utilisateur.
+
+Il faut également créer ou restructurer son interface de gestion dans l’administration Lumaréel.
+
+L’administrateur doit pouvoir créer et gérer les surprises sans devoir modifier manuellement le code de l’application à chaque nouvelle opération.
+
+Cette interface doit être adaptée à la structure administrative existante et ne doit pas créer un nouvel espace d’administration indépendant.
+
+7.1 — CRÉATION D’UNE SURPRISE
+
+L’administrateur doit pouvoir créer une nouvelle surprise.
+
+Champs et paramètres :
+
+* Nom interne.
+* Nom affiché.
+* Description courte facultative.
+* Type de récompense.
+* Récompense associée.
+* Quantité disponible.
+* Date de début.
+* Date de fin.
+* Statut.
+* Code secret ou système de codes.
+* Conditions d’utilisation.
+* Nombre d’utilisations autorisées.
+* Limite par utilisateur.
+* Visibilité.
+* Visuel.
+* Animation.
+* Expérience de révélation.
+
+Ne pas afficher tous les paramètres dans un seul formulaire interminable.
+
+Organiser les paramètres par étapes ou sections compactes.
+
+7.2 — GESTION DES RÉCOMPENSES
+
+Permettre à l’administrateur de sélectionner la récompense.
+
+Selon le type de récompense :
+
+* Ticket.
+* VIP.
+* Backstage.
+* Gift Points.
+* Cadeau physique.
+* Voiture.
+* Expérience.
+* Récompense personnalisée.
+
+Afficher uniquement les champs nécessaires au type de récompense.
+
+Ne pas créer un formulaire générique avec des dizaines de champs inutilisés.
+
+7.3 — STUDIO VISUEL
+
+Créer une section permettant de gérer les visuels du reveal.
+
+L’administrateur doit pouvoir :
+
+* Importer une image.
+* Générer une image par IA.
+* Ajouter un prompt visuel.
+* Prévisualiser.
+* Régénérer.
+* Sélectionner.
+* Remplacer.
+* Organiser les ressources.
+* Associer un visuel à une étape.
+* Configurer le visuel de la récompense finale.
+
+Le système doit permettre une véritable gestion des ressources.
+
+Les images doivent être stockées dans l’infrastructure existante, en utilisant le système de stockage déjà disponible.
+
+Ne pas stocker les images dans des champs de texte ou dans une structure impropre.
+
+7.4 — CONFIGURATION DE LA RÉVÉLATION
+
+Permettre de définir la manière dont la surprise se dévoile.
+
+Selon les capacités réelles du système :
+
+* Écran de départ.
+* Visuel initial.
+* Animation de transition.
+* Visuel de découverte.
+* Visuel final.
+* Texte de récompense.
+* Son éventuel.
+* Durée.
+* Action finale.
+
+L’administration doit permettre de prévisualiser la séquence avant publication.
+
+L’administrateur doit voir exactement ce que l’utilisateur découvrira.
+
+Ne pas publier un reveal sans prévisualisation.
+
+7.5 — CODES ET ATTRIBUTION
+
+Permettre :
+
+* De créer un code.
+* De générer des codes uniques si nécessaire.
+* D’associer un code à une récompense.
+* Définir une période.
+* Définir un nombre d’utilisations.
+* Définir les conditions.
+* Désactiver un code.
+* Consulter les utilisations.
+* Consulter les récompenses attribuées.
+
+Ne pas afficher les codes sensibles à des personnes non autorisées.
+
+Sécuriser les opérations.
+
+7.6 — STATUTS
+
+Gérer :
+
+* Brouillon.
+* Programmée.
+* Active.
+* Épuisée.
+* Expirée.
+* Désactivée.
+
+Ne pas inventer des statuts supplémentaires sans nécessité.
+
+⸻
+
+8. PARRAINAGE
+
+Revoir le vocabulaire et l’interface.
+
+Ne pas utiliser partout le terme « filleuls ».
+
+Privilégier :
+
+* Mes invitations.
+* Personnes invitées.
+* Inviter un proche.
+* Inscription confirmée.
+* Récompenses obtenues.
+
+L’utilisateur doit pouvoir :
+
+* Copier son code.
+* Copier son lien.
+* Partager son lien.
+* Voir ses invitations.
+* Voir les inscriptions confirmées.
+* Comprendre les récompenses obtenues.
+
+Ne pas afficher toutes les données simultanément.
+
+Ne pas créer une longue liste par défaut.
+
+Les détails peuvent être révélés lorsque l’utilisateur ouvre la section correspondante.
+
+Conserver le système réel de parrainage.
+
+Ne pas inventer de personnes.
+
+Ne pas attribuer de récompense avant la validation des conditions.
+
+⸻
+
+9. VENTES FLASH — ESPACE DISTINCT
+
+Les Ventes Flash ne font pas partie des quatre blocs de Gift & Parrainage.
+
+Ne pas les ajouter à la grille 2 × 2.
+
+Elles doivent avoir leur propre entrée et leur propre expérience.
+
+Les Ventes Flash concernent principalement des tickets de concert à prix réduit.
+
+Exemple :
+
+Ticket : 10 000 FCFA.
+
+Vente Flash : –50 %.
+
+Prix à payer : 5 000 FCFA.
+
+La réduction doit être réelle, automatique et reliée à la billetterie.
+
+L’utilisateur ne doit pas avoir besoin de saisir un code lorsque la réduction est automatiquement liée à l’offre.
+
+⸻
+
+10. CORRECTION DU DESIGN DES VENTES FLASH
+
+Le design actuel présente un problème de cohérence : certaines offres prennent une très grande place, tandis que d’autres sont beaucoup plus petites, sans logique visuelle suffisamment claire.
+
+Je ne veux pas de tailles arbitraires.
+
+Je veux une structure cohérente.
+
+RÈGLE DE BASE
+
+Lorsque plusieurs offres sont présentées dans le même niveau de contenu, elles doivent suivre une composition cohérente.
+
+Si deux offres sont affichées ensemble :
+
+* Elles doivent avoir une hauteur cohérente.
+* Elles doivent respecter les mêmes proportions.
+* Le visuel doit être équilibré.
+* Les prix doivent avoir la même hiérarchie.
+* Les boutons doivent être positionnés de manière cohérente.
+* Les informations doivent être alignées.
+* Les espacements doivent être identiques.
+* Les cartes ne doivent pas avoir des tailles différentes sans justification.
+
+Ne pas donner automatiquement une offre une grande largeur et à l’autre une petite largeur.
+
+Ne pas utiliser un système où la première offre prend toute la place et où la seconde est réduite, uniquement parce qu’elle a été placée après la première.
+
+SI UNE OFFRE EST MISE EN AVANT
+
+La différence de taille doit être volontaire.
+
+Elle doit être contrôlée par une logique de mise en avant, et non par un problème de CSS, un ordre de rendu ou un contenu différent.
+
+Le système doit permettre de distinguer clairement :
+
+* Une offre principale.
+* Des offres secondaires.
+
+Mais si aucune offre principale n’a été définie, toutes les offres doivent être présentées avec des proportions cohérentes.
+
+Ne jamais inventer un statut « Featured » uniquement pour justifier une asymétrie.
+
+MOBILE
+
+Sur mobile :
+
+* Utiliser des offres de dimensions cohérentes.
+* Présenter une offre principale si cela est réellement prévu.
+* Les autres offres peuvent apparaître dans un carrousel horizontal.
+* Ne pas laisser deux offres de tailles incohérentes.
+* Ne pas créer de grandes cartes interminables.
+* Ne pas laisser le contenu dépasser de l’écran.
+* Respecter les proportions des images.
+* Garder les prix lisibles.
+* Garder les actions accessibles.
+
+DESKTOP
+
+Sur desktop :
+
+* Composition éditoriale maîtrisée.
+* Largeur de contenu limitée.
+* Offres cohérentes.
+* Alignements propres.
+* Espaces réguliers.
+* Taille des images cohérente.
+* Prix et actions alignés.
+* Aucun élément étiré arbitrairement.
+
+Le design doit rester élégant, mais la cohérence des offres doit être respectée.
+
+⸻
+
+11. PARCOURS D’ACHAT VENTES FLASH
+
+Créer un véritable parcours :
+
+Découverte de la Vente Flash.
+
+↓
+
+Sélection du concert.
+
+↓
+
+Sélection de la catégorie de ticket.
+
+↓
+
+Sélection de la quantité.
+
+↓
+
+Prix original.
+
+↓
+
+Réduction automatiquement appliquée.
+
+↓
+
+Prix final.
+
+↓
+
+Récapitulatif.
+
+↓
+
+Paiement.
+
+↓
+
+Confirmation réelle.
+
+↓
+
+Ticket.
+
+↓
+
+Mes commandes.
+
+La réduction doit être conservée pendant le parcours d’achat.
+
+Ne pas obliger l’utilisateur à saisir un code promo si l’offre est automatiquement liée au ticket.
+
+Le prix doit être calculé et vérifié côté serveur.
+
+Ne pas considérer le frontend comme la source de vérité.
+
+⸻
+
+12. BACKEND ET STORE DES VENTES FLASH
+
+Inspecter le système actuel avant d’ajouter une nouvelle table ou de modifier une structure.
+
+Les offres doivent être reliées aux véritables événements et catégories de tickets.
+
+Chaque offre doit gérer :
+
+* ID.
+* Titre.
+* Concert.
+* Ticket.
+* Type de réduction.
+* Valeur.
+* Prix original.
+* Prix réduit.
+* Début.
+* Fin.
+* Quantité.
+* Quantité vendue.
+* Limite par utilisateur.
+* Statut.
+* Visibilité.
+* Conditions.
+* Dates de création et modification.
+
+Statuts :
+
+* Brouillon.
+* Programmée.
+* Active.
+* Épuisée.
+* Expirée.
+* Désactivée.
+
+Ne pas créer de système parallèle.
+
+Réutiliser la billetterie existante.
+
+⸻
+
+13. PAIEMENT ET SÉCURITÉ
+
+Lors d’un achat via une Vente Flash :
+
+* Vérifier l’offre.
+* Vérifier le statut.
+* Vérifier les dates.
+* Vérifier le ticket.
+* Vérifier la disponibilité.
+* Vérifier la limite par utilisateur.
+* Calculer la réduction côté backend.
+* Sécuriser la quantité.
+* Calculer le montant exact.
+* Transmettre le montant exact au paiement.
+* Vérifier le paiement côté serveur.
+* Confirmer la commande.
+* Générer le ticket.
+* Mettre à jour le stock.
+* Enregistrer la transaction.
+* Afficher le ticket dans Mes commandes.
+
+Ne jamais générer un ticket simplement parce que l’utilisateur revient sur une page de succès.
+
+Ne jamais attribuer deux tickets pour une même commande.
+
+Ne jamais appliquer deux fois la réduction.
+
+Ne jamais dépasser la quantité disponible.
+
+Gérer les paiements échoués, en attente, annulés et confirmés.
+
+Gérer les offres qui expirent pendant l’achat.
+
+⸻
+
+14. NOTIFICATIONS
+
+Utiliser un système uniforme de notifications temporaires.
+
+Style :
+
+* Capsule horizontale.
+* Noir ou gris foncé.
+* Texte blanc.
+* Bordure fine.
+* Icône discrète.
+* Arrondis importants.
+* Animation fluide.
+* Disparition automatique.
+
+Exemples :
+
+« Quiz réussi — +75 Gift Points. »
+
+« Ticket transféré avec succès. »
+
+« Paiement confirmé. »
+
+« Surprise débloquée. »
+
+« Invitation envoyée. »
+
+Ne pas créer des pages de confirmation permanentes lorsque le bandeau suffit.
+
+Ne pas forcer l’utilisateur à appuyer sur « Terminer » après chaque action.
+
+⸻
+
+15. DIMENSIONS RESPONSIVE
+
+Mobile
+
+Références :
+
+360 à 430 px.
+
+Marges :
+
+18 à 22 px.
+
+Espacements :
+
+12 à 20 px.
+
+Rayons :
+
+16 à 24 px.
+
+La grille Gift & Parrainage doit rester 2 × 2.
+
+Ne pas la transformer en quatre éléments empilés.
+
+Adapter les proportions des composants.
+
+Desktop
+
+Références :
+
+1280 à 1440 px.
+
+Largeur maximale du contenu :
+
+Environ 1100 à 1200 px.
+
+Espacements :
+
+20 à 28 px.
+
+Ne pas étirer les contenus sur toute la largeur.
+
+Utiliser une composition éditoriale.
+
+Responsivité
+
+Ne pas simplement réduire la version desktop.
+
+Repenser réellement la composition selon l’écran.
+
+Vérifier :
+
+* Les débordements.
+* Les images.
+* Les boutons.
+* Les carrousels.
+* Les alignements.
+* Les marges.
+* Les zones tactiles.
+* Les notifications.
+* Les animations.
+
+⸻
+
+16. INTERACTIONS
+
+Les interactions doivent être fluides et utiles.
+
+Prévoir :
+
+* Ouverture et fermeture des sections.
+* Navigation.
+* Sélection de réponses.
+* Progression du quiz.
+* Révélation des récompenses.
+* Prévisualisation des animations dans l’administration.
+* Notifications.
+* Sélection des offres.
+* Parcours d’achat.
+* Confirmation.
+
+Ne pas animer chaque élément.
+
+Ne pas ralentir les actions.
+
+Respecter les préférences de réduction des animations.
+
+⸻
+
+17. QUALITÉ TECHNIQUE
+
+Avant toute modification, auditer :
+
+* Les composants existants.
+* Les routes.
+* Le store.
+* Supabase.
+* Les tables.
+* Les relations.
+* Les fonctions.
+* Les systèmes de tickets.
+* Les commandes.
+* Les paiements.
+* Les Gift Points.
+* Les quiz.
+* Le parrainage.
+* Les surprises.
+* Les Ventes Flash.
+
+Réutiliser les systèmes existants.
+
+Éviter les duplications.
+
+Ne pas créer de nouvelles tables sans justification.
+
+Ne pas casser les données.
+
+Ne pas créer de fonctionnalités fictives.
+
+Ne pas remplacer un système fonctionnel par une maquette.
+
+⸻
+
+18. EXÉCUTION
+
+Effectuer concrètement les modifications.
+
+Étapes :
+
+1. Audit de l’existant.
+2. Définition de l’architecture.
+3. Refonte de la grille principale 2 × 2.
+4. Suppression du bloc Historique de la grille.
+5. Retrait des Ventes Flash de la grille.
+6. Refonte des Gift Points.
+7. Refonte des Quiz.
+8. Création de la véritable expérience de Surprise.
+9. Création de la gestion administrative des Surprises.
+10. Gestion des visuels IA et imports.
+11. Refonte du Parrainage.
+12. Refonte de la présentation des Ventes Flash.
+13. Correction des dimensions et proportions incohérentes.
+14. Connexion aux systèmes de tickets et de paiement existants.
+15. Vérification du responsive.
+16. Tests des fonctionnalités.
+17. Correction des erreurs.
+
+Ne te limite pas à une maquette visuelle.
+
+Ne laisse pas de boutons inactifs.
+
+Ne remplace pas une fonctionnalité existante par un faux comportement.
+
+⸻
+
+19. RÉSULTAT FINAL
+
+Gift & Parrainage doit être un espace simple et élégant.
+
+La page principale :
+
+* Quatre fonctionnalités.
+* Deux colonnes.
+* Deux lignes.
+* Gift Points.
+* Parrainage.
+* Quiz.
+* Surprises.
+
+Pas d’Historique dans la grille.
+
+Pas de Ventes Flash dans la grille.
+
+Les Surprises doivent devenir une véritable expérience de jeu et de révélation, avec des images et des animations adaptées à la récompense.
+
+L’administration doit permettre de créer, gérer, visualiser et publier ces expériences sans modifier le code à chaque opération.
+
+Les Ventes Flash doivent avoir leur propre architecture, leur propre page, une présentation cohérente des offres et un parcours de paiement connecté à la billetterie.
+
+L’interface doit être :
+
+* Minimaliste.
+* Noire et blanche.
+* Élégante.
+* Fluide.
+* Cohérente.
+* Compacte.
+* Responsive.
+* Sans textes inutiles.
+* Sans multiplication des cartes.
+* Sans éléments décoratifs excessifs.
+
+Je veux que l’on construise une vraie expérience Lumaréel, pas un assemblage de modules standards.
+
+Analyse le projet, respecte les fonctionnalités existantes, puis exécute la refonte dans cette direction.

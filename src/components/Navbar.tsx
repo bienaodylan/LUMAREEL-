@@ -23,6 +23,7 @@ import {
   Ticket,
   User,
   X,
+  Zap,
 } from 'lucide-react';
 
 /**
@@ -110,8 +111,8 @@ export const Navbar: React.FC = () => {
     member_card: 'LUMAREEL Black Card',
     card: 'LUMAREEL Black Card',
     profile: t('nav.account'),
-    rewards: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage',
-    flash_drops: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage',
+    rewards: isEn ? 'Gift & Referrals' : 'Gift & Parrainage',
+    flash_drops: isEn ? 'Flash Sales' : 'Ventes Flash',
     backstage: 'Backstage',
     memories: isEn ? 'Memories' : 'Souvenirs',
     suggestions: isEn ? 'Your Voice' : 'Ta Voix',
@@ -120,10 +121,11 @@ export const Navbar: React.FC = () => {
   };
 
   const rewardsNoveltyCount =
-    noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;
+    noveltyBadges.challenges + noveltyBadges.surprises;
   const totalDrawerBadgeCount =
     noveltyBadges.unreadNotifications +
     rewardsNoveltyCount +
+    noveltyBadges.flash_sales +
     noveltyBadges.backstage +
     noveltyBadges.souvenirs;
 
@@ -151,10 +153,16 @@ export const Navbar: React.FC = () => {
     badgeCount?: number;
   }> = [
     {
-      label: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage',
+      label: isEn ? 'Gift & Referrals' : 'Gift & Parrainage',
       page: 'rewards',
       icon: Gift,
       badgeCount: rewardsNoveltyCount,
+    },
+    {
+      label: isEn ? 'Flash Sales' : 'Ventes Flash',
+      page: 'flash_drops',
+      icon: Zap,
+      badgeCount: noveltyBadges.flash_sales,
     },
     {
       label: 'Backstage',
@@ -623,9 +631,7 @@ export const Navbar: React.FC = () => {
                   </div>
                   {clubDrawerItems.map((item) => {
                     const Icon = item.icon;
-                    const isActive =
-                      currentPage === item.page ||
-                      (item.page === 'rewards' && currentPage === 'flash_drops');
+                    const isActive = currentPage === item.page;
                     return (
                       <button
                         key={item.page}

@@ -246,7 +246,7 @@ const MainApp: React.FC = () => {
             {currentPage === 'rewards' && <RewardsHubView />}
             {(currentPage === 'backstage' || currentPage === 'lumareel_tv') && <BackstageView />}
             {currentPage === 'media_detail' && <MediaDetailView />}
-            {currentPage === 'flash_drops' && <RewardsHubView initialSection="flash_sales" />}
+            {currentPage === 'flash_drops' && <RewardsHubView initialSection="flash_sales" standaloneFlashMode />}
             {currentPage === 'memories' && <ConcertMemoriesView />}
             {(currentPage === 'archives' || currentPage === 'archive') && <ArchiveView />}
             {currentPage === 'contact' && <ContactView />}

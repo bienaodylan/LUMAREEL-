@@ -51,7 +51,7 @@ export type PageView =
   | 'news'
   | 'not_found';
 
-export type RewardsSubSection = 'hub' | 'challenges' | 'referral' | 'surprises' | 'flash_sales';
+export type RewardsSubSection = 'hub' | 'points' | 'challenges' | 'referral' | 'surprises' | 'flash_sales';
 
 export interface BackstageRouteState {
   videoId: string | null;
@@ -506,6 +506,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setRewardsSubSectionState(section);
       const pathMap: Record<RewardsSubSection, string> = {
         hub: '/gift-points',
+        points: '/gift-points/solde',
         challenges: '/gift-points/defis',
         referral: '/gift-points/parrainage',
         surprises: '/gift-points/surprises',

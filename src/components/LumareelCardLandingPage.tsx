@@ -11,7 +11,9 @@ import {
   animate,
   useMotionValue,
   useMotionTemplate,
+  useScroll,
   useSpring,
+  useTransform,
   useReducedMotion,
 } from 'framer-motion';
 
@@ -31,17 +33,7 @@ interface LumareelCardLandingPageProps {
 }
 
 const EASE_CINEMA: [number, number, number, number] = [0.22, 1, 0.36, 1];
-
-// 11 étapes discrètes (1 scroll = 1 action) :
-// 0: Hero | 1: Recto | 2: Verso | 3..9: 7 privilèges (7 scrolls) | 10: Insertion dans l’étui
-const STEP_HERO = 0;
-const STEP_RECTO = 1;
-const STEP_VERSO = 2;
-const STEP_PERK_START = 3;
 const PERK_TOTAL = 7;
-const STEP_PERK_END = STEP_PERK_START + PERK_TOTAL - 1; // 9
-const STEP_WALLET = STEP_PERK_END + 1; // 10
-const LAST_STEP = STEP_WALLET;
 
 const CARD_COPY = {
   fr: {
@@ -95,7 +87,6 @@ const CARD_COPY = {
 
     walletTitleAfter: 'Toujours avec vous.',
     walletSub: 'Glissez-la dans votre portefeuille. À l’entrée, présentez-la. C’est tout.',
-    walletNextCta: 'Voir l’offre',
 
     offerTitle: 'LUMAREEL Black Card',
     offerSub: 'Une adhésion simple pour toute une année de concerts.',
@@ -173,7 +164,6 @@ const CARD_COPY = {
 
     walletTitleAfter: 'Always with you.',
     walletSub: 'Slip it into your wallet. At the door, show it. That’s it.',
-    walletNextCta: 'View membership',
 
     offerTitle: 'LUMAREEL Black Card',
     offerSub: 'One straightforward membership for a full year of concerts.',
@@ -603,32 +593,22 @@ const WalletPocket: React.FC = () => (
   </div>
 );
 
-// Angles sculpturaux par étape (0..10)
-const STEP_POSES: Array<{
+// Angles dédiés aux 7 privilèges (contrôle discret 1 scroll = 1 privilège)
+const PERK_POSES: Array<{
   rotY: number;
   rotX: number;
   rotZ: number;
-  rigY: string;
   rigScale: number;
   beam1: number;
   beam2: number;
 }> = [
-  // 0: Hero (Recto)
-  { rotY: -10, rotX: 10, rotZ: -2.5, rigY: '-9vh', rigScale: 0.96, beam1: 50, beam2: 50 },
-  // 1: Studio Recto net
-  { rotY: 0, rotX: 3, rotZ: 0, rigY: '-6vh', rigScale: 1.05, beam1: 50, beam2: 50 },
-  // 2: Studio Verso net (retournement 180°)
-  { rotY: 180, rotX: 3, rotZ: 0, rigY: '-6vh', rigScale: 1.05, beam1: 50, beam2: 50 },
-  // 3..9: 7 privilèges (retour Recto 360° + micro-angles dédiés par privilège)
-  { rotY: 348, rotX: 8, rotZ: -2.5, rigY: '1vh', rigScale: 0.95, beam1: 24, beam2: 76 },
-  { rotY: 372, rotX: -5, rotZ: 2.2, rigY: '1vh', rigScale: 0.96, beam1: 76, beam2: 24 },
-  { rotY: 356, rotX: 7, rotZ: -1.5, rigY: '0vh', rigScale: 1.0, beam1: 50, beam2: 50 },
-  { rotY: 370, rotX: -5, rotZ: 2.0, rigY: '1vh', rigScale: 0.96, beam1: 28, beam2: 72 },
-  { rotY: 348, rotX: 8, rotZ: -2.2, rigY: '1vh', rigScale: 0.97, beam1: 72, beam2: 28 },
-  { rotY: 370, rotX: -4, rotZ: 1.8, rigY: '0vh', rigScale: 0.99, beam1: 44, beam2: 56 },
-  { rotY: 360, rotX: 3, rotZ: 0, rigY: '1vh', rigScale: 0.96, beam1: 54, beam2: 46 },
-  // 10: Insertion dans l’étui en cuir
-  { rotY: 360, rotX: 0, rotZ: 0, rigY: '-10vh', rigScale: 0.82, beam1: 50, beam2: 50 },
+  { rotY: -12, rotX: 8, rotZ: -2.4, rigScale: 0.95, beam1: 24, beam2: 76 },
+  { rotY: 12, rotX: -5, rotZ: 2.2, rigScale: 0.96, beam1: 76, beam2: 24 },
+  { rotY: -4, rotX: 7, rotZ: -1.5, rigScale: 1.0, beam1: 50, beam2: 50 },
+  { rotY: 10, rotX: -5, rotZ: 2.0, rigScale: 0.96, beam1: 28, beam2: 72 },
+  { rotY: -12, rotX: 8, rotZ: -2.2, rigScale: 0.97, beam1: 72, beam2: 28 },
+  { rotY: 10, rotX: -4, rotZ: 1.8, rigScale: 0.99, beam1: 44, beam2: 56 },
+  { rotY: 0, rotX: 3, rotZ: 0, rigScale: 0.96, beam1: 54, beam2: 46 },
 ];
 
 export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = ({
@@ -642,13 +622,328 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
   const c = CARD_COPY[isEn ? 'en' : 'fr'];
   const prefersReducedMotion = useReducedMotion();
 
-  const [cardFlipped, setCardFlipped] = useState(false);
-  const [currentStep, setCurrentStep] = useState<number>(STEP_HERO);
-  const stepRef = useRef<number>(STEP_HERO);
+  // États flip manuel par scène
+  const [introFlipped, setIntroFlipped] = useState(false);
+  const [perkFlipped, setPerkFlipped] = useState(false);
+  const [walletFlipped, setWalletFlipped] = useState(false);
+
+  // =========================================================================
+  // RÉFS DES 3 ACTES :
+  // 1) introTrackRef  : Hero -> Recto -> Verso (scrub continu au doigt/scroll)
+  // 2) perksRef       : 7 privilèges (UNIQUEMENT ici : 1 scroll/action = 1 étape)
+  // 3) walletTrackRef : Insertion étui cuir (scrub continu au doigt/scroll)
+  // =========================================================================
+  const introTrackRef = useRef<HTMLDivElement>(null);
+  const perksRef = useRef<HTMLElement>(null);
+  const walletTrackRef = useRef<HTMLDivElement>(null);
+  const offerRef = useRef<HTMLElement>(null);
+
+  // ACTE 1 : Scroll continu Hero + Studio 360° Recto/Verso
+  const { scrollYProgress: introRaw } = useScroll({
+    target: introTrackRef,
+    offset: ['start start', 'end end'],
+  });
+  const introProgress = useSpring(introRaw, { stiffness: 105, damping: 26, mass: 0.32 });
+
+  const heroOpacity = useTransform(introProgress, [0, 0.14, 0.26], [1, 1, 0]);
+  const heroY = useTransform(introProgress, [0, 0.26], [0, -34]);
+  const studioWhiteOpacity = useTransform(introProgress, [0.16, 0.30, 0.90, 1], [0, 1, 1, 0]);
+  const rectoTextOpacity = useTransform(introProgress, [0.24, 0.34, 0.48, 0.56], [0, 1, 1, 0]);
+  const rectoTextY = useTransform(introProgress, [0.24, 0.34, 0.56], [24, 0, -20]);
+  const versoTextOpacity = useTransform(introProgress, [0.64, 0.74, 0.90, 0.99], [0, 1, 1, 0]);
+  const versoTextY = useTransform(introProgress, [0.64, 0.74, 0.99], [24, 0, -20]);
+
+  const introCardRotY = useTransform(introProgress, [0, 0.28, 0.48, 0.76, 1], [-10, 0, 0, 180, 180]);
+  const introCardRotX = useTransform(introProgress, [0, 0.28, 0.55, 0.76, 1], [10, 3, 7, 3, 2]);
+  const introCardRotZ = useTransform(introProgress, [0, 0.28, 0.76, 1], [-2.5, 0, 0, 0]);
+  const introCardScale = useTransform(introProgress, [0, 0.28, 0.62, 0.84, 1], [0.95, 1.05, 1.09, 1.04, 0.97]);
+  const introCardY = useTransform(introProgress, [0, 0.28, 1], ['-8vh', '-5vh', '-5vh']);
+  const introSheenX = useTransform(introProgress, [0.22, 0.85], [-40, 145]);
+  const studioRingRotate = useTransform(introProgress, [0.24, 0.88], [-16, 26]);
+  const studioRingScale = useTransform(introProgress, [0.24, 0.88], [0.92, 1.06]);
+
+  const [introIsLight, setIntroIsLight] = useState(false);
+  useEffect(() => {
+    const unsub = introProgress.on('change', (v) => {
+      setIntroIsLight(v > 0.22 && v < 0.94);
+    });
+    return () => unsub();
+  }, [introProgress]);
+
+  // ACTE 2 : 7 Privilèges — STRICTEMENT 1 SCROLL / 1 ACTION = 1 PRIVILÈGE
+  const [perkIndex, setPerkIndex] = useState<number>(0);
+  const perkIndexRef = useRef<number>(0);
   const lockUntilRef = useRef<number>(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  const stageRef = useRef<HTMLElement>(null);
-  const offerRef = useRef<HTMLElement>(null);
+  const isSnappingRef = useRef<boolean>(false);
+
+  const perkRotYTarget = useMotionValue(PERK_POSES[0].rotY);
+  const perkRotXTarget = useMotionValue(PERK_POSES[0].rotX);
+  const perkRotZTarget = useMotionValue(PERK_POSES[0].rotZ);
+  const perkRotY = useSpring(perkRotYTarget, { stiffness: 120, damping: 22, mass: 0.68 });
+  const perkRotX = useSpring(perkRotXTarget, { stiffness: 120, damping: 24, mass: 0.65 });
+  const perkRotZ = useSpring(perkRotZTarget, { stiffness: 120, damping: 24, mass: 0.65 });
+  const perkSheen = useMotionValue(-40);
+  const beam1Target = useMotionValue(PERK_POSES[0].beam1);
+  const beam2Target = useMotionValue(PERK_POSES[0].beam2);
+  const beam1X = useSpring(beam1Target, { stiffness: 95, damping: 22 });
+  const beam2X = useSpring(beam2Target, { stiffness: 95, damping: 22 });
+
+  useEffect(() => {
+    perkIndexRef.current = perkIndex;
+    const pose = PERK_POSES[perkIndex] || PERK_POSES[0];
+    perkRotYTarget.set(pose.rotY);
+    perkRotXTarget.set(pose.rotX);
+    perkRotZTarget.set(pose.rotZ);
+    beam1Target.set(pose.beam1);
+    beam2Target.set(pose.beam2);
+
+    perkSheen.set(-40);
+    const controls = animate(perkSheen, 145, { duration: 0.78, ease: EASE_CINEMA });
+    return () => controls.stop();
+  }, [perkIndex, perkRotYTarget, perkRotXTarget, perkRotZTarget, beam1Target, beam2Target, perkSheen]);
+
+  const goToPerk = useCallback((nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(PERK_TOTAL - 1, nextIdx));
+    perkIndexRef.current = clamped;
+    setPerkIndex(clamped);
+    lockUntilRef.current = Date.now() + 520;
+  }, []);
+
+  // ACTE 3 : Insertion dans l’étui cuir (scroll continu naturel au doigt)
+  const { scrollYProgress: walletRaw } = useScroll({
+    target: walletTrackRef,
+    offset: ['start start', 'end end'],
+  });
+  const walletProgress = useSpring(walletRaw, { stiffness: 100, damping: 26, mass: 0.34 });
+
+  const walletBodyY = useTransform(walletProgress, [0, 0.34, 1], ['58vh', '0vh', '0vh']);
+  const walletBodyOpacity = useTransform(walletProgress, [0, 0.24, 1], [0, 1, 1]);
+  const walletBodyScale = useTransform(walletProgress, [0.70, 0.84, 0.96], [1, 1.022, 1]);
+  const walletCardY = useTransform(walletProgress, [0, 0.22, 0.38, 0.80, 1], ['-12%', '-14%', '-14%', '69.5%', '69.5%']);
+  const walletCardRotX = useTransform(walletProgress, [0, 0.45, 0.80], [8, 2, 0]);
+  const walletCardScale = useTransform(walletProgress, [0, 0.35, 0.80], [0.96, 0.86, 0.83]);
+  const walletSheen = useTransform(walletProgress, [0.15, 0.80], [-40, 145]);
+  const walletTitleOpacity = useTransform(walletProgress, [0.08, 0.25, 1], [0, 1, 1]);
+  const walletTitleY = useTransform(walletProgress, [0.08, 0.25], [22, 0]);
+  const walletSubOpacity = useTransform(walletProgress, [0.58, 0.78, 1], [0, 1, 1]);
+  const walletSubY = useTransform(walletProgress, [0.58, 0.78], [18, 0]);
+
+  // =========================================================================
+  // MOTEUR DISCRET UNIQUEMENT SUR LA SECTION DES 7 PRIVILÈGES
+  // Tous les autres contrôles (Hero, Recto/Verso, Étui cuir) restent en scroll continu libre.
+  // =========================================================================
+  useEffect(() => {
+    if (prefersReducedMotion || typeof window === 'undefined') return;
+
+    let lastWheelEventAt = 0;
+    let lastWheelAbsDelta = 0;
+    let gestureConsumed = false;
+    let prevZone: 'above' | 'inside' | 'below' = 'above';
+
+    const getHeaderOffset = () => {
+      if (isStandalone || window.innerWidth >= 768) return 0;
+      return 58;
+    };
+
+    const getPerksAlignment = () => {
+      const el = perksRef.current;
+      if (!el) return { aligned: false, zone: 'above' as const, top: 0 };
+      const rect = el.getBoundingClientRect();
+      const topAnchor = getHeaderOffset();
+      const delta = rect.top - topAnchor;
+      const aligned = Math.abs(delta) <= 44;
+      const zone: 'above' | 'inside' | 'below' =
+        delta > 44 ? 'above' : delta < -44 ? 'below' : 'inside';
+      return { aligned, zone, top: rect.top };
+    };
+
+    const snapPerksIntoPlace = () => {
+      const el = perksRef.current;
+      if (!el) return;
+      const topAnchor = getHeaderOffset();
+      const targetY = window.scrollY + el.getBoundingClientRect().top - topAnchor;
+      isSnappingRef.current = true;
+      window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+      window.setTimeout(() => {
+        isSnappingRef.current = false;
+      }, 360);
+    };
+
+    const handleScroll = () => {
+      const { zone } = getPerksAlignment();
+      if (prevZone === 'above' && zone === 'inside') {
+        if (perkIndexRef.current !== 0) {
+          perkIndexRef.current = 0;
+          setPerkIndex(0);
+        }
+        lockUntilRef.current = Date.now() + 260;
+        gestureConsumed = true;
+      } else if (prevZone === 'below' && zone === 'inside') {
+        if (perkIndexRef.current !== PERK_TOTAL - 1) {
+          perkIndexRef.current = PERK_TOTAL - 1;
+          setPerkIndex(PERK_TOTAL - 1);
+        }
+        lockUntilRef.current = Date.now() + 260;
+        gestureConsumed = true;
+      }
+      prevZone = zone;
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      const el = perksRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const topAnchor = getHeaderOffset();
+      const delta = rect.top - topAnchor;
+
+      // Capture douce si l'utilisateur arrive exactement sur la section des 7 privilèges
+      const approachingFromAbove = e.deltaY > 0 && delta > 0 && delta <= 110 && perkIndexRef.current < PERK_TOTAL - 1;
+      const approachingFromBelow = e.deltaY < 0 && delta < 0 && delta >= -110 && perkIndexRef.current > 0;
+      const insideLockZone = Math.abs(delta) <= 48;
+
+      if (!insideLockZone && !approachingFromAbove && !approachingFromBelow) return;
+
+      const absDelta = Math.abs(e.deltaY);
+      const now = Date.now();
+      const gap = now - lastWheelEventAt;
+
+      if (gap > 160) {
+        gestureConsumed = false;
+      } else if (
+        gestureConsumed &&
+        absDelta > lastWheelAbsDelta * 2.2 &&
+        absDelta > 26 &&
+        now >= lockUntilRef.current
+      ) {
+        gestureConsumed = false;
+      }
+      lastWheelEventAt = now;
+      lastWheelAbsDelta = absDelta;
+
+      // Si on est déjà à l'étape 7 et qu'on descend -> laisser le scroll libre vers l'étui cuir
+      if (e.deltaY > 0 && perkIndexRef.current >= PERK_TOTAL - 1) {
+        if (now < lockUntilRef.current || gestureConsumed) {
+          e.preventDefault();
+          return;
+        }
+        return;
+      }
+      // Si on est à l'étape 1 et qu'on remonte -> laisser le scroll libre vers Recto/Verso
+      if (e.deltaY < 0 && perkIndexRef.current <= 0) {
+        if (now < lockUntilRef.current || gestureConsumed) {
+          e.preventDefault();
+          return;
+        }
+        return;
+      }
+
+      e.preventDefault();
+      if (!insideLockZone && !isSnappingRef.current) {
+        snapPerksIntoPlace();
+        if (approachingFromAbove) {
+          perkIndexRef.current = 0;
+          setPerkIndex(0);
+        } else if (approachingFromBelow) {
+          perkIndexRef.current = PERK_TOTAL - 1;
+          setPerkIndex(PERK_TOTAL - 1);
+        }
+        gestureConsumed = true;
+        lockUntilRef.current = now + 420;
+        return;
+      }
+
+      if (gestureConsumed || now < lockUntilRef.current || absDelta < 10) return;
+
+      gestureConsumed = true;
+      if (Math.abs(delta) > 8 && !isSnappingRef.current) {
+        snapPerksIntoPlace();
+      }
+      if (e.deltaY > 0) {
+        goToPerk(perkIndexRef.current + 1);
+      } else {
+        goToPerk(perkIndexRef.current - 1);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const { aligned } = getPerksAlignment();
+      if (!aligned) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
+        if (perkIndexRef.current < PERK_TOTAL - 1) {
+          e.preventDefault();
+          if (Date.now() >= lockUntilRef.current) goToPerk(perkIndexRef.current + 1);
+        }
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+        if (perkIndexRef.current > 0) {
+          e.preventDefault();
+          if (Date.now() >= lockUntilRef.current) goToPerk(perkIndexRef.current - 1);
+        }
+      }
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!touchStartRef.current || e.touches.length !== 1) return;
+      const el = perksRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const topAnchor = getHeaderOffset();
+      const delta = rect.top - topAnchor;
+      const insideLockZone = Math.abs(delta) <= 56;
+      if (!insideLockZone) return;
+
+      const dy = touchStartRef.current.y - e.touches[0].clientY;
+      const dx = touchStartRef.current.x - e.touches[0].clientX;
+      if (Math.abs(dy) <= Math.abs(dx)) return;
+
+      // Sortie naturelle en bas après privilège 7 ou en haut avant privilège 1
+      if (dy > 0 && perkIndexRef.current >= PERK_TOTAL - 1) return;
+      if (dy < 0 && perkIndexRef.current <= 0) return;
+
+      e.preventDefault();
+      if (Date.now() < lockUntilRef.current) return;
+
+      if (dy > 28) {
+        touchStartRef.current = null;
+        if (Math.abs(delta) > 8 && !isSnappingRef.current) snapPerksIntoPlace();
+        goToPerk(perkIndexRef.current + 1);
+      } else if (dy < -28) {
+        touchStartRef.current = null;
+        if (Math.abs(delta) > 8 && !isSnappingRef.current) snapPerksIntoPlace();
+        goToPerk(perkIndexRef.current - 1);
+      }
+    };
+
+    const handleTouchEnd = () => {
+      touchStartRef.current = null;
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('wheel', handleWheel, { passive: false });
+    window.addEventListener('keydown', handleKeyDown);
+    const perksEl = perksRef.current;
+    perksEl?.addEventListener('touchstart', handleTouchStart, { passive: true });
+    perksEl?.addEventListener('touchmove', handleTouchMove, { passive: false });
+    perksEl?.addEventListener('touchend', handleTouchEnd, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('keydown', handleKeyDown);
+      perksEl?.removeEventListener('touchstart', handleTouchStart);
+      perksEl?.removeEventListener('touchmove', handleTouchMove);
+      perksEl?.removeEventListener('touchend', handleTouchEnd);
+    };
+  }, [prefersReducedMotion, isStandalone, goToPerk]);
 
   // Live CMS state connected to Admin Black Card CMS (/api/cms/public)
   const [cmsConfig, setCmsConfig] = useState<{
@@ -663,10 +958,6 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     heroSubEn?: string;
     ctaOrderFr?: string;
     ctaOrderEn?: string;
-    climaxTitleFr?: string;
-    climaxSubFr?: string;
-    climaxTitleEn?: string;
-    climaxSubEn?: string;
     benefits?: Array<{ id: string; titleFr: string; descFr: string; titleEn: string; descEn: string }>;
   } | null>(null);
 
@@ -747,193 +1038,10 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     (isEn ? cmsConfig?.ctaOrderEn : cmsConfig?.ctaOrderFr) || c.ctaOrder
   );
 
-  // MotionValues pilotées par étape discrète (1 scroll = 1 transition maîtrisée)
-  const rotYTarget = useMotionValue(STEP_POSES[0].rotY);
-  const rotXTarget = useMotionValue(STEP_POSES[0].rotX);
-  const rotZTarget = useMotionValue(STEP_POSES[0].rotZ);
-  const cardRotY = useSpring(rotYTarget, { stiffness: 115, damping: 22, mass: 0.7 });
-  const cardRotX = useSpring(rotXTarget, { stiffness: 120, damping: 24, mass: 0.65 });
-  const cardRotZ = useSpring(rotZTarget, { stiffness: 120, damping: 24, mass: 0.65 });
-  const cardSheen = useMotionValue(-40);
-  const beam1Target = useMotionValue(50);
-  const beam2Target = useMotionValue(50);
-  const beam1X = useSpring(beam1Target, { stiffness: 90, damping: 22 });
-  const beam2X = useSpring(beam2Target, { stiffness: 90, damping: 22 });
-
-  useEffect(() => {
-    stepRef.current = currentStep;
-    const pose = STEP_POSES[currentStep] || STEP_POSES[0];
-    rotYTarget.set(pose.rotY);
-    rotXTarget.set(pose.rotX);
-    rotZTarget.set(pose.rotZ);
-    beam1Target.set(pose.beam1);
-    beam2Target.set(pose.beam2);
-
-    // Reset manual flip when entering studio Recto/Verso or Wallet so the intended face is always crisp
-    if (currentStep === STEP_RECTO || currentStep === STEP_VERSO || currentStep === STEP_WALLET) {
-      setCardFlipped(false);
-    }
-
-    // Reflet métallique fluide à chaque action
-    cardSheen.set(-40);
-    const controls = animate(cardSheen, 145, { duration: 0.85, ease: EASE_CINEMA });
-    return () => controls.stop();
-  }, [currentStep, rotYTarget, rotXTarget, rotZTarget, beam1Target, beam2Target, cardSheen]);
-
-  const scrollToOfferSection = useCallback(() => {
-    const el = offerRef.current;
-    if (!el || typeof window === 'undefined') return;
-    el.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
-  }, [prefersReducedMotion]);
-
-  const goToStep = useCallback((nextStep: number) => {
-    const clamped = Math.max(STEP_HERO, Math.min(LAST_STEP, nextStep));
-    stepRef.current = clamped;
-    setCurrentStep(clamped);
-    lockUntilRef.current = Date.now() + 620;
-  }, []);
-
-  // =====================================================================
-  // MOTEUR DISCRET : 1 SCROLL / SWIPE = STRICTEMENT 1 ACTION
-  // Détecte une nouvelle impulsion (sans double saut dû à l’inertie trackpad).
-  // =====================================================================
-  useEffect(() => {
-    if (prefersReducedMotion || typeof window === 'undefined') return;
-
-    let lastWheelEventAt = 0;
-    let lastWheelAbsDelta = 0;
-    let gestureConsumed = false;
-    let wasScrolledBelowStage = window.scrollY > 14;
-
-    const isStageLocked = () => window.scrollY <= 14;
-
-    const handleScroll = () => {
-      const below = window.scrollY > 14;
-      if (wasScrolledBelowStage && !below) {
-        // Re-entering stage from Offer section: brief cooldown so upward inertia doesn't skip step 10
-        lockUntilRef.current = Date.now() + 450;
-        gestureConsumed = true;
-      }
-      wasScrolledBelowStage = below;
-    };
-
-    const handleWheel = (e: WheelEvent) => {
-      if (!isStageLocked()) return;
-
-      const absDelta = Math.abs(e.deltaY);
-      const now = Date.now();
-      const gap = now - lastWheelEventAt;
-
-      // Reset consumed state once the previous trackpad inertia stream has stopped
-      if (gap > 160) {
-        gestureConsumed = false;
-      } else if (gestureConsumed && absDelta > lastWheelAbsDelta * 2.2 && absDelta > 28 && now >= lockUntilRef.current) {
-        // Explicit second impulse started by user
-        gestureConsumed = false;
-      }
-
-      lastWheelEventAt = now;
-      lastWheelAbsDelta = absDelta;
-
-      // À la dernière étape (étui cuir), laisser le scroll naturel descendre vers l’offre
-      if (e.deltaY > 0 && stepRef.current >= LAST_STEP) {
-        if (now < lockUntilRef.current || gestureConsumed) {
-          e.preventDefault();
-          return;
-        }
-        return;
-      }
-      // À l’étape 0, ne rien bloquer en remontant
-      if (e.deltaY < 0 && stepRef.current <= STEP_HERO) {
-        return;
-      }
-
-      e.preventDefault();
-      if (gestureConsumed || now < lockUntilRef.current || absDelta < 10) return;
-
-      gestureConsumed = true;
-      if (e.deltaY > 0) {
-        goToStep(stepRef.current + 1);
-      } else {
-        goToStep(stepRef.current - 1);
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isStageLocked()) return;
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
-        return;
-      }
-      if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
-        if (stepRef.current < LAST_STEP) {
-          e.preventDefault();
-          const now = Date.now();
-          if (now >= lockUntilRef.current) goToStep(stepRef.current + 1);
-        } else {
-          e.preventDefault();
-          scrollToOfferSection();
-        }
-      } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
-        if (stepRef.current > STEP_HERO) {
-          e.preventDefault();
-          const now = Date.now();
-          if (now >= lockUntilRef.current) goToStep(stepRef.current - 1);
-        }
-      }
-    };
-
-    const handleTouchStart = (e: TouchEvent) => {
-      if (!isStageLocked() || e.touches.length !== 1) return;
-      touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-    };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      if (!isStageLocked() || !touchStartRef.current || e.touches.length !== 1) return;
-      const dy = touchStartRef.current.y - e.touches[0].clientY;
-      const dx = touchStartRef.current.x - e.touches[0].clientX;
-      if (Math.abs(dy) <= Math.abs(dx)) return;
-
-      // Autoriser le scroll naturel vers l’offre quand on est à la dernière étape et qu’on swipe vers le haut
-      if (dy > 0 && stepRef.current >= LAST_STEP) return;
-      if (dy < 0 && stepRef.current <= STEP_HERO) return;
-
-      e.preventDefault();
-      const now = Date.now();
-      if (now < lockUntilRef.current) return;
-
-      if (dy > 32) {
-        touchStartRef.current = null;
-        goToStep(stepRef.current + 1);
-      } else if (dy < -32) {
-        touchStartRef.current = null;
-        goToStep(stepRef.current - 1);
-      }
-    };
-
-    const handleTouchEnd = () => {
-      touchStartRef.current = null;
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('wheel', handleWheel, { passive: false });
-    window.addEventListener('keydown', handleKeyDown);
-    const stageEl = stageRef.current;
-    stageEl?.addEventListener('touchstart', handleTouchStart, { passive: true });
-    stageEl?.addEventListener('touchmove', handleTouchMove, { passive: false });
-    stageEl?.addEventListener('touchend', handleTouchEnd, { passive: true });
-
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('wheel', handleWheel);
-      window.removeEventListener('keydown', handleKeyDown);
-      stageEl?.removeEventListener('touchstart', handleTouchStart);
-      stageEl?.removeEventListener('touchmove', handleTouchMove);
-      stageEl?.removeEventListener('touchend', handleTouchEnd);
-    };
-  }, [prefersReducedMotion, goToStep, scrollToOfferSection]);
-
   // Espacements adaptatifs multi-écrans
+  const stickyTopClass = isStandalone
+    ? 'top-0'
+    : 'top-[calc(3.75rem+env(safe-area-inset-top,0px))] md:top-0';
   const stageFrameClass = isStandalone
     ? 'h-[100dvh]'
     : 'h-[calc(100dvh-3.75rem-env(safe-area-inset-top,0px))] md:h-[100dvh]';
@@ -1022,19 +1130,18 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     }
   };
 
-  const isStudioWhite = currentStep === STEP_RECTO || currentStep === STEP_VERSO;
-  const isPerksStage = currentStep >= STEP_PERK_START && currentStep <= STEP_PERK_END;
-  const isWalletStage = currentStep === STEP_WALLET;
-  const activePerkIndex = isPerksStage ? currentStep - STEP_PERK_START : 0;
-  const activePerk = perkBeats[activePerkIndex];
-  const currentPose = STEP_POSES[currentStep] || STEP_POSES[0];
-  const progressFraction = currentStep / LAST_STEP;
+  const scrollIntoStudio = () => {
+    if (typeof window === 'undefined' || !introTrackRef.current) return;
+    const rect = introTrackRef.current.getBoundingClientRect();
+    const target = window.scrollY + rect.top + window.innerHeight * 0.62;
+    window.scrollTo({ top: target, behavior: 'smooth' });
+  };
+
+  const activePerk = perkBeats[perkIndex] || perkBeats[0];
+  const activePerkPose = PERK_POSES[perkIndex] || PERK_POSES[0];
 
   return (
     <div className="w-full overflow-x-clip bg-black text-white font-agrandir-regular">
-      {/* =================================================================== */}
-      {/* SCÈNE INTERACTIVE DISCRÈTE — 1 SCROLL = 1 ACTION (BAS VERS HAUT)    */}
-      {/* =================================================================== */}
       {prefersReducedMotion ? (
         <section className="w-full bg-black text-white px-5 sm:px-8 pt-14 pb-24">
           <div className="max-w-[960px] mx-auto flex flex-col items-center text-center">
@@ -1043,8 +1150,8 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
             </span>
             <div className="mt-10 w-full max-w-[420px]">
               <VolumetricBlackCard
-                manualFlipped={cardFlipped}
-                onToggleFlip={() => setCardFlipped((prev) => !prev)}
+                manualFlipped={introFlipped}
+                onToggleFlip={() => setIntroFlipped((prev) => !prev)}
                 shadowTone="dark"
                 frontImageUrl={cardFrontUrl}
                 backImageUrl={cardBackUrl}
@@ -1074,108 +1181,53 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
           </div>
         </section>
       ) : (
-        <section
-          ref={stageRef}
-          className={`relative w-full ${stageFrameClass} overflow-hidden bg-black text-white select-none`}
-        >
-          {/* Barre de progression fine en haut */}
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute top-0 inset-x-0 z-40 h-[2px] transition-colors duration-500 ${
-              isStudioWhite || isWalletStage ? 'bg-black/10' : 'bg-white/10'
-            }`}
-          >
-            <motion.div
-              animate={{ scaleX: Math.max(0.02, progressFraction) }}
-              transition={{ duration: 0.45, ease: EASE_CINEMA }}
-              style={{ transformOrigin: '0% 50%' }}
-              className={`absolute inset-0 transition-colors duration-500 ${
-                isStudioWhite || isWalletStage ? 'bg-[#111111]/85' : 'bg-white/85'
-              }`}
-            />
-          </div>
-
-          {/* ---------- Arrière-plans synchronisés ---------- */}
-          {/* Hero radial light */}
-          <motion.div
-            aria-hidden="true"
-            animate={{ opacity: currentStep === STEP_HERO ? 1 : 0 }}
-            transition={{ duration: 0.55, ease: EASE_CINEMA }}
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(62% 48% at 50% 38%, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 44%, rgba(0,0,0,0) 76%)',
-            }}
-          />
-
-          {/* Scène studio blanche — Recto & Verso */}
-          <motion.div
-            aria-hidden="true"
-            animate={{ opacity: isStudioWhite ? 1 : 0 }}
-            transition={{ duration: 0.55, ease: EASE_CINEMA }}
-            className="pointer-events-none absolute inset-0 bg-white"
-          >
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(54% 44% at 50% 44%, rgba(0,0,0,0.05) 0%, rgba(255,255,255,0) 72%)',
-              }}
-            />
-            <div className="absolute inset-0 flex items-center justify-center">
+        <>
+          {/* ================================================================= */}
+          {/* ACTE 1 : HERO + STUDIO 360° RECTO / VERSO — SCRUB CONTINU AU DOIGT */}
+          {/* ================================================================= */}
+          <div ref={introTrackRef} className="relative w-full h-[250vh] bg-black">
+            <div className={`sticky ${stickyTopClass} ${stageFrameClass} w-full overflow-hidden select-none`}>
+              {/* Lumière radiale Hero */}
               <motion.div
-                animate={{
-                  scale: currentStep === STEP_VERSO ? 1.04 : 0.94,
-                  rotate: currentStep === STEP_VERSO ? 22 : -12,
-                }}
-                transition={{ duration: 0.75, ease: EASE_CINEMA }}
-                className="w-[min(86vw,560px,62dvh)] aspect-square rounded-full border border-black/[0.06] flex items-center justify-center"
+                aria-hidden="true"
+                style={{ opacity: heroOpacity }}
+                className="pointer-events-none absolute inset-0"
               >
-                <div className="w-[74%] aspect-square rounded-full border border-dashed border-black/[0.06]" />
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      'radial-gradient(62% 48% at 50% 38%, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 44%, rgba(0,0,0,0) 76%)',
+                  }}
+                />
               </motion.div>
-            </div>
-          </motion.div>
 
-          {/* Scène concert — 7 privilèges */}
-          <motion.div
-            aria-hidden="true"
-            animate={{ opacity: isPerksStage ? 1 : 0 }}
-            transition={{ duration: 0.55, ease: EASE_CINEMA }}
-            className="pointer-events-none absolute inset-0"
-          >
-            <HalftoneField tone="light" className="opacity-65" />
-            <StageBeam x={beam1X} width={22} />
-            <StageBeam x={beam2X} intensity={0.48} width={16} />
-            <LightDust />
-          </motion.div>
-
-          {/* Table lin chaleureuse — Étui cuir */}
-          <motion.div
-            aria-hidden="true"
-            animate={{ opacity: isWalletStage ? 1 : 0 }}
-            transition={{ duration: 0.55, ease: EASE_CINEMA }}
-            className="pointer-events-none absolute inset-0 bg-[#efebe4]"
-          >
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(62% 55% at 28% 18%, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0) 70%), radial-gradient(70% 50% at 50% 100%, rgba(0,0,0,0.07) 0%, transparent 70%)',
-              }}
-            />
-            <HalftoneField tone="dark" className="opacity-50" />
-          </motion.div>
-
-          {/* ---------- Contenus textuels (animation stricte bas → haut) ---------- */}
-          <AnimatePresence mode="wait">
-            {/* ÉTAPE 0 : HERO */}
-            {currentStep === STEP_HERO && (
+              {/* Fond Studio Blanc — Recto & Verso */}
               <motion.div
-                key="step-hero"
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -24 }}
-                transition={{ duration: 0.48, ease: EASE_CINEMA }}
+                aria-hidden="true"
+                style={{ opacity: studioWhiteOpacity }}
+                className="pointer-events-none absolute inset-0 bg-white"
+              >
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      'radial-gradient(54% 44% at 50% 44%, rgba(0,0,0,0.05) 0%, rgba(255,255,255,0) 72%)',
+                  }}
+                />
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <motion.div
+                    style={{ scale: studioRingScale, rotate: studioRingRotate }}
+                    className="w-[min(86vw,560px,62dvh)] aspect-square rounded-full border border-black/[0.06] flex items-center justify-center"
+                  >
+                    <div className="w-[74%] aspect-square rounded-full border border-dashed border-black/[0.06]" />
+                  </motion.div>
+                </div>
+              </motion.div>
+
+              {/* Texte Hero */}
+              <motion.div
+                style={{ opacity: heroOpacity, y: heroY }}
                 className={`absolute inset-0 z-30 flex flex-col items-center justify-between px-5 sm:px-8 ${stageTopPad} ${stageBottomPad} text-center pointer-events-none`}
               >
                 <span className="text-[10.5px] sm:text-xs font-agrandir-semibold uppercase tracking-[0.28em] text-white/55">
@@ -1202,7 +1254,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                     ) : (
                       <button
                         type="button"
-                        onClick={() => goToStep(STEP_RECTO)}
+                        onClick={scrollIntoStudio}
                         className="min-h-[48px] sm:min-h-[50px] px-7 sm:px-8 rounded-full bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-[13px] sm:text-[15px] inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer lum-press whitespace-nowrap"
                       >
                         <span>{c.heroCta}</span>
@@ -1220,16 +1272,10 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                   </div>
                 </div>
               </motion.div>
-            )}
 
-            {/* ÉTAPE 1 : RECTO */}
-            {currentStep === STEP_RECTO && (
+              {/* Texte Studio Recto */}
               <motion.div
-                key="step-recto"
-                initial={{ opacity: 0, y: 28 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -24 }}
-                transition={{ duration: 0.45, ease: EASE_CINEMA }}
+                style={{ opacity: rectoTextOpacity, y: rectoTextY }}
                 className="absolute inset-0 z-30 pointer-events-none"
               >
                 <div className={`absolute inset-x-0 ${walletTitleTop} flex justify-center`}>
@@ -1248,16 +1294,10 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                   </p>
                 </div>
               </motion.div>
-            )}
 
-            {/* ÉTAPE 2 : VERSO */}
-            {currentStep === STEP_VERSO && (
+              {/* Texte Studio Verso */}
               <motion.div
-                key="step-verso"
-                initial={{ opacity: 0, y: 28 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -24 }}
-                transition={{ duration: 0.45, ease: EASE_CINEMA }}
+                style={{ opacity: versoTextOpacity, y: versoTextY }}
                 className="absolute inset-0 z-30 pointer-events-none"
               >
                 <div className={`absolute inset-x-0 ${walletTitleTop} flex justify-center`}>
@@ -1276,16 +1316,70 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                   </p>
                 </div>
               </motion.div>
-            )}
 
-            {/* ÉTAPES 3..9 : LES 7 PRIVILÈGES (1 SCROLL = 1 PRIVILÈGE) */}
-            {isPerksStage && activePerk && (
+              {/* Carte 3D pilotée en continu par le doigt */}
+              <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+                <motion.div
+                  style={{ y: introCardY, scale: introCardScale }}
+                  className="relative w-[min(74vw,420px,50dvh)] sm:w-[min(70vw,440px,62dvh)] pointer-events-auto"
+                >
+                  <VolumetricBlackCard
+                    rotateYBase={introCardRotY}
+                    rotateXBase={introCardRotX}
+                    rotateZBase={introCardRotZ}
+                    sheenX={introSheenX}
+                    manualFlipped={introFlipped}
+                    onToggleFlip={() => setIntroFlipped((prev) => !prev)}
+                    shadowTone={introIsLight ? 'light' : 'dark'}
+                    enableFloat={!introIsLight}
+                    openingSweep
+                    frontImageUrl={cardFrontUrl}
+                    backImageUrl={cardBackUrl}
+                    ariaLabel={c.flipHint}
+                    frontAlt={frontAlt}
+                    backAlt={backAlt}
+                  />
+                </motion.div>
+              </div>
+            </div>
+          </div>
+
+          {/* ================================================================= */}
+          {/* ACTE 2 : LES 7 PRIVILÈGES — UNIQUEMENT ICI : 1 SCROLL = 1 ACTION  */}
+          {/* ================================================================= */}
+          <section
+            ref={perksRef}
+            className={`relative w-full ${stageFrameClass} overflow-hidden bg-black text-white select-none`}
+          >
+            {/* Barre de progression dédiée aux 7 privilèges */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 inset-x-0 z-40 h-[2px] bg-white/10"
+            >
               <motion.div
-                key={`step-perk-${activePerkIndex}`}
-                initial={{ opacity: 0, y: 28 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -24 }}
+                animate={{ scaleX: (perkIndex + 1) / PERK_TOTAL }}
                 transition={{ duration: 0.42, ease: EASE_CINEMA }}
+                style={{ transformOrigin: '0% 50%' }}
+                className="absolute inset-0 bg-white/85"
+              />
+            </div>
+
+            {/* Scène concert — faisceaux & poussières lumineuses */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+              <HalftoneField tone="light" className="opacity-65" />
+              <StageBeam x={beam1X} width={22} />
+              <StageBeam x={beam2X} intensity={0.48} width={16} />
+              <LightDust />
+            </div>
+
+            {/* Contenu textuel discret bas → haut */}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`perk-step-${perkIndex}`}
+                initial={{ opacity: 0, y: 26 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -22 }}
+                transition={{ duration: 0.4, ease: EASE_CINEMA }}
                 className={`absolute inset-0 z-30 flex flex-col items-center px-5 sm:px-8 ${stageTopPad} ${stageBottomPad} pointer-events-none`}
               >
                 <span className="text-[10px] sm:text-[11px] font-agrandir-semibold uppercase tracking-[0.3em] text-white/45">
@@ -1295,7 +1389,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                 <div className="mt-2.5 sm:mt-4 w-full max-w-[1100px] flex-1 min-h-0 flex flex-col items-center text-center">
                   <div className="flex flex-col items-center">
                     <span className="font-mono text-[10px] sm:text-[11px] tracking-[0.26em] text-white/40 tabular-nums mb-1.5 sm:mb-2">
-                      {String(activePerkIndex + 1).padStart(2, '0')} / {String(PERK_TOTAL).padStart(2, '0')}
+                      {String(perkIndex + 1).padStart(2, '0')} / {String(PERK_TOTAL).padStart(2, '0')}
                     </span>
                     <h2 className="font-agrandir-extrabold text-[clamp(1.65rem,5.8vw,4.35rem)] leading-[1.02] tracking-[-0.035em] text-white text-balance">
                       {activePerk.headline}
@@ -1315,12 +1409,12 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                 {/* Repères des 7 privilèges (cliquables) */}
                 <div className="mt-3 sm:mt-5 flex items-center gap-1.5 pointer-events-auto">
                   {perkBeats.map((p, idx) => {
-                    const isActive = idx === activePerkIndex;
+                    const isActive = idx === perkIndex;
                     return (
                       <button
                         key={p.title}
                         type="button"
-                        onClick={() => goToStep(STEP_PERK_START + idx)}
+                        onClick={() => goToPerk(idx)}
                         aria-label={`${idx + 1} / ${PERK_TOTAL} — ${p.title}`}
                         className="py-2 px-0.5 cursor-pointer"
                       >
@@ -1337,99 +1431,23 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                   })}
                 </div>
               </motion.div>
-            )}
+            </AnimatePresence>
 
-            {/* ÉTAPE 10 : INSERTION DANS L’ÉTUI EN CUIR */}
-            {isWalletStage && (
+            {/* Carte centrale synchronisée avec les 7 privilèges */}
+            <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
               <motion.div
-                key="step-wallet"
-                initial={{ opacity: 0, y: 28 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -24 }}
-                transition={{ duration: 0.5, ease: EASE_CINEMA }}
-                className="absolute inset-0 z-30 pointer-events-none text-[#111111]"
-              >
-                <div className={`absolute inset-x-0 ${walletTitleTop} px-5 text-center`}>
-                  <h2 className="font-agrandir-extrabold text-[clamp(1.75rem,6vw,3.75rem)] leading-[1.02] tracking-[-0.035em] text-balance">
-                    {c.walletTitleAfter}
-                  </h2>
-                </div>
-                <div
-                  className={`absolute inset-x-0 ${walletSubBottom} px-5 flex flex-col items-center text-center gap-4`}
-                >
-                  <p className="text-[13px] sm:text-lg text-black/58 text-balance max-w-lg">
-                    {c.walletSub}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={scrollToOfferSection}
-                    className="pointer-events-auto min-h-[44px] px-6 rounded-full bg-[#111111] hover:bg-black/85 text-white font-agrandir-extrabold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <span>{c.walletNextCta}</span>
-                    <ArrowDown className="w-3.5 h-3.5" strokeWidth={2} />
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* ---------- LA carte (unique) + l’étui en cuir ---------- */}
-          <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
-            <motion.div
-              animate={{ y: currentPose.rigY, scale: currentPose.rigScale }}
-              transition={{ duration: 0.65, ease: EASE_CINEMA }}
-              className="relative w-[min(74vw,420px,50dvh)] sm:w-[min(70vw,440px,62dvh)]"
-            >
-              {/* Dos de l’étui — derrière la carte */}
-              <motion.div
-                aria-hidden="true"
-                className="absolute z-0"
-                initial={false}
-                animate={{
-                  y: isWalletStage ? '0vh' : '62vh',
-                  opacity: isWalletStage ? 1 : 0,
-                  scale: isWalletStage ? [1, 1.024, 1] : 0.96,
-                }}
-                transition={{
-                  y: { duration: 0.52, ease: EASE_CINEMA },
-                  opacity: { duration: 0.35 },
-                  scale: { duration: 0.35, delay: 0.58, ease: EASE_CINEMA },
-                }}
-                style={{
-                  top: '60%',
-                  left: '-8.14%',
-                  width: '116.28%',
-                  aspectRatio: '100 / 74',
-                }}
-              >
-                <WalletBack />
-              </motion.div>
-
-              {/* La carte (glisse dans l’étui à l’étape 10) */}
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9, y: 20 }}
-                animate={{
-                  opacity: 1,
-                  scale: 1,
-                  y: isWalletStage ? ['0%', '-14%', '69.5%'] : '0%',
-                }}
-                transition={
-                  isWalletStage
-                    ? { duration: 0.85, times: [0, 0.25, 1], ease: EASE_CINEMA }
-                    : { duration: 0.6, ease: EASE_CINEMA }
-                }
-                className="relative z-10 pointer-events-auto"
+                animate={{ scale: activePerkPose.rigScale }}
+                transition={{ duration: 0.55, ease: EASE_CINEMA }}
+                className="relative w-[min(74vw,420px,50dvh)] sm:w-[min(70vw,440px,62dvh)] pointer-events-auto"
               >
                 <VolumetricBlackCard
-                  rotateYBase={cardRotY}
-                  rotateXBase={cardRotX}
-                  rotateZBase={cardRotZ}
-                  sheenX={cardSheen}
-                  manualFlipped={cardFlipped}
-                  onToggleFlip={() => setCardFlipped((prev) => !prev)}
-                  shadowTone={isStudioWhite || isWalletStage ? 'light' : 'dark'}
-                  enableFloat={currentStep === STEP_HERO}
-                  openingSweep
+                  rotateYBase={perkRotY}
+                  rotateXBase={perkRotX}
+                  rotateZBase={perkRotZ}
+                  sheenX={perkSheen}
+                  manualFlipped={perkFlipped}
+                  onToggleFlip={() => setPerkFlipped((prev) => !prev)}
+                  shadowTone="dark"
                   frontImageUrl={cardFrontUrl}
                   backImageUrl={cardBackUrl}
                   ariaLabel={c.flipHint}
@@ -1437,34 +1455,101 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                   backAlt={backAlt}
                 />
               </motion.div>
+            </div>
+          </section>
 
-              {/* Poche de l’étui — devant la carte */}
-              <motion.div
+          {/* ================================================================= */}
+          {/* ACTE 3 : INSERTION DANS L’ÉTUI CUIR — SCRUB CONTINU AU DOIGT      */}
+          {/* ================================================================= */}
+          <div ref={walletTrackRef} className="relative w-full h-[185vh] bg-[#efebe4] text-[#111111]">
+            <div className={`sticky ${stickyTopClass} ${stageFrameClass} w-full overflow-hidden select-none`}>
+              <div
                 aria-hidden="true"
-                className="absolute z-20 pointer-events-none"
-                initial={false}
-                animate={{
-                  y: isWalletStage ? '0vh' : '62vh',
-                  opacity: isWalletStage ? 1 : 0,
-                  scale: isWalletStage ? [1, 1.024, 1] : 0.96,
-                }}
-                transition={{
-                  y: { duration: 0.52, ease: EASE_CINEMA },
-                  opacity: { duration: 0.35 },
-                  scale: { duration: 0.35, delay: 0.58, ease: EASE_CINEMA },
-                }}
+                className="pointer-events-none absolute inset-0"
                 style={{
-                  top: '60%',
-                  left: '-8.14%',
-                  width: '116.28%',
-                  aspectRatio: '100 / 74',
+                  background:
+                    'radial-gradient(62% 55% at 28% 18%, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0) 70%), radial-gradient(70% 50% at 50% 100%, rgba(0,0,0,0.07) 0%, transparent 70%)',
                 }}
+              />
+              <HalftoneField tone="dark" className="opacity-50" />
+
+              {/* Titre haut */}
+              <motion.div
+                style={{ opacity: walletTitleOpacity, y: walletTitleY }}
+                className={`absolute inset-x-0 ${walletTitleTop} z-30 px-5 text-center pointer-events-none`}
               >
-                <WalletPocket />
+                <h2 className="font-agrandir-extrabold text-[clamp(1.75rem,6vw,3.75rem)] leading-[1.02] tracking-[-0.035em] text-balance text-[#111111]">
+                  {c.walletTitleAfter}
+                </h2>
               </motion.div>
-            </motion.div>
+
+              {/* Sous-titre bas */}
+              <motion.div
+                style={{ opacity: walletSubOpacity, y: walletSubY }}
+                className={`absolute inset-x-0 ${walletSubBottom} z-30 px-5 flex flex-col items-center text-center pointer-events-none`}
+              >
+                <p className="text-[13px] sm:text-lg text-black/58 text-balance max-w-lg">
+                  {c.walletSub}
+                </p>
+              </motion.div>
+
+              {/* Carte + Étui cuir synchronisés au doigt */}
+              <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+                <div className="relative w-[min(74vw,420px,50dvh)] sm:w-[min(70vw,440px,62dvh)] -translate-y-[8vh]">
+                  <motion.div
+                    aria-hidden="true"
+                    className="absolute z-0"
+                    style={{
+                      y: walletBodyY,
+                      opacity: walletBodyOpacity,
+                      scale: walletBodyScale,
+                      top: '60%',
+                      left: '-8.14%',
+                      width: '116.28%',
+                      aspectRatio: '100 / 74',
+                    }}
+                  >
+                    <WalletBack />
+                  </motion.div>
+
+                  <motion.div
+                    style={{ y: walletCardY, scale: walletCardScale }}
+                    className="relative z-10 pointer-events-auto"
+                  >
+                    <VolumetricBlackCard
+                      rotateXBase={walletCardRotX}
+                      sheenX={walletSheen}
+                      manualFlipped={walletFlipped}
+                      onToggleFlip={() => setWalletFlipped((prev) => !prev)}
+                      shadowTone="light"
+                      frontImageUrl={cardFrontUrl}
+                      backImageUrl={cardBackUrl}
+                      ariaLabel={c.flipHint}
+                      frontAlt={frontAlt}
+                      backAlt={backAlt}
+                    />
+                  </motion.div>
+
+                  <motion.div
+                    aria-hidden="true"
+                    className="absolute z-20 pointer-events-none"
+                    style={{
+                      y: walletBodyY,
+                      opacity: walletBodyOpacity,
+                      scale: walletBodyScale,
+                      top: '60%',
+                      left: '-8.14%',
+                      width: '116.28%',
+                      aspectRatio: '100 / 74',
+                    }}
+                  >
+                    <WalletPocket />
+                  </motion.div>
+                </div>
+              </div>
+            </div>
           </div>
-        </section>
+        </>
       )}
 
       {/* =================================================================== */}

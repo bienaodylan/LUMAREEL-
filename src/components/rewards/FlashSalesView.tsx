@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Check, Clock, Loader2, Ticket } from 'lucide-react';
+import React from 'react';
+import { ArrowLeft, ArrowUpRight, Check, Loader2, Zap } from 'lucide-react';
 import { ActiveFlashCheckoutOffer, ConcertEvent } from '../../types';
 import { ClubFlashSaleItem, isSafeMediaUrl } from './types';
 
@@ -10,27 +10,14 @@ interface FlashSalesViewProps {
   loading: boolean;
   isEn: boolean;
   claimingFlashId: string | null;
-  onBack: () => void;
+  onBack?: () => void;
   onLaunchConcertCheckout: (event: ConcertEvent, offer: ActiveFlashCheckoutOffer) => void;
   onClaimStandalone: (offerId: string) => Promise<void>;
-}
-
-function formatRemainingTime(endsAt: string, nowMs: number): string | null {
-  const diff = new Date(endsAt).getTime() - nowMs;
-  if (!Number.isFinite(diff) || diff <= 0) return null;
-  const totalMinutes = Math.floor(diff / 60000);
-  const days = Math.floor(totalMinutes / (60 * 24));
-  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
-  const minutes = totalMinutes % 60;
-  if (days > 0) return `${days}j ${hours}h`;
-  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`;
-  return `${Math.max(1, minutes)} min`;
 }
 
 export const FlashSalesView: React.FC<FlashSalesViewProps> = ({
   flashSales,
   events,
-  balance,
   loading,
   isEn,
   claimingFlashId,
@@ -38,28 +25,33 @@ export const FlashSalesView: React.FC<FlashSalesViewProps> = ({
   onLaunchConcertCheckout,
   onClaimStandalone,
 }) => {
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const formatShortDate = (iso?: string | null) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString(isEn ? 'en-US' : 'fr-FR', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
 
-  const hasTimedOffer = flashSales.some((f) => Boolean(f.endsAt));
-  useEffect(() => {
-    if (!hasTimedOffer) return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
-    return () => window.clearInterval(timer);
-  }, [hasTimedOffer]);
-
-  const resolveOfferDisplay = (offer: ClubFlashSaleItem) => {
+  const resolveOfferMeta = (offer: ClubFlashSaleItem) => {
     const linkedEvent = offer.eventId
       ? events.find((e) => e.id === offer.eventId || e.slug === offer.eventId) || null
       : null;
-    const linkedCategory =
+
+    const linkedCat =
       linkedEvent && offer.ticketCategoryId
         ? linkedEvent.categories.find((c) => c.id === offer.ticketCategoryId) || null
         : linkedEvent?.categories?.[0] || null;
 
     const originalPrice =
-      offer.originalPrice && offer.originalPrice > 0
+      typeof offer.originalPrice === 'number' && offer.originalPrice > 0
         ? offer.originalPrice
-        : linkedCategory?.price || null;
+        : linkedCat?.price ?? null;
+
     const promoPrice =
       typeof offer.promotionalPrice === 'number'
         ? offer.promotionalPrice
@@ -67,351 +59,327 @@ export const FlashSalesView: React.FC<FlashSalesViewProps> = ({
           ? offer.priceAmount
           : originalPrice;
 
-    let discountBadge: string | null = null;
-    if (offer.discountType === 'percentage' && offer.discountValue) {
-      discountBadge = `-${offer.discountValue} %`;
-    } else if (
-      originalPrice &&
-      promoPrice !== null &&
-      promoPrice < originalPrice
-    ) {
-      const pct = Math.round(((originalPrice - promoPrice) / originalPrice) * 100);
-      if (pct > 0) discountBadge = `-${pct} %`;
-    }
+    const discountBadge =
+      offer.discountType === 'percentage' &&
+      typeof offer.discountValue === 'number' &&
+      offer.discountValue > 0
+        ? `-${Math.round(offer.discountValue)} %`
+        : originalPrice && promoPrice !== null && promoPrice < originalPrice
+          ? `-${Math.round(((originalPrice - promoPrice) / originalPrice) * 100)} %`
+          : offer.priceLabel || null;
 
-    const poster =
-      (isSafeMediaUrl(offer.coverUrl) && offer.coverUrl) ||
-      linkedEvent?.officialPoster ||
-      linkedEvent?.bannerImage ||
-      linkedEvent?.artistPortrait ||
-      '';
+    const linkedEventCover =
+      linkedEvent?.bannerImage || linkedEvent?.officialPoster || linkedEvent?.coverImage || '';
+    const coverUrl = isSafeMediaUrl(offer.coverUrl)
+      ? offer.coverUrl
+      : isSafeMediaUrl(linkedEventCover)
+        ? linkedEventCover
+        : '';
 
-    const categoryLabel = offer.ticketCategoryName || linkedCategory?.name || '';
-    const isSoldOut = typeof offer.remainingStock === 'number' && offer.remainingStock <= 0;
-    const reachedUserLimit =
-      Boolean(offer.maxPerUser) &&
-      Number(offer.userClaimedCount || (offer.userClaimed ? 1 : 0)) >= Number(offer.maxPerUser);
+    const soldOut =
+      typeof offer.remainingStock === 'number' && offer.remainingStock <= 0;
+    const maxPerUser =
+      typeof offer.maxPerUser === 'number' && offer.maxPerUser > 0 ? offer.maxPerUser : null;
+    const userReachedLimit =
+      maxPerUser !== null && (offer.userClaimedCount || 0) >= maxPerUser;
+    const isUpcoming = Boolean(offer.isUpcoming);
+    const currency = offer.currency || 'FCFA';
+
+    const canBuy = !soldOut && !isUpcoming && !userReachedLimit;
+
+    const handleBuy = () => {
+      if (!canBuy) return;
+      if (linkedEvent && promoPrice !== null) {
+        onLaunchConcertCheckout(linkedEvent, {
+          flashSaleId: offer.id,
+          title: offer.title,
+          eventId: linkedEvent.id,
+          ticketCategoryId: linkedCat?.id || null,
+          ticketCategoryName: linkedCat?.name || offer.ticketCategoryName || '',
+          originalPrice: originalPrice ?? promoPrice,
+          promotionalPrice: promoPrice,
+          discountType: offer.discountType,
+          discountValue: offer.discountValue ?? null,
+          remainingStock: offer.remainingStock ?? null,
+          maxPerUser,
+        });
+        return;
+      }
+      if (offer.actionUrl && /^https?:\/\//i.test(offer.actionUrl)) {
+        window.location.href = offer.actionUrl;
+        return;
+      }
+      void onClaimStandalone(offer.id);
+    };
 
     return {
       linkedEvent,
-      linkedCategory,
+      linkedCat,
       originalPrice,
       promoPrice,
       discountBadge,
-      poster,
-      categoryLabel,
-      isSoldOut,
-      reachedUserLimit,
+      coverUrl,
+      soldOut,
+      userReachedLimit,
+      isUpcoming,
+      currency,
+      canBuy,
+      handleBuy,
     };
   };
 
-  const handleAction = (offer: ClubFlashSaleItem) => {
-    const info = resolveOfferDisplay(offer);
-    if (info.isSoldOut || info.reachedUserLimit || offer.isUpcoming) return;
+  // Une mise en avant n'est appliquée QUE si explicitement configurée (`isFeatured === true`).
+  // Sinon, TOUTES les offres ont exactement la même géométrie et les mêmes proportions.
+  const explicitFeatured = flashSales.find((item) => item.isFeatured === true) || null;
+  const gridOffers = explicitFeatured
+    ? flashSales.filter((item) => item.id !== explicitFeatured.id)
+    : flashSales;
 
-    if (info.linkedEvent) {
-      onLaunchConcertCheckout(info.linkedEvent, {
-        flashSaleId: offer.id,
-        title: offer.title,
-        eventId: info.linkedEvent.id,
-        ticketCategoryId: offer.ticketCategoryId || info.linkedCategory?.id || null,
-        ticketCategoryName: info.categoryLabel || null,
-        discountType: offer.discountType,
-        discountValue: offer.discountValue ?? null,
-        originalPrice: info.originalPrice,
-        promotionalPrice: info.promoPrice,
-        maxPerUser: offer.maxPerUser ?? 1,
-        remainingStock: offer.remainingStock ?? null,
-        endsAt: offer.endsAt,
-      });
-      return;
-    }
+  const renderUniformCard = (offer: ClubFlashSaleItem, featured = false) => {
+    const meta = resolveOfferMeta(offer);
+    const isClaiming = claimingFlashId === offer.id;
 
-    void onClaimStandalone(offer.id);
+    return (
+      <article
+        key={offer.id}
+        className={`rounded-[20px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0B0B0B] overflow-hidden flex flex-col h-full ${
+          featured ? 'md:grid md:grid-cols-12' : ''
+        }`}
+      >
+        {/* VISUEL — PROPORTION IDENTIQUE POUR CHAQUE CARTE */}
+        <div
+          className={`relative w-full aspect-[16/10] bg-black/5 dark:bg-white/5 overflow-hidden shrink-0 ${
+            featured ? 'md:col-span-6 md:aspect-auto md:h-full md:min-h-[290px]' : ''
+          }`}
+        >
+          {meta.coverUrl ? (
+            <img
+              src={meta.coverUrl}
+              alt={offer.title}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-[#0D0D0D] text-white/30">
+              <Zap className="w-7 h-7" strokeWidth={1.4} />
+            </div>
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/72 via-black/15 to-transparent" />
+
+          {/* Badge réduction unique & sobre */}
+          <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
+            <span className="px-2.5 py-1 rounded bg-black/78 text-white border border-white/15 text-[10px] uppercase tracking-[0.18em] font-agrandir-semibold backdrop-blur-sm">
+              {meta.soldOut
+                ? isEn
+                  ? 'Sold out'
+                  : 'Épuisée'
+                : meta.isUpcoming
+                  ? isEn
+                    ? 'Upcoming'
+                    : 'Bientôt'
+                  : featured
+                    ? isEn
+                      ? 'Featured'
+                      : 'À la une'
+                    : isEn
+                      ? 'Flash'
+                      : 'Flash'}
+            </span>
+            {meta.discountBadge && (
+              <span className="px-2.5 py-1 rounded bg-white text-black text-[11px] font-agrandir-extrabold tabular-nums">
+                {meta.discountBadge}
+              </span>
+            )}
+          </div>
+
+          {/* Stock restant en bas à gauche */}
+          {typeof offer.remainingStock === 'number' && !meta.isUpcoming && (
+            <div className="absolute bottom-3 left-3.5">
+              <span className="text-[11px] font-agrandir-semibold text-white/92 tracking-wide">
+                {offer.remainingStock <= 0
+                  ? isEn
+                    ? 'Sold out'
+                    : 'Épuisé'
+                  : offer.remainingStock === 1
+                    ? isEn
+                      ? '1 ticket remaining'
+                      : '1 billet restant'
+                    : isEn
+                      ? `${offer.remainingStock} tickets remaining`
+                      : `${offer.remainingStock} billets restants`}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* CONTENU & TARIFICATION ALIGNÉE */}
+        <div
+          className={`p-5 sm:p-6 flex flex-col flex-1 justify-between gap-5 ${
+            featured ? 'md:col-span-6' : ''
+          }`}
+        >
+          <div className="space-y-2">
+            {meta.linkedEvent && (
+              <p className="text-[11px] uppercase tracking-[0.14em] text-black/48 dark:text-white/48 font-agrandir-semibold truncate">
+                {meta.linkedEvent.artist}
+                {meta.linkedCat?.name ? ` · ${meta.linkedCat.name}` : ''}
+              </p>
+            )}
+            <h2 className="font-agrandir-extrabold text-lg sm:text-xl tracking-tight leading-snug line-clamp-2">
+              {offer.title}
+            </h2>
+            {offer.description && (
+              <p className="text-xs sm:text-[13px] text-black/58 dark:text-white/58 leading-relaxed line-clamp-2">
+                {offer.description}
+              </p>
+            )}
+          </div>
+
+          {/* PIED DE CARTE ALIGNÉ (PRIX + CTA) */}
+          <div className="pt-4 border-t border-black/8 dark:border-white/10 space-y-4 mt-auto">
+            <div className="flex items-baseline justify-between gap-3 flex-wrap">
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                {meta.promoPrice !== null && (
+                  <span className="font-agrandir-extrabold text-2xl tabular-nums leading-none">
+                    {meta.promoPrice.toLocaleString('fr-FR')}{' '}
+                    <span className="text-xs font-agrandir-semibold opacity-60">
+                      {meta.currency}
+                    </span>
+                  </span>
+                )}
+                {meta.originalPrice !== null &&
+                  meta.promoPrice !== null &&
+                  meta.promoPrice < meta.originalPrice && (
+                    <span className="text-xs text-black/40 dark:text-white/40 line-through tabular-nums">
+                      {meta.originalPrice.toLocaleString('fr-FR')} {meta.currency}
+                    </span>
+                  )}
+              </div>
+
+              {offer.endsAt && !meta.isUpcoming && (
+                <span className="text-[11px] text-black/45 dark:text-white/45 tabular-nums">
+                  {isEn ? 'Ends' : 'Jusqu’au'} {formatShortDate(offer.endsAt)}
+                </span>
+              )}
+              {meta.isUpcoming && offer.startsAt && (
+                <span className="text-[11px] text-black/45 dark:text-white/45 tabular-nums">
+                  {formatShortDate(offer.startsAt)}
+                </span>
+              )}
+            </div>
+
+            {meta.userReachedLimit ? (
+              <div className="w-full min-h-[44px] px-4 rounded-full border border-black/15 dark:border-white/15 flex items-center justify-center gap-2 text-xs font-agrandir-semibold text-black/65 dark:text-white/65">
+                <Check className="w-3.5 h-3.5" strokeWidth={2} />
+                <span>
+                  {offer.userClaimCode
+                    ? `${isEn ? 'Reserved' : 'Réservé'} · ${offer.userClaimCode}`
+                    : isEn
+                      ? 'Already purchased'
+                      : 'Offre déjà utilisée'}
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={!meta.canBuy || isClaiming}
+                onClick={meta.handleBuy}
+                className="w-full min-h-[46px] px-5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold text-xs uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 disabled:opacity-35 hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                {isClaiming ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>{isEn ? 'Processing…' : 'Validation…'}</span>
+                  </>
+                ) : meta.soldOut ? (
+                  <span>{isEn ? 'Sold out' : 'Épuisé'}</span>
+                ) : meta.isUpcoming ? (
+                  <span>{isEn ? 'Opening soon' : 'Bientôt disponible'}</span>
+                ) : (
+                  <>
+                    <span>
+                      {offer.actionLabel ||
+                        (meta.linkedEvent
+                          ? isEn
+                            ? 'Buy now'
+                            : 'Acheter'
+                          : isEn
+                            ? 'Claim offer'
+                            : 'Profiter de l’offre')}
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2} />
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
   };
-
-  const featuredOffer = flashSales[0] || null;
-  const secondaryOffers = flashSales.slice(1);
 
   return (
     <div className="space-y-8">
-      <header className="pb-5 border-b border-black/10 dark:border-white/10 space-y-3">
-        <div className="flex items-center justify-between gap-3">
+      {/* EN-TÊTE SOBRE */}
+      <header className="pb-5 border-b border-black/10 dark:border-white/10 space-y-2.5">
+        {onBack && (
           <button
             type="button"
             onClick={onBack}
             className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" strokeWidth={1.6} />
-            <span>Gift & Parrainage</span>
+            <span>{isEn ? 'Back' : 'Retour'}</span>
           </button>
-          <span className="text-xs font-agrandir-semibold tabular-nums text-black/65 dark:text-white/65">
-            {balance.toLocaleString('fr-FR')} GP
-          </span>
+        )}
+        <div className="flex items-end justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45 font-agrandir-semibold">
+              LUMAREEL
+            </p>
+            <h1 className="font-agrandir-extrabold text-2xl sm:text-4xl tracking-tight">
+              {isEn ? 'Flash Sales' : 'Ventes Flash'}
+            </h1>
+          </div>
+          {flashSales.length > 0 && (
+            <span className="text-xs text-black/50 dark:text-white/50 tabular-nums">
+              {flashSales.length}{' '}
+              {isEn
+                ? flashSales.length > 1
+                  ? 'offers'
+                  : 'offer'
+                : flashSales.length > 1
+                  ? 'offres'
+                  : 'offre'}
+            </span>
+          )}
         </div>
-        <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
-          {isEn ? 'Flash Sales' : 'Ventes Flash'}
-        </h1>
       </header>
 
       {loading && flashSales.length === 0 ? (
-        <div className="py-12 flex items-center justify-center gap-2 text-xs text-black/50 dark:text-white/50">
+        <div className="py-16 flex items-center justify-center gap-2 text-xs text-black/50 dark:text-white/50">
           <Loader2 className="w-4 h-4 animate-spin" />
           <span>{isEn ? 'Loading…' : 'Chargement…'}</span>
         </div>
-      ) : !featuredOffer ? (
-        <div className="py-14 text-center border-t border-b border-black/10 dark:border-white/10">
-          <p className="text-sm text-black/55 dark:text-white/55">
-            {isEn ? 'No active flash sales right now.' : 'Aucune vente flash active.'}
+      ) : flashSales.length === 0 ? (
+        <div className="py-16 text-center border-t border-b border-black/10 dark:border-white/10 space-y-2">
+          <p className="font-agrandir-extrabold text-base">
+            {isEn ? 'No active flash sales' : 'Aucune vente flash en cours'}
+          </p>
+          <p className="text-xs text-black/50 dark:text-white/50">
+            {isEn
+              ? 'Limited-time ticket drops appear here as soon as they go live.'
+              : 'Les offres à durée limitée apparaissent ici dès leur ouverture.'}
           </p>
         </div>
       ) : (
         <div className="space-y-6">
-          {/* HERO ÉDITORIAL — OFFRE CONCERT VEDETTE */}
-          {(() => {
-            const info = resolveOfferDisplay(featuredOffer);
-            const countdown = featuredOffer.endsAt
-              ? formatRemainingTime(featuredOffer.endsAt, nowMs)
-              : null;
-            const isBusy = claimingFlashId === featuredOffer.id;
+          {/* Offre explicitement mise en avant UNIQUEMENT si configurée ainsi */}
+          {explicitFeatured && renderUniformCard(explicitFeatured, true)}
 
-            return (
-              <article className="overflow-hidden rounded-[24px] border border-black/12 dark:border-white/14 bg-white dark:bg-[#0D0D0D] grid grid-cols-1 md:grid-cols-12">
-                {/* Visuel concert */}
-                <div className="relative md:col-span-5 aspect-[4/3] md:aspect-auto md:min-h-[300px] bg-[#111111] overflow-hidden">
-                  {info.poster ? (
-                    <img
-                      src={info.poster}
-                      alt={featuredOffer.title}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-white/25">
-                      <Ticket className="w-10 h-10" strokeWidth={1.3} />
-                    </div>
-                  )}
-                  {info.discountBadge && (
-                    <span className="absolute top-3.5 left-3.5 rounded-full bg-black/85 text-white border border-white/20 px-3 py-1 text-[11px] font-agrandir-extrabold tabular-nums backdrop-blur-md">
-                      {info.discountBadge}
-                    </span>
-                  )}
-                </div>
-
-                {/* Contenu éditorial concert */}
-                <div className="md:col-span-7 p-5 sm:p-7 flex flex-col justify-between gap-6">
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-black/50 dark:text-white/50">
-                      {info.categoryLabel && (
-                        <span className="uppercase tracking-[0.16em] font-agrandir-semibold text-[#111111] dark:text-white">
-                          {info.categoryLabel}
-                        </span>
-                      )}
-                      {info.linkedEvent?.venue && (
-                        <>
-                          <span>·</span>
-                          <span className="truncate">{info.linkedEvent.venue}</span>
-                        </>
-                      )}
-                    </div>
-
-                    <h2 className="font-agrandir-extrabold text-xl sm:text-2xl tracking-tight leading-snug text-[#111111] dark:text-white">
-                      {featuredOffer.title}
-                    </h2>
-
-                    {/* Méta réelles uniquement (stock réel + compte à rebours réel) */}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-black/55 dark:text-white/55">
-                      {typeof featuredOffer.remainingStock === 'number' && (
-                        <span className="tabular-nums">
-                          {featuredOffer.remainingStock > 0
-                            ? `${featuredOffer.remainingStock} ${
-                                isEn
-                                  ? featuredOffer.remainingStock > 1
-                                    ? 'tickets left'
-                                    : 'ticket left'
-                                  : featuredOffer.remainingStock > 1
-                                    ? 'billets restants'
-                                    : 'billet restant'
-                              }`
-                            : isEn
-                              ? 'Sold out'
-                              : 'Épuisé'}
-                        </span>
-                      )}
-                      {countdown && (
-                        <span className="inline-flex items-center gap-1 tabular-nums">
-                          <Clock className="w-3.5 h-3.5" strokeWidth={1.6} />
-                          <span>{countdown}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Tarification & CTA */}
-                  <div className="pt-4 border-t border-black/10 dark:border-white/10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                    <div className="space-y-0.5">
-                      {info.originalPrice &&
-                        info.promoPrice !== null &&
-                        info.promoPrice < info.originalPrice && (
-                          <p className="text-xs font-mono text-black/40 dark:text-white/40 line-through tabular-nums">
-                            {info.originalPrice.toLocaleString('fr-FR')} {featuredOffer.currency}
-                          </p>
-                        )}
-                      {info.promoPrice !== null && (
-                        <p className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight tabular-nums text-[#111111] dark:text-white">
-                          {info.promoPrice.toLocaleString('fr-FR')}{' '}
-                          <span className="text-xs font-agrandir-semibold text-black/50 dark:text-white/50">
-                            {featuredOffer.currency}
-                          </span>
-                        </p>
-                      )}
-                    </div>
-
-                    {info.reachedUserLimit ? (
-                      <span className="min-h-[46px] px-5 rounded-full border border-black/15 dark:border-white/15 text-xs font-agrandir-semibold inline-flex items-center justify-center gap-1.5 text-black/60 dark:text-white/60">
-                        <Check className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Purchased' : 'Obtenu'}</span>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={info.isSoldOut || Boolean(featuredOffer.isUpcoming) || isBusy}
-                        onClick={() => handleAction(featuredOffer)}
-                        className="min-h-[48px] px-6 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-35 transition-opacity cursor-pointer"
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <>
-                            <span>
-                              {info.isSoldOut
-                                ? isEn
-                                  ? 'Sold out'
-                                  : 'Épuisé'
-                                : featuredOffer.isUpcoming
-                                  ? isEn
-                                    ? 'Upcoming'
-                                    : 'À venir'
-                                  : featuredOffer.actionLabel || (isEn ? 'Buy' : 'Acheter')}
-                            </span>
-                            {!info.isSoldOut && !featuredOffer.isUpcoming && (
-                              <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2} />
-                            )}
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })()}
-
-          {/* OFFRES SECONDAIRES — FORMAT COMPACT */}
-          {secondaryOffers.length > 0 && (
-            <div className="space-y-3">
-              {secondaryOffers.map((offer) => {
-                const info = resolveOfferDisplay(offer);
-                const countdown = offer.endsAt ? formatRemainingTime(offer.endsAt, nowMs) : null;
-                const isBusy = claimingFlashId === offer.id;
-
-                return (
-                  <article
-                    key={offer.id}
-                    className="rounded-[20px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0D0D0D] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className="w-16 h-20 sm:w-20 sm:h-20 rounded-[14px] overflow-hidden bg-[#141414] shrink-0 relative">
-                        {info.poster ? (
-                          <img
-                            src={info.poster}
-                            alt={offer.title}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-white/30">
-                            <Ticket className="w-5 h-5" />
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {info.discountBadge && (
-                            <span className="text-[10px] font-agrandir-extrabold px-2 py-0.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black tabular-nums">
-                              {info.discountBadge}
-                            </span>
-                          )}
-                          {info.categoryLabel && (
-                            <span className="text-[10px] uppercase tracking-[0.14em] text-black/50 dark:text-white/50 font-agrandir-semibold">
-                              {info.categoryLabel}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="text-sm sm:text-base font-agrandir-extrabold text-[#111111] dark:text-white truncate">
-                          {offer.title}
-                        </h3>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-black/50 dark:text-white/50">
-                          {typeof offer.remainingStock === 'number' && (
-                            <span className="tabular-nums">
-                              {offer.remainingStock > 0
-                                ? `${offer.remainingStock} ${
-                                    isEn
-                                      ? 'left'
-                                      : offer.remainingStock > 1
-                                        ? 'billets restants'
-                                        : 'billet restant'
-                                  }`
-                                : isEn
-                                  ? 'Sold out'
-                                  : 'Épuisé'}
-                            </span>
-                          )}
-                          {countdown && <span className="tabular-nums">{countdown}</span>}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between sm:justify-end gap-4 pt-3 sm:pt-0 border-t sm:border-t-0 border-black/8 dark:border-white/8 shrink-0">
-                      <div className="text-left sm:text-right">
-                        {info.originalPrice &&
-                          info.promoPrice !== null &&
-                          info.promoPrice < info.originalPrice && (
-                            <p className="text-[11px] font-mono text-black/40 dark:text-white/40 line-through tabular-nums">
-                              {info.originalPrice.toLocaleString('fr-FR')} {offer.currency}
-                            </p>
-                          )}
-                        {info.promoPrice !== null && (
-                          <p className="font-agrandir-extrabold text-base sm:text-lg tabular-nums">
-                            {info.promoPrice.toLocaleString('fr-FR')} {offer.currency}
-                          </p>
-                        )}
-                      </div>
-
-                      {info.reachedUserLimit ? (
-                        <span className="min-h-[42px] px-4 rounded-full border border-black/15 dark:border-white/15 text-xs font-agrandir-semibold inline-flex items-center gap-1 text-black/55 dark:text-white/55">
-                          <Check className="w-3.5 h-3.5" />
-                          <span>{isEn ? 'Purchased' : 'Obtenu'}</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={info.isSoldOut || Boolean(offer.isUpcoming) || isBusy}
-                          onClick={() => handleAction(offer)}
-                          className="min-h-[42px] px-5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold disabled:opacity-35 transition-opacity cursor-pointer"
-                        >
-                          {isBusy ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : info.isSoldOut ? (
-                            isEn ? 'Sold out' : 'Épuisé'
-                          ) : (
-                            offer.actionLabel || (isEn ? 'Buy' : 'Acheter')
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
+          {/* Grille strictement uniforme : même hauteur, même ratio image, même hiérarchie */}
+          {gridOffers.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+              {gridOffers.map((offer) => renderUniformCard(offer, false))}
             </div>
           )}
         </div>

@@ -9,24 +9,30 @@ import {
   Clock,
   Edit3,
   ExternalLink,
+  Eye,
   Gift,
   Image as ImageIcon,
   Loader2,
   Plus,
+  RefreshCw,
   Save,
   Search,
   ShieldAlert,
   Sliders,
+  Sparkles,
   Target,
   Trash2,
+  Upload,
   UserCheck,
   Users,
   X,
   Zap,
 } from 'lucide-react';
-import { apiFetchJson, emitStoreSync } from '../../../lib/apiClient';
+import { apiFetchJson, emitStoreSync, getAuthHeaders } from '../../../lib/apiClient';
 import { useApp } from '../../../context/AppContext';
 import { MediaPickerModal } from '../MediaPickerModal';
+import { SurpriseRevealStage } from '../../rewards/SurpriseRevealStage';
+import type { SurpriseRevealStyle } from '../../rewards/types';
 
 interface LoyaltyRule {
   key: string;
@@ -70,6 +76,7 @@ interface LoyaltyChallengeValidation {
 }
 
 type SurpriseRewardType =
+  | 'car'
   | 'concert_ticket'
   | 'vip_ticket'
   | 'backstage_access'
@@ -82,10 +89,13 @@ type SurpriseRewardType =
 
 interface ClubSurpriseItem {
   id: string;
+  internalName?: string;
   title: string;
   description: string;
   natureLabel: string;
   coverUrl: string;
+  teaserCoverUrl?: string;
+  revealStyle?: SurpriseRevealStyle;
   availabilityLabel: string;
   conditions: string;
   requiresSecretCode?: boolean;
@@ -94,9 +104,13 @@ interface ClubSurpriseItem {
   rewardPoints?: number | null;
   rewardTitle?: string;
   rewardSubtitle?: string;
+  eventId?: string | null;
+  stockLimit?: number | null;
+  claimedCount?: number;
+  maxPerUser?: number | null;
   startsAt: string | null;
   endsAt: string | null;
-  status: 'draft' | 'published' | 'archived';
+  status: 'draft' | 'published' | 'disabled' | 'archived';
   createdAt: string;
   updatedAt: string;
 }
@@ -123,6 +137,7 @@ interface ClubFlashSaleItem {
   stockLimit?: number | null;
   claimedCount?: number;
   maxPerUser?: number | null;
+  isFeatured?: boolean;
   startsAt: string | null;
   endsAt: string | null;
   status: 'draft' | 'published' | 'archived';
@@ -238,7 +253,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [members, setMembers] = useState<MemberBalanceRow[]>([]);
 
   // Media Picker target
-  const [pickerTarget, setPickerTarget] = useState<'surprise' | 'flash' | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<'surprise' | 'surprise_teaser' | 'flash' | null>(null);
 
   // Challenge form state
   const [editingChallengeId, setEditingChallengeId] = useState<string | null>(null);
@@ -265,26 +280,47 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [validateEmail, setValidateEmail] = useState('');
   const [validateName, setValidateName] = useState('');
 
-  // Surprise form state
+  // Surprise Studio form state
+  const [surpriseStudioStep, setSurpriseStudioStep] = useState<'general' | 'reward' | 'studio'>('general');
   const [editingSurpriseId, setEditingSurpriseId] = useState<string | null>(null);
+  const [surpInternalName, setSurpInternalName] = useState('');
   const [surpTitle, setSurpTitle] = useState('');
   const [surpNature, setSurpNature] = useState('');
   const [surpDescription, setSurpDescription] = useState('');
   const [surpCover, setSurpCover] = useState('');
+  const [surpTeaserCover, setSurpTeaserCover] = useState('');
+  const [surpRevealStyle, setSurpRevealStyle] = useState<SurpriseRevealStyle>('spotlight_veil');
   const [surpAvailability, setSurpAvailability] = useState('');
   const [surpConditions, setSurpConditions] = useState('');
   const [surpRequiresSecretCode, setSurpRequiresSecretCode] = useState(true);
   const [surpSecretCode, setSurpSecretCode] = useState('1234');
-  const [surpRewardType, setSurpRewardType] = useState<SurpriseRewardType>('exclusive_surprise');
+  const [surpRewardType, setSurpRewardType] = useState<SurpriseRewardType>('car');
   const [surpRewardPoints, setSurpRewardPoints] = useState('');
   const [surpRewardTitle, setSurpRewardTitle] = useState('');
   const [surpRewardSubtitle, setSurpRewardSubtitle] = useState('');
+  const [surpEventId, setSurpEventId] = useState('');
+  const [surpStockLimit, setSurpStockLimit] = useState('');
+  const [surpMaxPerUser, setSurpMaxPerUser] = useState('1');
   const [surpStartsAt, setSurpStartsAt] = useState('');
   const [surpEndsAt, setSurpEndsAt] = useState('');
-  const [surpStatus, setSurpStatus] = useState<'draft' | 'published' | 'archived'>('published');
+  const [surpStatus, setSurpStatus] = useState<'draft' | 'published' | 'disabled' | 'archived'>('published');
   const [surpNotifyMembers, setSurpNotifyMembers] = useState(false);
   const [surpNotifyTitle, setSurpNotifyTitle] = useState('');
   const [surpNotifyMessage, setSurpNotifyMessage] = useState('');
+  const [surpAiPrompt, setSurpAiPrompt] = useState('');
+  const [surpAiGenerating, setSurpAiGenerating] = useState(false);
+  const [surpAiCandidateUrl, setSurpAiCandidateUrl] = useState('');
+  const [surpUploadingSlot, setSurpUploadingSlot] = useState<'cover' | 'teaser' | null>(null);
+  const [previewSurpriseData, setPreviewSurpriseData] = useState<{
+    rewardType: SurpriseRewardType;
+    revealStyle: SurpriseRevealStyle;
+    rewardTitle: string;
+    rewardSubtitle: string;
+    rewardPoints: number | null;
+    coverUrl: string;
+    teaserCoverUrl: string;
+    natureLabel: string;
+  } | null>(null);
 
   // Flash sale form state
   const [editingFlashId, setEditingFlashId] = useState<string | null>(null);
@@ -299,6 +335,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [flCurrency, setFlCurrency] = useState('FCFA');
   const [flStockLimit, setFlStockLimit] = useState('');
   const [flMaxPerUser, setFlMaxPerUser] = useState('1');
+  const [flIsFeatured, setFlIsFeatured] = useState(false);
   const [flAvailability, setFlAvailability] = useState('');
   const [flConditions, setFlConditions] = useState('');
   const [flActionLabel, setFlActionLabel] = useState('Acheter');
@@ -751,35 +788,48 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     }
   };
 
-  // --- Surprises ---
+  // --- Surprises Studio ---
   const resetSurpriseForm = () => {
     setEditingSurpriseId(null);
+    setSurpriseStudioStep('general');
+    setSurpInternalName('');
     setSurpTitle('');
     setSurpNature('');
     setSurpDescription('');
     setSurpCover('');
+    setSurpTeaserCover('');
+    setSurpRevealStyle('spotlight_veil');
     setSurpAvailability('');
     setSurpConditions('');
     setSurpRequiresSecretCode(true);
     setSurpSecretCode('1234');
-    setSurpRewardType('exclusive_surprise');
+    setSurpRewardType('car');
     setSurpRewardPoints('');
     setSurpRewardTitle('');
     setSurpRewardSubtitle('');
+    setSurpEventId('');
+    setSurpStockLimit('');
+    setSurpMaxPerUser('1');
     setSurpStartsAt('');
     setSurpEndsAt('');
     setSurpStatus('published');
     setSurpNotifyMembers(false);
     setSurpNotifyTitle('');
     setSurpNotifyMessage('');
+    setSurpAiPrompt('');
+    setSurpAiCandidateUrl('');
   };
 
   const startEditSurprise = (s: ClubSurpriseItem) => {
     setEditingSurpriseId(s.id);
+    setSurpriseStudioStep('general');
+    setSurpInternalName(s.internalName || '');
     setSurpTitle(s.title);
     setSurpNature(s.natureLabel);
     setSurpDescription(s.description);
     setSurpCover(s.coverUrl);
+    setSurpTeaserCover(s.teaserCoverUrl || '');
+    setSurpRevealStyle(s.revealStyle || 'spotlight_veil');
     setSurpAvailability(s.availabilityLabel);
     setSurpConditions(s.conditions);
     setSurpRequiresSecretCode(Boolean(s.requiresSecretCode));
@@ -788,19 +838,112 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setSurpRewardPoints(s.rewardPoints ? String(s.rewardPoints) : '');
     setSurpRewardTitle(s.rewardTitle || '');
     setSurpRewardSubtitle(s.rewardSubtitle || '');
+    setSurpEventId(s.eventId || '');
+    setSurpStockLimit(s.stockLimit ? String(s.stockLimit) : '');
+    setSurpMaxPerUser(s.maxPerUser ? String(s.maxPerUser) : '1');
     setSurpStartsAt(toDateTimeLocal(s.startsAt));
     setSurpEndsAt(toDateTimeLocal(s.endsAt));
     setSurpStatus(s.status);
     setSurpNotifyMembers(false);
     setSurpNotifyTitle('');
     setSurpNotifyMessage('');
+    setSurpAiCandidateUrl('');
+  };
+
+  const handleUploadSurpriseFile = async (
+    slot: 'cover' | 'teaser',
+    file: File | null
+  ) => {
+    if (!file) return;
+    setSurpUploadingSlot(slot);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('folder', 'rewards');
+      const headers: Record<string, string> = { ...(await getAuthHeaders()) };
+      delete headers['Content-Type'];
+      const res = await fetch('/api/admin/media/upload', {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+      const json = await res.json().catch(() => ({}));
+      const url = json?.media?.url || json?.url || '';
+      if (!res.ok || !url) {
+        throw new Error(json?.error || 'Importation du visuel impossible.');
+      }
+      if (slot === 'cover') setSurpCover(url);
+      else setSurpTeaserCover(url);
+      showToast('Visuel importé et prêt.', 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Importation impossible.', 'error');
+    } finally {
+      setSurpUploadingSlot(null);
+    }
+  };
+
+  const handleGenerateAiSurpriseVisual = async () => {
+    const promptText = surpAiPrompt.trim();
+    if (!promptText || surpAiGenerating) {
+      showToast('Décrivez la scène ou le cadeau à générer.', 'error');
+      return;
+    }
+    setSurpAiGenerating(true);
+    try {
+      const res = await apiFetchJson<{ success: boolean; url: string }>(
+        '/api/admin/loyalty/surprises/generate-visual',
+        {
+          method: 'POST',
+          requireAdminKey: true,
+          body: JSON.stringify({
+            prompt: promptText,
+            rewardType: surpRewardType,
+          }),
+        }
+      );
+      if (res?.url) {
+        setSurpAiCandidateUrl(res.url);
+        if (!surpCover.trim()) setSurpCover(res.url);
+        showToast('Visuel IA généré et enregistré.', 'success');
+      }
+    } catch (err: any) {
+      showToast(
+        err?.message || 'Génération IA indisponible pour le moment.',
+        'error'
+      );
+    } finally {
+      setSurpAiGenerating(false);
+    }
+  };
+
+  const openCurrentSurprisePreview = () => {
+    setPreviewSurpriseData({
+      rewardType: surpRewardType,
+      revealStyle: surpRevealStyle,
+      rewardTitle: surpRewardTitle.trim() || surpTitle.trim() || 'Votre récompense LUMAREEL',
+      rewardSubtitle:
+        surpRewardSubtitle.trim() ||
+        'Votre surprise a été confirmée sur votre compte membre.',
+      rewardPoints:
+        surpRewardType === 'gift_points' && Number(surpRewardPoints) > 0
+          ? Math.floor(Number(surpRewardPoints))
+          : null,
+      coverUrl: surpCover.trim(),
+      teaserCoverUrl: surpTeaserCover.trim(),
+      natureLabel: surpNature.trim() || 'Code secret',
+    });
   };
 
   const handleSaveSurprise = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!surpTitle.trim()) return;
+    if (!surpTitle.trim()) {
+      setSurpriseStudioStep('general');
+      showToast('Le titre de la surprise est requis.', 'error');
+      return;
+    }
     const cleanCode = surpSecretCode.replace(/\D/g, '').slice(0, 4);
     if (surpRequiresSecretCode && !/^\d{4}$/.test(cleanCode)) {
+      setSurpriseStudioStep('reward');
       showToast('Le code secret doit contenir exactement 4 chiffres (ex. 1234).', 'error');
       return;
     }
@@ -811,6 +954,14 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
       Number(surpRewardPoints) > 0
         ? Math.floor(Number(surpRewardPoints))
         : null;
+    const parsedStockLimit =
+      surpStockLimit.trim() !== '' && Number(surpStockLimit) > 0
+        ? Math.floor(Number(surpStockLimit))
+        : null;
+    const parsedMaxPerUser =
+      surpMaxPerUser.trim() !== '' && Number(surpMaxPerUser) > 0
+        ? Math.floor(Number(surpMaxPerUser))
+        : 1;
     setSavingKey('surprise_form');
     try {
       const res = await apiFetchJson<{ success: boolean; surprise: ClubSurpriseItem }>(
@@ -819,10 +970,13 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
           method: 'POST',
           body: JSON.stringify({
             id: editingSurpriseId || undefined,
+            internalName: surpInternalName.trim(),
             title: surpTitle.trim(),
             natureLabel: surpNature.trim() || (surpRequiresSecretCode ? 'Code secret' : 'Avantage membre'),
             description: surpDescription.trim(),
             coverUrl: surpCover.trim(),
+            teaserCoverUrl: surpTeaserCover.trim(),
+            revealStyle: surpRevealStyle,
             availabilityLabel: surpAvailability.trim(),
             conditions: surpConditions.trim(),
             requiresSecretCode: surpRequiresSecretCode,
@@ -831,6 +985,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             rewardPoints: parsedRewardPoints,
             rewardTitle: surpRequiresSecretCode ? surpRewardTitle.trim() : '',
             rewardSubtitle: surpRequiresSecretCode ? surpRewardSubtitle.trim() : '',
+            eventId: surpEventId || null,
+            stockLimit: parsedStockLimit,
+            maxPerUser: parsedMaxPerUser,
             startsAt: toIsoOrNull(surpStartsAt),
             endsAt: toIsoOrNull(surpEndsAt),
             status: surpStatus,
@@ -950,6 +1107,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlCurrency('FCFA');
     setFlStockLimit('');
     setFlMaxPerUser('1');
+    setFlIsFeatured(false);
     setFlAvailability('');
     setFlConditions('');
     setFlActionLabel('Acheter');
@@ -991,6 +1149,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlCurrency(item.currency || 'FCFA');
     setFlStockLimit(item.stockLimit !== null && item.stockLimit !== undefined ? String(item.stockLimit) : '');
     setFlMaxPerUser(item.maxPerUser !== null && item.maxPerUser !== undefined ? String(item.maxPerUser) : '1');
+    setFlIsFeatured(Boolean(item.isFeatured));
     setFlAvailability(item.availabilityLabel);
     setFlConditions(item.conditions);
     setFlActionLabel(item.actionLabel || 'Acheter');
@@ -1064,6 +1223,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             currency: flCurrency.trim() || 'FCFA',
             stockLimit: parsedStockLimit,
             maxPerUser: parsedMaxPerUser,
+            isFeatured: flIsFeatured,
             availabilityLabel: flAvailability.trim(),
             conditions: flConditions.trim(),
             actionLabel: flActionLabel.trim() || 'Acheter',
@@ -2038,130 +2198,267 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
           {/* ==================== TAB 3: SURPRISES ==================== */}
           {tab === 'surprises' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Create / Edit Surprise Form */}
+              {/* Studio Création / Édition Surprise structuré en 3 sections */}
               <form
                 onSubmit={handleSaveSurprise}
-                className="lg:col-span-5 rounded-lg border border-white/10 bg-[#0d0d0d] p-5 space-y-4 self-start"
+                className="lg:col-span-6 rounded-lg border border-white/10 bg-[#0d0d0d] p-5 space-y-4 self-start"
               >
                 <div className="flex items-center justify-between border-b border-white/10 pb-3">
                   <div>
                     <h2 className="text-sm font-semibold text-white">
-                      {editingSurpriseId ? 'Modifier la surprise' : 'Nouvelle surprise'}
+                      {editingSurpriseId ? 'Studio Surprise — Édition' : 'Studio Surprise — Nouvelle'}
                     </h2>
                     <p className="text-[11px] text-[#8a8a8a] mt-0.5">
-                      Cadeau, privilège ou attention spéciale offerte par LUMAREEL (sans dépense de points).
+                      Configurez le code secret, la récompense et la mise en scène visuelle de révélation.
                     </p>
                   </div>
-                  {editingSurpriseId && (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={resetSurpriseForm}
-                      className="p-1.5 rounded-md border border-white/10 text-[#a3a3a3] hover:text-white cursor-pointer"
+                      onClick={openCurrentSurprisePreview}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#151515] hover:border-white/35 px-2.5 py-1.5 text-[11px] font-medium text-white cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Aperçu</span>
                     </button>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-medium text-[#b5b5b5]">Titre *</label>
-                  <input
-                    type="text"
-                    required
-                    value={surpTitle}
-                    onChange={(e) => setSurpTitle(e.target.value)}
-                    placeholder="Ex : Invitation répétition privée"
-                    className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Nature / Badge</label>
-                    <input
-                      type="text"
-                      value={surpNature}
-                      onChange={(e) => setSurpNature(e.target.value)}
-                      placeholder="Ex : Accès privé, Cadeau"
-                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
-                    />
+                    {editingSurpriseId && (
+                      <button
+                        type="button"
+                        onClick={resetSurpriseForm}
+                        className="p-1.5 rounded-md border border-white/10 text-[#a3a3a3] hover:text-white cursor-pointer"
+                        title="Annuler l'édition"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Statut</label>
-                    <select
-                      value={surpStatus}
-                      onChange={(e) => setSurpStatus(e.target.value as ClubSurpriseItem['status'])}
-                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
+                </div>
+
+                {/* Sous-sections compactes du Studio */}
+                <div className="grid grid-cols-3 gap-1.5 rounded-md bg-black/60 p-1 border border-white/10">
+                  {(
+                    [
+                      { id: 'general', label: '1. Général' },
+                      { id: 'reward', label: '2. Code & Lot' },
+                      { id: 'studio', label: '3. Visuel & IA' },
+                    ] as const
+                  ).map((step) => (
+                    <button
+                      key={step.id}
+                      type="button"
+                      onClick={() => setSurpriseStudioStep(step.id)}
+                      className={`rounded px-2.5 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+                        surpriseStudioStep === step.id
+                          ? 'bg-white text-black font-semibold'
+                          : 'text-[#9a9a9a] hover:text-white'
+                      }`}
                     >
-                      <option value="draft">Brouillon</option>
-                      <option value="published">Publiée</option>
-                      <option value="archived">Archivée</option>
-                    </select>
-                  </div>
+                      {step.label}
+                    </button>
+                  ))}
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-medium text-[#b5b5b5]">Description (affichée avant saisie)</label>
-                  <textarea
-                    rows={2}
-                    value={surpDescription}
-                    onChange={(e) => setSurpDescription(e.target.value)}
-                    placeholder="Ex : Repérez les indices dans nos vidéos LUMAREEL et entrez le code à 4 chiffres."
-                    className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none resize-none"
-                  />
-                </div>
+                {/* SECTION 1 : GÉNÉRAL & STATUT */}
+                {surpriseStudioStep === 'general' && (
+                  <div className="space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-[#b5b5b5]">Titre public *</label>
+                        <input
+                          type="text"
+                          required
+                          value={surpTitle}
+                          onChange={(e) => setSurpTitle(e.target.value)}
+                          placeholder="Ex : Code secret LUMAREEL"
+                          className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-[#b5b5b5]">Nom interne (admin)</label>
+                        <input
+                          type="text"
+                          value={surpInternalName}
+                          onChange={(e) => setSurpInternalName(e.target.value)}
+                          placeholder="Ex : Campagne vidéo Avril"
+                          className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                        />
+                      </div>
+                    </div>
 
-                {/* Jeu du Code Secret à 4 chiffres */}
-                <div className="rounded-md border border-white/15 bg-[#141414] p-3.5 space-y-3">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={surpRequiresSecretCode}
-                      onChange={(e) => setSurpRequiresSecretCode(e.target.checked)}
-                      className="accent-white"
-                    />
-                    <span>Protéger par un code secret à 4 chiffres (indices vidéo)</span>
-                  </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-[#b5b5b5]">Nature / Badge</label>
+                        <input
+                          type="text"
+                          value={surpNature}
+                          onChange={(e) => setSurpNature(e.target.value)}
+                          placeholder="Ex : Code secret, Grand Lot"
+                          className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-[#b5b5b5]">Statut</label>
+                        <select
+                          value={surpStatus}
+                          onChange={(e) => setSurpStatus(e.target.value as ClubSurpriseItem['status'])}
+                          className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
+                        >
+                          <option value="draft">Brouillon</option>
+                          <option value="published">Active / Publiée</option>
+                          <option value="disabled">Désactivée</option>
+                          <option value="archived">Archivée</option>
+                        </select>
+                      </div>
+                    </div>
 
-                  {surpRequiresSecretCode && (
-                    <div className="space-y-3 pt-1 border-t border-white/10">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div className="space-y-1">
-                          <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
-                            Type de récompense
-                          </label>
-                          <select
-                            value={surpRewardType}
-                            onChange={(e) => setSurpRewardType(e.target.value as SurpriseRewardType)}
-                            className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
-                          >
-                            <option value="concert_ticket">Ticket de concert</option>
-                            <option value="vip_ticket">Ticket VIP</option>
-                            <option value="backstage_access">Accès Backstage</option>
-                            <option value="gift_points">Gift Points (crédit auto)</option>
-                            <option value="experience">Expérience</option>
-                            <option value="physical_gift">Cadeau physique</option>
-                            <option value="exclusive_surprise">Surprise exclusive</option>
-                            <option value="partner_perk">Avantage partenaire</option>
-                            <option value="custom">Personnalisé</option>
-                          </select>
-                        </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">Description courte (optionnel)</label>
+                      <textarea
+                        rows={2}
+                        value={surpDescription}
+                        onChange={(e) => setSurpDescription(e.target.value)}
+                        placeholder="Ex : Repérez les indices dans nos vidéos et entrez le code à 4 chiffres."
+                        className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none resize-none"
+                      />
+                    </div>
 
-                        {surpRewardType === 'gift_points' ? (
-                          <div className="space-y-1">
-                            <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
-                              Gift Points crédités *
-                            </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-[#b5b5b5]">Début (optionnel)</label>
+                        <input
+                          type="datetime-local"
+                          value={surpStartsAt}
+                          onChange={(e) => setSurpStartsAt(e.target.value)}
+                          className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-[#b5b5b5]">Fin (optionnel)</label>
+                        <input
+                          type="datetime-local"
+                          value={surpEndsAt}
+                          onChange={(e) => setSurpEndsAt(e.target.value)}
+                          className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {surpStatus === 'published' && (
+                      <div className="rounded-md border border-white/10 bg-[#141414] p-3 space-y-2">
+                        <label className="flex items-center gap-2 text-xs font-medium text-white cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={surpNotifyMembers}
+                            onChange={(e) => setSurpNotifyMembers(e.target.checked)}
+                            className="accent-white"
+                          />
+                          <Bell className="h-3.5 w-3.5 text-[#a3a3a3]" />
+                          <span>Notifier les membres à la publication</span>
+                        </label>
+                        {surpNotifyMembers && (
+                          <div className="space-y-2 pt-1">
                             <input
-                              type="number"
-                              min={1}
-                              value={surpRewardPoints}
-                              onChange={(e) => setSurpRewardPoints(e.target.value)}
-                              placeholder="Ex : 250"
-                              className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                              type="text"
+                              value={surpNotifyTitle}
+                              onChange={(e) => setSurpNotifyTitle(e.target.value)}
+                              placeholder="Titre de notification (optionnel)"
+                              className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={surpNotifyMessage}
+                              onChange={(e) => setSurpNotifyMessage(e.target.value)}
+                              placeholder="Message personnalisé (optionnel)"
+                              className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
                             />
                           </div>
-                        ) : (
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* SECTION 2 : RÉCOMPENSE & CODE SECRET */}
+                {surpriseStudioStep === 'reward' && (
+                  <div className="space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="block text-[11px] font-medium text-[#b5b5b5]">Type de récompense</label>
+                        <select
+                          value={surpRewardType}
+                          onChange={(e) => setSurpRewardType(e.target.value as SurpriseRewardType)}
+                          className="w-full rounded-md border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                        >
+                          <option value="car">Voiture / Grand Lot</option>
+                          <option value="concert_ticket">Ticket de concert</option>
+                          <option value="vip_ticket">Ticket VIP</option>
+                          <option value="backstage_access">Accès Backstage</option>
+                          <option value="gift_points">Gift Points (crédit auto)</option>
+                          <option value="physical_gift">Cadeau physique</option>
+                          <option value="experience">Expérience privée</option>
+                          <option value="exclusive_surprise">Surprise exclusive</option>
+                          <option value="partner_perk">Avantage partenaire</option>
+                          <option value="custom">Personnalisé</option>
+                        </select>
+                      </div>
+
+                      {surpRewardType === 'gift_points' ? (
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-medium text-[#b5b5b5]">Gift Points crédités *</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={surpRewardPoints}
+                            onChange={(e) => setSurpRewardPoints(e.target.value)}
+                            placeholder="Ex : 250"
+                            className="w-full rounded-md border border-white/15 bg-[#141414] px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                          />
+                        </div>
+                      ) : surpRewardType === 'concert_ticket' ||
+                        surpRewardType === 'vip_ticket' ||
+                        surpRewardType === 'backstage_access' ? (
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-medium text-[#b5b5b5]">Concert associé (opt.)</label>
+                          <select
+                            value={surpEventId}
+                            onChange={(e) => setSurpEventId(e.target.value)}
+                            className="w-full rounded-md border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                          >
+                            <option value="">Aucun concert spécifique</option>
+                            {events.map((ev) => (
+                              <option key={ev.id} value={ev.id}>
+                                {ev.title}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-medium text-[#b5b5b5]">Conditions (opt.)</label>
+                          <input
+                            type="text"
+                            value={surpConditions}
+                            onChange={(e) => setSurpConditions(e.target.value)}
+                            placeholder="Ex : 1 utilisation par compte"
+                            className="w-full rounded-md border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-md border border-white/15 bg-[#141414] p-3.5 space-y-3">
+                      <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={surpRequiresSecretCode}
+                          onChange={(e) => setSurpRequiresSecretCode(e.target.checked)}
+                          className="accent-white"
+                        />
+                        <span>Protéger par code secret à 4 chiffres</span>
+                      </label>
+
+                      {surpRequiresSecretCode && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-white/10">
                           <div className="space-y-1">
                             <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
                               Code à 4 chiffres *
@@ -2176,176 +2473,311 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                               className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-sm font-mono font-bold tracking-[0.25em] text-center text-white focus:border-white/40 focus:outline-none"
                             />
                           </div>
-                        )}
-                      </div>
-
-                      {surpRewardType === 'gift_points' && (
-                        <div className="space-y-1">
-                          <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
-                            Code à 4 chiffres *
-                          </label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={4}
-                            value={surpSecretCode}
-                            onChange={(e) => setSurpSecretCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                            placeholder="1234"
-                            className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-sm font-mono font-bold tracking-[0.25em] text-center text-white focus:border-white/40 focus:outline-none"
-                          />
+                          <div className="space-y-1">
+                            <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
+                              Utilisations max
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={surpStockLimit}
+                              onChange={(e) => setSurpStockLimit(e.target.value)}
+                              placeholder="Illimité"
+                              className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
+                              Max / membre
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={surpMaxPerUser}
+                              onChange={(e) => setSurpMaxPerUser(e.target.value)}
+                              placeholder="1"
+                              className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                            />
+                          </div>
                         </div>
                       )}
-
-                      <div className="space-y-1">
-                        <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
-                          Cadeau dévoilé après saisie *
-                        </label>
-                        <input
-                          type="text"
-                          value={surpRewardTitle}
-                          onChange={(e) => setSurpRewardTitle(e.target.value)}
-                          placeholder="Ex : Accès Carré Or offert — Concert Tiakola"
-                          className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
-                          Message de révélation (optionnel)
-                        </label>
-                        <input
-                          type="text"
-                          value={surpRewardSubtitle}
-                          onChange={(e) => setSurpRewardSubtitle(e.target.value)}
-                          placeholder="Ex : Votre récompense a été enregistrée sur votre compte LUMAREEL."
-                          className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
-                        />
-                      </div>
                     </div>
-                  )}
-                </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-medium text-[#b5b5b5]">Visuel (optionnel)</label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={surpCover}
-                      onChange={(e) => setSurpCover(e.target.value)}
-                      placeholder="https://… ou sélection depuis la médiathèque"
-                      className="flex-1 rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs font-mono text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setPickerTarget('surprise')}
-                      className="rounded-md border border-white/15 bg-[#181818] px-3 text-white hover:bg-[#222] cursor-pointer"
-                      title="Choisir dans la médiathèque"
-                    >
-                      <ImageIcon className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Disponibilité</label>
-                    <input
-                      type="text"
-                      value={surpAvailability}
-                      onChange={(e) => setSurpAvailability(e.target.value)}
-                      placeholder="Ex : Membres LUMAREEL"
-                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Conditions</label>
-                    <input
-                      type="text"
-                      value={surpConditions}
-                      onChange={(e) => setSurpConditions(e.target.value)}
-                      placeholder="Ex : Sur présentation du compte"
-                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Début (optionnel)</label>
-                    <input
-                      type="datetime-local"
-                      value={surpStartsAt}
-                      onChange={(e) => setSurpStartsAt(e.target.value)}
-                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Fin (optionnel)</label>
-                    <input
-                      type="datetime-local"
-                      value={surpEndsAt}
-                      onChange={(e) => setSurpEndsAt(e.target.value)}
-                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {surpStatus === 'published' && (
-                  <div className="rounded-md border border-white/10 bg-[#141414] p-3 space-y-2">
-                    <label className="flex items-center gap-2 text-xs font-medium text-white cursor-pointer">
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">Titre dévoilé après saisie *</label>
                       <input
-                        type="checkbox"
-                        checked={surpNotifyMembers}
-                        onChange={(e) => setSurpNotifyMembers(e.target.checked)}
-                        className="accent-white"
+                        type="text"
+                        value={surpRewardTitle}
+                        onChange={(e) => setSurpRewardTitle(e.target.value)}
+                        placeholder="Ex : Voiture — Grand Lot LUMAREEL"
+                        className="w-full rounded-md border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
                       />
-                      <Bell className="h-3.5 w-3.5 text-[#a3a3a3]" />
-                      <span>Notifier les membres lors de la publication</span>
-                    </label>
-                    {surpNotifyMembers && (
-                      <div className="space-y-2 pt-1">
-                        <input
-                          type="text"
-                          value={surpNotifyTitle}
-                          onChange={(e) => setSurpNotifyTitle(e.target.value)}
-                          placeholder="Titre de notification (optionnel)"
-                          className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
-                        />
-                        <input
-                          type="text"
-                          value={surpNotifyMessage}
-                          onChange={(e) => setSurpNotifyMessage(e.target.value)}
-                          placeholder="Message personnalisé (optionnel)"
-                          className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
-                        />
-                      </div>
-                    )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">Message de confirmation révélé</label>
+                      <input
+                        type="text"
+                        value={surpRewardSubtitle}
+                        onChange={(e) => setSurpRewardSubtitle(e.target.value)}
+                        placeholder="Ex : Votre lot est confirmé et enregistré sur votre compte membre."
+                        className="w-full rounded-md border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                      />
+                    </div>
                   </div>
                 )}
 
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  {editingSurpriseId && (
+                {/* SECTION 3 : STUDIO VISUEL, IA & ANIMATION */}
+                {surpriseStudioStep === 'studio' && (
+                  <div className="space-y-4">
+                    {/* Style de révélation */}
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">Animation de révélation</label>
+                      <select
+                        value={surpRevealStyle}
+                        onChange={(e) => setSurpRevealStyle(e.target.value as SurpriseRevealStyle)}
+                        className="w-full rounded-md border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                      >
+                        <option value="spotlight_veil">Voile & faisceau studio (recommandé)</option>
+                        <option value="curtain_lift">Lever de rideau vertical</option>
+                        <option value="studio_zoom">Zoom caméra progressif</option>
+                        <option value="card_reveal">Révélation carte 3D</option>
+                      </select>
+                    </div>
+
+                    {/* Visuel final révélé : Upload direct + Médiathèque */}
+                    <div className="space-y-2">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">
+                        Visuel final révélé (voiture, pass, cadeau…)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={surpCover}
+                          onChange={(e) => setSurpCover(e.target.value)}
+                          placeholder="/assets/surprise-car-reveal.jpg ou URL"
+                          className="flex-1 rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs font-mono text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                        />
+                        <label
+                          className="rounded-md border border-white/15 bg-[#181818] px-3 py-2 text-white hover:bg-[#222] cursor-pointer inline-flex items-center justify-center"
+                          title="Importer un fichier image"
+                        >
+                          {surpUploadingSlot === 'cover' ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Upload className="w-4 h-4" />
+                          )}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] || null;
+                              void handleUploadSurpriseFile('cover', file);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setPickerTarget('surprise')}
+                          className="rounded-md border border-white/15 bg-[#181818] px-3 text-white hover:bg-[#222] cursor-pointer"
+                          title="Médiathèque"
+                        >
+                          <ImageIcon className="w-4 h-4" />
+                        </button>
+                      </div>
+                      {surpCover && (
+                        <div className="relative aspect-[16/9] w-full rounded-md overflow-hidden border border-white/12 bg-black">
+                          <img src={surpCover} alt="Visuel révélé" className="w-full h-full object-cover" />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Visuel initial voilé (optionnel) */}
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">
+                        Visuel initial voilé (optionnel)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={surpTeaserCover}
+                          onChange={(e) => setSurpTeaserCover(e.target.value)}
+                          placeholder="Laisser vide pour silhouette studio auto"
+                          className="flex-1 rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs font-mono text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                        />
+                        <label
+                          className="rounded-md border border-white/15 bg-[#181818] px-3 py-2 text-white hover:bg-[#222] cursor-pointer inline-flex items-center justify-center"
+                          title="Importer un visuel initial"
+                        >
+                          {surpUploadingSlot === 'teaser' ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Upload className="w-4 h-4" />
+                          )}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] || null;
+                              void handleUploadSurpriseFile('teaser', file);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setPickerTarget('surprise_teaser')}
+                          className="rounded-md border border-white/15 bg-[#181818] px-3 text-white hover:bg-[#222] cursor-pointer"
+                          title="Médiathèque"
+                        >
+                          <ImageIcon className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Générateur de visuel par IA */}
+                    <div className="rounded-md border border-white/15 bg-[#141414] p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Générer un visuel studio par IA</span>
+                        </span>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={surpAiPrompt}
+                        onChange={(e) => setSurpAiPrompt(e.target.value)}
+                        placeholder="Ex : Coupé noir mat sous un faisceau de lumière blanche dans un studio sombre minimaliste, noir et blanc…"
+                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none resize-none"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={surpAiGenerating}
+                          onClick={() => void handleGenerateAiSurpriseVisual()}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-white text-black px-3 py-1.5 text-[11px] font-semibold hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
+                        >
+                          {surpAiGenerating ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : surpAiCandidateUrl ? (
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {surpAiGenerating
+                              ? 'Génération…'
+                              : surpAiCandidateUrl
+                                ? 'Régénérer'
+                                : 'Générer avec l’IA'}
+                          </span>
+                        </button>
+
+                        {surpAiCandidateUrl && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSurpCover(surpAiCandidateUrl);
+                                showToast('Appliqué comme visuel révélé.', 'success');
+                              }}
+                              className="rounded-md border border-white/20 px-2.5 py-1.5 text-[11px] text-white hover:bg-white/10 cursor-pointer"
+                            >
+                              Visuel révélé
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSurpTeaserCover(surpAiCandidateUrl);
+                                showToast('Appliqué comme visuel initial.', 'success');
+                              }}
+                              className="rounded-md border border-white/20 px-2.5 py-1.5 text-[11px] text-white hover:bg-white/10 cursor-pointer"
+                            >
+                              Visuel initial
+                            </button>
+                          </>
+                        )}
+                      </div>
+
+                      {surpAiCandidateUrl && (
+                        <div className="aspect-[16/9] w-full rounded overflow-hidden border border-white/15 bg-black">
+                          <img
+                            src={surpAiCandidateUrl}
+                            alt="Résultat IA"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
+                    </div>
+
                     <button
                       type="button"
-                      onClick={resetSurpriseForm}
-                      className="rounded-md border border-white/15 px-3.5 py-2 text-xs font-medium text-[#b5b5b5] hover:text-white cursor-pointer"
+                      onClick={openCurrentSurprisePreview}
+                      className="w-full rounded-md border border-white/20 bg-black hover:bg-white/5 px-3.5 py-2.5 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      Annuler
+                      <Eye className="w-4 h-4" />
+                      <span>Prévisualiser la révélation avant publication</span>
                     </button>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={savingKey === 'surprise_form'}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
-                  >
-                    {editingSurpriseId ? <Save className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                    <span>{editingSurpriseId ? 'Enregistrer' : 'Publier la surprise'}</span>
-                  </button>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/10">
+                  <div className="flex items-center gap-1.5">
+                    {surpriseStudioStep !== 'general' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSurpriseStudioStep(
+                            surpriseStudioStep === 'studio' ? 'reward' : 'general'
+                          )
+                        }
+                        className="rounded-md border border-white/15 px-3 py-2 text-xs text-[#b5b5b5] hover:text-white cursor-pointer"
+                      >
+                        Précédent
+                      </button>
+                    )}
+                    {surpriseStudioStep !== 'studio' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSurpriseStudioStep(
+                            surpriseStudioStep === 'general' ? 'reward' : 'studio'
+                          )
+                        }
+                        className="rounded-md border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/10 cursor-pointer"
+                      >
+                        Suivant
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {editingSurpriseId && (
+                      <button
+                        type="button"
+                        onClick={resetSurpriseForm}
+                        className="rounded-md border border-white/15 px-3.5 py-2 text-xs font-medium text-[#b5b5b5] hover:text-white cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={savingKey === 'surprise_form'}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
+                    >
+                      {editingSurpriseId ? <Save className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                      <span>{editingSurpriseId ? 'Enregistrer' : 'Publier'}</span>
+                    </button>
+                  </div>
                 </div>
               </form>
 
               {/* Surprises List */}
-              <div className="lg:col-span-7 rounded-lg border border-white/10 bg-[#0d0d0d] p-5 space-y-4">
+              <div className="lg:col-span-6 rounded-lg border border-white/10 bg-[#0d0d0d] p-5 space-y-4">
                 <div className="border-b border-white/10 pb-3">
                   <h2 className="text-sm font-semibold text-white">
                     Surprises configurées ({surprises.length})
@@ -2354,7 +2786,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
 
                 {surprises.length === 0 ? (
                   <p className="py-10 text-center text-xs text-[#8a8a8a]">
-                    Aucune surprise publiée pour le moment. Tant qu’aucune surprise n’est publiée, la page publique affiche un état vide sobre.
+                    Aucune surprise publiée pour le moment.
                   </p>
                 ) : (
                   <div className="space-y-3">
@@ -2370,24 +2802,19 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                               <img
                                 src={s.coverUrl}
                                 alt={s.title}
-                                className="w-14 h-14 rounded-md object-cover border border-white/10 shrink-0"
+                                className="w-16 h-12 rounded-md object-cover border border-white/10 shrink-0"
                               />
                             ) : (
-                              <div className="w-14 h-14 rounded-md border border-white/10 bg-white/[0.03] flex items-center justify-center shrink-0">
-                                <Gift className="w-5 h-5 text-[#666]" />
+                              <div className="w-16 h-12 rounded-md border border-white/10 bg-white/[0.03] flex items-center justify-center shrink-0">
+                                <Gift className="w-4 h-4 text-[#666]" />
                               </div>
                             )}
                             <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="text-sm font-semibold text-white">{s.title}</h3>
-                                {s.natureLabel && (
-                                  <span className="rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] text-[#d4d4d4]">
-                                    {s.natureLabel}
-                                  </span>
-                                )}
                                 <span
                                   className={`rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${
-                                    expired
+                                    expired || s.status === 'disabled'
                                       ? 'bg-red-500/15 text-red-300 border border-red-500/25'
                                       : s.status === 'published'
                                         ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
@@ -2397,15 +2824,14 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                                   {expired
                                     ? 'Expirée'
                                     : s.status === 'published'
-                                      ? 'Publiée'
-                                      : s.status === 'archived'
-                                        ? 'Archivée'
-                                        : 'Brouillon'}
+                                      ? 'Active'
+                                      : s.status === 'disabled'
+                                        ? 'Désactivée'
+                                        : s.status === 'archived'
+                                          ? 'Archivée'
+                                          : 'Brouillon'}
                                 </span>
                               </div>
-                              {s.description && (
-                                <p className="text-xs text-[#a3a3a3] line-clamp-2">{s.description}</p>
-                              )}
                               {s.requiresSecretCode && (
                                 <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
                                   <span className="rounded border border-white/20 bg-white/10 px-2 py-0.5 font-mono font-semibold text-white">
@@ -2413,13 +2839,16 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                                   </span>
                                   {s.rewardTitle && (
                                     <span className="text-white/85 font-medium truncate">
-                                      Gain : {s.rewardTitle}
+                                      {s.rewardTitle}
                                     </span>
                                   )}
                                 </div>
                               )}
                               <div className="flex flex-wrap items-center gap-3 text-[10px] text-[#7a7a7a]">
-                                {s.availabilityLabel && <span>{s.availabilityLabel}</span>}
+                                <span className="tabular-nums">
+                                  Déblocages : {s.claimedCount || 0}
+                                  {s.stockLimit ? ` / ${s.stockLimit}` : ''}
+                                </span>
                                 {(s.startsAt || s.endsAt) && (
                                   <span className="inline-flex items-center gap-1">
                                     <Clock className="w-3 h-3" />
@@ -2432,6 +2861,25 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewSurpriseData({
+                                  rewardType: s.rewardType || 'exclusive_surprise',
+                                  revealStyle: s.revealStyle || 'spotlight_veil',
+                                  rewardTitle: s.rewardTitle || s.title,
+                                  rewardSubtitle: s.rewardSubtitle || s.description || '',
+                                  rewardPoints: s.rewardPoints ?? null,
+                                  coverUrl: s.coverUrl || '',
+                                  teaserCoverUrl: s.teaserCoverUrl || '',
+                                  natureLabel: s.natureLabel || 'Code secret',
+                                })
+                              }
+                              className="p-1.5 rounded-md border border-white/10 text-[#b5b5b5] hover:text-white hover:border-white/25 cursor-pointer"
+                              title="Prévisualiser la révélation"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               type="button"
                               disabled={savingKey === `surp_status_${s.id}`}
@@ -2780,6 +3228,16 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                     />
                   </div>
                 </div>
+
+                <label className="flex items-center gap-2 rounded-md border border-white/10 bg-[#141414] px-3 py-2.5 text-xs text-white cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={flIsFeatured}
+                    onChange={(e) => setFlIsFeatured(e.target.checked)}
+                    className="accent-white"
+                  />
+                  <span>Mettre cette offre en avant (carte élargie sur la page Ventes Flash)</span>
+                </label>
 
                 {flStatus === 'published' && (
                   <div className="rounded-md border border-white/10 bg-[#141414] p-3 space-y-2">
@@ -3452,17 +3910,46 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
         title={
           pickerTarget === 'flash'
             ? 'Choisir un visuel de vente flash'
-            : 'Choisir un visuel de surprise'
+            : pickerTarget === 'surprise_teaser'
+              ? 'Choisir un visuel initial voilé'
+              : 'Choisir un visuel de surprise'
         }
         onSelect={(url) => {
           if (pickerTarget === 'flash') {
             setFlCover(url);
+          } else if (pickerTarget === 'surprise_teaser') {
+            setSurpTeaserCover(url);
           } else if (pickerTarget === 'surprise') {
             setSurpCover(url);
           }
           setPickerTarget(null);
         }}
       />
+
+      {/* MODALE DE PRÉVISUALISATION EN DIRECT DE LA RÉVÉLATION SURPRISE */}
+      {previewSurpriseData && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Prévisualisation de la surprise"
+        >
+          <div className="w-full max-w-2xl">
+            <SurpriseRevealStage
+              rewardType={previewSurpriseData.rewardType}
+              revealStyle={previewSurpriseData.revealStyle}
+              rewardTitle={previewSurpriseData.rewardTitle}
+              rewardSubtitle={previewSurpriseData.rewardSubtitle}
+              rewardPoints={previewSurpriseData.rewardPoints}
+              coverUrl={previewSurpriseData.coverUrl}
+              teaserCoverUrl={previewSurpriseData.teaserCoverUrl}
+              natureLabel={previewSurpriseData.natureLabel}
+              previewMode
+              onClose={() => setPreviewSurpriseData(null)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

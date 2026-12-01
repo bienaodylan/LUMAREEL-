@@ -1,18 +1,25 @@
 export type RewardsTab =
   | 'hub'
+  | 'points'
   | 'challenges'
   | 'referral'
   | 'surprises'
   | 'flash_sales'
   | 'gifts'
-  | 'points'
   | 'exchange'
   | 'rewards'
   | 'referrals';
 
-export type LoyaltySection = 'hub' | 'challenges' | 'referral' | 'surprises' | 'flash_sales';
+export type LoyaltySection =
+  | 'hub'
+  | 'points'
+  | 'challenges'
+  | 'referral'
+  | 'surprises'
+  | 'flash_sales';
 
 export type SurpriseRewardType =
+  | 'car'
   | 'concert_ticket'
   | 'vip_ticket'
   | 'backstage_access'
@@ -22,6 +29,12 @@ export type SurpriseRewardType =
   | 'exclusive_surprise'
   | 'partner_perk'
   | 'custom';
+
+export type SurpriseRevealStyle =
+  | 'spotlight_veil'
+  | 'curtain_lift'
+  | 'studio_zoom'
+  | 'card_reveal';
 
 export interface LoyaltyReferral {
   id: string;
@@ -67,10 +80,13 @@ export interface LoyaltyChallengeItem {
 
 export interface ClubSurpriseItem {
   id: string;
+  internalName?: string;
   title: string;
   description: string;
   natureLabel: string;
   coverUrl: string;
+  teaserCoverUrl?: string;
+  revealStyle?: SurpriseRevealStyle;
   availabilityLabel: string;
   conditions: string;
   requiresSecretCode?: boolean;
@@ -80,9 +96,13 @@ export interface ClubSurpriseItem {
   rewardPoints?: number | null;
   rewardTitle?: string;
   rewardSubtitle?: string;
+  eventId?: string | null;
+  stockLimit?: number | null;
+  claimedCount?: number;
+  maxPerUser?: number | null;
   startsAt: string | null;
   endsAt: string | null;
-  status: 'draft' | 'published' | 'archived';
+  status: 'draft' | 'published' | 'disabled' | 'archived';
 }
 
 export interface ClubFlashSaleItem {
@@ -111,6 +131,7 @@ export interface ClubFlashSaleItem {
   userClaimed?: boolean;
   userClaimedCount?: number;
   userClaimCode?: string | null;
+  isFeatured?: boolean;
   startsAt: string | null;
   endsAt: string | null;
   status: 'draft' | 'published' | 'archived';
