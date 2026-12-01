@@ -1225,7 +1225,7 @@ export const CheckoutModal: React.FC = () => {
                         className="w-full min-h-[46px] bg-transparent rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none"
                       />
                       {fieldErrors.email && (
-                        <p role="alert" className="px-3.5 pb-2 -mt-1 text-[11px] text-red-400">
+                        <p role="alert" className="relative z-30 block bg-black px-3.5 pb-2 -mt-1 text-[11px] text-red-400">
                           {fieldErrors.email}
                         </p>
                       )}
