@@ -108,7 +108,13 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
 
   const frontImageUrl = orderContext?.frontImageUrl || CARD_FRONT_IMG;
   const backImageUrl = orderContext?.backImageUrl || CARD_BACK_IMG;
-  const priceAmount = orderContext?.priceAmount ?? orderContext?.plan?.price ?? 50;
+  const isFounderPaymentTest = new Set([
+    'bienaodylan428@gmail.com',
+    'lumierekacou2@gmail.com',
+  ]).has(String(currentUser?.email || '').trim().toLowerCase());
+  const priceAmount = isFounderPaymentTest
+    ? (paymentMethod === 'moov_money' ? 100 : 50)
+    : orderContext?.priceAmount ?? orderContext?.plan?.price ?? 50000;
   const currency = orderContext?.currency || orderContext?.plan?.currency || 'FCFA';
   const formattedPrice = `${Number(priceAmount).toLocaleString(isEn ? 'en-US' : 'fr-FR')} ${currency}`;
   const benefits =
@@ -233,43 +239,12 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
       return;
     }
 
-    const buildClientFallbackCard = (planId: string): MembershipCard => {
-      const now = new Date();
-      const nowIso = now.toISOString();
-      const exp = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
-      const seq = Math.floor(10 + Math.random() * 89);
-      const num = `LMR-2026-${String(seq).padStart(4, '0')}`;
-      return {
-        id: `card_${Date.now().toString(36)}`,
-        userId: currentUser.id,
-        planId,
-        editionId: 'edition_founders_2026',
-        cardNumber: num,
-        cardSequence: seq,
-        cardholderName: cleanName.toUpperCase(),
-        cardholderEmail: cleanEmail,
-        cardStatus: 'active',
-        issuedAt: nowIso,
-        validFrom: nowIso,
-        expiresAt: exp.toISOString(),
-        physicalCardStatus: 'in_production',
-        clubVipLevel: 'FOUNDERS_BLACK',
-        qrToken: `LMRCARD:${num}:${currentUser.id}`,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-    };
-
     try {
       setIsSubmitting(true);
+      setIssuedResult(null);
       const planId = orderContext?.plan?.id || 'plan_founders_annual';
-      let issuedCard: MembershipCard | null = null;
-      let qrDataUrl = '';
-
-      const handoverAddress = applicantAddress.trim();
-
       const shippingAddress = {
-        street: handoverAddress,
+        street: applicantAddress.trim(),
         city: applicantCity.trim() || 'Abidjan',
         country: 'Côte d’Ivoire',
       };
@@ -295,66 +270,34 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
         throw new Error(
           initData?.error ||
             (isEn
-              ? 'Unable to initiate JekoPay payment right now.'
-              : 'Impossible d’initialiser le paiement JekoPay pour le moment.')
+              ? 'Unable to initiate secure payment right now.'
+              : 'Impossible de démarrer le paiement sécurisé pour le moment.')
         );
       }
 
       const tx = initData.transaction;
-      if (tx.mode === 'live' && typeof tx.paymentUrl === 'string' && /^https:\/\//i.test(tx.paymentUrl)) {
-        window.location.href = tx.paymentUrl;
-        return;
-      }
-
-      // Mode prévisualisation (clés JekoPay non encore définies côté serveur)
-      const confirmRes = await fetch('/api/payments/jekopay/confirm-preview', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          reference: tx.reference,
-          previewPayload: {
-            planId,
-            customerName: cleanName,
-            customerEmail: cleanEmail,
-            customerPhone: applicantPhone.trim(),
-            channel: paymentMethod,
-            userId: currentUser.id,
-            shippingAddress,
-          },
-        }),
-      });
-      const confirmData = await confirmRes.json().catch(() => null);
-      if (confirmRes.ok && confirmData?.success && confirmData?.fulfillment?.card) {
-        issuedCard = confirmData.fulfillment.card as MembershipCard;
-        qrDataUrl = String(confirmData.fulfillment.qrDataUrl || '');
-      } else if (!confirmRes.ok) {
+      if (
+        tx.status !== 'PENDING' ||
+        tx.mode !== 'live' ||
+        typeof tx.paymentUrl !== 'string' ||
+        !/^https:\/\//i.test(tx.paymentUrl)
+      ) {
         throw new Error(
-          confirmData?.error ||
-            (isEn
-              ? 'Payment validation required via JekoPay.'
-              : 'La validation du paiement doit passer par JekoPay.')
+          isEn
+            ? 'The payment provider has not returned a valid secure payment session. No card has been activated.'
+            : 'Le prestataire n’a pas fourni de session de paiement sécurisée valide. Aucune carte n’a été activée.'
         );
       }
 
-      if (!issuedCard) {
-        issuedCard = buildClientFallbackCard(planId);
-      }
-
-      saveStoredMemberCard(issuedCard, currentUser?.email);
-      setIssuedResult({ card: issuedCard, qrDataUrl });
-      setStep(4);
-      showToast(
-        isEn
-          ? 'Awesome! Your LUMAREEL Black Card is active.'
-          : 'Super ! Ta LUMAREEL Black Card est active.',
-        'success'
-      );
+      // La carte est créée uniquement après confirmation serveur du prestataire.
+      // Le retour de paiement est vérifié dans App.tsx puis ouvre directement member_card.
+      window.location.assign(tx.paymentUrl);
     } catch (err: any) {
       showToast(
         err?.message ||
           (isEn
-            ? 'Could not complete right now. Please try again.'
-            : 'Oups, impossible de valider pour le moment. Réessaie.'),
+            ? 'Could not start payment. No card has been activated.'
+            : 'Impossible de démarrer le paiement. Aucune carte n’a été activée.'),
         'error'
       );
     } finally {

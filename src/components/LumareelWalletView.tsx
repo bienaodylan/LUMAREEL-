@@ -329,12 +329,54 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
 
       {/* Carte active */}
       {activeCard && (
-        <section className="pt-2 pb-10">
+        <section className="pt-2 pb-10 space-y-5">
           <DigitalMembershipCard
             card={activeCard}
             onRefresh={() => fetchWalletOverview(true)}
             isRefreshing={refreshing}
           />
+          <div className="border-t border-black/10 dark:border-white/10 pt-5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-xs font-agrandir-extrabold uppercase tracking-[0.16em]">
+                {isEn ? 'Physical card delivery' : 'Livraison de ta carte physique'}
+              </h3>
+              <span className="text-[10px] font-agrandir-semibold uppercase tracking-wider text-black/55 dark:text-white/55">
+                {({
+                  not_requested: isEn ? 'Not requested' : 'Non demandée',
+                  in_production: isEn ? 'In preparation' : 'En préparation',
+                  shipped: isEn ? 'Shipped' : 'Expédiée',
+                  delivered: isEn ? 'Delivered' : 'Livrée',
+                  replaced: isEn ? 'Replacement' : 'Remplacement',
+                } as Record<string, string>)[activeCard.physicalCardStatus] || activeCard.physicalCardStatus}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-[10px]">
+              {[
+                { key: 'in_production', label: isEn ? 'Preparation' : 'Préparation' },
+                { key: 'shipped', label: isEn ? 'Shipping' : 'Expédition' },
+                { key: 'delivered', label: isEn ? 'Delivered' : 'Livraison' },
+              ].map((item, index) => {
+                const states = ['in_production', 'shipped', 'delivered'];
+                const currentIndex = states.indexOf(activeCard.physicalCardStatus);
+                const complete = currentIndex >= index;
+                return (
+                  <div key={item.key} className={`border-t-2 pt-2 ${complete ? 'border-black dark:border-white text-black dark:text-white' : 'border-black/10 dark:border-white/15 text-black/35 dark:text-white/35'}`}>
+                    <span className="font-agrandir-semibold">{item.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {activeCard.physicalCardTrackingNumber && (
+              <p className="text-[11px] text-black/60 dark:text-white/60">
+                {isEn ? 'Tracking number' : 'Numéro de suivi'} : <span className="font-mono text-black dark:text-white">{activeCard.physicalCardTrackingNumber}</span>
+              </p>
+            )}
+            {activeCard.shippingAddress && (
+              <p className="text-[11px] text-black/55 dark:text-white/55">
+                {isEn ? 'Delivery address' : 'Adresse de livraison'} : {[activeCard.shippingAddress.street, activeCard.shippingAddress.city, activeCard.shippingAddress.country].filter(Boolean).join(', ')}
+              </p>
+            )}
+          </div>
         </section>
       )}
 
