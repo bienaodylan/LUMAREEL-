@@ -1689,6 +1689,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(503).json({ success: false, error: 'La commande n’a pas pu être enregistrée. Aucun paiement n’a été lancé.' });
       }
 
+      // Réservation transactionnelle : le RPC verrouille l'événement et tient
+      // compte des ventes ainsi que des autres commandes en cours de paiement.
+      const reservationQuantities = Array.from(counts.entries()).map(([categoryId, count]) => ({
+        category_id: categoryId,
+        quantity: count,
+      }));
+      const { error: reservationError } = await db.rpc('reserve_lumareel_ticket_inventory', {
+        p_event_id: String(event.id),
+        p_order_id: orderId,
+        p_quantities: reservationQuantities,
+        p_hold_minutes: 30,
+      });
+      if (reservationError) {
+        console.warn('[orders] Inventory reservation rejected:', reservationError.code, reservationError.message);
+        await db.from('orders').delete().eq('id', orderId).eq('customer_id', auth.user.id);
+        return res.status(reservationError.code === 'P0001' ? 409 : 503).json({
+          success: false,
+          error: reservationError.code === 'P0001'
+            ? 'Cette catégorie vient d’être épuisée ou les dernières places sont en cours de réservation. Actualise les disponibilités.'
+            : 'Impossible de réserver les places pour le moment. Aucun paiement n’a été lancé.',
+        });
+      }
+
       const artistCode = String(event.artist || eventTitle).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'LMR';
       const ticketRows = tickets.map((ticket: any) => {
         const category: any = categoryById.get(String(ticket.categoryId));
