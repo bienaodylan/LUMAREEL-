@@ -50,7 +50,7 @@ function buildEffectiveUser(params: {
   username?: string;
 }): User {
   const cleanEmail = params.email.trim().toLowerCase();
-  const isSuperAdmin = cleanEmail === 'bienaodylan428@gmail.com';
+  const isSuperAdmin = ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(cleanEmail);
   return {
     id: params.id || '',
     email: cleanEmail,

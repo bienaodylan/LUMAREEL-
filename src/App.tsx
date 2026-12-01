@@ -1,33 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { FloatingAppNavbar } from './components/FloatingAppNavbar';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { HomeFeed } from './components/HomeFeed';
-import { DiscoverView } from './components/DiscoverView';
-import { ConcertDetailView } from './components/ConcertDetailView';
-import { OrganizersView } from './components/OrganizersView';
-import { CustomerSpace } from './components/CustomerSpace';
-import { ProfileView } from './components/ProfileView';
-import { ScannerView } from './components/ScannerView';
-import { AdminDashboard } from './components/AdminDashboard';
+const DiscoverView = lazy(() => import('./components/DiscoverView').then((module) => ({ default: module.DiscoverView })));
+const ConcertDetailView = lazy(() => import('./components/ConcertDetailView').then((module) => ({ default: module.ConcertDetailView })));
+const OrganizersView = lazy(() => import('./components/OrganizersView').then((module) => ({ default: module.OrganizersView })));
+const CustomerSpace = lazy(() => import('./components/CustomerSpace').then((module) => ({ default: module.CustomerSpace })));
+const ProfileView = lazy(() => import('./components/ProfileView').then((module) => ({ default: module.ProfileView })));
+const ScannerView = lazy(() => import('./components/ScannerView').then((module) => ({ default: module.ScannerView })));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
 import { TicketBatchPrintModal } from './components/TicketBatchPrintModal';
-import { CheckoutModal } from './components/CheckoutModal';
-import { AuthModal } from './components/AuthModal';
-import { LumareelMemberCardPage } from './components/LumareelMemberCardPage';
-import { CardVerificationView } from './components/CardVerificationView';
-import { RewardsHubView } from './components/RewardsHubView';
-import { BackstageView } from './components/BackstageView';
-import { MediaDetailView } from './components/MediaDetailView';
-import { ConcertMemoriesView } from './components/ConcertMemoriesView';
-import { ArchiveView } from './components/ArchiveView';
-import { SuggestionsView } from './components/SuggestionsView';
-import { ContactView } from './components/ContactView';
-import { AboutView } from './components/AboutView';
-import { PartnersView } from './components/PartnersView';
-import { DiscoverDetailView } from './components/DiscoverDetailView';
-import { PrivilegedAccessView } from './components/PrivilegedAccessView';
-import { NotFoundView } from './components/NotFoundView';
+const CheckoutModal = lazy(() => import('./components/CheckoutModal').then((module) => ({ default: module.CheckoutModal })));
+const AuthModal = lazy(() => import('./components/AuthModal').then((module) => ({ default: module.AuthModal })));
+const LumareelMemberCardPage = lazy(() => import('./components/LumareelMemberCardPage').then((module) => ({ default: module.LumareelMemberCardPage })));
+const CardVerificationView = lazy(() => import('./components/CardVerificationView').then((module) => ({ default: module.CardVerificationView })));
+const RewardsHubView = lazy(() => import('./components/RewardsHubView').then((module) => ({ default: module.RewardsHubView })));
+const BackstageView = lazy(() => import('./components/BackstageView').then((module) => ({ default: module.BackstageView })));
+const MediaDetailView = lazy(() => import('./components/MediaDetailView').then((module) => ({ default: module.MediaDetailView })));
+const ConcertMemoriesView = lazy(() => import('./components/ConcertMemoriesView').then((module) => ({ default: module.ConcertMemoriesView })));
+const ArchiveView = lazy(() => import('./components/ArchiveView').then((module) => ({ default: module.ArchiveView })));
+const SuggestionsView = lazy(() => import('./components/SuggestionsView').then((module) => ({ default: module.SuggestionsView })));
+const ContactView = lazy(() => import('./components/ContactView').then((module) => ({ default: module.ContactView })));
+const AboutView = lazy(() => import('./components/AboutView').then((module) => ({ default: module.AboutView })));
+const PartnersView = lazy(() => import('./components/PartnersView').then((module) => ({ default: module.PartnersView })));
+const DiscoverDetailView = lazy(() => import('./components/DiscoverDetailView').then((module) => ({ default: module.DiscoverDetailView })));
+const PrivilegedAccessView = lazy(() => import('./components/PrivilegedAccessView').then((module) => ({ default: module.PrivilegedAccessView })));
+const NotFoundView = lazy(() => import('./components/NotFoundView').then((module) => ({ default: module.NotFoundView })));
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppSplashScreen } from './components/AppSplashScreen';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -37,7 +37,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, AlertCircle, Info } from 'lucide-react';
 
 const MainApp: React.FC = () => {
-  const { currentPage, setCurrentPage, checkoutEvent, setCheckoutEvent, toast, showToast, refreshCustomerOrders, refreshEvents, language } = useApp();
+  const { currentPage, setCurrentPage, checkoutEvent, setCheckoutEvent, isAuthModalOpen, toast, showToast, refreshCustomerOrders, refreshEvents, language } = useApp();
   const { isStandalone } = usePWAInstall();
   const [showSplash, setShowSplash] = useState(true);
   const [paymentSuccessNotice, setPaymentSuccessNotice] = useState(false);
@@ -232,6 +232,7 @@ const MainApp: React.FC = () => {
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             className="w-full max-w-full min-w-0"
           >
+            <Suspense fallback={<div className="flex min-h-[45vh] items-center justify-center text-xs text-[var(--lumareel-text-muted)]">Chargement de la page…</div>}>
             {currentPage === 'splash' && <HomeFeed />}
             {currentPage === 'home' && <HomeFeed />}
             {(currentPage === 'discover' || currentPage === 'explore') && <DiscoverView />}
@@ -254,9 +255,18 @@ const MainApp: React.FC = () => {
             {currentPage === 'partners' && <PartnersView />}
             {currentPage === 'news' && <div className="mx-auto flex min-h-[65vh] max-w-4xl flex-col justify-center px-6 py-16"><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">LUMAREEL · ACTUALITÉS</p><h1 className="mt-3 text-3xl font-agrandir-extrabold text-[var(--lumareel-text)]">Actualités</h1><p className="mt-3 max-w-xl text-sm leading-6 text-[var(--lumareel-text-muted)]">Les communiqués et annonces officielles seront publiés ici.</p></div>}
             {currentPage === 'suggestions' && <SuggestionsView />}
-            {currentPage === 'gate_scanner' && <ScannerView />}
-            {currentPage === 'admin' && <AdminDashboard />}
+            {currentPage === 'gate_scanner' && (
+              <Suspense fallback={<div className="flex min-h-[45vh] items-center justify-center text-xs text-[var(--lumareel-text-muted)]">Chargement du scanner…</div>}>
+                <ScannerView />
+              </Suspense>
+            )}
+            {currentPage === 'admin' && (
+              <Suspense fallback={<div className="flex min-h-[45vh] items-center justify-center text-xs text-[var(--lumareel-text-muted)]">Chargement de l’administration…</div>}>
+                <AdminDashboard />
+              </Suspense>
+            )}
             {currentPage === 'not_found' && <NotFoundView />}
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       </main>
@@ -292,8 +302,16 @@ const MainApp: React.FC = () => {
       )}
 
       {/* Active Modals */}
-      <CheckoutModal />
-      <AuthModal />
+      {checkoutEvent && (
+        <Suspense fallback={null}>
+          <CheckoutModal />
+        </Suspense>
+      )}
+      {isAuthModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal />
+        </Suspense>
+      )}
 
       {/* Quiet Luxury Capsule Toast Notification */}
       <AnimatePresence>
