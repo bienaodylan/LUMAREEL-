@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireRole, methodNotAllowed } from '../../_lib/supabase.js';
+import { sendResendEmail } from '../../_lib/emailService.js';
 
 const clean = (v: unknown, max = 160) => String(v ?? '').trim().slice(0, max);
 const validRef = (v: string) => /^[A-Za-z0-9_-]{16,160}$/.test(v);
