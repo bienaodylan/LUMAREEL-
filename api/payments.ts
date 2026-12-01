@@ -1248,12 +1248,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     );
 
     if (!db) {
-      return res.status(200).json({
-        success: true,
-        received: true,
+      console.error('[webhook] Payment notification cannot be fulfilled: Supabase server key is not configured.');
+      return res.status(503).json({
+        success: false,
+        received: false,
         reference,
-        status,
-        note: 'SUPABASE_SERVICE_ROLE_KEY non configurée.',
+        error: 'Service de billetterie indisponible. La notification doit être réconciliée après rétablissement de la base.',
       });
     }
 
