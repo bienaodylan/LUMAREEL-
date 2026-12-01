@@ -22,6 +22,12 @@ import { MediaDetailView } from './components/MediaDetailView';
 import { ConcertMemoriesView } from './components/ConcertMemoriesView';
 import { ArchiveView } from './components/ArchiveView';
 import { SuggestionsView } from './components/SuggestionsView';
+import { ContactView } from './components/ContactView';
+import { AboutView } from './components/AboutView';
+import { PartnersView } from './components/PartnersView';
+import { DiscoverDetailView } from './components/DiscoverDetailView';
+import { PrivilegedAccessView } from './components/PrivilegedAccessView';
+import { NotFoundView } from './components/NotFoundView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppSplashScreen } from './components/AppSplashScreen';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -103,10 +109,10 @@ const MainApp: React.FC = () => {
           }
           showToast(
             isCard
-              ? (language === 'en' ? 'LUMAREEL Black Card confirmed! Your card is ready.' : 'Paiement confirmé ! Ta LUMAREEL Black Card est prête.')
+              ? (language === 'en' ? 'LUMAREEL Black Card confirmed! Your card is ready.' : 'Paiement confirmé. Votre LUMAREEL Black Card est prête.')
               : isTvPass
-              ? (language === 'en' ? 'LUMAREEL TV Pass confirmed! Your access is active.' : 'Paiement confirmé ! Ton LUMAREEL TV Pass est actif.')
-              : (language === 'en' ? 'Payment confirmed! Your tickets are available.' : 'Paiement confirmé ! Tes billets sont dispos.'),
+              ? (language === 'en' ? 'LUMAREEL Backstage access confirmed.' : 'Paiement confirmé. Votre accès Backstage est actif.')
+              : (language === 'en' ? 'Payment confirmed! Your tickets are available.' : 'Paiement confirmé. Vos billets sont disponibles.'),
             'success'
           );
           if (isCard) setCurrentPage('member_card');
@@ -128,7 +134,7 @@ const MainApp: React.FC = () => {
           showToast(
             language === 'en'
               ? 'Your operator is still confirming the payment. Check your tickets again shortly.'
-              : 'La confirmation du paiement prend plus de temps. Vérifie tes billets dans quelques instants.',
+              : 'La confirmation du paiement prend plus de temps. Vérifiez vos billets dans quelques instants.',
             'info'
           );
         }
@@ -227,24 +233,29 @@ const MainApp: React.FC = () => {
           >
             {currentPage === 'splash' && <HomeFeed />}
             {currentPage === 'home' && <HomeFeed />}
-            {currentPage === 'discover' && <DiscoverView />}
+            {(currentPage === 'discover' || currentPage === 'explore') && <DiscoverView />}
+            {currentPage === 'discover_detail' && <DiscoverDetailView />}
+            {currentPage === 'privileged_access' && <PrivilegedAccessView />}
             {currentPage === 'event_detail' && <ConcertDetailView />}
             {currentPage === 'organizers' && <OrganizersView />}
             {currentPage === 'client_space' && <CustomerSpace />}
             {currentPage === 'profile' && <ProfileView />}
-            {currentPage === 'card' && <LumareelMemberCardPage />}
-            {currentPage === 'member_card' && <LumareelMemberCardPage />}
+            {(currentPage === 'card' || currentPage === 'member_card') && <LumareelMemberCardPage />}
             {currentPage === 'card_verify' && <CardVerificationView />}
             {currentPage === 'rewards' && <RewardsHubView />}
-            {currentPage === 'backstage' && <BackstageView />}
+            {(currentPage === 'backstage' || currentPage === 'lumareel_tv') && <BackstageView />}
             {currentPage === 'media_detail' && <MediaDetailView />}
             {currentPage === 'flash_drops' && <RewardsHubView initialSection="flash_sales" />}
             {currentPage === 'memories' && <ConcertMemoriesView />}
-            {currentPage === 'archives' && <ArchiveView />}
-            {currentPage === 'news' && <div className="mx-auto flex min-h-[65vh] max-w-4xl flex-col justify-center px-6 py-16"><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">LUMAREEL · ACTUALITÉS</p><h1 className="mt-3 text-3xl font-agrandir-extrabold text-white">Actualités</h1><p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">Les communiqués et annonces officielles seront publiés ici.</p></div>}
+            {(currentPage === 'archives' || currentPage === 'archive') && <ArchiveView />}
+            {currentPage === 'contact' && <ContactView />}
+            {currentPage === 'about' && <AboutView />}
+            {currentPage === 'partners' && <PartnersView />}
+            {currentPage === 'news' && <div className="mx-auto flex min-h-[65vh] max-w-4xl flex-col justify-center px-6 py-16"><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">LUMAREEL · ACTUALITÉS</p><h1 className="mt-3 text-3xl font-agrandir-extrabold text-[var(--lumareel-text)]">Actualités</h1><p className="mt-3 max-w-xl text-sm leading-6 text-[var(--lumareel-text-muted)]">Les communiqués et annonces officielles seront publiés ici.</p></div>}
             {currentPage === 'suggestions' && <SuggestionsView />}
             {currentPage === 'gate_scanner' && <ScannerView />}
             {currentPage === 'admin' && <AdminDashboard />}
+            {currentPage === 'not_found' && <NotFoundView />}
           </motion.div>
         </AnimatePresence>
       </main>
@@ -267,7 +278,7 @@ const MainApp: React.FC = () => {
             </div>
             <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-300">LUMAREEL</p>
             <h2 className="mt-3 text-xl font-agrandir-extrabold">{language === 'en' ? 'Payment confirmed' : 'Paiement confirmé'}</h2>
-            <p className="mt-2 text-sm leading-6 text-white/65">{language === 'en' ? 'Your payment has been confirmed. Your tickets are ready in your account.' : 'Ton paiement a bien été confirmé. Tes billets sont disponibles dans ton compte.'}</p>
+            <p className="mt-2 text-sm leading-6 text-white/65">{language === 'en' ? 'Your payment has been confirmed. Your tickets are ready in your account.' : 'Votre paiement a bien été confirmé. Vos billets sont disponibles dans votre compte.'}</p>
             <button
               type="button"
               onClick={() => { setPaymentSuccessNotice(false); setPaymentSuccessProvider(''); setCurrentPage('client_space'); }}
@@ -324,14 +335,14 @@ const AdminEmergencyAccess: React.FC<{ error: Error }> = ({ error }) => {
           <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45">LUMAREEL · CLUB</p>
           <h1 className="text-2xl font-agrandir-extrabold">{'Un problème est survenu'}</h1>
           <p className="text-sm leading-relaxed text-black/55 dark:text-white/55">
-            La page n'a pas pu s'afficher correctement. Recharge l'application pour continuer.
+            La page n’a pas pu s’afficher correctement. Rechargez l’application pour continuer.
           </p>
           <button
             type="button"
             onClick={() => window.location.reload()}
             className="min-h-[48px] px-6 rounded-full bg-black text-white dark:bg-white dark:text-black text-xs uppercase tracking-wider font-agrandir-extrabold"
           >
-            Recharger l'application
+            Recharger l’application
           </button>
         </div>
       </div>
@@ -344,7 +355,7 @@ const AdminEmergencyAccess: React.FC<{ error: Error }> = ({ error }) => {
         <p className="mb-3 text-xs font-bold uppercase tracking-widest text-[#d4af37]">LUMAREEL · Accès de secours</p>
         <h1 className="mb-3 text-2xl font-bold">Console d’administration</h1>
         <p className="mb-5 text-sm text-neutral-300">
-          Une erreur empêche le tableau de bord complet de s’afficher. Tu peux néanmoins accéder directement à l’impression des billets.
+          Une erreur empêche le tableau de bord complet de s’afficher. Vous pouvez néanmoins accéder directement à l’impression des billets.
         </p>
         <div className="mb-5 break-words rounded-xl bg-black p-4 text-xs text-red-300">
           {error.message || 'Erreur JavaScript sans message'}

@@ -19,7 +19,6 @@ import {
 } from '../utils/tvAccess';
 import {
   downloadMediaAsset,
-  markChallengeCompleted,
 } from '../utils/communityStorage';
 import {
   ArrowLeft,
@@ -112,20 +111,6 @@ export const MediaDetailView: React.FC = () => {
     [item, entitlement, hasSpecificAccess]
   );
 
-  useEffect(() => {
-    if (item && !isCheckingAccess && accessEval?.allowed) {
-      const unlocked = markChallengeCompleted(currentUser, 'challenge_backstage');
-      if (unlocked) {
-        showToast(
-          isEn
-            ? 'LUMAREEL TV challenge completed! +50 points earned.'
-            : 'Défi LUMAREEL TV validé ! +50 points crédités.',
-          'success'
-        );
-      }
-    }
-  }, [item?.id, isCheckingAccess, accessEval?.allowed]);
-
   // Real playback tracking for embedded videos (updates progress while player is open)
   useEffect(() => {
     if (!isPlayingVideo || !item || !accessEval?.allowed) return;
@@ -197,10 +182,10 @@ export const MediaDetailView: React.FC = () => {
         </p>
         <button
           type="button"
-          onClick={() => setCurrentPage('lumareel_tv')}
+          onClick={() => setCurrentPage('backstage')}
           className="mt-5 min-h-[42px] px-5 rounded-full bg-white text-black text-xs font-agrandir-extrabold cursor-pointer"
         >
-          LUMAREEL TV
+          Backstage
         </button>
       </div>
     );
@@ -239,11 +224,11 @@ export const MediaDetailView: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={() => setCurrentPage('lumareel_tv')}
+            onClick={() => setCurrentPage('backstage')}
             className="min-h-[38px] px-4 rounded-full border border-white/[0.14] hover:border-white/40 text-xs font-agrandir-semibold text-neutral-300 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Tv className="w-3.5 h-3.5 text-[#D4AF6A]" />
-            <span>LUMAREEL TV</span>
+            <span>Backstage</span>
           </button>
         </div>
       </div>
@@ -298,10 +283,10 @@ export const MediaDetailView: React.FC = () => {
                   {accessEval.tvTier === 'tv_pass' && (
                     <button
                       type="button"
-                      onClick={() => setCurrentPage('lumareel_tv')}
+                      onClick={() => setCurrentPage('backstage')}
                       className="min-h-[40px] px-5 rounded-full bg-[#D4AF6A] hover:bg-[#DFBE7D] text-black text-xs font-agrandir-extrabold transition-colors cursor-pointer"
                     >
-                      {isEn ? 'Get TV Pass' : 'S’abonner au TV Pass'}
+                      {isEn ? 'Explore Backstage' : 'Explorer Backstage'}
                     </button>
                   )}
                   <button
@@ -468,10 +453,10 @@ export const MediaDetailView: React.FC = () => {
             </h2>
             <button
               type="button"
-              onClick={() => setCurrentPage('lumareel_tv')}
+              onClick={() => setCurrentPage('backstage')}
               className="text-xs font-agrandir-semibold text-neutral-400 hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer"
             >
-              <span>{isEn ? 'All LUMAREEL TV' : 'Tout LUMAREEL TV'}</span>
+              <span>{isEn ? 'All Backstage' : 'Tout Backstage'}</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>

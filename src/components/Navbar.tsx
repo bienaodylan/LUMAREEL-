@@ -48,6 +48,7 @@ export const Navbar: React.FC = () => {
     toggleFavoriteEvent,
     setSelectedEventSlug,
     setCheckoutEvent,
+    noveltyBadges,
     t,
   } = useApp();
   const { isStandalone } = usePWAInstall();
@@ -118,25 +119,55 @@ export const Navbar: React.FC = () => {
     card_verify: isEn ? 'Card Verification' : 'Vérification Carte',
   };
 
+  const rewardsNoveltyCount =
+    noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;
+  const totalDrawerBadgeCount =
+    noveltyBadges.unreadNotifications +
+    rewardsNoveltyCount +
+    noveltyBadges.backstage +
+    noveltyBadges.souvenirs;
+
   const primaryNavItems: Array<{
     label: string;
     page: PageView;
     icon: React.ComponentType<{ className?: string }>;
+    badgeCount?: number;
   }> = [
     { label: t('nav.home'), page: 'home', icon: Home },
     { label: isEn ? 'My tickets' : 'Mes billets', page: 'client_space', icon: Ticket },
     { label: 'LUMAREEL Black Card', page: 'member_card', icon: CreditCard },
-    { label: t('nav.account'), page: 'profile', icon: User },
+    {
+      label: t('nav.account'),
+      page: 'profile',
+      icon: User,
+      badgeCount: noveltyBadges.unreadNotifications,
+    },
   ];
 
   const clubDrawerItems: Array<{
     label: string;
     page: PageView;
     icon: React.ComponentType<{ className?: string }>;
+    badgeCount?: number;
   }> = [
-    { label: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage', page: 'rewards', icon: Gift },
-    { label: 'Backstage', page: 'backstage', icon: Clapperboard },
-    { label: isEn ? 'Memories' : 'Souvenirs', page: 'memories', icon: Camera },
+    {
+      label: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage',
+      page: 'rewards',
+      icon: Gift,
+      badgeCount: rewardsNoveltyCount,
+    },
+    {
+      label: 'Backstage',
+      page: 'backstage',
+      icon: Clapperboard,
+      badgeCount: noveltyBadges.backstage,
+    },
+    {
+      label: isEn ? 'Memories' : 'Souvenirs',
+      page: 'memories',
+      icon: Camera,
+      badgeCount: noveltyBadges.souvenirs,
+    },
     { label: isEn ? 'Your Voice' : 'Ta Voix', page: 'suggestions', icon: Mic2 },
   ];
 
@@ -177,9 +208,12 @@ export const Navbar: React.FC = () => {
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label={isEn ? 'Open menu' : 'Ouvrir le menu'}
-                className="w-9 h-9 rounded-full border border-black/[0.08] dark:border-white/15 bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/10 dark:hover:bg-white/20 text-[#111111] dark:text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                className="relative w-9 h-9 rounded-full border border-black/[0.08] dark:border-white/15 bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/10 dark:hover:bg-white/20 text-[#111111] dark:text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
               >
                 <Menu className="w-[18px] h-[18px]" />
+                {totalDrawerBadgeCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#111111] dark:bg-white ring-2 ring-[#FBFBFD] dark:ring-black" />
+                )}
               </button>
             )}
 
@@ -355,7 +389,7 @@ export const Navbar: React.FC = () => {
               <div className="flex items-center justify-between px-5 py-3 border-b border-black/[0.08] dark:border-white/10">
                 <div>
                   <h2 className="font-agrandir-extrabold text-base tracking-tight">
-                    {isEn ? 'Favorites' : 'Tes favoris'}
+                    {isEn ? 'Favorites' : 'Vos favoris'}
                   </h2>
                   <p className="text-[12px] text-[#6E6E73] dark:text-neutral-400">
                     {favoriteEvents.length > 0
@@ -364,7 +398,7 @@ export const Navbar: React.FC = () => {
                         : `${favoriteEvents.length} concert${favoriteEvents.length > 1 ? 's' : ''} enregistré${favoriteEvents.length > 1 ? 's' : ''}`
                       : isEn
                         ? 'Keep the concerts you love close by'
-                        : 'Garde tes concerts préférés sous la main'}
+                        : 'Gardez vos concerts préférés sous la main'}
                   </p>
                 </div>
                 <button
@@ -445,7 +479,7 @@ export const Navbar: React.FC = () => {
                     <p className="text-[13px] leading-relaxed text-[#6E6E73] dark:text-neutral-400">
                       {isEn
                         ? 'Tap the heart on any concert to save it here.'
-                        : 'Appuie sur le cœur d’un concert pour le retrouver ici en un clin d’œil.'}
+                        : 'Appuyez sur le cœur d’un concert pour le retrouver ici en un clin d’œil.'}
                     </p>
 
                     {suggestedEvents.length > 0 && (
@@ -563,7 +597,20 @@ export const Navbar: React.FC = () => {
                           <Icon className="w-4 h-4 shrink-0" />
                           <span className="truncate">{item.label}</span>
                         </span>
-                        <ChevronRight className="w-4 h-4 opacity-50 shrink-0" />
+                        <span className="flex items-center gap-2 shrink-0">
+                          {item.badgeCount && item.badgeCount > 0 ? (
+                            <span
+                              className={`min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums ${
+                                isActive
+                                  ? 'bg-white text-black dark:bg-black dark:text-white'
+                                  : 'bg-[#111111] text-white dark:bg-white dark:text-black'
+                              }`}
+                            >
+                              {item.badgeCount > 99 ? '99+' : item.badgeCount}
+                            </span>
+                          ) : null}
+                          <ChevronRight className="w-4 h-4 opacity-50 shrink-0" />
+                        </span>
                       </button>
                     );
                   })}
@@ -594,7 +641,20 @@ export const Navbar: React.FC = () => {
                           <Icon className="w-4 h-4 shrink-0" />
                           <span className="truncate">{item.label}</span>
                         </span>
-                        <ChevronRight className="w-4 h-4 opacity-50 shrink-0" />
+                        <span className="flex items-center gap-2 shrink-0">
+                          {item.badgeCount && item.badgeCount > 0 ? (
+                            <span
+                              className={`min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums ${
+                                isActive
+                                  ? 'bg-white text-black dark:bg-black dark:text-white'
+                                  : 'bg-[#111111] text-white dark:bg-white dark:text-black'
+                              }`}
+                            >
+                              {item.badgeCount > 99 ? '99+' : item.badgeCount}
+                            </span>
+                          ) : null}
+                          <ChevronRight className="w-4 h-4 opacity-50 shrink-0" />
+                        </span>
                       </button>
                     );
                   })}

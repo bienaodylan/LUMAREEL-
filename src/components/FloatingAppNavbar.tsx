@@ -24,12 +24,16 @@ import { lockBodyScroll } from '../utils/scrollLock';
  * Barre minimaliste avec icônes épurées et une unique pilule animée derrière l'élément actif seulement.
  */
 export const FloatingAppNavbar: React.FC = () => {
-  const { currentPage, setCurrentPage, openAdminSection, currentUser, language, t } = useApp();
+  const { currentPage, setCurrentPage, openAdminSection, currentUser, language, noveltyBadges, t } = useApp();
   const [clubOpen, setClubOpen] = useState(false);
   const { isStandalone } = usePWAInstall();
   const isSuperAdmin =
     currentUser?.role === 'super_admin' ||
     currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
+  const rewardsNoveltyCount =
+    noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;
+  const clubNoveltyTotal =
+    rewardsNoveltyCount + noveltyBadges.backstage + noveltyBadges.souvenirs;
 
   // Lock the page behind the Club sheet while preserving scrolling inside the sheet.
   useEffect(() => {
@@ -133,15 +137,20 @@ export const FloatingAppNavbar: React.FC = () => {
               <button type="button" onClick={() => setClubOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.06] dark:bg-[#242424] text-[#111111] dark:text-white" aria-label="Fermer"><X className="h-4 w-4" /></button>
             </div>
             {[
-              { title: isEn ? "Gift Points & Referrals" : "Gift Points & Parrainage", subtitle: isEn ? "Challenges · referrals · surprises · flash sales" : "Défis · parrainage · surprises · ventes flash", icon: Award, page: "rewards" as PageView },
-              { title: "BACKSTAGE", subtitle: isEn ? "Artists · behind the scenes · Studio Sessions" : "Artistes · coulisses · Sessions Studio", icon: Film, page: "backstage" as PageView },
-              { title: isEn ? "Memories" : "Souvenirs", subtitle: isEn ? "Events · photos · recaps" : "Événements · photos · récaps", icon: Camera, page: "memories" as PageView },
-              { title: isEn ? "Your Voice" : "Ta Voix", subtitle: isEn ? "Artists · venues · event ideas" : "Propose tes artistes, lieux & idées", icon: Lightbulb, page: "suggestions" as PageView },
+              { title: isEn ? "Gift Points & Referrals" : "Gift Points & Parrainage", subtitle: isEn ? "Challenges · referrals · surprises · flash sales" : "Défis · parrainage · surprises · ventes flash", icon: Award, page: "rewards" as PageView, badgeCount: rewardsNoveltyCount },
+              { title: "Backstage", subtitle: isEn ? "Videos & exclusive photo galleries" : "Vidéos & galeries photo associées", icon: Film, page: "backstage" as PageView, badgeCount: noveltyBadges.backstage },
+              { title: isEn ? "Memories" : "Souvenirs", subtitle: isEn ? "Artists · concerts · venues" : "Artistes · concerts · lieux", icon: Camera, page: "memories" as PageView, badgeCount: noveltyBadges.souvenirs },
+              { title: isEn ? "Your Voice" : "Ta Voix", subtitle: isEn ? "Artists · venues · event ideas" : "Proposez vos artistes, lieux & idées", icon: Lightbulb, page: "suggestions" as PageView, badgeCount: 0 },
             ].map((item) => {
               const Icon = item.icon;
               return <button key={item.title} type="button" onClick={() => { setClubOpen(false); setCurrentPage(item.page); }} className="flex min-h-[68px] w-full items-center gap-3 border-b border-black/[0.07] dark:border-white/[0.07] py-2.5 text-left last:border-0">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/[0.05] dark:bg-[#202020]"><Icon className="h-[19px] w-[19px] text-[#111111] dark:text-neutral-200" strokeWidth={1.8} /></span>
                 <span className="min-w-0 flex-1"><span className="block break-words text-[12px] font-agrandir-extrabold leading-tight text-[#111111] dark:text-white">{item.title}</span><span className="mt-1 block text-[10px] leading-tight text-[#6E6E73] dark:text-neutral-400">{item.subtitle}</span></span>
+                {item.badgeCount > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums shrink-0">
+                    {item.badgeCount > 99 ? '99+' : item.badgeCount}
+                  </span>
+                )}
                 <ChevronRight className="h-[17px] w-[17px] shrink-0 text-[#86868B] dark:text-neutral-500" />
               </button>;
             })}
@@ -226,6 +235,10 @@ export const FloatingAppNavbar: React.FC = () => {
                           : 'text-[#86868B] dark:text-neutral-400 stroke-[1.75]'
                       }`}
                     />
+                    {((item.id === 'club' && clubNoveltyTotal > 0) ||
+                      (item.id === 'profile' && noveltyBadges.unreadNotifications > 0)) && (
+                      <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#111111] dark:bg-white ring-2 ring-white dark:ring-[#121212]" />
+                    )}
                   </motion.div>
                 </motion.button>
               );

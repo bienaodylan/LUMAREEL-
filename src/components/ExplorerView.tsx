@@ -233,7 +233,7 @@ export const ExplorerView: React.FC = () => {
 
   const openLumareelTv = () => {
     setSelectedMemoryAlbumId(null);
-    setCurrentPage('lumareel_tv');
+    setCurrentPage('backstage');
   };
 
   return (

@@ -181,11 +181,12 @@ export async function getAuthHeaders(
 
 export async function apiFetchJson<T = any>(
   url: string,
-  options: RequestInit = {}
+  options: RequestInit & { requireAdminKey?: boolean } = {}
 ): Promise<T> {
-  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const { requireAdminKey: explicitAdminKey, ...fetchOptions } = options;
+  const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
   const isPublicAuth = PUBLIC_AUTH_ENDPOINTS.some((prefix) => url.startsWith(prefix));
-  const needsAdminKey = isAdminProtectedEndpoint(url, options.method || 'GET');
+  const needsAdminKey = Boolean(explicitAdminKey) || isAdminProtectedEndpoint(url, fetchOptions.method || 'GET');
   const baseHeaders: Record<string, string> = isFormData
     ? { 'X-Requested-With': 'XMLHttpRequest' }
     : { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
@@ -194,17 +195,17 @@ export async function apiFetchJson<T = any>(
     : await getAuthHeaders(baseHeaders, { requireAdminKey: needsAdminKey });
   const mergedHeaders = {
     ...authHeaders,
-    ...(options.headers as Record<string, string> | undefined),
+    ...(fetchOptions.headers as Record<string, string> | undefined),
   };
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
     let res = await fetch(url, {
-      ...options,
-      credentials: options.credentials ?? 'include',
+      ...fetchOptions,
+      credentials: fetchOptions.credentials ?? 'include',
       headers: mergedHeaders,
-      signal: options.signal || controller.signal,
+      signal: fetchOptions.signal || controller.signal,
     });
 
     // If the short-lived session x-admin-api-key expired, refresh once and retry seamlessly
@@ -212,10 +213,10 @@ export async function apiFetchJson<T = any>(
       const refreshedKey = await ensureAdminApiKey(true);
       if (refreshedKey) {
         res = await fetch(url, {
-          ...options,
-          credentials: options.credentials ?? 'include',
+          ...fetchOptions,
+          credentials: fetchOptions.credentials ?? 'include',
           headers: { ...mergedHeaders, 'x-admin-api-key': refreshedKey },
-          signal: options.signal || controller.signal,
+          signal: fetchOptions.signal || controller.signal,
         });
       }
     }
@@ -226,7 +227,7 @@ export async function apiFetchJson<T = any>(
     return data as T;
   } catch (err: any) {
     if (err?.name === 'AbortError') {
-      throw new Error('Le serveur met trop de temps à répondre. Réessaie dans un instant.');
+      throw new Error('Le serveur met trop de temps à répondre. Veuillez réessayer dans un instant.');
     }
     throw err;
   } finally {

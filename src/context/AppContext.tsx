@@ -47,7 +47,31 @@ export type PageView =
   | 'partners'
   | 'archive'
   | 'archives'
-  | 'news';
+  | 'news'
+  | 'not_found';
+
+export type RewardsSubSection = 'hub' | 'challenges' | 'referral' | 'surprises' | 'flash_sales';
+
+export interface BackstageRouteState {
+  videoId: string | null;
+  mode: 'list' | 'player' | 'gallery';
+}
+
+export interface SouvenirRouteState {
+  tab: 'artists' | 'concerts' | 'venues';
+  entityId: string | null;
+}
+
+export interface NoveltyBadges {
+  challenges: number;
+  surprises: number;
+  flash_sales: number;
+  backstage: number;
+  souvenirs: number;
+  unreadNotifications: number;
+}
+
+export type NoveltySectionKey = 'challenges' | 'surprises' | 'flash_sales' | 'backstage' | 'souvenirs';
 
 interface AppContextType {
   currentPage: PageView;
@@ -71,6 +95,21 @@ interface AppContextType {
   setSelectedMemoryAlbumId: (id: string | null) => void;
   selectedDiscoverItem: DiscoverDetailPayload | null;
   setSelectedDiscoverItem: (item: DiscoverDetailPayload | null) => void;
+  rewardsSubSection: RewardsSubSection;
+  setRewardsSubSection: (section: RewardsSubSection) => void;
+  backstageRoute: BackstageRouteState;
+  setBackstageRoute: (next: BackstageRouteState) => void;
+  souvenirRoute: SouvenirRouteState;
+  setSouvenirRoute: (next: SouvenirRouteState) => void;
+  noveltyBadges: NoveltyBadges;
+  refreshNoveltyBadges: () => Promise<void>;
+  markSectionSeen: (sectionKey: NoveltySectionKey) => Promise<void>;
+  navigateToNotification: (item: {
+    id?: string;
+    type?: string;
+    linkPage?: string;
+    linkParams?: Record<string, string>;
+  }) => void;
   news: NewsArticle[];
   events: ConcertEvent[];
   featuredEvent: ConcertEvent | null;
@@ -247,42 +286,273 @@ function mapArchiveToDbRow(arch: ArchiveProduction): any {
   };
 }
 
-export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [hasEnteredPlatform, setHasEnteredPlatform] = useState<boolean>(true);
-  const [currentPage, setCurrentPageState] = useState<PageView>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('token') || params.get('page') === 'gate_scanner' || window.location.pathname.includes('scanner')) {
-        return 'gate_scanner';
+interface ParsedUrlRoute {
+  page: PageView;
+  eventSlug?: string | null;
+  rewardsSubSection?: RewardsSubSection;
+  backstageRoute?: BackstageRouteState;
+  souvenirRoute?: SouvenirRouteState;
+}
+
+function parseUrlToRoute(pathname: string, search: string): ParsedUrlRoute {
+  const params = new URLSearchParams(search || '');
+  const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
+  const segments = cleanPath.split('/').filter(Boolean);
+
+  if (params.get('token') || params.get('page') === 'gate_scanner' || segments[0] === 'scanner') {
+    return { page: 'gate_scanner' };
+  }
+  if (
+    params.get('page') === 'admin' ||
+    params.get('admin') === 'true' ||
+    params.get('admin') === '1' ||
+    segments[0] === 'admin'
+  ) {
+    return { page: 'admin' };
+  }
+
+  if (cleanPath === '/' || cleanPath === '/accueil' || cleanPath === '/auth/callback') {
+    return { page: 'home' };
+  }
+
+  const head = segments[0]?.toLowerCase() || '';
+  if (head === 'backstage') {
+    if (segments[1]) {
+      const vid = decodeURIComponent(segments[1]);
+      if (segments[2]?.toLowerCase() === 'galerie' || segments[2]?.toLowerCase() === 'gallery') {
+        return { page: 'backstage', backstageRoute: { videoId: vid, mode: 'gallery' } };
       }
-      if (params.get('page') === 'admin' || params.get('admin') === 'true' || params.get('admin') === '1' || window.location.pathname.includes('admin')) {
-        return 'admin';
-      }
+      return { page: 'backstage', backstageRoute: { videoId: vid, mode: 'player' } };
     }
-    return 'home';
-  });
+    return { page: 'backstage', backstageRoute: { videoId: null, mode: 'list' } };
+  }
+
+  if (head === 'souvenirs') {
+    const sub = segments[1]?.toLowerCase();
+    const entity = segments[2] ? decodeURIComponent(segments[2]) : null;
+    if (sub === 'artistes' || sub === 'artists') {
+      return { page: 'memories', souvenirRoute: { tab: 'artists', entityId: entity } };
+    }
+    if (sub === 'concerts') {
+      return { page: 'memories', souvenirRoute: { tab: 'concerts', entityId: entity } };
+    }
+    if (sub === 'lieux' || sub === 'venues') {
+      return { page: 'memories', souvenirRoute: { tab: 'venues', entityId: entity } };
+    }
+    if (!sub) {
+      return { page: 'memories', souvenirRoute: { tab: 'artists', entityId: null } };
+    }
+    return { page: 'not_found' };
+  }
+
+  if (head === 'gift-points' || head === 'rewards' || head === 'parrainage') {
+    const sub = segments[1]?.toLowerCase();
+    if (!sub) return { page: 'rewards', rewardsSubSection: head === 'parrainage' ? 'referral' : 'hub' };
+    if (sub === 'defis' || sub === 'challenges') return { page: 'rewards', rewardsSubSection: 'challenges' };
+    if (sub === 'parrainage' || sub === 'referral') return { page: 'rewards', rewardsSubSection: 'referral' };
+    if (sub === 'surprises') return { page: 'rewards', rewardsSubSection: 'surprises' };
+    if (sub === 'ventes-flash' || sub === 'flash-sales') return { page: 'rewards', rewardsSubSection: 'flash_sales' };
+    return { page: 'not_found' };
+  }
+
+  if (head === 'billets' || head === 'mes-billets' || head === 'tickets') {
+    return { page: 'client_space' };
+  }
+  if (head === 'carte' || head === 'black-card' || head === 'card') {
+    return { page: 'member_card' };
+  }
+  if (head === 'mon-compte' || head === 'compte' || head === 'profil' || head === 'profile') {
+    return { page: 'profile' };
+  }
+  if (head === 'concerts' && segments[1]) {
+    return { page: 'event_detail', eventSlug: decodeURIComponent(segments[1]) };
+  }
+  if (head === 'propositions' || head === 'suggestions') {
+    return { page: 'suggestions' };
+  }
+  if (head === 'decouvrir' || head === 'discover') {
+    return { page: 'discover' };
+  }
+  if (head === 'organisateurs' || head === 'organizers') {
+    return { page: 'organizers' };
+  }
+  if (head === 'archives') {
+    return { page: 'archives' };
+  }
+  if (head === 'contact') {
+    return { page: 'contact' };
+  }
+  if (head === 'a-propos' || head === 'about') {
+    return { page: 'about' };
+  }
+  if (head === 'partenaires' || head === 'partners') {
+    return { page: 'partners' };
+  }
+  if (head === 'actualites' || head === 'news') {
+    return { page: 'news' };
+  }
+  if (head === 'verify-card' || head === 'card-verify') {
+    return { page: 'card_verify' };
+  }
+
+  return { page: 'not_found' };
+}
+
+function buildPathForPage(page: PageView): string | null {
+  switch (page) {
+    case 'home':
+    case 'splash':
+      return '/';
+    case 'backstage':
+    case 'lumareel_tv':
+      return '/backstage';
+    case 'memories':
+      return '/souvenirs';
+    case 'rewards':
+      return '/gift-points';
+    case 'flash_drops':
+      return '/gift-points/ventes-flash';
+    case 'client_space':
+      return '/billets';
+    case 'member_card':
+    case 'card':
+      return '/carte';
+    case 'profile':
+      return '/mon-compte';
+    case 'suggestions':
+      return '/propositions';
+    case 'discover':
+    case 'explore':
+      return '/decouvrir';
+    case 'organizers':
+      return '/organisateurs';
+    case 'archives':
+    case 'archive':
+      return '/archives';
+    case 'contact':
+      return '/contact';
+    case 'about':
+      return '/a-propos';
+    case 'partners':
+      return '/partenaires';
+    case 'news':
+      return '/actualites';
+    case 'admin':
+      return '/admin';
+    case 'gate_scanner':
+      return '/scanner';
+    default:
+      return null;
+  }
+}
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const initialRoute =
+    typeof window !== 'undefined'
+      ? parseUrlToRoute(window.location.pathname, window.location.search)
+      : { page: 'home' as PageView };
+
+  const [hasEnteredPlatform, setHasEnteredPlatform] = useState<boolean>(true);
+  const [currentPage, setCurrentPageState] = useState<PageView>(initialRoute.page);
   const [previousPage, setPreviousPage] = useState<PageView>('home');
   const [adminInitialSection, setAdminInitialSection] = useState<string | null>(null);
   const pageHistoryRef = useRef<PageView[]>([]);
   const isPoppingHistoryRef = useRef(false);
 
-  const setCurrentPage = useCallback((nextPage: PageView) => {
-    setCurrentPageState((prev) => {
-      if (prev === nextPage) return prev;
-      if (prev !== 'splash') {
-        pageHistoryRef.current = [...pageHistoryRef.current.slice(-24), prev];
-        setPreviousPage(prev);
-      }
-      if (typeof window !== 'undefined' && !isPoppingHistoryRef.current) {
-        try {
-          window.history.pushState({ lumareelPage: nextPage }, '', window.location.pathname + window.location.search);
-        } catch {
-          // ignore sandbox history errors
-        }
-      }
-      return nextPage;
-    });
+  const [selectedEventSlug, setSelectedEventSlug] = useState<string | null>(
+    initialRoute.eventSlug || null
+  );
+  const [selectedArchiveId, setSelectedArchiveId] = useState<string | null>(null);
+  const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
+  const [selectedMemoryAlbumId, setSelectedMemoryAlbumId] = useState<string | null>(null);
+  const [selectedDiscoverItem, setSelectedDiscoverItem] = useState<DiscoverDetailPayload | null>(null);
+  const [rewardsSubSection, setRewardsSubSectionState] = useState<RewardsSubSection>(
+    initialRoute.rewardsSubSection || 'hub'
+  );
+  const [backstageRoute, setBackstageRouteState] = useState<BackstageRouteState>(
+    initialRoute.backstageRoute || { videoId: null, mode: 'list' }
+  );
+  const [souvenirRoute, setSouvenirRouteState] = useState<SouvenirRouteState>(
+    initialRoute.souvenirRoute || { tab: 'artists', entityId: null }
+  );
+
+  const pushSafeHistory = useCallback((stateObj: Record<string, unknown>, targetPath?: string | null) => {
+    if (typeof window === 'undefined' || isPoppingHistoryRef.current) return;
+    try {
+      const nextUrl = targetPath || window.location.pathname + window.location.search;
+      window.history.pushState(stateObj, '', nextUrl);
+    } catch {
+      // ignore sandbox history errors
+    }
   }, []);
+
+  const setRewardsSubSection = useCallback(
+    (section: RewardsSubSection) => {
+      setRewardsSubSectionState(section);
+      const pathMap: Record<RewardsSubSection, string> = {
+        hub: '/gift-points',
+        challenges: '/gift-points/defis',
+        referral: '/gift-points/parrainage',
+        surprises: '/gift-points/surprises',
+        flash_sales: '/gift-points/ventes-flash',
+      };
+      pushSafeHistory({ lumareelPage: 'rewards', rewardsSubSection: section }, pathMap[section]);
+    },
+    [pushSafeHistory]
+  );
+
+  const setBackstageRoute = useCallback(
+    (next: BackstageRouteState) => {
+      setBackstageRouteState(next);
+      const nextPath =
+        next.videoId && next.mode === 'gallery'
+          ? `/backstage/${encodeURIComponent(next.videoId)}/galerie`
+          : next.videoId && next.mode === 'player'
+            ? `/backstage/${encodeURIComponent(next.videoId)}`
+            : '/backstage';
+      pushSafeHistory({ lumareelPage: 'backstage', backstageRoute: next }, nextPath);
+    },
+    [pushSafeHistory]
+  );
+
+  const setSouvenirRoute = useCallback(
+    (next: SouvenirRouteState) => {
+      setSouvenirRouteState(next);
+      const seg =
+        next.tab === 'artists' ? 'artistes' : next.tab === 'venues' ? 'lieux' : 'concerts';
+      const nextPath = next.entityId
+        ? `/souvenirs/${seg}/${encodeURIComponent(next.entityId)}`
+        : `/souvenirs/${seg}`;
+      pushSafeHistory({ lumareelPage: 'memories', souvenirRoute: next }, nextPath);
+    },
+    [pushSafeHistory]
+  );
+
+  const setCurrentPage = useCallback(
+    (nextPage: PageView) => {
+      const normalizedPage: PageView = nextPage === 'lumareel_tv' ? 'backstage' : nextPage;
+      if (normalizedPage === 'backstage') {
+        setBackstageRouteState({ videoId: null, mode: 'list' });
+      }
+      if (normalizedPage === 'rewards') {
+        setRewardsSubSectionState('hub');
+      }
+      if (normalizedPage === 'flash_drops') {
+        setRewardsSubSectionState('flash_sales');
+      }
+      setCurrentPageState((prev) => {
+        if (prev === normalizedPage) return prev;
+        if (prev !== 'splash') {
+          pageHistoryRef.current = [...pageHistoryRef.current.slice(-24), prev];
+          setPreviousPage(prev);
+        }
+        const targetPath = buildPathForPage(normalizedPage);
+        pushSafeHistory({ lumareelPage: normalizedPage }, targetPath);
+        return normalizedPage;
+      });
+    },
+    [pushSafeHistory]
+  );
 
   const openAdminSection = useCallback((section?: string) => {
     setAdminInitialSection(section || 'overview');
@@ -313,8 +583,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const handlePopState = (event: PopStateEvent) => {
-      const statePage = event.state?.lumareelPage as PageView | undefined;
+      const parsed = parseUrlToRoute(window.location.pathname, window.location.search);
+      const statePage = (event.state?.lumareelPage as PageView | undefined) || parsed.page;
       isPoppingHistoryRef.current = true;
+      if (event.state?.backstageRoute) {
+        setBackstageRouteState(event.state.backstageRoute);
+      } else if (parsed.backstageRoute) {
+        setBackstageRouteState(parsed.backstageRoute);
+      }
+      if (event.state?.souvenirRoute) {
+        setSouvenirRouteState(event.state.souvenirRoute);
+      } else if (parsed.souvenirRoute) {
+        setSouvenirRouteState(parsed.souvenirRoute);
+      }
+      if (event.state?.rewardsSubSection) {
+        setRewardsSubSectionState(event.state.rewardsSubSection);
+      } else if (parsed.rewardsSubSection) {
+        setRewardsSubSectionState(parsed.rewardsSubSection);
+      }
+      if (parsed.eventSlug) {
+        setSelectedEventSlug(parsed.eventSlug);
+      }
       if (statePage) {
         const hist = pageHistoryRef.current;
         if (hist.length > 0 && hist[hist.length - 1] === statePage) {
@@ -335,13 +624,134 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [goBack]);
 
   const canGoBack = currentPage !== 'home' && currentPage !== 'discover' && currentPage !== 'splash';
-
-  const [selectedEventSlug, setSelectedEventSlug] = useState<string | null>(null);
-  const [selectedArchiveId, setSelectedArchiveId] = useState<string | null>(null);
-  const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
-  const [selectedMemoryAlbumId, setSelectedMemoryAlbumId] = useState<string | null>(null);
-  const [selectedDiscoverItem, setSelectedDiscoverItem] = useState<DiscoverDetailPayload | null>(null);
   const [news] = useState<NewsArticle[]>(INITIAL_NEWS);
+
+  // Badges de nouveauté réels (Défis, Surprises, Ventes flash, Backstage, Souvenirs, Notifications non lues)
+  const [noveltyBadges, setNoveltyBadges] = useState<NoveltyBadges>({
+    challenges: 0,
+    surprises: 0,
+    flash_sales: 0,
+    backstage: 0,
+    souvenirs: 0,
+    unreadNotifications: 0,
+  });
+
+  const refreshNoveltyBadges = useCallback(async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/member/novelty-badges', {
+        credentials: 'include',
+        headers,
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (data?.success && data.badges) {
+        setNoveltyBadges({
+          challenges: Number(data.badges.challenges || 0),
+          surprises: Number(data.badges.surprises || 0),
+          flash_sales: Number(data.badges.flash_sales || 0),
+          backstage: Number(data.badges.backstage || 0),
+          souvenirs: Number(data.badges.souvenirs || 0),
+          unreadNotifications: Number(data.badges.unreadNotifications || 0),
+        });
+      }
+    } catch {
+      // silent non-blocking refresh
+    }
+  }, []);
+
+  const markSectionSeen = useCallback(async (sectionKey: NoveltySectionKey) => {
+    setNoveltyBadges((prev) => ({
+      ...prev,
+      [sectionKey]: 0,
+    }));
+    try {
+      await apiFetchJson('/api/member/section-seen', {
+        method: 'POST',
+        body: JSON.stringify({ sectionKey }),
+      });
+    } catch {
+      // non-blocking
+    }
+  }, []);
+
+  const navigateToNotification = useCallback(
+    (item: { id?: string; type?: string; linkPage?: string; linkParams?: Record<string, string> }) => {
+      if (item.id) {
+        void apiFetchJson('/api/member/notifications/read', {
+          method: 'POST',
+          body: JSON.stringify({ notificationId: item.id }),
+        }).then(() => {
+          void refreshNoveltyBadges();
+        }).catch(() => {});
+      }
+
+      const params = item.linkParams || {};
+      const target = item.linkPage || '';
+
+      if (target === 'backstage' || item.type === 'backstage') {
+        setCurrentPageState('backstage');
+        const nextRoute: BackstageRouteState = params.videoId
+          ? { videoId: params.videoId, mode: params.mode === 'gallery' ? 'gallery' : 'player' }
+          : { videoId: null, mode: 'list' };
+        setBackstageRoute(nextRoute);
+        return;
+      }
+
+      if (target === 'memories' || target === 'souvenirs' || item.type === 'souvenir') {
+        setCurrentPageState('memories');
+        const tab =
+          params.tab === 'artists' || params.tab === 'venues' || params.tab === 'concerts'
+            ? params.tab
+            : 'concerts';
+        setSouvenirRoute({ tab, entityId: params.entityId || null });
+        return;
+      }
+
+      if (
+        target === 'rewards' ||
+        target === 'flash_drops' ||
+        item.type === 'points' ||
+        item.type === 'referral' ||
+        item.type === 'challenge' ||
+        item.type === 'surprise' ||
+        item.type === 'flash_sale'
+      ) {
+        const sub: RewardsSubSection =
+          params.section === 'challenges' || item.type === 'challenge'
+            ? 'challenges'
+            : params.section === 'surprises' || item.type === 'surprise'
+              ? 'surprises'
+              : params.section === 'flash_sales' || target === 'flash_drops' || item.type === 'flash_sale'
+                ? 'flash_sales'
+                : params.section === 'referral' || item.type === 'referral'
+                  ? 'referral'
+                  : 'hub';
+        setCurrentPageState('rewards');
+        setRewardsSubSection(sub);
+        return;
+      }
+
+      if (target === 'member_card' || target === 'card' || item.type === 'card') {
+        setCurrentPage('member_card');
+        return;
+      }
+
+      if (target === 'client_space' || item.type === 'order') {
+        setCurrentPage('client_space');
+        return;
+      }
+
+      if (target) {
+        setCurrentPage(target as PageView);
+        return;
+      }
+
+      setCurrentPage('home');
+    },
+    [refreshNoveltyBadges, setBackstageRoute, setCurrentPage, setRewardsSubSection, setSouvenirRoute]
+  );
 
   // Storage keys pour persistance indestructible (résout le problème d'images qui quittent)
   const STORAGE_KEYS = {
@@ -1776,14 +2186,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [refreshEvents, refreshArchives, refreshPlatformSettings]);
 
-  // Synchronisation des commandes lorsque l'utilisateur connecté change
+  // Synchronisation des commandes & badges de nouveauté lorsque l'utilisateur connecté change
   useEffect(() => {
     setCustomerOrders([]);
     cacheTimestamps.current.orders = 0;
     if (currentUser?.id) {
       refreshCustomerOrders();
     }
-  }, [currentUser?.id, refreshCustomerOrders]);
+    void refreshNoveltyBadges();
+  }, [currentUser?.id, refreshCustomerOrders, refreshNoveltyBadges]);
+
+  // Rafraîchissement régulier des badges de nouveauté réels
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshNoveltyBadges();
+      }
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshNoveltyBadges();
+      }
+    }, 30000);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(interval);
+    };
+  }, [refreshNoveltyBadges]);
 
   return (
     <AppContext.Provider
@@ -1809,6 +2241,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedMemoryAlbumId,
         selectedDiscoverItem,
         setSelectedDiscoverItem,
+        rewardsSubSection,
+        setRewardsSubSection,
+        backstageRoute,
+        setBackstageRoute,
+        souvenirRoute,
+        setSouvenirRoute,
+        noveltyBadges,
+        refreshNoveltyBadges,
+        markSectionSeen,
+        navigateToNotification,
         news,
         events,
         featuredEvent,

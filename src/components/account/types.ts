@@ -72,6 +72,7 @@ export interface MemberNotificationItem {
   title: string;
   body: string;
   linkPage?: string;
+  linkParams?: Record<string, string>;
   isRead: boolean;
   createdAt: string;
 }

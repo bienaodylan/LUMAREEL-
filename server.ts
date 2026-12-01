@@ -5016,21 +5016,1185 @@ async function startServer() {
     }
   });
 
-  // --- SOUVENIRS DISCOVERY & COLLECTIONS ---
-  app.get('/api/souvenirs/feed', async (req: Request, res: Response) => {
+  // Helper: Sign Supabase club-media storage paths cleanly (passthrough for http/https/local '/')
+  const signClubMediaPaths = async (
+    adminClient: ReturnType<typeof getAdminSupabaseForMember>,
+    rawPaths: Array<string | null | undefined>
+  ): Promise<Record<string, string>> => {
+    const result: Record<string, string> = {};
+    const toSign: string[] = [];
+    for (const raw of rawPaths) {
+      if (!raw || typeof raw !== 'string') continue;
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      if (
+        trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('/') ||
+        trimmed.startsWith('data:')
+      ) {
+        result[trimmed] = trimmed;
+      } else {
+        toSign.push(trimmed);
+      }
+    }
+    const unique = Array.from(new Set(toSign));
+    if (!adminClient || unique.length === 0) return result;
     try {
-      const member = await resolveVerifiedMember(req);
-      const feed = ecosystemService.getPublicSouvenirsFeed(member?.email);
-      return res.json({ success: true, ...feed });
+      const { data, error } = await adminClient.storage
+        .from('club-media')
+        .createSignedUrls(unique, 3600);
+      if (!error && Array.isArray(data)) {
+        for (const entry of data) {
+          if (entry.path && entry.signedUrl) {
+            result[entry.path] = entry.signedUrl;
+          }
+        }
+      }
+    } catch {
+      // non-blocking fallback
+    }
+    return result;
+  };
+
+  const normalizeSlugKey = (value: string): string =>
+    String(value || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'item';
+
+  // Helper: Non-blocking publication notification broadcast (NEVER fails content publishing)
+  const dispatchOptionalBroadcastNotification = async (params: {
+    actorEmail: string;
+    sectionKey: 'challenge' | 'surprise' | 'flash_sale' | 'backstage' | 'souvenirs';
+    enabled?: boolean;
+    customTitle?: string;
+    customMessage?: string;
+    linkPage?: string;
+    linkParams?: Record<string, string>;
+    dedupKey: string;
+    preferenceKey?:
+      | 'newEvents'
+      | 'favoriteArtistsAndEvents'
+      | 'flashSales'
+      | 'promotionsAndOffers'
+      | 'lumareelNews'
+      | 'clubAndBenefits';
+  }): Promise<{ sentCount: number; skipped?: boolean }> => {
+    try {
+      if (!params.enabled) return { sentCount: 0, skipped: true };
+      const settings = ecosystemService.getNotificationBroadcastSettings();
+      const setting = settings.find((s) => s.sectionKey === params.sectionKey);
+      if (setting && !setting.enabled) {
+        return { sentCount: 0, skipped: true };
+      }
+
+      const title =
+        String(params.customTitle || '').trim() ||
+        setting?.defaultTitle ||
+        'Nouveauté LUMAREEL';
+      const body =
+        String(params.customMessage || '').trim() ||
+        setting?.defaultMessage ||
+        'Un nouveau contenu est disponible sur LUMAREEL.';
+      const linkPage = String(params.linkPage || setting?.targetPage || 'home').trim();
+      const notifType =
+        params.sectionKey === 'souvenirs'
+          ? 'souvenir'
+          : params.sectionKey === 'backstage'
+            ? 'backstage'
+            : params.sectionKey === 'surprise'
+              ? 'surprise'
+              : params.sectionKey === 'flash_sale'
+                ? 'flash_sale'
+                : 'challenge';
+
+      // Collect additional known member emails from Supabase so every real member receives the in-app notification
+      const extraEmails: string[] = [];
+      const supaUsersByEmail = new Map<string, string>();
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          const { data: usersRows } = await adminClient
+            .from('users')
+            .select('id, email')
+            .limit(1000);
+          for (const row of usersRows || []) {
+            const em = String((row as any).email || '').trim().toLowerCase();
+            if (em && em.includes('@')) {
+              extraEmails.push(em);
+              if ((row as any).id) supaUsersByEmail.set(em, String((row as any).id));
+            }
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+
+      const result = ecosystemService.broadcastNotification({
+        actorEmail: params.actorEmail,
+        type: notifType,
+        title,
+        body,
+        linkPage,
+        linkParams: params.linkParams,
+        dedupKey: params.dedupKey,
+        preferenceKey: params.preferenceKey,
+        extraEmails,
+      });
+
+      // Mirror into Supabase member_notifications (idempotent via dedup_key)
+      if (adminClient && result.recipients.length > 0) {
+        try {
+          const rows = result.recipients.map((email) => ({
+            user_id: supaUsersByEmail.get(email) || null,
+            user_email: email,
+            type: notifType,
+            title,
+            body,
+            link_page: linkPage,
+            link_params: params.linkParams || {},
+            dedup_key: params.dedupKey,
+            is_read: false,
+          }));
+          await adminClient
+            .from('member_notifications')
+            .upsert(rows, { onConflict: 'user_email,dedup_key', ignoreDuplicates: true });
+        } catch {
+          // non-blocking if migration not applied yet
+        }
+      }
+
+      return { sentCount: result.sentCount };
+    } catch (err) {
+      console.warn('[Notification Broadcast] Non-blocking dispatch error:', err);
+      return { sentCount: 0, skipped: true };
+    }
+  };
+
+  // --- BACKSTAGE PUBLIC & ADMIN GALLERY API (EXCLUSIVELY VIDEOS + ASSOCIATED PHOTO GALLERIES) ---
+  app.get('/api/backstage/videos', async (_req: Request, res: Response) => {
+    try {
+      const adminClient = getAdminSupabaseForMember();
+      const videos: Array<Record<string, any>> = [];
+      const rawPathsToSign: Array<string | null | undefined> = [];
+      const supaGalleryMap = new Map<string, Array<Record<string, any>>>();
+
+      if (adminClient) {
+        try {
+          const { data: rows } = await adminClient
+            .from('club_backstage_media')
+            .select('*')
+            .eq('media_type', 'video')
+            .eq('status', 'published')
+            .order('sort_order', { ascending: true })
+            .order('published_at', { ascending: false, nullsFirst: false })
+            .order('created_at', { ascending: false });
+
+          const videoRows = Array.isArray(rows) ? rows : [];
+          const videoIds = videoRows.map((r: any) => String(r.id));
+
+          if (videoIds.length > 0) {
+            try {
+              const { data: gRows } = await adminClient
+                .from('club_backstage_gallery_photos')
+                .select('*')
+                .in('video_id', videoIds)
+                .order('sort_order', { ascending: true })
+                .order('created_at', { ascending: true });
+              for (const g of gRows || []) {
+                const vid = String((g as any).video_id);
+                if (!supaGalleryMap.has(vid)) supaGalleryMap.set(vid, []);
+                supaGalleryMap.get(vid)!.push(g as any);
+                rawPathsToSign.push((g as any).storage_path, (g as any).photo_url);
+              }
+            } catch {
+              // fallback to local gallery store if table not yet migrated
+            }
+          }
+
+          for (const row of videoRows) {
+            rawPathsToSign.push(row.storage_path, row.thumbnail_path, row.gallery_cover_path);
+            videos.push(row);
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+
+      // Also collect local gallery paths
+      const allLocalGalleries = ecosystemService.getAllBackstageGalleries();
+      for (const vid of Object.keys(allLocalGalleries)) {
+        for (const p of allLocalGalleries[vid] || []) {
+          rawPathsToSign.push(p.storagePath, p.photoUrl);
+        }
+      }
+
+      const signedMap = await signClubMediaPaths(adminClient, rawPathsToSign);
+      const resolveSigned = (val?: string | null) => {
+        if (!val) return '';
+        const clean = String(val).trim();
+        return signedMap[clean] || (clean.startsWith('http') || clean.startsWith('/') ? clean : '');
+      };
+
+      const formatted = videos.map((row: any) => {
+        const vid = String(row.id);
+        const supaPhotos = supaGalleryMap.get(vid) || [];
+        const localPhotos = allLocalGalleries[vid] || [];
+        const mergedPhotos =
+          supaPhotos.length > 0
+            ? supaPhotos.map((p: any, idx: number) => ({
+                id: String(p.id),
+                videoId: vid,
+                photoUrl: resolveSigned(p.storage_path || p.photo_url),
+                storagePath: p.storage_path || null,
+                caption: String(p.caption || ''),
+                sortOrder: Number(p.sort_order ?? idx),
+                isCover: Boolean(p.is_cover),
+              }))
+            : localPhotos.map((p, idx) => ({
+                id: p.id,
+                videoId: vid,
+                photoUrl: resolveSigned(p.storagePath || p.photoUrl),
+                storagePath: p.storagePath || null,
+                caption: p.caption || '',
+                sortOrder: Number(p.sortOrder ?? idx),
+                isCover: Boolean(p.isCover),
+              }));
+
+        const validPhotos = mergedPhotos.filter((p) => Boolean(p.photoUrl));
+        const thumbnailUrl =
+          resolveSigned(row.thumbnail_path) ||
+          resolveSigned(row.gallery_cover_path) ||
+          validPhotos.find((p) => p.isCover)?.photoUrl ||
+          validPhotos[0]?.photoUrl ||
+          '';
+
+        return {
+          id: vid,
+          title: String(row.title || 'Vidéo Backstage'),
+          description: String(row.description || ''),
+          artistName: String(row.artist_name || ''),
+          duration: String(row.duration || ''),
+          videoUrl: resolveSigned(row.storage_path) || String(row.external_url || '').trim(),
+          externalUrl: String(row.external_url || '').trim(),
+          thumbnailUrl,
+          visibility: String(row.visibility || 'public'),
+          sortOrder: Number(row.sort_order ?? 0),
+          publishedAt: row.published_at || row.created_at,
+          createdAt: row.created_at,
+          gallery: validPhotos,
+        };
+      });
+
+      return res.json({ success: true, videos: formatted });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error.message });
     }
   });
 
+  app.get('/api/backstage/videos/:id', async (req: Request, res: Response) => {
+    try {
+      const videoId = String(req.params.id || '').trim();
+      if (!videoId) return res.status(404).json({ success: false, error: 'Vidéo introuvable.' });
+
+      const adminClient = getAdminSupabaseForMember();
+      let row: any = null;
+      let supaPhotos: any[] = [];
+
+      if (adminClient) {
+        try {
+          const { data } = await adminClient
+            .from('club_backstage_media')
+            .select('*')
+            .eq('id', videoId)
+            .eq('media_type', 'video')
+            .eq('status', 'published')
+            .maybeSingle();
+          row = data;
+          if (row) {
+            const { data: gRows } = await adminClient
+              .from('club_backstage_gallery_photos')
+              .select('*')
+              .eq('video_id', videoId)
+              .order('sort_order', { ascending: true })
+              .order('created_at', { ascending: true });
+            supaPhotos = Array.isArray(gRows) ? gRows : [];
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (!row) {
+        return res.status(404).json({ success: false, error: 'Vidéo Backstage introuvable.' });
+      }
+
+      const localPhotos = ecosystemService.getBackstageGallery(videoId);
+      const rawPaths = [
+        row.storage_path,
+        row.thumbnail_path,
+        row.gallery_cover_path,
+        ...supaPhotos.flatMap((p: any) => [p.storage_path, p.photo_url]),
+        ...localPhotos.flatMap((p) => [p.storagePath, p.photoUrl]),
+      ];
+      const signedMap = await signClubMediaPaths(adminClient, rawPaths);
+      const resolveSigned = (val?: string | null) => {
+        if (!val) return '';
+        const clean = String(val).trim();
+        return signedMap[clean] || (clean.startsWith('http') || clean.startsWith('/') ? clean : '');
+      };
+
+      const gallery = (
+        supaPhotos.length > 0
+          ? supaPhotos.map((p: any, idx: number) => ({
+              id: String(p.id),
+              videoId,
+              photoUrl: resolveSigned(p.storage_path || p.photo_url),
+              storagePath: p.storage_path || null,
+              caption: String(p.caption || ''),
+              sortOrder: Number(p.sort_order ?? idx),
+              isCover: Boolean(p.is_cover),
+            }))
+          : localPhotos.map((p, idx) => ({
+              id: p.id,
+              videoId,
+              photoUrl: resolveSigned(p.storagePath || p.photoUrl),
+              storagePath: p.storagePath || null,
+              caption: p.caption || '',
+              sortOrder: Number(p.sortOrder ?? idx),
+              isCover: Boolean(p.isCover),
+            }))
+      ).filter((p) => Boolean(p.photoUrl));
+
+      return res.json({
+        success: true,
+        video: {
+          id: String(row.id),
+          title: String(row.title || 'Vidéo Backstage'),
+          description: String(row.description || ''),
+          artistName: String(row.artist_name || ''),
+          duration: String(row.duration || ''),
+          videoUrl: resolveSigned(row.storage_path) || String(row.external_url || '').trim(),
+          externalUrl: String(row.external_url || '').trim(),
+          thumbnailUrl:
+            resolveSigned(row.thumbnail_path) ||
+            resolveSigned(row.gallery_cover_path) ||
+            gallery.find((p) => p.isCover)?.photoUrl ||
+            gallery[0]?.photoUrl ||
+            '',
+          visibility: String(row.visibility || 'public'),
+          sortOrder: Number(row.sort_order ?? 0),
+          publishedAt: row.published_at || row.created_at,
+          createdAt: row.created_at,
+          gallery,
+        },
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.get('/api/admin/backstage/videos/:id/gallery', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const videoId = String(req.params.id || '').trim();
+    const adminClient = getAdminSupabaseForMember();
+    let supaPhotos: any[] = [];
+    if (adminClient) {
+      try {
+        const { data } = await adminClient
+          .from('club_backstage_gallery_photos')
+          .select('*')
+          .eq('video_id', videoId)
+          .order('sort_order', { ascending: true });
+        if (Array.isArray(data)) supaPhotos = data;
+      } catch {
+        // non-blocking
+      }
+    }
+    const localPhotos = ecosystemService.getBackstageGallery(videoId);
+    const merged =
+      supaPhotos.length > 0
+        ? supaPhotos.map((p: any, idx: number) => ({
+            id: String(p.id),
+            videoId,
+            photoUrl: String(p.photo_url || ''),
+            storagePath: p.storage_path || null,
+            caption: String(p.caption || ''),
+            sortOrder: Number(p.sort_order ?? idx),
+            isCover: Boolean(p.is_cover),
+          }))
+        : localPhotos;
+    const signedMap = await signClubMediaPaths(
+      adminClient,
+      merged.flatMap((p) => [p.storagePath, p.photoUrl])
+    );
+    const photos = merged.map((p) => ({
+      ...p,
+      resolvedUrl:
+        (p.storagePath && signedMap[p.storagePath]) ||
+        signedMap[p.photoUrl] ||
+        p.photoUrl,
+    }));
+    return res.json({ success: true, photos });
+  });
+
+  app.post('/api/admin/backstage/videos/:id/gallery', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const videoId = String(req.params.id || '').trim();
+      const rawPhotos = Array.isArray(req.body?.photos) ? req.body.photos : [];
+      const saved = ecosystemService.saveBackstageGallery(
+        admin.user.email || 'admin@lumareel.com',
+        videoId,
+        rawPhotos
+      );
+
+      // Sync non-destructively to Supabase club_backstage_gallery_photos (never deletes storage files!)
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          await adminClient
+            .from('club_backstage_gallery_photos')
+            .delete()
+            .eq('video_id', videoId);
+          if (saved.length > 0) {
+            await adminClient.from('club_backstage_gallery_photos').insert(
+              saved.map((p, idx) => ({
+                video_id: videoId,
+                storage_path: p.storagePath || null,
+                photo_url: p.photoUrl || null,
+                caption: p.caption || '',
+                sort_order: idx,
+                is_cover: Boolean(p.isCover),
+              }))
+            );
+          }
+          const coverPhoto = saved.find((p) => p.isCover);
+          if (coverPhoto) {
+            await adminClient
+              .from('club_backstage_media')
+              .update({ gallery_cover_path: coverPhoto.storagePath || coverPhoto.photoUrl || null })
+              .eq('id', videoId);
+          }
+        } catch {
+          // non-blocking if migration pending
+        }
+      }
+
+      return res.json({ success: true, photos: saved });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.post('/api/admin/club/notify-publication', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const sectionKey =
+      req.body?.sectionKey === 'souvenirs'
+        ? 'souvenirs'
+        : req.body?.sectionKey === 'backstage'
+          ? 'backstage'
+          : null;
+    if (!sectionKey) {
+      return res.status(400).json({ success: false, error: 'Section de notification invalide.' });
+    }
+    const entityId = String(req.body?.entityId || Date.now()).trim();
+    const result = await dispatchOptionalBroadcastNotification({
+      actorEmail: admin.user.email || 'admin@lumareel.com',
+      sectionKey,
+      enabled: true,
+      customTitle: req.body?.title,
+      customMessage: req.body?.message,
+      linkPage: req.body?.linkPage || (sectionKey === 'backstage' ? 'backstage' : 'memories'),
+      linkParams:
+        req.body?.linkParams && typeof req.body.linkParams === 'object'
+          ? req.body.linkParams
+          : sectionKey === 'backstage'
+            ? { videoId: entityId }
+            : { tab: 'concerts', entityId },
+      dedupKey: `${sectionKey}_pub:${entityId}`,
+      preferenceKey: 'clubAndBenefits',
+    });
+    return res.json({ success: true, ...result });
+  });
+
+  // --- SOUVENIRS RELATIONAL FEED (ARTISTES / CONCERTS / LIEUX) ---
+  app.get('/api/souvenirs/feed', async (req: Request, res: Response) => {
+    try {
+      const member = await resolveVerifiedMember(req);
+      const localFeed = ecosystemService.getPublicSouvenirsFeed(member?.email);
+      const adminClient = getAdminSupabaseForMember();
+
+      let supaAlbums: any[] = [];
+      let supaMedia: any[] = [];
+      let supaArtists: any[] = [];
+      let supaVenues: any[] = [];
+      let supaAlbumArtists: any[] = [];
+      let supaEvents: any[] = [];
+
+      if (adminClient) {
+        try {
+          const [albumsRes, mediaRes, eventsRes] = await Promise.all([
+            adminClient
+              .from('club_moment_albums')
+              .select('*')
+              .eq('status', 'published')
+              .order('event_date', { ascending: false, nullsFirst: false })
+              .order('created_at', { ascending: false }),
+            adminClient
+              .from('club_moment_media')
+              .select('*')
+              .order('sort_order', { ascending: true })
+              .order('created_at', { ascending: true }),
+            adminClient.from('events').select('id, title, artist, date, venue, city, country, cover_image'),
+          ]);
+          supaAlbums = Array.isArray(albumsRes.data) ? albumsRes.data : [];
+          supaMedia = Array.isArray(mediaRes.data) ? mediaRes.data : [];
+          supaEvents = Array.isArray(eventsRes.data) ? eventsRes.data : [];
+        } catch {
+          // non-blocking
+        }
+
+        try {
+          const [artistsRes, venuesRes, linksRes] = await Promise.all([
+            adminClient
+              .from('souvenir_artists')
+              .select('*')
+              .eq('status', 'published')
+              .order('name', { ascending: true }),
+            adminClient
+              .from('souvenir_venues')
+              .select('*')
+              .eq('status', 'published')
+              .order('name', { ascending: true }),
+            adminClient.from('souvenir_album_artists').select('*'),
+          ]);
+          supaArtists = Array.isArray(artistsRes.data) ? artistsRes.data : [];
+          supaVenues = Array.isArray(venuesRes.data) ? venuesRes.data : [];
+          supaAlbumArtists = Array.isArray(linksRes.data) ? linksRes.data : [];
+        } catch {
+          // tables may not be migrated yet — local fallback handles gracefully
+        }
+      }
+
+      // Sign all Supabase club-media paths in a single batch
+      const rawPaths: Array<string | null | undefined> = [
+        ...supaAlbums.map((a) => a.cover_path),
+        ...supaMedia.flatMap((m) => [m.storage_path, m.thumbnail_path]),
+        ...supaArtists.flatMap((a) => [a.cover_storage_path, a.cover_url]),
+        ...supaVenues.flatMap((v) => [v.cover_storage_path, v.cover_url]),
+        ...ecosystemService.getSouvenirArtists(false).flatMap((a) => [a.coverStoragePath, a.coverUrl]),
+        ...ecosystemService.getSouvenirVenues(false).flatMap((v) => [v.coverStoragePath, v.coverUrl]),
+      ];
+      const signedMap = await signClubMediaPaths(adminClient, rawPaths);
+      const resolveSigned = (val?: string | null) => {
+        if (!val) return '';
+        const clean = String(val).trim();
+        return signedMap[clean] || (clean.startsWith('http') || clean.startsWith('/') ? clean : '');
+      };
+
+      const eventsById = new Map<string, any>();
+      for (const ev of supaEvents) eventsById.set(String(ev.id), ev);
+
+      // 1. Build unified Venues map (deduplicated by normalized slug)
+      const venuesMap = new Map<
+        string,
+        {
+          id: string;
+          slug: string;
+          name: string;
+          city: string;
+          country: string;
+          address: string;
+          coverUrl: string;
+          description: string;
+          concertIds: string[];
+          photoIds: string[];
+        }
+      >();
+
+      const upsertVenue = (input: {
+        id?: string;
+        name: string;
+        city?: string;
+        country?: string;
+        address?: string;
+        coverUrl?: string;
+        description?: string;
+      }) => {
+        const rawName = String(input.name || '').trim();
+        if (!rawName) return null;
+        // Split "Palais de la Culture · Abidjan" cleanly when derived from legacy photo strings
+        const parts = rawName.split('·').map((s) => s.trim());
+        const cleanName = parts[0] || rawName;
+        const derivedCity = parts[1] || '';
+        const slug = normalizeSlugKey(cleanName);
+        const existing = venuesMap.get(slug);
+        if (existing) {
+          if (!existing.coverUrl && input.coverUrl) existing.coverUrl = input.coverUrl;
+          if (!existing.city && (input.city || derivedCity)) existing.city = input.city || derivedCity;
+          if (!existing.country && input.country) existing.country = input.country;
+          if (!existing.description && input.description) existing.description = input.description;
+          return existing;
+        }
+        const created = {
+          id: input.id || `ven-${slug}`,
+          slug,
+          name: cleanName,
+          city: String(input.city || derivedCity || '').trim(),
+          country: String(input.country || '').trim(),
+          address: String(input.address || '').trim(),
+          coverUrl: String(input.coverUrl || '').trim(),
+          description: String(input.description || '').trim(),
+          concertIds: [] as string[],
+          photoIds: [] as string[],
+        };
+        venuesMap.set(slug, created);
+        return created;
+      };
+
+      for (const v of supaVenues) {
+        upsertVenue({
+          id: String(v.id),
+          name: v.name,
+          city: v.city,
+          country: v.country,
+          address: v.address,
+          coverUrl: resolveSigned(v.cover_storage_path || v.cover_url),
+          description: v.description,
+        });
+      }
+      for (const v of ecosystemService.getSouvenirVenues(false)) {
+        upsertVenue({
+          id: v.id,
+          name: v.name,
+          city: v.city,
+          country: v.country,
+          address: v.address,
+          coverUrl: resolveSigned(v.coverStoragePath || v.coverUrl),
+          description: v.description,
+        });
+      }
+
+      // 2. Build unified Artists map (deduplicated by normalized slug)
+      const artistsMap = new Map<
+        string,
+        {
+          id: string;
+          slug: string;
+          name: string;
+          coverUrl: string;
+          bio: string;
+          concertIds: string[];
+          photoIds: string[];
+        }
+      >();
+
+      const upsertArtist = (input: {
+        id?: string;
+        name: string;
+        coverUrl?: string;
+        bio?: string;
+      }) => {
+        const cleanName = String(input.name || '').trim();
+        if (!cleanName) return null;
+        const slug = normalizeSlugKey(cleanName);
+        const existing = artistsMap.get(slug);
+        if (existing) {
+          if (!existing.coverUrl && input.coverUrl) existing.coverUrl = input.coverUrl;
+          if (!existing.bio && input.bio) existing.bio = input.bio;
+          return existing;
+        }
+        const created = {
+          id: input.id || `art-${slug}`,
+          slug,
+          name: cleanName,
+          coverUrl: String(input.coverUrl || '').trim(),
+          bio: String(input.bio || '').trim(),
+          concertIds: [] as string[],
+          photoIds: [] as string[],
+        };
+        artistsMap.set(slug, created);
+        return created;
+      };
+
+      for (const a of supaArtists) {
+        upsertArtist({
+          id: String(a.id),
+          name: a.name,
+          coverUrl: resolveSigned(a.cover_storage_path || a.cover_url),
+          bio: a.bio,
+        });
+      }
+      for (const a of ecosystemService.getSouvenirArtists(false)) {
+        upsertArtist({
+          id: a.id,
+          name: a.name,
+          coverUrl: resolveSigned(a.coverStoragePath || a.coverUrl),
+          bio: a.bio,
+        });
+      }
+
+      // 3. Build unified Concerts & Photos list (Supabase published albums + local published souvenirs)
+      const unifiedPhotos: Array<{
+        id: string;
+        photoKey: string;
+        photoUrl: string;
+        title: string;
+        caption: string;
+        concertId: string;
+        concertTitle: string;
+        concertDate: string;
+        venueSlug: string;
+        venueName: string;
+        artistSlugs: string[];
+        artistNames: string[];
+        downloadable: boolean;
+        createdAt: string;
+      }> = [];
+
+      const concertsMap = new Map<
+        string,
+        {
+          id: string;
+          slug: string;
+          title: string;
+          description: string;
+          date: string;
+          coverUrl: string;
+          venueSlug: string;
+          venueName: string;
+          location: string;
+          artistSlugs: string[];
+          artistNames: string[];
+          photoIds: string[];
+          publishedAt: string;
+        }
+      >();
+
+      const supaArtistsById = new Map<string, any>();
+      for (const a of supaArtists) supaArtistsById.set(String(a.id), a);
+      const supaVenuesById = new Map<string, any>();
+      for (const v of supaVenues) supaVenuesById.set(String(v.id), v);
+
+      const mediaByAlbum = new Map<string, any[]>();
+      for (const m of supaMedia) {
+        const aid = String(m.album_id);
+        if (!mediaByAlbum.has(aid)) mediaByAlbum.set(aid, []);
+        mediaByAlbum.get(aid)!.push(m);
+      }
+
+      for (const album of supaAlbums) {
+        const albumId = String(album.id);
+        const linkedEvent = album.event_id ? eventsById.get(String(album.event_id)) : null;
+        const linkedVenueRow = album.venue_id ? supaVenuesById.get(String(album.venue_id)) : null;
+        const rawVenueName =
+          linkedVenueRow?.name || album.venue_name || linkedEvent?.venue || '';
+        const rawCity = linkedVenueRow?.city || album.location || linkedEvent?.city || '';
+        const albumCover =
+          resolveSigned(album.cover_path) ||
+          resolveSigned(linkedEvent?.cover_image) ||
+          '';
+
+        const venueRec = rawVenueName
+          ? upsertVenue({
+              id: linkedVenueRow?.id ? String(linkedVenueRow.id) : undefined,
+              name: rawVenueName,
+              city: rawCity,
+              coverUrl: albumCover,
+            })
+          : null;
+
+        // Collect all artists linked via M:N join table, artist_names array, or artist_name string
+        const artistNameList: string[] = [];
+        const joinLinks = supaAlbumArtists.filter((l: any) => String(l.album_id) === albumId);
+        for (const l of joinLinks) {
+          const found = supaArtistsById.get(String(l.artist_id));
+          if (found?.name) artistNameList.push(String(found.name));
+        }
+        if (Array.isArray(album.artist_names)) {
+          for (const n of album.artist_names) {
+            if (typeof n === 'string' && n.trim()) artistNameList.push(n.trim());
+          }
+        }
+        if (album.artist_name && typeof album.artist_name === 'string') {
+          for (const part of album.artist_name.split(/,|&|\//)) {
+            if (part.trim()) artistNameList.push(part.trim());
+          }
+        }
+        if (artistNameList.length === 0 && linkedEvent?.artist) {
+          artistNameList.push(String(linkedEvent.artist));
+        }
+
+        const uniqueArtists: Array<{ slug: string; name: string }> = [];
+        const seenArtistSlugs = new Set<string>();
+        for (const name of artistNameList) {
+          const rec = upsertArtist({ name, coverUrl: albumCover });
+          if (rec && !seenArtistSlugs.has(rec.slug)) {
+            seenArtistSlugs.add(rec.slug);
+            uniqueArtists.push({ slug: rec.slug, name: rec.name });
+          }
+        }
+
+        const albumPhotos = (mediaByAlbum.get(albumId) || [])
+          .filter((m) => m.media_type !== 'video')
+          .map((m) => ({
+            id: String(m.id),
+            photoKey: String(m.id),
+            photoUrl: resolveSigned(m.storage_path || m.thumbnail_path),
+            title: String(m.caption || album.title || 'Souvenir LUMAREEL'),
+            caption: String(m.caption || ''),
+            concertId: albumId,
+            concertTitle: String(album.title || 'Concert LUMAREEL'),
+            concertDate: String(album.event_date || linkedEvent?.date || ''),
+            venueSlug: venueRec?.slug || '',
+            venueName: venueRec?.name || '',
+            artistSlugs: uniqueArtists.map((a) => a.slug),
+            artistNames: uniqueArtists.map((a) => a.name),
+            downloadable: m.downloadable !== false,
+            createdAt: String(m.created_at || album.created_at),
+          }))
+          .filter((p) => Boolean(p.photoUrl));
+
+        const finalCover = albumCover || albumPhotos[0]?.photoUrl || '';
+        if (venueRec && !venueRec.coverUrl && finalCover) venueRec.coverUrl = finalCover;
+        for (const a of uniqueArtists) {
+          const rec = artistsMap.get(a.slug);
+          if (rec && !rec.coverUrl && finalCover) rec.coverUrl = finalCover;
+        }
+
+        const concert = {
+          id: albumId,
+          slug: normalizeSlugKey(`${album.title}-${albumId.slice(0, 6)}`),
+          title: String(album.title || 'Concert LUMAREEL'),
+          description: String(album.description || ''),
+          date: String(album.event_date || linkedEvent?.date || ''),
+          coverUrl: finalCover,
+          venueSlug: venueRec?.slug || '',
+          venueName: venueRec?.name || '',
+          location: rawCity || venueRec?.city || '',
+          artistSlugs: uniqueArtists.map((a) => a.slug),
+          artistNames: uniqueArtists.map((a) => a.name),
+          photoIds: albumPhotos.map((p) => p.id),
+          publishedAt: String(album.published_at || album.created_at),
+        };
+        concertsMap.set(albumId, concert);
+
+        if (venueRec) {
+          if (!venueRec.concertIds.includes(albumId)) venueRec.concertIds.push(albumId);
+          for (const p of albumPhotos) {
+            if (!venueRec.photoIds.includes(p.id)) venueRec.photoIds.push(p.id);
+          }
+        }
+        for (const a of uniqueArtists) {
+          const rec = artistsMap.get(a.slug);
+          if (rec) {
+            if (!rec.concertIds.includes(albumId)) rec.concertIds.push(albumId);
+            for (const p of albumPhotos) {
+              if (!rec.photoIds.includes(p.id)) rec.photoIds.push(p.id);
+            }
+          }
+        }
+        unifiedPhotos.push(...albumPhotos);
+      }
+
+      // Include local published souvenir photos when no Supabase albums exist (or for local albums not in Supabase)
+      for (const photo of localFeed.photos) {
+        const concertId = String(photo.albumId || photo.eventId || 'alb-local');
+        if (concertsMap.has(concertId) && unifiedPhotos.some((p) => p.photoUrl === photo.photoUrl)) {
+          continue;
+        }
+        const venueRec = photo.eventVenue
+          ? upsertVenue({ name: photo.eventVenue, coverUrl: photo.photoUrl })
+          : null;
+        const artistRec = photo.artist
+          ? upsertArtist({ name: photo.artist, coverUrl: photo.photoUrl })
+          : null;
+
+        let concert = concertsMap.get(concertId);
+        if (!concert) {
+          concert = {
+            id: concertId,
+            slug: normalizeSlugKey(photo.eventTitle || concertId),
+            title: photo.eventTitle || 'Concert LUMAREEL',
+            description: '',
+            date: photo.eventDate || '',
+            coverUrl: photo.photoUrl,
+            venueSlug: venueRec?.slug || '',
+            venueName: venueRec?.name || '',
+            location: venueRec?.city || '',
+            artistSlugs: artistRec ? [artistRec.slug] : [],
+            artistNames: artistRec ? [artistRec.name] : [],
+            photoIds: [],
+            publishedAt: photo.createdAt,
+          };
+          concertsMap.set(concertId, concert);
+        } else {
+          if (artistRec && !concert.artistSlugs.includes(artistRec.slug)) {
+            concert.artistSlugs.push(artistRec.slug);
+            concert.artistNames.push(artistRec.name);
+          }
+          if (!concert.coverUrl && photo.photoUrl) concert.coverUrl = photo.photoUrl;
+        }
+
+        const unifiedPhoto = {
+          id: photo.id,
+          photoKey: photo.photoKey,
+          photoUrl: photo.photoUrl,
+          title: photo.title,
+          caption: photo.caption,
+          concertId,
+          concertTitle: concert.title,
+          concertDate: concert.date,
+          venueSlug: venueRec?.slug || '',
+          venueName: venueRec?.name || '',
+          artistSlugs: artistRec ? [artistRec.slug] : [],
+          artistNames: artistRec ? [artistRec.name] : [],
+          downloadable: photo.downloadable,
+          createdAt: photo.createdAt,
+        };
+        unifiedPhotos.push(unifiedPhoto);
+        concert.photoIds.push(unifiedPhoto.id);
+
+        if (venueRec) {
+          if (!venueRec.concertIds.includes(concertId)) venueRec.concertIds.push(concertId);
+          if (!venueRec.photoIds.includes(unifiedPhoto.id)) venueRec.photoIds.push(unifiedPhoto.id);
+        }
+        if (artistRec) {
+          if (!artistRec.concertIds.includes(concertId)) artistRec.concertIds.push(concertId);
+          if (!artistRec.photoIds.includes(unifiedPhoto.id)) artistRec.photoIds.push(unifiedPhoto.id);
+        }
+      }
+
+      const artists = Array.from(artistsMap.values())
+        .map((a) => ({
+          ...a,
+          concertCount: a.concertIds.length,
+          photoCount: a.photoIds.length,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+
+      const concerts = Array.from(concertsMap.values())
+        .map((c) => ({
+          ...c,
+          photoCount: c.photoIds.length,
+        }))
+        .sort((a, b) => (b.date || b.publishedAt).localeCompare(a.date || a.publishedAt));
+
+      const venues = Array.from(venuesMap.values())
+        .map((v) => ({
+          ...v,
+          concertCount: v.concertIds.length,
+          photoCount: v.photoIds.length,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+
+      return res.json({
+        success: true,
+        artists,
+        concerts,
+        venues,
+        photos: unifiedPhotos,
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.get('/api/admin/souvenirs/entities', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const adminClient = getAdminSupabaseForMember();
+    let artists = ecosystemService.getSouvenirArtists(true);
+    let venues = ecosystemService.getSouvenirVenues(true);
+
+    if (adminClient) {
+      try {
+        const [aRes, vRes] = await Promise.all([
+          adminClient.from('souvenir_artists').select('*').order('name', { ascending: true }),
+          adminClient.from('souvenir_venues').select('*').order('name', { ascending: true }),
+        ]);
+        if (Array.isArray(aRes.data) && aRes.data.length > 0) {
+          const map = new Map(artists.map((a) => [a.slug, a]));
+          for (const row of aRes.data) {
+            map.set(String(row.slug), {
+              id: String(row.id),
+              slug: String(row.slug),
+              name: String(row.name),
+              coverUrl: String(row.cover_url || ''),
+              coverStoragePath: row.cover_storage_path || null,
+              bio: String(row.bio || ''),
+              status: (row.status as any) || 'published',
+              createdAt: String(row.created_at),
+              updatedAt: String(row.updated_at || row.created_at),
+            });
+          }
+          artists = Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+        }
+        if (Array.isArray(vRes.data) && vRes.data.length > 0) {
+          const map = new Map(venues.map((v) => [v.slug, v]));
+          for (const row of vRes.data) {
+            map.set(String(row.slug), {
+              id: String(row.id),
+              slug: String(row.slug),
+              name: String(row.name),
+              city: String(row.city || ''),
+              country: String(row.country || ''),
+              address: String(row.address || ''),
+              coverUrl: String(row.cover_url || ''),
+              coverStoragePath: row.cover_storage_path || null,
+              description: String(row.description || ''),
+              status: (row.status as any) || 'published',
+              createdAt: String(row.created_at),
+              updatedAt: String(row.updated_at || row.created_at),
+            });
+          }
+          venues = Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+        }
+      } catch {
+        // non-blocking
+      }
+    }
+
+    const signedMap = await signClubMediaPaths(adminClient, [
+      ...artists.flatMap((a) => [a.coverStoragePath, a.coverUrl]),
+      ...venues.flatMap((v) => [v.coverStoragePath, v.coverUrl]),
+    ]);
+
+    return res.json({
+      success: true,
+      artists: artists.map((a) => ({
+        ...a,
+        resolvedCoverUrl:
+          (a.coverStoragePath && signedMap[a.coverStoragePath]) ||
+          signedMap[a.coverUrl] ||
+          a.coverUrl,
+      })),
+      venues: venues.map((v) => ({
+        ...v,
+        resolvedCoverUrl:
+          (v.coverStoragePath && signedMap[v.coverStoragePath]) ||
+          signedMap[v.coverUrl] ||
+          v.coverUrl,
+      })),
+    });
+  });
+
+  app.post('/api/admin/souvenirs/artists', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const artist = ecosystemService.adminSaveSouvenirArtist(
+        admin.user.email || 'admin@lumareel.com',
+        req.body || {}
+      );
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          await adminClient.from('souvenir_artists').upsert(
+            {
+              slug: artist.slug,
+              name: artist.name,
+              cover_url: artist.coverUrl || null,
+              cover_storage_path: artist.coverStoragePath || null,
+              bio: artist.bio || '',
+              status: artist.status,
+              updated_at: artist.updatedAt,
+            },
+            { onConflict: 'slug' }
+          );
+        } catch {
+          // non-blocking
+        }
+      }
+      return res.status(201).json({ success: true, artist });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.delete('/api/admin/souvenirs/artists/:id', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const deleted = ecosystemService.adminDeleteSouvenirArtist(
+      admin.user.email || 'admin@lumareel.com',
+      req.params.id
+    );
+    const adminClient = getAdminSupabaseForMember();
+    if (adminClient) {
+      try {
+        await adminClient.from('souvenir_artists').delete().eq('id', req.params.id);
+      } catch {
+        // non-blocking
+      }
+    }
+    return res.json({ success: true, deleted });
+  });
+
+  app.post('/api/admin/souvenirs/venues', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const venue = ecosystemService.adminSaveSouvenirVenue(
+        admin.user.email || 'admin@lumareel.com',
+        req.body || {}
+      );
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          await adminClient.from('souvenir_venues').upsert(
+            {
+              slug: venue.slug,
+              name: venue.name,
+              city: venue.city || '',
+              country: venue.country || '',
+              address: venue.address || '',
+              cover_url: venue.coverUrl || null,
+              cover_storage_path: venue.coverStoragePath || null,
+              description: venue.description || '',
+              status: venue.status,
+              updated_at: venue.updatedAt,
+            },
+            { onConflict: 'slug' }
+          );
+        } catch {
+          // non-blocking
+        }
+      }
+      return res.status(201).json({ success: true, venue });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.delete('/api/admin/souvenirs/venues/:id', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const deleted = ecosystemService.adminDeleteSouvenirVenue(
+      admin.user.email || 'admin@lumareel.com',
+      req.params.id
+    );
+    const adminClient = getAdminSupabaseForMember();
+    if (adminClient) {
+      try {
+        await adminClient.from('souvenir_venues').delete().eq('id', req.params.id);
+      } catch {
+        // non-blocking
+      }
+    }
+    return res.json({ success: true, deleted });
+  });
+
   app.post('/api/member/collections', async (req: Request, res: Response) => {
     const member = await resolveVerifiedMember(req);
     if (!member) {
-      return res.status(401).json({ success: false, error: 'Connecte-toi pour créer une collection personnelle.' });
+      return res.status(401).json({ success: false, error: 'Connectez-vous pour enregistrer un souvenir.' });
     }
     try {
       const collection = ecosystemService.createMemberCollection({
@@ -5049,7 +6213,7 @@ async function startServer() {
   app.post('/api/member/collections/:id/toggle', async (req: Request, res: Response) => {
     const member = await resolveVerifiedMember(req);
     if (!member) {
-      return res.status(401).json({ success: false, error: 'Connecte-toi pour enregistrer un souvenir.' });
+      return res.status(401).json({ success: false, error: 'Connectez-vous pour enregistrer un souvenir.' });
     }
     try {
       const photoKey = String(req.body?.photoKey || '').trim();
@@ -6016,7 +7180,51 @@ async function startServer() {
     if (!member) {
       return res.status(401).json({ success: false, error: 'Authentification requise.' });
     }
-    const notifications = ecosystemService.getNotifications(member.email);
+    const localList = ecosystemService.getNotifications(member.email);
+    const mergedByKey = new Map<string, any>();
+    for (const item of localList) {
+      mergedByKey.set(item.dedupKey || item.id, item);
+    }
+
+    const adminClient = getAdminSupabaseForMember();
+    if (adminClient) {
+      try {
+        const { data } = await adminClient
+          .from('member_notifications')
+          .select('*')
+          .eq('user_email', member.email.toLowerCase())
+          .order('created_at', { ascending: false })
+          .limit(60);
+        for (const row of data || []) {
+          const key = (row as any).dedup_key || String((row as any).id);
+          if (!mergedByKey.has(key)) {
+            mergedByKey.set(key, {
+              id: String((row as any).id),
+              userKey: member.email.toLowerCase(),
+              userEmail: member.email.toLowerCase(),
+              type: (row as any).type || 'system',
+              title: String((row as any).title || ''),
+              body: String((row as any).body || ''),
+              linkPage: (row as any).link_page || undefined,
+              linkParams:
+                (row as any).link_params && typeof (row as any).link_params === 'object'
+                  ? (row as any).link_params
+                  : undefined,
+              dedupKey: (row as any).dedup_key || undefined,
+              isRead: Boolean((row as any).is_read),
+              createdAt: String((row as any).created_at),
+            });
+          }
+        }
+      } catch {
+        // non-blocking if migration pending
+      }
+    }
+
+    const notifications = Array.from(mergedByKey.values())
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 60);
+
     return res.json({
       success: true,
       notifications,
@@ -6029,15 +7237,390 @@ async function startServer() {
     if (!member) {
       return res.status(401).json({ success: false, error: 'Authentification requise.' });
     }
-    const updated = ecosystemService.markNotificationRead(member.email, req.body?.notificationId);
+    const notificationId = req.body?.notificationId ? String(req.body.notificationId) : undefined;
+    const updated = ecosystemService.markNotificationRead(member.email, notificationId);
+
+    const adminClient = getAdminSupabaseForMember();
+    if (adminClient) {
+      try {
+        let query = adminClient
+          .from('member_notifications')
+          .update({ is_read: true, read_at: new Date().toISOString() })
+          .eq('user_email', member.email.toLowerCase())
+          .eq('is_read', false);
+        if (notificationId && !notificationId.startsWith('ntf_')) {
+          query = query.eq('id', notificationId);
+        }
+        await query;
+      } catch {
+        // non-blocking
+      }
+    }
     return res.json({ success: true, updated });
   });
 
-  // --- ADMIN GIFT POINTS & PARRAINAGE (DÉFIS, PARRAINAGE, SURPRISES, VENTES FLASH) ---
+  // --- MEMBER REAL NOVELTY BADGES & SECTION READ TRACKING ---
+  app.get('/api/member/novelty-badges', async (req: Request, res: Response) => {
+    try {
+      const member = await resolveVerifiedMember(req);
+      const reads = member ? ecosystemService.getSectionReads(member.email) : {};
+      const adminClient = getAdminSupabaseForMember();
+
+      if (member && adminClient) {
+        try {
+          const { data } = await adminClient
+            .from('member_section_reads')
+            .select('section_key, last_seen_at')
+            .eq('user_email', member.email.toLowerCase());
+          for (const r of data || []) {
+            const k = String((r as any).section_key);
+            const ts = String((r as any).last_seen_at);
+            if (!reads[k] || new Date(ts).getTime() > new Date(reads[k]).getTime()) {
+              reads[k] = ts;
+            }
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+
+      const isNewerThan = (itemDate: string | null | undefined, sectionKey: string) => {
+        if (!itemDate) return false;
+        const itemMs = new Date(itemDate).getTime();
+        if (!Number.isFinite(itemMs)) return false;
+        const lastSeen = reads[sectionKey];
+        if (!lastSeen) {
+          // If user has never visited the section, count items published within the last 30 days
+          return Date.now() - itemMs <= 30 * 24 * 60 * 60 * 1000;
+        }
+        return itemMs > new Date(lastSeen).getTime();
+      };
+
+      const nowMs = Date.now();
+      const adminOverview = ecosystemService.getAdminLoyaltyOverview();
+
+      const challengesCount = (adminOverview.challenges || []).filter(
+        (c) =>
+          c.status === 'active' &&
+          (!c.endsAt || new Date(c.endsAt).getTime() >= nowMs) &&
+          isNewerThan(c.updatedAt || c.createdAt, 'challenges')
+      ).length;
+
+      const surprisesCount = (adminOverview.surprises || []).filter(
+        (s) =>
+          s.status === 'published' &&
+          (!s.endsAt || new Date(s.endsAt).getTime() >= nowMs) &&
+          isNewerThan(s.updatedAt || s.createdAt, 'surprises')
+      ).length;
+
+      const flashSalesCount = (adminOverview.flashSales || []).filter(
+        (f) =>
+          f.status === 'published' &&
+          (!f.endsAt || new Date(f.endsAt).getTime() >= nowMs) &&
+          isNewerThan(f.updatedAt || f.createdAt, 'flash_sales')
+      ).length;
+
+      let backstageCount = 0;
+      let souvenirsCount = 0;
+
+      if (adminClient) {
+        try {
+          const [bsRes, albRes] = await Promise.all([
+            adminClient
+              .from('club_backstage_media')
+              .select('id, published_at, created_at')
+              .eq('media_type', 'video')
+              .eq('status', 'published'),
+            adminClient
+              .from('club_moment_albums')
+              .select('id, published_at, created_at')
+              .eq('status', 'published'),
+          ]);
+          backstageCount = (bsRes.data || []).filter((r: any) =>
+            isNewerThan(r.published_at || r.created_at, 'backstage')
+          ).length;
+          souvenirsCount = (albRes.data || []).filter((r: any) =>
+            isNewerThan(r.published_at || r.created_at, 'souvenirs')
+          ).length;
+        } catch {
+          // non-blocking
+        }
+      }
+
+      const unreadNotifications = member
+        ? ecosystemService.getNotifications(member.email).filter((n) => !n.isRead).length
+        : 0;
+
+      return res.json({
+        success: true,
+        badges: {
+          challenges: challengesCount,
+          surprises: surprisesCount,
+          flash_sales: flashSalesCount,
+          backstage: backstageCount,
+          souvenirs: souvenirsCount,
+          unreadNotifications,
+        },
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.post('/api/member/section-seen', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    const sectionKey = String(req.body?.sectionKey || '').trim().toLowerCase();
+    const allowed = ['challenges', 'surprises', 'flash_sales', 'backstage', 'souvenirs'];
+    if (!allowed.includes(sectionKey)) {
+      return res.status(400).json({ success: false, error: 'Section inconnue.' });
+    }
+    if (!member) {
+      return res.json({ success: true, seenAt: new Date().toISOString() });
+    }
+    const seenAt = ecosystemService.markSectionSeen(member.email, sectionKey);
+    const adminClient = getAdminSupabaseForMember();
+    if (adminClient) {
+      try {
+        await adminClient.from('member_section_reads').upsert(
+          {
+            user_email: member.email.toLowerCase(),
+            section_key: sectionKey,
+            last_seen_at: seenAt,
+          },
+          { onConflict: 'user_email,section_key' }
+        );
+      } catch {
+        // non-blocking
+      }
+    }
+    return res.json({ success: true, seenAt });
+  });
+
+  // --- ADMIN GIFT POINTS & PARRAINAGE (DÉFIS, PARRAINAGE, SURPRISES, VENTES FLASH, ATTRIBUTION MANUELLE, NOTIFICATIONS) ---
   app.get('/api/admin/loyalty/overview', async (req: Request, res: Response) => {
     const admin = await requireMemberAdmin(req, res, ['super_admin']);
     if (!admin) return;
-    return res.json({ success: true, ...ecosystemService.getAdminLoyaltyOverview() });
+    return res.json({
+      success: true,
+      ...ecosystemService.getAdminLoyaltyOverview(),
+      notificationSettings: ecosystemService.getNotificationBroadcastSettings(),
+    });
+  });
+
+  app.get('/api/admin/loyalty/members/search', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const q = String(req.query.q || '').trim().toLowerCase();
+      const localResults = ecosystemService.adminSearchMembers(q);
+      const merged = new Map<string, any>();
+      for (const m of localResults) {
+        merged.set(m.email.toLowerCase(), m);
+      }
+
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          let queryBuilder = adminClient
+            .from('users')
+            .select('id, email, name, display_name, first_name, last_name, avatar_url')
+            .limit(80);
+          if (q) {
+            queryBuilder = queryBuilder.or(
+              `email.ilike.%${q}%,name.ilike.%${q}%,display_name.ilike.%${q}%`
+            );
+          }
+          const { data: supaUsers } = await queryBuilder;
+          const supaIds = (supaUsers || []).map((u: any) => u.id).filter(Boolean);
+          const supaBalanceMap = new Map<string, number>();
+
+          if (supaIds.length > 0) {
+            try {
+              const { data: txRows } = await adminClient
+                .from('club_point_transactions')
+                .select('user_id, points, status')
+                .in('user_id', supaIds);
+              for (const tx of txRows || []) {
+                if ((tx as any).status && (tx as any).status !== 'confirmed') continue;
+                const uid = String((tx as any).user_id);
+                const pts = Number((tx as any).points || 0);
+                supaBalanceMap.set(uid, (supaBalanceMap.get(uid) || 0) + pts);
+              }
+            } catch {
+              // non-blocking
+            }
+          }
+
+          for (const u of supaUsers || []) {
+            const email = String((u as any).email || '').trim().toLowerCase();
+            if (!email) continue;
+            const localBal = ecosystemService.computeBalance(email);
+            const supaBal = Math.max(0, supaBalanceMap.get(String((u as any).id)) || 0);
+            const existing = merged.get(email);
+            merged.set(email, {
+              userId: String((u as any).id),
+              email,
+              name:
+                String(
+                  (u as any).display_name ||
+                    (u as any).name ||
+                    existing?.name ||
+                    email.split('@')[0]
+                ).trim(),
+              firstName: String((u as any).first_name || existing?.firstName || ''),
+              lastName: String((u as any).last_name || existing?.lastName || ''),
+              avatarUrl: (u as any).avatar_url || existing?.avatarUrl || null,
+              referralCode: existing?.referralCode || '',
+              balance: Math.max(localBal.balance, supaBal),
+              earned: Math.max(localBal.earned, supaBal),
+            });
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+
+      const members = Array.from(merged.values())
+        .filter((m) => {
+          if (!q) return true;
+          return (
+            m.email.toLowerCase().includes(q) ||
+            m.name.toLowerCase().includes(q) ||
+            String(m.userId || '').toLowerCase().includes(q)
+          );
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+        .slice(0, 30);
+
+      return res.json({ success: true, members });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.post('/api/admin/loyalty/award-manual', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const recipientEmail = String(req.body?.recipientEmail || '').trim().toLowerCase();
+      const recipientName = String(req.body?.recipientName || '').trim();
+      const recipientUserId = req.body?.recipientUserId
+        ? String(req.body.recipientUserId).trim()
+        : undefined;
+      const points = Math.round(Number(req.body?.points));
+      const reason = String(req.body?.reason || '').trim();
+      const idempotencyKey = String(req.body?.idempotencyKey || '').trim();
+      const notify = req.body?.notify !== false;
+
+      if (!recipientEmail || !recipientEmail.includes('@')) {
+        return res.status(400).json({ success: false, error: 'Destinataire valide requis.' });
+      }
+      if (!Number.isFinite(points) || points <= 0 || points > 1000000) {
+        return res.status(400).json({
+          success: false,
+          error: 'Le nombre de Gift Points doit être un nombre entier positif.',
+        });
+      }
+
+      const result = ecosystemService.adminAwardManualGiftPoints({
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        recipientEmail,
+        recipientName: recipientName || undefined,
+        recipientUserId,
+        points,
+        reason: reason || undefined,
+        idempotencyKey: idempotencyKey || undefined,
+        notify,
+      });
+
+      // Mirror transaction + notification to Supabase (non-blocking, preserves existing balance)
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient && result.created) {
+        try {
+          const supaId =
+            recipientUserId || (await resolveSupabaseUserId(adminClient, { email: recipientEmail }));
+          if (supaId) {
+            await adminClient.from('club_point_transactions').insert({
+              user_id: supaId,
+              points,
+              reason: result.transaction.reason,
+              source: 'admin_manual',
+              reference_id: result.transaction.idempotencyKey,
+              transaction_type: 'bonus',
+              status: 'confirmed',
+            });
+          }
+          if (result.notification) {
+            await adminClient
+              .from('member_notifications')
+              .upsert(
+                {
+                  user_id: supaId || null,
+                  user_email: recipientEmail,
+                  type: 'points',
+                  title: result.notification.title,
+                  body: result.notification.body,
+                  link_page: 'rewards',
+                  link_params: {},
+                  dedup_key: result.notification.dedupKey || result.notification.id,
+                  is_read: false,
+                  metadata: result.notification.metadata || {},
+                },
+                { onConflict: 'user_email,dedup_key', ignoreDuplicates: true }
+              );
+          }
+        } catch {
+          // non-blocking mirror
+        }
+      }
+
+      return res.status(201).json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.get('/api/admin/loyalty/notification-settings', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    return res.json({
+      success: true,
+      settings: ecosystemService.getNotificationBroadcastSettings(),
+      pushConfigured: false,
+    });
+  });
+
+  app.put('/api/admin/loyalty/notification-settings/:sectionKey', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const updated = ecosystemService.updateNotificationBroadcastSetting(
+        admin.user.email || 'admin@lumareel.com',
+        req.params.sectionKey as any,
+        req.body || {}
+      );
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient) {
+        try {
+          await adminClient.from('notification_broadcast_settings').upsert(
+            {
+              section_key: updated.sectionKey,
+              enabled: updated.enabled,
+              default_title: updated.defaultTitle,
+              default_message: updated.defaultMessage,
+              target_page: updated.targetPage,
+              updated_at: updated.updatedAt,
+            },
+            { onConflict: 'section_key' }
+          );
+        } catch {
+          // non-blocking
+        }
+      }
+      return res.json({ success: true, setting: updated });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
   });
 
   app.put('/api/admin/loyalty/rules/:key', async (req: Request, res: Response) => {
@@ -6106,7 +7689,25 @@ async function startServer() {
           // non-blocking if migration not yet applied remotely
         }
       }
-      return res.status(201).json({ success: true, challenge });
+
+      let notificationResult: { sentCount: number; skipped?: boolean } = { sentCount: 0, skipped: true };
+      if (challenge.status === 'active' && req.body?.notifyMembers === true) {
+        notificationResult = await dispatchOptionalBroadcastNotification({
+          actorEmail: admin.user.email || 'admin@lumareel.com',
+          sectionKey: 'challenge',
+          enabled: true,
+          customTitle: req.body?.notifyTitle || `Nouveau défi · ${challenge.title}`,
+          customMessage:
+            req.body?.notifyMessage ||
+            `Gagnez +${challenge.points.toLocaleString('fr-FR')} Gift Points en relevant ce défi LUMAREEL.`,
+          linkPage: 'rewards',
+          linkParams: { section: 'challenges' },
+          dedupKey: `challenge_pub:${challenge.id}`,
+          preferenceKey: 'clubAndBenefits',
+        });
+      }
+
+      return res.status(201).json({ success: true, challenge, notification: notificationResult });
     } catch (error: any) {
       return res.status(400).json({ success: false, error: error.message });
     }
@@ -6135,7 +7736,6 @@ async function startServer() {
         memberName: memberName || undefined,
       });
 
-      // Mirror validated points into Supabase club_point_transactions if member exists in Supabase
       const adminClient = getAdminSupabaseForMember();
       if (adminClient && result.awarded) {
         const supaId = await resolveSupabaseUserId(adminClient, { email: memberEmail });
@@ -6202,7 +7802,26 @@ async function startServer() {
           // non-blocking if columns not migrated yet
         }
       }
-      return res.status(201).json({ success: true, surprise });
+
+      let notificationResult: { sentCount: number; skipped?: boolean } = { sentCount: 0, skipped: true };
+      if (surprise.status === 'published' && req.body?.notifyMembers === true) {
+        notificationResult = await dispatchOptionalBroadcastNotification({
+          actorEmail: admin.user.email || 'admin@lumareel.com',
+          sectionKey: 'surprise',
+          enabled: true,
+          customTitle: req.body?.notifyTitle || `Nouvelle surprise · ${surprise.title}`,
+          customMessage:
+            req.body?.notifyMessage ||
+            surprise.description ||
+            'Une nouvelle surprise vous attend dans Gift Points & Parrainage.',
+          linkPage: 'rewards',
+          linkParams: { section: 'surprises' },
+          dedupKey: `surprise_pub:${surprise.id}`,
+          preferenceKey: 'clubAndBenefits',
+        });
+      }
+
+      return res.status(201).json({ success: true, surprise, notification: notificationResult });
     } catch (error: any) {
       return res.status(400).json({ success: false, error: error.message });
     }
@@ -6263,7 +7882,26 @@ async function startServer() {
           // non-blocking
         }
       }
-      return res.status(201).json({ success: true, flashSale });
+
+      let notificationResult: { sentCount: number; skipped?: boolean } = { sentCount: 0, skipped: true };
+      if (flashSale.status === 'published' && req.body?.notifyMembers === true) {
+        notificationResult = await dispatchOptionalBroadcastNotification({
+          actorEmail: admin.user.email || 'admin@lumareel.com',
+          sectionKey: 'flash_sale',
+          enabled: true,
+          customTitle: req.body?.notifyTitle || `Vente flash · ${flashSale.title}`,
+          customMessage:
+            req.body?.notifyMessage ||
+            flashSale.description ||
+            'Une nouvelle vente flash LUMAREEL est disponible pour une durée limitée.',
+          linkPage: 'rewards',
+          linkParams: { section: 'flash_sales' },
+          dedupKey: `flash_sale_pub:${flashSale.id}`,
+          preferenceKey: 'flashSales',
+        });
+      }
+
+      return res.status(201).json({ success: true, flashSale, notification: notificationResult });
     } catch (error: any) {
       return res.status(400).json({ success: false, error: error.message });
     }

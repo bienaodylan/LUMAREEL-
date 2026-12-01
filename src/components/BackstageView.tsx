@@ -1,516 +1,475 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowLeft, ChevronRight, Film, Images } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { supabase } from '../lib/supabaseClient';
 import { convertToYouTubeEmbed } from '../utils/mediaUtils';
-import { ArrowLeft, Lock, Play, X } from 'lucide-react';
+import { LightboxPhoto, PhotoLightbox } from './ui/PhotoLightbox';
+import { NotFoundView } from './NotFoundView';
 
-import ballonPitchImg from '../assets/images/backstage_ballon_pitch_1795857143980.jpg';
-import dressingRoomImg from '../assets/images/backstage_artist_dressing_1795857144421.jpg';
-import studioBoothImg from '../assets/images/backstage_studio_booth_1795857146499.jpg';
-import stageBeamsImg from '../assets/images/backstage_stage_beams_1795857146120.jpg';
-import soundcheckImg from '../assets/images/backstage_soundcheck_1795735706175.jpg';
-import studioSessionImg from '../assets/images/backstage_studio_session_1795735706831.jpg';
-import crowdMemoriesImg from '../assets/images/concert_memories_crowd_1795735706315.jpg';
-import vipLoungeImg from '../assets/images/vip_lounge_empty_stage_1795099845090.jpg';
-import vipMezzanineImg from '../assets/images/black_card_vip_mezzanine_1794694903429.jpg';
-import nightBackstageImg from '../assets/images/black_card_hero_night_tall_1794694902515.jpg';
-
-type Collection = {
+interface BackstageGalleryPhoto {
   id: string;
-  slug: string;
+  videoId: string;
+  photoUrl: string;
+  storagePath: string | null;
+  caption: string;
+  sortOrder: number;
+  isCover: boolean;
+}
+
+interface BackstageVideoItem {
+  id: string;
   title: string;
   description: string;
-  sort_order: number;
+  artistName: string;
+  duration: string;
+  videoUrl: string;
+  externalUrl: string;
+  thumbnailUrl: string;
+  visibility: string;
+  sortOrder: number;
+  publishedAt: string;
+  createdAt: string;
+  gallery: BackstageGalleryPhoto[];
+}
+
+const isDirectVideoUrl = (url: string): boolean => {
+  if (!url) return false;
+  return (
+    /\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(url) ||
+    url.includes('/storage/v1/object/') ||
+    url.startsWith('/')
+  );
 };
 
-type MediaItem = {
-  id: string;
-  collection_id: string | null;
-  title: string;
-  description: string;
-  category: string;
-  media_type: 'image' | 'video';
-  storage_path: string | null;
-  thumbnail_path: string | null;
-  external_url: string | null;
-  duration: string | null;
-  artist_name: string | null;
-  event_id: string | null;
-  access_tier: string;
-  access_note: string | null;
-  is_featured: boolean;
-  published_at: string | null;
+const isEmbeddableVideoUrl = (url: string): boolean => {
+  if (!url) return false;
+  return /youtube\.com|youtu\.be|vimeo\.com/i.test(url);
 };
 
-type DisplayMedia = MediaItem & {
-  sourceUrl: string;
-  previewUrl: string;
-  allowed: boolean;
+const toEmbedUrl = (url: string): string => {
+  if (!url) return '';
+  if (/vimeo\.com/i.test(url)) {
+    const match = url.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+    if (match?.[1]) return `https://player.vimeo.com/video/${match[1]}`;
+  }
+  return convertToYouTubeEmbed(url) || url;
 };
 
-type BackstageSection = 'featured' | 'ballon' | 'studio' | 'exclusives';
-
-const PREVIEW_BACKSTAGE_ITEMS: DisplayMedia[] = [
-  {
-    id: 'demo-bs-hero',
-    collection_id: null,
-    title: '5 minutes avant la scène',
-    description: 'Dans la loge avant l’ouverture des portes à l’Esplanade.',
-    category: 'exclusives',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: null,
-    artist_name: 'Jeune Lion · Loges',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: true,
-    published_at: '2026-11-24T19:00:00Z',
-    sourceUrl: dressingRoomImg,
-    previewUrl: dressingRoomImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-ballon-1',
-    collection_id: null,
-    title: 'Match des Artistes · Cocody',
-    description: 'Tournoi 5 contre 5 avant les fêtes avec tout le crew.',
-    category: 'ballon',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: '04:12',
-    artist_name: 'LUMAREEL Crew',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: true,
-    published_at: '2026-11-22T17:00:00Z',
-    sourceUrl: ballonPitchImg,
-    previewUrl: ballonPitchImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-ballon-2',
-    collection_id: null,
-    title: 'Échauffement avant la finale',
-    description: 'Ambiance terrain et rires entre les balances.',
-    category: 'ballon',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: null,
-    artist_name: 'Wantché & Friends',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: false,
-    published_at: '2026-11-20T16:30:00Z',
-    sourceUrl: crowdMemoriesImg,
-    previewUrl: crowdMemoriesImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-ballon-3',
-    collection_id: null,
-    title: 'Tirs au but · Coucher de soleil',
-    description: 'Dernière séance de tirs au but sur le terrain de quartier.',
-    category: 'ballon',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: '02:45',
-    artist_name: 'Édition Novembre',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: false,
-    published_at: '2026-11-18T18:00:00Z',
-    sourceUrl: nightBackstageImg,
-    previewUrl: nightBackstageImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-ballon-4',
-    collection_id: null,
-    title: 'Vestiaire d’après-match',
-    description: 'Débrief et playlists dans les coulisses.',
-    category: 'ballon',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: null,
-    artist_name: 'Club Privé',
-    event_id: null,
-    access_tier: 'card',
-    access_note: 'LUMAREEL Black Card',
-    is_featured: false,
-    published_at: '2026-11-16T18:00:00Z',
-    sourceUrl: vipMezzanineImg,
-    previewUrl: vipMezzanineImg,
-    allowed: false,
-  },
-  {
-    id: 'demo-bs-studio-1',
-    collection_id: null,
-    title: 'Session Acoustique #04',
-    description: 'Prise live une seule traite au studio de Treichville.',
-    category: 'session_studio',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: '06:18',
-    artist_name: 'Jamsco',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: true,
-    published_at: '2026-11-23T21:00:00Z',
-    sourceUrl: studioBoothImg,
-    previewUrl: studioBoothImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-studio-2',
-    collection_id: null,
-    title: 'Freestyle de minuit',
-    description: 'Captation brute autour de la console analogique.',
-    category: 'session_studio',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: '03:50',
-    artist_name: 'Tiakola · Studio',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: false,
-    published_at: '2026-11-21T23:00:00Z',
-    sourceUrl: studioSessionImg,
-    previewUrl: studioSessionImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-studio-3',
-    collection_id: null,
-    title: 'Arrangements Live Band',
-    description: 'Répétition des cuivres et percussions avant la tournée.',
-    category: 'session_studio',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: '05:04',
-    artist_name: 'Wantché',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: false,
-    published_at: '2026-11-19T20:00:00Z',
-    sourceUrl: soundcheckImg,
-    previewUrl: soundcheckImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-studio-4',
-    collection_id: null,
-    title: 'Mixage final · Inédit',
-    description: 'Extrait réservé aux détenteurs de la LUMAREEL Black Card.',
-    category: 'session_studio',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: '04:30',
-    artist_name: 'Jeune Lion',
-    event_id: null,
-    access_tier: 'card',
-    access_note: 'LUMAREEL Black Card',
-    is_featured: false,
-    published_at: '2026-11-17T20:00:00Z',
-    sourceUrl: stageBeamsImg,
-    previewUrl: stageBeamsImg,
-    allowed: false,
-  },
-  {
-    id: 'demo-bs-excl-1',
-    collection_id: null,
-    title: 'Balance son · 2h avant les portes',
-    description: 'Vue depuis les retours scène pendant le réglage lumières.',
-    category: 'exclusives',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: null,
-    artist_name: 'Palais de la Culture',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: false,
-    published_at: '2026-11-23T15:00:00Z',
-    sourceUrl: stageBeamsImg,
-    previewUrl: stageBeamsImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-excl-2',
-    collection_id: null,
-    title: 'Salle vide avant le show',
-    description: 'Le calme absolu juste avant l’arrivée de 5 000 personnes.',
-    category: 'exclusives',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: null,
-    artist_name: 'Esplanade · Abidjan',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: false,
-    published_at: '2026-11-21T14:00:00Z',
-    sourceUrl: vipLoungeImg,
-    previewUrl: vipLoungeImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-excl-3',
-    collection_id: null,
-    title: 'Soundcheck de nuit',
-    description: 'Tests micro et scénographie lumière en noir et blanc.',
-    category: 'exclusives',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: null,
-    artist_name: 'Équipe Technique',
-    event_id: null,
-    access_tier: 'free',
-    access_note: null,
-    is_featured: false,
-    published_at: '2026-11-19T22:00:00Z',
-    sourceUrl: soundcheckImg,
-    previewUrl: soundcheckImg,
-    allowed: true,
-  },
-  {
-    id: 'demo-bs-excl-4',
-    collection_id: null,
-    title: 'After-show · Salon VIP',
-    description: 'Rencontre privée réservée aux membres LUMAREEL Black Card.',
-    category: 'exclusives',
-    media_type: 'image',
-    storage_path: null,
-    thumbnail_path: null,
-    external_url: null,
-    duration: null,
-    artist_name: 'Accès Privé',
-    event_id: null,
-    access_tier: 'card',
-    access_note: 'LUMAREEL Black Card',
-    is_featured: false,
-    published_at: '2026-11-15T23:30:00Z',
-    sourceUrl: vipMezzanineImg,
-    previewUrl: vipMezzanineImg,
-    allowed: false,
-  },
-];
-
-const getAccessLabel = (item: DisplayMedia, isEn: boolean) => {
-  if (item.access_note) return item.access_note;
-  if (item.access_tier === 'card') return 'LUMAREEL Black Card';
-  if (item.access_tier === 'tv_pass') return 'LUMAREEL TV Pass';
-  if (item.access_tier === 'vip') return isEn ? 'VIP or Ticket' : 'Accès VIP ou billet';
-  if (item.access_tier === 'club') return isEn ? 'Club Members' : 'Membres du Club';
-  return '';
+const formatDate = (iso?: string, isEn?: boolean): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(isEn ? 'en-US' : 'fr-FR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 };
-
-const isDirectVideoUrl = (url: string) =>
-  /\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(url) || url.includes('/storage/v1/object/sign/');
 
 export const BackstageView: React.FC<{ embedded?: boolean }> = () => {
-  const { currentUser, setIsAuthModalOpen, goBack, showToast, language } = useApp();
+  const {
+    currentUser,
+    backstageRoute,
+    setBackstageRoute,
+    markSectionSeen,
+    language,
+    goBack,
+  } = useApp();
+
   const isEn = language === 'en';
-
-  const [items, setItems] = useState<DisplayMedia[]>([]);
-  const [collections, setCollections] = useState<Collection[]>([]);
+  const [videos, setVideos] = useState<BackstageVideoItem[]>([]);
+  const [singleVideo, setSingleVideo] = useState<BackstageVideoItem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [section, setSection] = useState<BackstageSection>('featured');
-  const [selected, setSelected] = useState<DisplayMedia | null>(null);
+  const [loadingSingle, setLoadingSingle] = useState(false);
 
-  const load = useCallback(async () => {
+  // Fullscreen photo lightbox state
+  const [lightboxPhotos, setLightboxPhotos] = useState<LightboxPhoto[]>([]);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  const loadVideos = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
-      const [mediaResult, collectionResult] = await Promise.all([
-        supabase
-          .from('club_backstage_media')
-          .select('*')
-          .eq('status', 'published')
-          .order('is_featured', { ascending: false })
-          .order('published_at', { ascending: false }),
-        supabase
-          .from('club_backstage_collections')
-          .select('id,slug,title,description,sort_order')
-          .eq('status', 'published')
-          .order('sort_order'),
-      ]);
-
-      if (mediaResult.error) throw mediaResult.error;
-      if (collectionResult.error) throw collectionResult.error;
-
-      const { data: auth } = await supabase.auth.getUser();
-      const mapped = await Promise.all(
-        (mediaResult.data || []).map(async (item: MediaItem) => {
-          const { data: accessData } = auth.user
-            ? await supabase.rpc('club_can_access_media', { p_media_id: item.id })
-            : { data: item.access_tier === 'free' };
-          const allowed = Boolean(accessData);
-
-          const [storage, thumb] = await Promise.all([
-            item.storage_path && allowed
-              ? supabase.storage.from('club-media').createSignedUrl(item.storage_path, 900)
-              : Promise.resolve({ data: null }),
-            item.thumbnail_path
-              ? supabase.storage.from('club-media').createSignedUrl(item.thumbnail_path, 900)
-              : Promise.resolve({ data: null }),
-          ]);
-
-          const sourceUrl = storage?.data?.signedUrl || (allowed ? item.external_url || '' : '');
-          const previewUrl =
-            thumb?.data?.signedUrl ||
-            (item.media_type === 'image' && allowed
-              ? storage?.data?.signedUrl || item.external_url || ''
-              : '');
-
-          return { ...item, sourceUrl, previewUrl, allowed };
-        })
-      );
-
-      setItems(mapped);
-      setCollections(collectionResult.data || []);
+      const res = await fetch('/api/backstage/videos');
+      const data = await res.json();
+      if (res.ok && data?.success && Array.isArray(data.videos)) {
+        setVideos(data.videos);
+      } else {
+        setVideos([]);
+      }
     } catch {
-      // Fall back silently to preview content if Supabase table isn't populated yet
-      setItems([]);
-      setCollections([]);
+      setVideos([]);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load, currentUser?.id]);
+    void loadVideos();
+  }, [loadVideos]);
 
+  // Mark Backstage as visited to clear novelty badge
   useEffect(() => {
-    if (!selected) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelected(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selected]);
+    if (!currentUser) return;
+    void markSectionSeen('backstage');
+  }, [currentUser, markSectionSeen]);
 
-  const effectiveItems = useMemo(
-    () => (items.length > 0 ? items : PREVIEW_BACKSTAGE_ITEMS),
-    [items]
-  );
-
-  const ballonItems = useMemo(
-    () => effectiveItems.filter((item) => item.category === 'ballon'),
-    [effectiveItems]
-  );
-
-  const studioItems = useMemo(
-    () => effectiveItems.filter((item) => item.category === 'session_studio'),
-    [effectiveItems]
-  );
-
-  const exclusiveItems = useMemo(
-    () =>
-      effectiveItems.filter(
-        (item) => item.category !== 'ballon' && item.category !== 'session_studio'
-      ),
-    [effectiveItems]
-  );
-
-  const featured = useMemo(() => {
-    if (section === 'ballon') return ballonItems.find((i) => i.is_featured) || ballonItems[0] || null;
-    if (section === 'studio') return studioItems.find((i) => i.is_featured) || studioItems[0] || null;
-    if (section === 'exclusives')
-      return exclusiveItems.find((i) => i.is_featured) || exclusiveItems[0] || null;
-    return effectiveItems.find((i) => i.is_featured) || effectiveItems[0] || null;
-  }, [section, effectiveItems, ballonItems, studioItems, exclusiveItems]);
-
-  const collectionsWithMedia = useMemo(() => {
-    return collections
-      .map((col) => ({
-        ...col,
-        items: exclusiveItems.filter((item) => item.collection_id === col.id),
-      }))
-      .filter((col) => col.items.length > 0);
-  }, [collections, exclusiveItems]);
-
-  const uncollectedExclusives = useMemo(() => {
-    const collectedIds = new Set(collectionsWithMedia.flatMap((c) => c.items.map((i) => i.id)));
-    return exclusiveItems.filter(
-      (item) => !collectedIds.has(item.id) && item.id !== featured?.id
-    );
-  }, [exclusiveItems, collectionsWithMedia, featured?.id]);
-
-  const openMedia = (item: DisplayMedia) => {
-    if (!item.allowed) {
-      if (!currentUser) {
-        setIsAuthModalOpen(true);
-        return;
+  // Live sync when admin publishes/updates backstage content
+  useEffect(() => {
+    const onSync = () => void loadVideos();
+    window.addEventListener('lumareel-store-sync', onSync);
+    let bc: BroadcastChannel | null = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        bc = new BroadcastChannel('lumareel_live_sync');
+        bc.onmessage = () => void loadVideos();
       }
-      const tier = getAccessLabel(item, isEn);
-      showToast(
-        tier
-          ? isEn
-            ? `Reserved for ${tier}`
-            : `Réservé : ${tier}`
-          : isEn
-            ? 'Restricted access'
-            : 'Accès réservé',
-        'info'
-      );
+    } catch {
+      // ignore BroadcastChannel failures
+    }
+    return () => {
+      window.removeEventListener('lumareel-store-sync', onSync);
+      if (bc) bc.close();
+    };
+  }, [loadVideos]);
+
+  // Direct deep-link fallback if a specific videoId isn't in the list yet
+  useEffect(() => {
+    const targetId = backstageRoute.videoId;
+    if (!targetId || backstageRoute.mode === 'list') {
+      setSingleVideo(null);
       return;
     }
-    setSelected(item);
+    const existing = videos.find((v) => v.id === targetId);
+    if (existing) {
+      setSingleVideo(existing);
+      return;
+    }
+    if (loading) return;
+
+    let cancelled = false;
+    setLoadingSingle(true);
+    fetch(`/api/backstage/videos/${encodeURIComponent(targetId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          setSingleVideo(data?.success && data.video ? data.video : null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSingleVideo(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSingle(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [backstageRoute.videoId, backstageRoute.mode, videos, loading]);
+
+  const activeVideo = useMemo(() => {
+    if (!backstageRoute.videoId) return null;
+    return videos.find((v) => v.id === backstageRoute.videoId) || singleVideo;
+  }, [backstageRoute.videoId, videos, singleVideo]);
+
+  const openPhotoLightbox = (video: BackstageVideoItem, index: number) => {
+    const items: LightboxPhoto[] = video.gallery.map((photo, idx) => ({
+      id: photo.id,
+      url: photo.photoUrl,
+      title: photo.caption || video.title,
+      subtitle: `${video.title} · ${idx + 1}/${video.gallery.length}`,
+      downloadable: true,
+    }));
+    setLightboxPhotos(items);
+    setLightboxIndex(index);
   };
 
-  const navItems: Array<{ id: BackstageSection; label: string }> = [
-    { id: 'featured', label: isEn ? 'Featured' : 'À la une' },
-    { id: 'ballon', label: 'Ballon' },
-    { id: 'studio', label: isEn ? 'Studio Sessions' : 'Sessions Studio' },
-    { id: 'exclusives', label: isEn ? 'Exclusives' : 'Exclusivités' },
-  ];
+  // =========================================================================
+  // MODE 1 : LECTEUR VIDÉO DÉDIÉ (/backstage/:id)
+  // =========================================================================
+  if (backstageRoute.mode === 'player' && backstageRoute.videoId) {
+    if (loading || loadingSingle) {
+      return (
+        <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-8 pb-28 px-4 sm:px-6 lg:px-10 font-agrandir-regular">
+          <div className="max-w-4xl mx-auto space-y-5">
+            <div className="h-5 w-28 rounded bg-black/[0.06] dark:bg-white/[0.06] animate-pulse" />
+            <div className="aspect-video w-full rounded-xl bg-black/[0.06] dark:bg-white/[0.06] animate-pulse" />
+          </div>
+        </div>
+      );
+    }
 
-  const embedUrl = useMemo(() => {
-    if (!selected || selected.media_type !== 'video' || !selected.sourceUrl) return '';
-    if (isDirectVideoUrl(selected.sourceUrl)) return '';
-    return convertToYouTubeEmbed(selected.sourceUrl) || selected.sourceUrl;
-  }, [selected]);
+    if (!activeVideo) {
+      return (
+        <NotFoundView
+          title={isEn ? 'Video not found' : 'Vidéo introuvable'}
+          description={
+            isEn
+              ? 'This Backstage video does not exist or is no longer published.'
+              : 'Cette vidéo Backstage n’existe pas ou n’est plus publiée.'
+          }
+        />
+      );
+    }
 
+    const playSrc = activeVideo.videoUrl || activeVideo.externalUrl;
+    const isDirect = isDirectVideoUrl(playSrc) && !isEmbeddableVideoUrl(playSrc);
+
+    return (
+      <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-6 sm:pt-10 pb-28 sm:pb-20 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
+        <div className="max-w-4xl mx-auto space-y-6">
+          <div className="flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => setBackstageRoute({ videoId: null, mode: 'list' })}
+              className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
+              <span>Backstage</span>
+            </button>
+
+            {activeVideo.gallery.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setBackstageRoute({ videoId: activeVideo.id, mode: 'gallery' })
+                }
+                className="inline-flex items-center gap-1.5 text-xs font-agrandir-semibold text-black/70 dark:text-white/75 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+              >
+                <Images className="w-3.5 h-3.5" strokeWidth={1.7} />
+                <span>
+                  {isEn ? 'Photo gallery' : 'Galerie photo'} ({activeVideo.gallery.length})
+                </span>
+              </button>
+            )}
+          </div>
+
+          <header className="space-y-1.5">
+            <h1 className="font-agrandir-extrabold text-xl sm:text-3xl tracking-tight leading-tight">
+              {activeVideo.title}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-black/50 dark:text-white/50">
+              {activeVideo.artistName && <span>{activeVideo.artistName}</span>}
+              {activeVideo.duration && (
+                <>
+                  {activeVideo.artistName && <span>·</span>}
+                  <span className="tabular-nums">{activeVideo.duration}</span>
+                </>
+              )}
+              {activeVideo.publishedAt && (
+                <>
+                  {(activeVideo.artistName || activeVideo.duration) && <span>·</span>}
+                  <span>{formatDate(activeVideo.publishedAt, isEn)}</span>
+                </>
+              )}
+            </div>
+          </header>
+
+          {/* Lecteur vidéo 16:9 */}
+          <div className="aspect-video w-full overflow-hidden rounded-xl bg-black border border-black/10 dark:border-white/10">
+            {playSrc ? (
+              isDirect ? (
+                <video
+                  src={playSrc}
+                  poster={activeVideo.thumbnailUrl || undefined}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="w-full h-full object-contain bg-black"
+                />
+              ) : (
+                <iframe
+                  src={toEmbedUrl(playSrc)}
+                  title={activeVideo.title}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                  allowFullScreen
+                  className="w-full h-full border-0"
+                />
+              )
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-xs text-white/50">
+                {isEn ? 'Video source unavailable.' : 'Source vidéo indisponible.'}
+              </div>
+            )}
+          </div>
+
+          {activeVideo.description && (
+            <p className="text-sm text-black/70 dark:text-white/70 leading-relaxed max-w-2xl">
+              {activeVideo.description}
+            </p>
+          )}
+
+          {/* Galerie photo associée sous le lecteur */}
+          {activeVideo.gallery.length > 0 && (
+            <section className="pt-4 border-t border-black/10 dark:border-white/10 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+                  {isEn ? 'Associated photos' : 'Photos associées'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBackstageRoute({ videoId: activeVideo.id, mode: 'gallery' })
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-agrandir-semibold text-black/70 dark:text-white/75 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <span>{isEn ? 'View more' : 'Voir plus'}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                {activeVideo.gallery.slice(0, 10).map((photo, idx) => (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => openPhotoLightbox(activeVideo, idx)}
+                    className="shrink-0 w-20 h-20 sm:w-24 sm:h-24 aspect-square rounded-md overflow-hidden bg-black/[0.06] dark:bg-white/[0.06] border border-black/10 dark:border-white/10 hover:opacity-85 transition-opacity cursor-pointer"
+                  >
+                    <img
+                      src={photo.photoUrl}
+                      alt={photo.caption || activeVideo.title}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        <PhotoLightbox
+          photos={lightboxPhotos}
+          currentIndex={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+          onNavigate={setLightboxIndex}
+        />
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // MODE 2 : GALERIE PHOTO DÉDIÉE BACKSTAGE (/backstage/:id/galerie)
+  // (NE REDIRIGE JAMAIS VERS SOUVENIRS)
+  // =========================================================================
+  if (backstageRoute.mode === 'gallery' && backstageRoute.videoId) {
+    if (loading || loadingSingle) {
+      return (
+        <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-8 pb-28 px-4 sm:px-6 lg:px-10 font-agrandir-regular">
+          <div className="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div
+                key={i}
+                className="aspect-square rounded-lg bg-black/[0.06] dark:bg-white/[0.06] animate-pulse"
+              />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (!activeVideo) {
+      return (
+        <NotFoundView
+          title={isEn ? 'Gallery not found' : 'Galerie introuvable'}
+          description={
+            isEn
+              ? 'This Backstage photo gallery does not exist or is no longer available.'
+              : 'Cette galerie Backstage n’existe pas ou n’est plus disponible.'
+          }
+        />
+      );
+    }
+
+    return (
+      <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-6 sm:pt-10 pb-28 sm:pb-20 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
+        <div className="max-w-5xl mx-auto space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setBackstageRoute({ videoId: null, mode: 'list' })}
+              className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
+              <span>Backstage</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setBackstageRoute({ videoId: activeVideo.id, mode: 'player' })}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-black/15 dark:border-white/15 hover:border-black dark:hover:border-white text-xs font-agrandir-semibold transition-colors cursor-pointer"
+            >
+              <Film className="w-3.5 h-3.5" strokeWidth={1.7} />
+              <span>{isEn ? 'Watch video' : 'Voir la vidéo'}</span>
+            </button>
+          </div>
+
+          <header className="pb-5 border-b border-black/10 dark:border-white/10 space-y-1">
+            <p className="text-[11px] uppercase tracking-[0.18em] text-black/45 dark:text-white/45 font-agrandir-semibold">
+              Backstage · {isEn ? 'Gallery' : 'Galerie photo'}
+            </p>
+            <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
+              {activeVideo.title}
+            </h1>
+            <p className="text-xs text-black/50 dark:text-white/50 tabular-nums">
+              {activeVideo.gallery.length}{' '}
+              {activeVideo.gallery.length > 1 ? 'photos' : 'photo'}
+              {activeVideo.publishedAt ? ` · ${formatDate(activeVideo.publishedAt, isEn)}` : ''}
+            </p>
+          </header>
+
+          {activeVideo.gallery.length === 0 ? (
+            <div className="py-16 text-center space-y-2 border-t border-b border-black/10 dark:border-white/10">
+              <p className="text-sm font-agrandir-semibold">
+                {isEn
+                  ? 'No photos associated with this video yet.'
+                  : 'Aucune photo associée à cette vidéo pour le moment.'}
+              </p>
+            </div>
+          ) : (
+            <div className="columns-2 sm:columns-3 lg:columns-4 gap-3 sm:gap-4">
+              {activeVideo.gallery.map((photo, idx) => (
+                <figure
+                  key={photo.id}
+                  onClick={() => openPhotoLightbox(activeVideo, idx)}
+                  className="mb-3 sm:mb-4 break-inside-avoid overflow-hidden rounded-lg bg-black/[0.06] dark:bg-white/[0.06] cursor-zoom-in group"
+                >
+                  <img
+                    src={photo.photoUrl}
+                    alt={photo.caption || `${activeVideo.title} #${idx + 1}`}
+                    loading="lazy"
+                    className="w-full h-auto block object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                  />
+                  {photo.caption && (
+                    <figcaption className="px-2.5 py-2 text-[11px] text-black/60 dark:text-white/60 bg-white dark:bg-[#0B0B0B] border-t border-black/5 dark:border-white/5">
+                      {photo.caption}
+                    </figcaption>
+                  )}
+                </figure>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <PhotoLightbox
+          photos={lightboxPhotos}
+          currentIndex={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+          onNavigate={setLightboxIndex}
+        />
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // MODE 3 : LISTE VERTICALE BACKSTAGE (/backstage) — EXCLUSIVEMENT VIDÉOS
+  // =========================================================================
   return (
-    <div className="min-h-screen bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white pb-28 md:pb-16 transition-colors duration-200">
-      {/* Top minimal bar */}
-      <header className="sticky top-0 z-30 bg-[#FBFBFD]/88 dark:bg-black/84 backdrop-blur-xl border-b border-black/[0.06] dark:border-white/[0.08]">
-        <div className="mx-auto max-w-[1160px] px-3.5 sm:px-6 pt-3.5 pb-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+    <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-6 sm:pt-10 pb-28 sm:pb-20 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
+      <div className="max-w-4xl mx-auto space-y-10">
+        {/* En-tête sobre sans onglets ni slogan ni hero */}
+        <header className="flex items-center justify-between gap-3 pb-4 border-b border-black/10 dark:border-white/10">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={goBack}
@@ -519,311 +478,142 @@ export const BackstageView: React.FC<{ embedded?: boolean }> = () => {
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
-            <span className="font-agrandir-semibold text-base sm:text-lg tracking-tight text-[#111111] dark:text-white">
+            <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
               Backstage
-            </span>
+            </h1>
           </div>
-
-          <nav
-            aria-label="Backstage"
-            className="flex items-center gap-4 sm:gap-6 overflow-x-auto no-scrollbar"
-          >
-            {navItems.map((tab) => {
-              const active = section === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSection(tab.id)}
-                  className={`relative whitespace-nowrap py-1 text-[13px] sm:text-[14px] transition-colors cursor-pointer ${
-                    active
-                      ? 'text-[#111111] dark:text-white font-medium'
-                      : 'text-black/45 hover:text-black/80 dark:text-white/45 dark:hover:text-white/80'
-                  }`}
-                >
-                  {tab.label}
-                  {active && (
-                    <motion.span
-                      layoutId="backstage-nav-underline"
-                      className="absolute left-0 right-0 -bottom-0.5 h-[1.5px] bg-[#111111] dark:bg-white"
-                      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-[1160px] px-3.5 sm:px-6 pt-3 sm:pt-5">
-        {error && <p className="mb-4 text-sm text-black/55 dark:text-white/55">{error}</p>}
+          {!loading && videos.length > 0 && (
+            <span className="text-xs text-black/45 dark:text-white/45 tabular-nums">
+              {videos.length} {videos.length > 1 ? (isEn ? 'videos' : 'vidéos') : isEn ? 'video' : 'vidéo'}
+            </span>
+          )}
+        </header>
 
         {loading ? (
-          <div className="space-y-6">
-            <div className="w-full aspect-square sm:aspect-[16/9] max-h-[460px] rounded-[22px] bg-black/[0.06] dark:bg-white/[0.06] animate-pulse" />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {[0, 1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="aspect-square rounded-[18px] bg-black/[0.05] dark:bg-white/[0.05] animate-pulse"
-                />
-              ))}
-            </div>
+          <div className="space-y-10">
+            {[0, 1].map((i) => (
+              <div key={i} className="space-y-3">
+                <div className="h-5 w-52 rounded bg-black/[0.06] dark:bg-white/[0.06] animate-pulse" />
+                <div className="aspect-video w-full rounded-xl bg-black/[0.06] dark:bg-white/[0.06] animate-pulse" />
+                <div className="flex gap-2">
+                  {[0, 1, 2, 3].map((j) => (
+                    <div
+                      key={j}
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-md bg-black/[0.05] dark:bg-white/[0.05] animate-pulse"
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : videos.length === 0 ? (
+          <div className="py-20 text-center space-y-2.5 border-t border-b border-black/10 dark:border-white/10">
+            <Film className="w-6 h-6 mx-auto text-black/35 dark:text-white/35" strokeWidth={1.5} />
+            <p className="text-sm font-agrandir-semibold">
+              {isEn ? 'No Backstage videos published yet' : 'Aucune vidéo Backstage publiée pour le moment'}
+            </p>
+            <p className="text-xs text-black/50 dark:text-white/50 max-w-sm mx-auto">
+              {isEn
+                ? 'Published Backstage videos will appear here automatically.'
+                : 'Les vidéos publiées par LUMAREEL CO. apparaîtront automatiquement ici.'}
+            </p>
           </div>
         ) : (
-          <div className="space-y-6 sm:space-y-8">
-            {/* À LA UNE HERO — Carré arrondi sur mobile, cinématique arrondi sur desktop */}
-            {featured && (
-              <section>
-                <div
-                  onClick={() => openMedia(featured)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') openMedia(featured);
-                  }}
-                  className="group relative w-full aspect-square sm:aspect-[16/9] max-h-[480px] overflow-hidden rounded-[22px] bg-[#0D0D0F] cursor-pointer"
+          <div className="space-y-12">
+            {videos.map((video) => (
+              <article key={video.id} className="space-y-3">
+                {/* 1. Titre au-dessus de la miniature */}
+                <div className="flex items-baseline justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setBackstageRoute({ videoId: video.id, mode: 'player' })}
+                    className="text-left group cursor-pointer min-w-0"
+                  >
+                    <h2 className="font-agrandir-extrabold text-lg sm:text-xl tracking-tight text-[#111111] dark:text-white group-hover:opacity-75 transition-opacity truncate">
+                      {video.title}
+                    </h2>
+                  </button>
+                  <div className="flex items-center gap-2 text-[11px] text-black/45 dark:text-white/45 shrink-0 tabular-nums">
+                    {video.duration && <span>{video.duration}</span>}
+                    {video.publishedAt && (
+                      <span>{formatDate(video.publishedAt, isEn)}</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 2. Miniature vidéo 16:9 cliquable — AUCUN bouton Play décoratif */}
+                <button
+                  type="button"
+                  onClick={() => setBackstageRoute({ videoId: video.id, mode: 'player' })}
+                  aria-label={video.title}
+                  className="group block w-full aspect-video overflow-hidden rounded-xl bg-black/[0.06] dark:bg-[#0D0D0F] border border-black/10 dark:border-white/10 cursor-pointer"
                 >
-                  {featured.previewUrl ? (
+                  {video.thumbnailUrl ? (
                     <img
-                      src={featured.previewUrl}
-                      alt={featured.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.02]"
+                      src={video.thumbnailUrl}
+                      alt={video.title}
+                      loading="lazy"
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.015]"
+                    />
+                  ) : video.videoUrl && isDirectVideoUrl(video.videoUrl) ? (
+                    <video
+                      src={video.videoUrl}
+                      preload="metadata"
+                      muted
+                      playsInline
+                      className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-[#1A1A1D] to-black" />
+                    <div className="w-full h-full flex items-center justify-center text-black/30 dark:text-white/30">
+                      <Film className="w-8 h-8" strokeWidth={1.4} />
+                    </div>
                   )}
+                </button>
 
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
-
-                  <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 flex flex-col items-start gap-3">
-                    <div className="space-y-0.5 max-w-xl">
-                      {featured.artist_name && (
-                        <p className="text-[12px] text-white/75">{featured.artist_name}</p>
-                      )}
-                      <h1 className="font-agrandir-extrabold text-xl sm:text-3xl tracking-tight text-white leading-tight">
-                        {featured.title}
-                      </h1>
+                {/* 3. Rangée horizontale de petites photos carrées associées + lien "Voir plus" */}
+                {video.gallery.length > 0 && (
+                  <div className="flex items-center gap-2.5 pt-0.5">
+                    <div className="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar">
+                      {video.gallery.slice(0, 8).map((photo, idx) => (
+                        <button
+                          key={photo.id}
+                          type="button"
+                          onClick={() => openPhotoLightbox(video, idx)}
+                          aria-label={photo.caption || `${video.title} — photo ${idx + 1}`}
+                          className="shrink-0 w-16 h-16 sm:w-20 sm:h-20 aspect-square rounded-md overflow-hidden bg-black/[0.06] dark:bg-white/[0.06] border border-black/10 dark:border-white/10 hover:opacity-80 transition-opacity cursor-pointer"
+                        >
+                          <img
+                            src={photo.photoUrl}
+                            alt={photo.caption || `${video.title} #${idx + 1}`}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ))}
                     </div>
 
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openMedia(featured);
-                      }}
-                      className="inline-flex items-center gap-2 rounded-full bg-white text-black px-4 py-2 text-[12px] font-medium transition-opacity hover:opacity-90 cursor-pointer"
+                      onClick={() => setBackstageRoute({ videoId: video.id, mode: 'gallery' })}
+                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 text-xs font-agrandir-semibold text-black/70 dark:text-white/75 hover:text-black dark:hover:text-white transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      {!featured.allowed ? (
-                        <>
-                          <Lock className="w-3.5 h-3.5" />
-                          <span>
-                            {getAccessLabel(featured, isEn) || (isEn ? 'Members' : 'Membres')}
-                          </span>
-                        </>
-                      ) : featured.media_type === 'video' ? (
-                        <>
-                          <Play className="w-3.5 h-3.5 fill-current" />
-                          <span>{isEn ? 'Watch' : 'Regarder'}</span>
-                        </>
-                      ) : (
-                        <span>{isEn ? 'Open' : 'Voir'}</span>
-                      )}
+                      <span>{isEn ? 'View more' : 'Voir plus'}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                </div>
-              </section>
-            )}
-
-            {/* BALLON — Images carrées arrondies, espacement serré */}
-            {(section === 'featured' || section === 'ballon') && ballonItems.length > 0 && (
-              <section className="space-y-2.5">
-                <h2 className="font-agrandir-semibold text-[16px] sm:text-lg tracking-tight text-[#111111] dark:text-white">
-                  Ballon
-                </h2>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">
-                  {ballonItems.map((item) => (
-                    <SquareMediaTile key={item.id} item={item} onOpen={openMedia} />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* SESSIONS STUDIO — Images carrées arrondies, espacement serré */}
-            {(section === 'featured' || section === 'studio') && studioItems.length > 0 && (
-              <section className="space-y-2.5">
-                <h2 className="font-agrandir-semibold text-[16px] sm:text-lg tracking-tight text-[#111111] dark:text-white">
-                  {isEn ? 'Studio Sessions' : 'Sessions Studio'}
-                </h2>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3.5">
-                  {studioItems.map((item) => (
-                    <SquareMediaTile
-                      key={item.id}
-                      item={item}
-                      onOpen={openMedia}
-                      showPlayBadge
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* EXCLUSIVITÉS & COLLECTIONS — Grille carrée arrondie et serrée */}
-            {(section === 'featured' || section === 'exclusives') &&
-              (collectionsWithMedia.length > 0 || uncollectedExclusives.length > 0) && (
-                <div className="space-y-6 sm:space-y-8">
-                  {collectionsWithMedia.map((col) => (
-                    <section key={col.id} className="space-y-2.5">
-                      <h2 className="font-agrandir-semibold text-[16px] sm:text-lg tracking-tight text-[#111111] dark:text-white">
-                        {col.title}
-                      </h2>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-                        {col.items.map((item) => (
-                          <SquareMediaTile key={item.id} item={item} onOpen={openMedia} />
-                        ))}
-                      </div>
-                    </section>
-                  ))}
-
-                  {uncollectedExclusives.length > 0 && (
-                    <section className="space-y-2.5">
-                      <h2 className="font-agrandir-semibold text-[16px] sm:text-lg tracking-tight text-[#111111] dark:text-white">
-                        {isEn ? 'Exclusives' : 'Exclusivités'}
-                      </h2>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-                        {uncollectedExclusives.map((item) => (
-                          <SquareMediaTile key={item.id} item={item} onOpen={openMedia} />
-                        ))}
-                      </div>
-                    </section>
-                  )}
-                </div>
-              )}
+                )}
+              </article>
+            ))}
           </div>
         )}
-      </main>
+      </div>
 
-      {/* LECTEUR PLEIN ÉCRAN NOIR PUR */}
-      <AnimatePresence>
-        {selected && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
-            className="fixed inset-0 z-[100] bg-black flex flex-col"
-          >
-            <div className="flex items-center justify-between px-5 sm:px-8 py-4">
-              <div className="min-w-0 pr-4">
-                <p className="text-[15px] font-medium text-white truncate">{selected.title}</p>
-                {selected.artist_name && (
-                  <p className="text-[12px] text-white/55 truncate">{selected.artist_name}</p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                aria-label={isEn ? 'Close' : 'Fermer'}
-                className="shrink-0 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 flex flex-col items-center justify-center px-3 sm:px-10 pb-8 gap-4">
-              {selected.media_type === 'video' ? (
-                selected.sourceUrl ? (
-                  isDirectVideoUrl(selected.sourceUrl) ? (
-                    <video
-                      src={selected.sourceUrl}
-                      poster={selected.previewUrl || undefined}
-                      controls
-                      autoPlay
-                      playsInline
-                      className="max-h-[82vh] max-w-full w-full sm:w-auto rounded-2xl bg-black"
-                    />
-                  ) : (
-                    <div className="w-full max-w-5xl aspect-video rounded-2xl overflow-hidden bg-black">
-                      <iframe
-                        src={embedUrl}
-                        title={selected.title}
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                        allowFullScreen
-                        className="w-full h-full border-0"
-                      />
-                    </div>
-                  )
-                ) : (
-                  <p className="text-sm text-white/50">
-                    {isEn ? 'Video unavailable.' : 'Vidéo indisponible.'}
-                  </p>
-                )
-              ) : selected.sourceUrl || selected.previewUrl ? (
-                <>
-                  <img
-                    src={selected.sourceUrl || selected.previewUrl}
-                    alt={selected.title}
-                    referrerPolicy="no-referrer"
-                    className="max-h-[76vh] max-w-full rounded-2xl object-contain"
-                  />
-                  {selected.description && (
-                    <p className="text-[13px] text-white/65 text-center max-w-md px-3">
-                      {selected.description}
-                    </p>
-                  )}
-                </>
-              ) : null}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <PhotoLightbox
+        photos={lightboxPhotos}
+        currentIndex={lightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+        onNavigate={setLightboxIndex}
+      />
     </div>
   );
 };
-
-const SquareMediaTile: React.FC<{
-  item: DisplayMedia;
-  onOpen: (item: DisplayMedia) => void;
-  showPlayBadge?: boolean;
-}> = ({ item, onOpen, showPlayBadge = false }) => (
-  <button
-    type="button"
-    onClick={() => onOpen(item)}
-    className="group w-full text-left cursor-pointer"
-  >
-    <div className="relative aspect-square overflow-hidden rounded-[18px] bg-black/[0.06] dark:bg-[#111113]">
-      {item.previewUrl ? (
-        <img
-          src={item.previewUrl}
-          alt={item.title}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-        />
-      ) : (
-        <div className="w-full h-full bg-black/[0.05] dark:bg-[#161618]" />
-      )}
-      {!item.allowed ? (
-        <span className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center">
-          <Lock className="w-3.5 h-3.5 text-white/90" />
-        </span>
-      ) : showPlayBadge || item.media_type === 'video' ? (
-        <span className="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-full bg-white/90 text-black flex items-center justify-center shadow-md transition-transform group-hover:scale-105">
-          <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-        </span>
-      ) : null}
-    </div>
-
-    <p className="mt-1.5 text-[13px] font-medium text-[#111111] dark:text-white truncate leading-snug">
-      {item.title}
-    </p>
-    {(item.artist_name || item.duration) && (
-      <p className="text-[11px] text-black/50 dark:text-white/50 truncate">
-        {[item.artist_name, item.duration].filter(Boolean).join(' · ')}
-      </p>
-    )}
-  </button>
-);

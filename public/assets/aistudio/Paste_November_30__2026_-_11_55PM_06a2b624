@@ -1,0 +1,1076 @@
+MASTER PROMPT — LUMARÉEL
+
+Gift Points, Parrainage, Backstage, Souvenirs, Administration, Notifications & Navigation
+
+Tu interviens directement sur le projet existant LUMARÉEL.
+
+Le projet est déjà développé et connecté à GitHub, Vercel et Supabase. Il possède une application utilisateur, une administration, des fonctionnalités de contenu et des données existantes.
+
+Je veux réaliser une évolution structurée de plusieurs fonctionnalités liées entre elles :
+
+1. Gift Points & Parrainage.
+2. Attribution et envoi des Gift Points aux utilisateurs.
+3. Défis, Surprises et Ventes flash.
+4. Notifications utilisateurs et indicateurs de nouveautés.
+5. Backstage.
+6. Souvenirs.
+7. Artistes, Concerts et Lieux.
+8. Gestion des médias et des galeries.
+9. Infrastructure d’administration permettant de gérer l’ensemble.
+10. Correction des routes, pages et erreurs 404 liées à ces fonctionnalités.
+
+Il ne s’agit pas de refaire toute l’application LUMARÉEL.
+
+Tu dois analyser le projet existant, comprendre ses composants et sa structure, puis modifier uniquement les éléments concernés par ce chantier.
+
+⸻
+
+PARTIE 1 — AUDIT AVANT MODIFICATION
+
+Avant d’écrire du code, examine l’architecture existante.
+
+Identifie :
+
+* Les pages utilisateur liées à Gift Points.
+* Les pages liées au Parrainage.
+* Les pages Backstage.
+* Les pages Souvenirs.
+* Les pages Artistes.
+* Les pages Concerts.
+* Les pages Lieux.
+* Les routes et systèmes de navigation.
+* Les composants de galerie et de média.
+* Les tables Supabase concernées.
+* Les buckets Storage utilisés.
+* Les politiques RLS.
+* Les fonctions et triggers.
+* Le système de notifications existant.
+* Les composants de badges et compteurs.
+* Les pages et fonctions existantes dans l’administration.
+* Les éventuelles routes qui renvoient actuellement une erreur 404.
+
+Ne suppose pas que ces fonctionnalités n’existent pas.
+
+Lorsqu’une fonctionnalité existe déjà, vérifie son fonctionnement et améliore-la au lieu de recréer une deuxième version.
+
+Identifie précisément les erreurs, les doublons, les pages manquantes, les composants inutilisés et les problèmes de liaison entre l’administration et l’application.
+
+⸻
+
+PARTIE 2 — GIFT POINTS & PARRAINAGE
+
+2.1. Logique générale
+
+Gift Points est un système de fidélité basé uniquement sur l’accumulation de points.
+
+Les utilisateurs peuvent gagner des points grâce à des défis, des parrainages validés ou des attributions autorisées par LUMARÉEL.
+
+Gift Points ne constitue pas un portefeuille financier.
+
+Il n’existe aucune fonction permettant :
+
+* De retirer de l’argent.
+* De convertir les points en argent.
+* De transférer les points.
+* De dépenser les points.
+* De payer des tickets avec les points.
+* De consulter un historique de transactions de points.
+* De consulter un historique de récompenses de parrainage.
+
+Ne crée pas ces fonctionnalités.
+
+Le solde existant doit être conservé et correctement relié à Supabase.
+
+Ne réinitialise aucun solde et ne supprime aucune attribution déjà effectuée.
+
+2.2. Interface principale Gift Points
+
+Conserve l’affichage du nombre de Gift Points possédés par l’utilisateur.
+
+La page doit être simple, claire et visuelle.
+
+Après le solde, présente les quatre rubriques dans une grille de deux colonnes, avec des cartes carrées :
+
+* Défis
+* Parrainage
+* Surprises
+* Ventes flash
+
+Ne crée pas de nouvelles catégories.
+
+Ne présente pas la page sous la forme d’un tableau de transactions.
+
+Ne crée pas d’historique.
+
+Chaque carte ouvre sa page correspondante.
+
+⸻
+
+PARTIE 3 — INFRASTRUCTURE DE GESTION ET ATTRIBUTION DES GIFT POINTS
+
+Cette partie est particulièrement importante.
+
+L’administration doit pouvoir gérer les Gift Points de manière réelle, sécurisée et cohérente.
+
+3.1. Attribution manuelle des Gift Points
+
+Prévois dans l’administration une véritable fonction permettant à un administrateur autorisé d’attribuer des Gift Points à un utilisateur.
+
+Le processus doit permettre :
+
+* De rechercher un utilisateur.
+* De vérifier son identité dans le système, à partir de son profil ou de son identifiant.
+* De sélectionner le destinataire exact.
+* De définir le nombre de Gift Points à attribuer.
+* De saisir un motif ou une indication facultative permettant de contextualiser l’attribution.
+* De vérifier les informations avant confirmation.
+* De confirmer l’attribution.
+* De mettre à jour immédiatement le solde réel de l’utilisateur.
+* De déclencher la notification correspondante lorsque cela est prévu.
+
+Exemple de fonctionnement administratif :
+
+Utilisateur : Bienao Dylan
+
+Attribution : +500 Gift Points
+
+Motif : Récompense spéciale LUMARÉEL
+
+Après validation :
+
+* Les 500 points sont ajoutés à son solde réel.
+* L’utilisateur retrouve le nouveau solde dans son application.
+* Une notification lui indique qu’il a reçu des Gift Points.
+* Le nombre de points reçus est clairement indiqué.
+* Le motif peut être affiché dans la notification si renseigné.
+
+Il ne doit pas s’agir d’une simple animation ou d’un faux solde local.
+
+L’attribution doit être réellement exécutée côté backend et sécurisée.
+
+3.2. Sécurité de l’attribution
+
+L’attribution des Gift Points ne doit pas être contrôlée uniquement depuis le frontend.
+
+Utilise une méthode sécurisée côté serveur, selon l’architecture existante.
+
+Vérifie :
+
+* Les permissions de l’administrateur.
+* Le destinataire.
+* Le nombre de points.
+* L’intégrité de l’opération.
+* Les erreurs de traitement.
+* Les doubles soumissions.
+* La cohérence entre le solde enregistré et le solde affiché.
+
+Évite qu’un utilisateur puisse modifier lui-même son solde depuis l’application ou déclencher arbitrairement une attribution.
+
+3.3. Suppression de la rubrique historique
+
+Supprime la section existante appelée « Récompense parrainage historique » ou son équivalent.
+
+Ne la remplace pas par :
+
+* Historique des points.
+* Historique des récompenses.
+* Transactions.
+* Activité Gift Points.
+* Journal public de gains.
+
+Il n’y a pas d’historique utilisateur Gift Points à créer.
+
+Ne supprime cependant pas les informations indispensables au fonctionnement du système de parrainage, à la sécurité ou à la validation des opérations existantes.
+
+⸻
+
+PARTIE 4 — DÉFIS
+
+Les défis permettent aux utilisateurs d’obtenir des Gift Points en réalisant certaines actions.
+
+L’administration doit pouvoir gérer les défis réels.
+
+Selon les fonctionnalités existantes, elle doit permettre :
+
+* De créer un défi.
+* De modifier un défi.
+* De supprimer ou archiver un défi selon les règles du projet.
+* De définir le titre.
+* De définir une description.
+* De définir les conditions.
+* De définir le nombre de points attribués.
+* De définir une période.
+* De définir le statut.
+* De gérer les validations lorsque cela est nécessaire.
+* De publier ou dépublier un défi.
+
+Dans l’application, l’utilisateur doit voir :
+
+* Les défis disponibles.
+* Les informations nécessaires pour comprendre le défi.
+* Les points à gagner.
+* Les conditions.
+* Le statut.
+* La progression, uniquement si elle est réellement calculée.
+* Le résultat de validation, lorsque nécessaire.
+
+L’attribution des points doit être liée à la réalisation réelle des conditions.
+
+Ne crée pas de défis fictifs.
+
+Ne donne pas automatiquement des points lorsqu’un utilisateur ouvre une page ou clique sur une carte.
+
+⸻
+
+PARTIE 5 — PARRAINAGE
+
+Conserve et améliore le système de parrainage existant.
+
+L’utilisateur doit pouvoir retrouver :
+
+* Son code de parrainage.
+* La possibilité de copier son code.
+* La possibilité de partager son invitation lorsque cette fonction est disponible.
+* Le nombre de personnes invitées.
+* Les personnes parrainées selon les règles de confidentialité.
+* Le statut des parrainages.
+* Les points obtenus lorsque les conditions de récompense sont validées.
+
+Les statuts doivent être cohérents avec la logique réelle.
+
+Exemples possibles :
+
+* En attente.
+* En vérification.
+* Validé.
+* Refusé.
+
+Les Gift Points ne sont attribués que lorsque les conditions prévues sont réellement satisfaites.
+
+L’administration doit pouvoir gérer et vérifier les parrainages si cela correspond à son fonctionnement existant.
+
+Ne crée pas d’historique des récompenses.
+
+Ne modifie pas arbitrairement les codes de parrainage existants.
+
+⸻
+
+PARTIE 6 — SURPRISES
+
+Les Surprises constituent une rubrique dédiée aux cadeaux, annonces, avantages ou surprises proposés par LUMARÉEL.
+
+L’administration doit pouvoir créer, modifier, publier et gérer les surprises.
+
+Selon les données disponibles, une surprise peut contenir :
+
+* Un titre.
+* Un visuel.
+* Une description.
+* Une date de publication.
+* Une période de disponibilité.
+* Un statut.
+* Des conditions éventuelles.
+* Un lien ou une destination, si nécessaire.
+
+Il faut pouvoir publier une nouvelle surprise sans devoir modifier le code de l’application.
+
+Une surprise publiée doit apparaître correctement dans l’application.
+
+Lorsqu’une nouvelle surprise est publiée, le système doit pouvoir signaler cette nouveauté aux utilisateurs.
+
+Ne crée pas de fausses surprises pour remplir l’interface.
+
+Ne crée pas de système d’achat de surprise avec Gift Points.
+
+⸻
+
+PARTIE 7 — VENTES FLASH
+
+Les Ventes flash sont des offres temporaires.
+
+L’administration doit permettre de gérer les ventes flash existantes et, si nécessaire, de créer de nouvelles offres.
+
+Les informations possibles :
+
+* Titre.
+* Visuel.
+* Description.
+* Prix ou avantage.
+* Date de début.
+* Date de fin.
+* Conditions.
+* Disponibilité.
+* Statut.
+* Destination ou bouton d’action.
+
+Une vente flash ne doit apparaître comme active que pendant sa période réelle de validité.
+
+Lorsqu’une vente flash est publiée, l’application doit pouvoir signaler la nouveauté aux utilisateurs.
+
+Ne crée pas de fausse réduction, de faux prix, de faux stock ou de faux compte à rebours.
+
+⸻
+
+PARTIE 8 — NOTIFICATIONS ET INDICATEURS DE NOUVEAUTÉ
+
+Je veux que l’application puisse informer les utilisateurs lorsqu’un nouveau contenu ou une nouvelle opportunité est disponible.
+
+Il faut analyser le système de notifications existant avant d’ajouter quoi que ce soit.
+
+Si une infrastructure existe, réutilise-la.
+
+Si elle est incomplète, améliore-la.
+
+Si elle n’existe pas, mets en place une infrastructure cohérente avec le projet.
+
+8.1. Types de notifications à prévoir
+
+Selon les fonctionnalités réellement activées :
+
+* Nouvelle surprise.
+* Nouvelle vente flash.
+* Nouveau défi.
+* Gift Points attribués.
+* Parrainage validé.
+* Nouveau contenu Backstage.
+* Nouveau contenu Souvenirs, lorsque pertinent.
+
+8.2. Notifications dans l’application
+
+Les notifications doivent pouvoir être visibles dans le système de notifications de l’application.
+
+Lorsqu’un utilisateur reçoit une notification :
+
+* Elle doit être enregistrée correctement.
+* Elle doit être associée au bon utilisateur.
+* Elle doit avoir un titre.
+* Elle doit avoir un message.
+* Elle doit avoir une date.
+* Elle doit pouvoir être marquée comme lue.
+* Elle doit pouvoir ouvrir la page ou le contenu correspondant lorsqu’une destination existe.
+
+Ne crée pas de notifications fictives.
+
+Ne montre pas la même notification plusieurs fois à cause d’un refresh ou d’un changement de page.
+
+8.3. Indicateurs de nouveautés
+
+Je veux également que les différentes rubriques puissent afficher de petits indicateurs lorsqu’un nouveau contenu est disponible.
+
+Exemples :
+
+* Un petit badge avec un nombre sur Surprises lorsqu’il existe de nouvelles surprises.
+* Un indicateur sur Ventes flash lorsqu’une nouvelle offre est disponible.
+* Un indicateur sur Backstage lorsqu’une nouvelle vidéo est publiée.
+* Un indicateur sur Souvenirs lorsqu’un nouveau contenu pertinent est disponible.
+
+Ces indicateurs ne doivent pas être décoratifs.
+
+Ils doivent être liés à de vraies données.
+
+Ils doivent évoluer selon l’état de lecture ou de consultation du contenu et les règles du système.
+
+Utilise de petits badges discrets ou un indicateur visuel adapté au design LUMARÉEL.
+
+Évite les gros points rouges, les alertes agressives et les compteurs artificiels.
+
+8.4. Paramètres des notifications
+
+Dans les paramètres appropriés de l’administration, ajoute ou améliore la gestion des notifications.
+
+L’administration doit pouvoir, lorsque cela est pertinent :
+
+* Définir si une notification doit être envoyée lors de la publication d’une surprise.
+* Définir si une notification doit être envoyée lors de la publication d’une vente flash.
+* Définir si une notification doit être envoyée lors de la publication d’un défi.
+* Définir si une notification doit être envoyée lors de la publication d’une vidéo Backstage.
+* Définir le message associé.
+* Définir la destination de la notification.
+* Définir le type d’envoi.
+* Activer ou désactiver la notification selon les paramètres prévus.
+
+Ne crée pas un nouveau menu global d’administration inutile.
+
+Intègre ces paramètres dans la structure administrative existante, dans la section appropriée.
+
+Si les notifications push ne sont pas actuellement configurées, ne prétends pas qu’elles fonctionnent. Mets en place le système réellement disponible, et distingue les notifications internes à l’application des notifications push système.
+
+⸻
+
+PARTIE 9 — BACKSTAGE : NOUVELLE INTERFACE
+
+Backstage doit être une section consacrée uniquement aux vidéos.
+
+Il ne doit pas être transformé en un espace contenant des catégories, des blocs de présentation, des menus horizontaux ou des sections décoratives.
+
+Utilise la capture d’écran fournie par l’utilisateur comme référence d’inspiration pour l’expérience de contenu, mais adapte le résultat aux nouvelles règles décrites ci-dessous.
+
+9.1. Éléments à supprimer
+
+Sur la page Backstage :
+
+* Supprimer le menu horizontal de catégories placé à côté du titre Backstage.
+* Supprimer les sous-menus qui occupent la partie supérieure de cette page.
+* Supprimer les catégories visuelles qui fragmentent inutilement l’expérience.
+* Supprimer le texte « Dans les coulisses de LUMARÉEL » ou tout slogan équivalent.
+* Ne pas créer de blocs de présentation.
+* Ne pas ajouter d’introduction textuelle inutile.
+
+Backstage doit être immédiatement consacré aux vidéos.
+
+9.2. Structure de chaque vidéo
+
+Chaque contenu vidéo doit suivre cette structure précise :
+
+1. Titre de la vidéo
+
+Le titre est affiché au-dessus de la miniature.
+
+2. Miniature vidéo
+
+* Format paysage.
+* Ratio 16:9 privilégié.
+* Image de couverture adaptée à la vidéo.
+* La miniature est cliquable.
+* Le clic ouvre le lecteur vidéo et lance la lecture selon le comportement prévu.
+* Ne pas imposer un bouton Play décoratif sur la miniature.
+* Utiliser une véritable vidéo reliée au contenu.
+
+3. Galerie photo sous la miniature
+
+Juste en dessous de la miniature vidéo, afficher une rangée de petites photos carrées.
+
+* Les photos sont alignées horizontalement.
+* Les photos peuvent être parcourues horizontalement si leur nombre dépasse la largeur disponible.
+* Elles doivent rester petites et visuellement secondaires par rapport à la vidéo.
+* Elles sont cliquables pour être consultées en grand.
+* Le lien « Voir plus » apparaît à droite de la rangée lorsque des photos supplémentaires sont disponibles.
+
+4. Page galerie dédiée
+
+Lorsque l’utilisateur appuie sur « Voir plus », ouvrir une page dédiée à la galerie photo associée à cette vidéo.
+
+Ne renvoie pas automatiquement vers Souvenirs.
+
+Cette page doit permettre de voir toutes les photos associées à ce contenu Backstage.
+
+9.3. Organisation de la page Backstage
+
+La page doit présenter les contenus vidéo les uns sous les autres.
+
+Pour chaque contenu :
+
+* Titre.
+* Miniature vidéo.
+* Galerie photo associée.
+* « Voir plus » si la galerie contient davantage d’images.
+
+Pas de catégories affichées au-dessus des vidéos.
+
+Pas de blocs de catégories.
+
+Pas de menu horizontal.
+
+Pas de texte de présentation répétitif.
+
+Ne transforme pas Backstage en une page d’articles.
+
+Ne crée pas de contenu fictif.
+
+9.4. Page de lecture vidéo
+
+Quand l’utilisateur ouvre une vidéo, il doit accéder à une vraie page ou un vrai lecteur vidéo.
+
+La page doit permettre :
+
+* La lecture.
+* La pause.
+* La reprise.
+* Le contrôle du volume.
+* Le plein écran, lorsque le lecteur le supporte.
+* L’affichage du titre.
+* L’affichage d’informations associées, si disponibles.
+* L’accès aux photos associées.
+* La consultation des images en plein écran.
+
+Utilise le système vidéo réellement compatible avec le projet.
+
+Ne crée pas un lecteur visuel qui ne lit aucune vidéo.
+
+⸻
+
+PARTIE 10 — ADMINISTRATION BACKSTAGE
+
+L’administration doit permettre de gérer les contenus Backstage sans modifier le code à chaque publication.
+
+Création d’une vidéo
+
+Prévoir les champs nécessaires :
+
+* Titre.
+* Fichier vidéo ou URL vidéo compatible.
+* Miniature.
+* Galerie photo associée.
+* Ordre d’affichage.
+* Statut.
+* Date de publication.
+* Visibilité.
+
+Gestion des images
+
+Lorsqu’on crée ou modifie une vidéo, l’administrateur doit pouvoir :
+
+* Ajouter plusieurs photos.
+* Sélectionner des photos déjà présentes dans la bibliothèque média.
+* Importer de nouvelles photos.
+* Retirer des photos.
+* Réorganiser les photos.
+* Définir l’ordre.
+* Choisir la couverture de la galerie lorsque cela est nécessaire.
+
+La miniature de la vidéo est indépendante de la galerie photo.
+
+Publication
+
+Les contenus Backstage doivent pouvoir être :
+
+* En brouillon.
+* Publiés.
+* Dépubliés.
+* Archivés, si le système le permet.
+
+Les contenus publiés doivent apparaître dans l’application.
+
+Les contenus non publiés ne doivent pas être accessibles publiquement.
+
+Une nouvelle publication peut déclencher une notification, selon les paramètres.
+
+⸻
+
+PARTIE 11 — SOUVENIRS : RESTRUCTURATION COMPLÈTE
+
+Souvenirs doit être repensé, mais il ne doit pas être confondu avec Backstage.
+
+Backstage = vidéos et leurs galeries photo associées.
+
+Souvenirs = espace photographique organisé autour des artistes, concerts et lieux.
+
+11.1. Suppression de la navigation actuelle
+
+Dans Souvenirs, supprimer les catégories ou menus actuels qui ne sont plus souhaités, notamment :
+
+* Tout.
+* Collection.
+* Les autres onglets de navigation qui ne correspondent pas à la nouvelle structure.
+
+Ne conserve pas l’ancienne navigation en la renommant simplement.
+
+11.2. Nouvelle navigation Souvenirs
+
+La navigation principale de Souvenirs doit contenir uniquement :
+
+* Artistes.
+* Concerts.
+* Lieux.
+
+Ces trois éléments doivent être accessibles de manière claire, avec un design sobre, adapté au mobile.
+
+Ne crée pas une nouvelle catégorie « Tout ».
+
+Ne crée pas une catégorie « Collections » dans la navigation principale.
+
+⸻
+
+PARTIE 12 — SOUVENIRS : ARTISTES
+
+La section Artistes permet de découvrir les artistes présents dans les contenus photographiques de LUMARÉEL.
+
+La page Artistes doit présenter les artistes existants avec leurs images.
+
+L’utilisateur clique sur un artiste pour ouvrir une fiche dédiée.
+
+Fiche artiste
+
+La fiche peut contenir :
+
+* Photo principale.
+* Nom de l’artiste.
+* Photos associées.
+* Concerts auxquels l’artiste est associé.
+* Contenus ou galeries liés.
+
+Lorsqu’on ouvre un concert associé à un artiste, l’utilisateur doit pouvoir consulter plusieurs images de ce concert.
+
+La couverture de l’artiste ne doit pas être obligatoirement au format miniature YouTube.
+
+Utilise un format adapté à la photographie et au contenu.
+
+La page doit privilégier les images et éviter les descriptions textuelles excessives.
+
+⸻
+
+PARTIE 13 — SOUVENIRS : CONCERTS
+
+La section Concerts permet de découvrir les concerts et leurs galeries photographiques.
+
+Chaque concert peut être présenté avec :
+
+* Une couverture.
+* Le nom du concert.
+* La date.
+* Le lieu.
+* Les informations disponibles.
+
+La couverture peut être carrée, portrait, paysage ou adaptée au contenu.
+
+Ne force pas les concerts à utiliser le ratio 16:9 de Backstage.
+
+Page dédiée à un concert
+
+Lorsqu’un utilisateur ouvre un concert, il accède à une page dédiée.
+
+Cette page doit afficher :
+
+* Le visuel principal.
+* Le titre.
+* Les informations du concert.
+* La galerie photo.
+* Les images associées.
+* Les artistes associés, lorsque disponibles.
+
+Les photos doivent pouvoir être consultées en grand.
+
+Une navigation entre les images doit être fluide.
+
+Ne crée pas de fausses galeries.
+
+⸻
+
+PARTIE 14 — SOUVENIRS : LIEUX
+
+La rubrique Lieux permet de retrouver les lieux associés aux concerts ou événements LUMARÉEL.
+
+Chaque lieu peut posséder :
+
+* Son nom.
+* Une image principale.
+* Sa localisation, si elle est disponible.
+* Des informations descriptives facultatives.
+* Des concerts associés.
+* Des galeries photographiques associées.
+
+Lorsqu’on ouvre un lieu, l’utilisateur doit pouvoir découvrir les images et les concerts qui y sont liés.
+
+Un même lieu peut être associé à plusieurs concerts.
+
+Ne duplique pas inutilement les lieux dans la base de données.
+
+Utilise les relations existantes ou crée une structure adaptée si nécessaire.
+
+⸻
+
+PARTIE 15 — GALERIES PHOTOGRAPHIQUES
+
+Les galeries constituent une fonction commune à Backstage et Souvenirs.
+
+Elles doivent être réelles et reliées aux données existantes.
+
+Fonctionnalités de consultation
+
+* Affichage des images.
+* Ouverture en plein écran.
+* Navigation précédente/suivante.
+* Fermeture simple.
+* Adaptation aux images portrait et paysage.
+* Chargement optimisé.
+* Respect de la qualité originale lorsque nécessaire.
+* Affichage cohérent sur mobile et desktop.
+
+Gestion des images
+
+L’administration doit permettre :
+
+* L’import d’images.
+* La sélection de médias existants.
+* Le choix d’une couverture.
+* La modification de l’ordre.
+* La suppression d’une association.
+* La réutilisation des images dans différents contenus, lorsque cela est autorisé.
+
+Ne crée pas des copies multiples d’un même fichier pour le réutiliser.
+
+Ne supprime pas physiquement un média partagé lorsque tu retires seulement son association à une galerie.
+
+⸻
+
+PARTIE 16 — INFRASTRUCTURE MÉDIA ET RELATIONS ENTRE CONTENUS
+
+Je veux une infrastructure suffisamment bien organisée pour éviter de devoir recréer les mêmes images ou les mêmes artistes à chaque publication.
+
+Analyse les tables et relations existantes.
+
+Lorsque c’est pertinent, utilise une structure permettant de relier :
+
+* Médias.
+* Vidéos Backstage.
+* Galeries Backstage.
+* Artistes.
+* Concerts.
+* Lieux.
+* Galeries Souvenirs.
+
+Exemples de relations attendues :
+
+* Une vidéo Backstage possède une miniature et une galerie photo.
+* Une vidéo peut être liée à un ou plusieurs artistes.
+* Une vidéo peut être liée à un concert.
+* Un concert possède plusieurs photos.
+* Un concert peut être associé à plusieurs artistes.
+* Un artiste peut être associé à plusieurs concerts.
+* Un lieu peut accueillir plusieurs concerts.
+* Une image peut être réutilisée dans plusieurs contenus lorsque c’est pertinent.
+
+Ne construis pas un système inutilement complexe.
+
+Utilise les tables existantes lorsqu’elles sont adaptées.
+
+Si une évolution de Supabase est nécessaire, réalise des migrations propres et compatibles avec les données déjà présentes.
+
+⸻
+
+PARTIE 17 — CORRECTION DES ERREURS 404 ET NAVIGATION
+
+Il existe actuellement des problèmes de navigation ou des erreurs 404 sur certaines pages ou destinations liées au projet.
+
+Tu dois investiguer réellement leur origine.
+
+Ne te contente pas de masquer les erreurs ou de rediriger systématiquement vers la page d’accueil.
+
+Vérifications
+
+Examine :
+
+* Les routes de l’application.
+* Les paramètres dynamiques.
+* Les liens utilisés dans les cartes.
+* Les liens utilisés dans les notifications.
+* Les destinations des pages Artistes.
+* Les destinations des Concerts.
+* Les destinations des Lieux.
+* Les destinations des galeries.
+* Les destinations Backstage.
+* Les liens de publication.
+* Les routes d’administration.
+* Les problèmes liés aux identifiants.
+* Les routes qui ne récupèrent pas correctement les données Supabase.
+* Les erreurs de chargement.
+* Les routes incompatibles avec le système de navigation actuel.
+
+Correction
+
+Corrige les routes qui sont réellement cassées.
+
+Assure-toi que :
+
+* Chaque vidéo ouvre la bonne page.
+* Chaque galerie ouvre la bonne page.
+* Chaque artiste possède une route valide.
+* Chaque concert possède une route valide.
+* Chaque lieu possède une route valide.
+* Les notifications ouvrent le bon contenu.
+* Les liens « Voir plus » fonctionnent.
+* Les pages inexistantes affichent un vrai écran 404 adapté au design LUMARÉEL.
+* Une page existante mais sans contenu affiche un état vide propre plutôt qu’une erreur 404 injustifiée.
+
+Ne crée pas des routes qui ne sont pas connectées aux données réelles.
+
+Ne transforme pas toutes les erreurs en page d’accueil.
+
+Ne fais pas de redirection générale pour masquer les erreurs.
+
+Vérifie les destinations et les routes après modification.
+
+⸻
+
+PARTIE 18 — PARAMÈTRES DE PUBLICATION ET NOTIFICATIONS
+
+Les publications de contenu doivent pouvoir être accompagnées d’indications claires dans l’administration.
+
+Lorsqu’un administrateur publie :
+
+* Une surprise.
+* Une vente flash.
+* Un défi.
+* Une vidéo Backstage.
+* Un nouveau contenu Souvenirs, si prévu.
+
+Il doit pouvoir savoir si la publication peut déclencher une notification.
+
+Les paramètres doivent être simples et compréhensibles.
+
+Ne surcharge pas l’administration avec une nouvelle rubrique globale inutile.
+
+Intègre les options au bon endroit dans les sections existantes.
+
+Prévois, lorsque le système le permet :
+
+* Activer ou désactiver la notification.
+* Définir un titre.
+* Définir un message.
+* Choisir la destination.
+* Vérifier le contenu avant publication.
+
+La publication du contenu doit rester indépendante de l’envoi de la notification : si une notification échoue, le contenu publié ne doit pas disparaître ou être annulé.
+
+Les erreurs d’envoi doivent être gérées correctement.
+
+⸻
+
+PARTIE 19 — DESIGN ET EXPÉRIENCE
+
+Respecte l’identité visuelle actuelle de LUMARÉEL.
+
+La direction est :
+
+* Noir.
+* Blanc.
+* Gris.
+* Interface moderne.
+* Minimaliste.
+* Premium sans surcharge.
+* Mobile-first.
+* Visuelle.
+* Fluide.
+* Peu de textes.
+* Peu de décoration.
+* Pas d’interface générique d’IA.
+
+Évite :
+
+* Les gros blocs de présentation.
+* Les cartes excessivement arrondies.
+* Les couleurs inutiles.
+* Les multiples menus horizontaux.
+* Les catégories inventées.
+* Les tableaux inutilement visibles dans l’application utilisateur.
+* Les interfaces de gestion qui ressemblent à des dashboards génériques.
+* Les textes qui répètent la même information.
+
+Backstage
+
+* Titre en haut.
+* Titre de chaque vidéo au-dessus.
+* Miniature paysage.
+* Vidéo cliquable.
+* Rangée de petites images carrées.
+* Voir plus.
+* Page galerie dédiée.
+
+Souvenirs
+
+* Navigation Artistes, Concerts, Lieux.
+* Contenus photographiques.
+* Couvertures adaptées.
+* Pages dédiées.
+* Galeries immersives.
+* Consultation des images en grand.
+
+Gift Points
+
+* Solde.
+* Quatre cartes carrées.
+* Défis.
+* Parrainage.
+* Surprises.
+* Ventes flash.
+
+Ne mélange pas les trois expériences visuellement.
+
+⸻
+
+PARTIE 20 — RESPONSIVE ET PERFORMANCE
+
+Toutes les pages doivent fonctionner sur :
+
+* iPhone.
+* Android.
+* Tablette.
+* Desktop.
+
+Vérifie :
+
+* Les miniatures.
+* Les ratios d’images.
+* Les galeries horizontales.
+* Les espaces.
+* Les titres.
+* Les boutons.
+* Les badges.
+* Les lecteurs vidéo.
+* Les pages de détail.
+* Les chargements.
+* Les scrolls.
+
+Les galeries horizontales doivent être fluides.
+
+Les images doivent être optimisées.
+
+Les vidéos ne doivent pas être toutes téléchargées et lancées simultanément sur la page.
+
+Utilise un chargement adapté, des miniatures et des techniques de performance compatibles avec l’architecture actuelle.
+
+⸻
+
+PARTIE 21 — PROTECTION DES FONCTIONNALITÉS EXISTANTES
+
+Ce chantier ne doit pas casser le reste de LUMARÉEL.
+
+Ne modifie pas les sections générales de l’administration :
+
+* Pilotage.
+* Contenu média, sauf éléments directement nécessaires à la bibliothèque média.
+* Club & Fidélité, hors fonctionnalités ciblées.
+* Communication, sauf intégration nécessaire aux notifications existantes.
+
+Ne touche pas :
+
+* À la billetterie.
+* Aux commandes.
+* Aux paiements.
+* Aux QR codes.
+* Aux comptes utilisateurs.
+* Aux autres fonctionnalités non concernées.
+
+Ne change pas les identifiants des utilisateurs.
+
+Ne supprime pas les données existantes.
+
+Ne recrée pas les tables déjà fonctionnelles.
+
+Ne remplace pas l’architecture globale.
+
+Ne change pas de branche Git.
+
+Continue de travailler sur la branche principale déjà utilisée par le projet, selon la configuration existante.
+
+⸻
+
+PARTIE 22 — TESTS ET VALIDATION
+
+Après avoir effectué les modifications, teste réellement les fonctionnalités.
+
+Gift Points
+
+* Affichage du solde.
+* Attribution manuelle de points depuis l’administration.
+* Mise à jour réelle de Supabase.
+* Persistance du solde.
+* Notification de réception des points.
+* Absence de fonctions de retrait, de conversion et de dépense.
+* Absence d’historique de points dans l’interface utilisateur.
+
+Défis
+
+* Création.
+* Publication.
+* Affichage utilisateur.
+* Conditions.
+* Validation.
+* Attribution des points.
+
+Parrainage
+
+* Code.
+* Invitation.
+* Relations.
+* Validation.
+* Attribution correcte des points.
+* Absence d’historique de récompenses.
+
+Surprises
+
+* Création.
+* Publication.
+* Affichage.
+* Badge de nouveauté.
+* Notification.
+
+Ventes flash
+
+* Création.
+* Publication.
+* Dates.
+* Expiration.
+* Affichage.
+* Notification.
+* Badge.
+
+Backstage
+
+* Affichage des vidéos.
+* Titres.
+* Miniatures.
+* Lecture réelle.
+* Galeries photo.
+* Voir plus.
+* Pages dédiées.
+* Publication depuis l’administration.
+
+Souvenirs
+
+* Artistes.
+* Concerts.
+* Lieux.
+* Fiches dédiées.
+* Relations entre contenus.
+* Galeries.
+* Consultation plein écran.
+
+Navigation
+
+* Toutes les routes.
+* Tous les liens.
+* Toutes les pages de détail.
+* Notifications et destinations.
+* Vérification des 404.
+* États vides.
+* Routes mobiles.
+
+Responsive
+
+* iPhone.
+* Android.
+* Tablette.
+* Desktop.
+
+Corrige les erreurs de compilation, les erreurs d’exécution, les erreurs de chargement et les problèmes de navigation détectés.
+
+⸻
+
+PARTIE 23 — LIVRABLE ATTENDU
+
+Je ne veux pas seulement un plan, une analyse ou une maquette.
+
+Je veux que tu effectues réellement les modifications dans le projet.
+
+À la fin :
+
+1. Gift Points doit fonctionner réellement.
+2. L’administration doit pouvoir attribuer des points.
+3. Les utilisateurs doivent recevoir les points correctement.
+4. Les notifications doivent être reliées au système réel.
+5. Les nouveautés doivent pouvoir afficher des indicateurs.
+6. Backstage doit être une expérience de vidéos uniquement, avec galerie photo sous chaque vidéo.
+7. Souvenirs doit être organisé autour d’Artistes, Concerts et Lieux.
+8. Les fiches et galeries doivent être réellement accessibles.
+9. L’administration doit permettre de gérer ces contenus.
+10. Les erreurs 404 identifiées doivent être corrigées.
+11. Supabase doit conserver les données existantes.
+12. L’ensemble doit être responsive.
+13. Les fonctionnalités non concernées doivent rester intactes.
+
+Avant de terminer, donne un résumé clair des modifications effectuées, des éventuelles migrations Supabase, des routes corrigées, des fonctionnalités réellement opérationnelles et des éventuels éléments qui nécessitent encore une configuration externe.
+
+Ne déclare pas une fonctionnalité terminée si elle est uniquement visuelle ou si elle n’est pas réellement connectée à son système de données.
+
+L’objectif est d’avoir une infrastructure LUMARÉEL cohérente, un Backstage exclusivement vidéo, un Souvenirs organisé, un système Gift Points fonctionnel, une administration claire et une navigation fiable.

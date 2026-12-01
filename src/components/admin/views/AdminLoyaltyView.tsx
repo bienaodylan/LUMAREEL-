@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  Award,
   Ban,
+  Bell,
   Calendar,
   CheckCircle2,
   Clock,
@@ -11,6 +14,7 @@ import {
   Loader2,
   Plus,
   Save,
+  Search,
   ShieldAlert,
   Sliders,
   Target,
@@ -126,7 +130,35 @@ interface AdminLoyaltyViewProps {
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-type AdminLoyaltyTab = 'challenges' | 'referral' | 'surprises' | 'flash_sales';
+interface SearchableMember {
+  userId?: string | null;
+  email: string;
+  name: string;
+  firstName?: string;
+  lastName?: string;
+  avatarUrl?: string | null;
+  referralCode?: string;
+  balance: number;
+  earned: number;
+}
+
+interface NotificationSettingRow {
+  sectionKey: string;
+  label: string;
+  enabled: boolean;
+  defaultTitle: string;
+  defaultMessage: string;
+  targetPage: string;
+  updatedAt?: string;
+}
+
+type AdminLoyaltyTab =
+  | 'challenges'
+  | 'referral'
+  | 'surprises'
+  | 'flash_sales'
+  | 'manual_award'
+  | 'notifications';
 
 const toDateTimeLocal = (iso?: string | null): string => {
   if (!iso) return '';
@@ -189,6 +221,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [chStatus, setChStatus] = useState<'draft' | 'active' | 'paused' | 'ended'>('active');
   const [chStartsAt, setChStartsAt] = useState('');
   const [chEndsAt, setChEndsAt] = useState('');
+  const [chNotifyMembers, setChNotifyMembers] = useState(false);
+  const [chNotifyTitle, setChNotifyTitle] = useState('');
+  const [chNotifyMessage, setChNotifyMessage] = useState('');
 
   // Member validation for a challenge
   const [validatingChallengeId, setValidatingChallengeId] = useState<string | null>(null);
@@ -206,6 +241,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [surpStartsAt, setSurpStartsAt] = useState('');
   const [surpEndsAt, setSurpEndsAt] = useState('');
   const [surpStatus, setSurpStatus] = useState<'draft' | 'published' | 'archived'>('published');
+  const [surpNotifyMembers, setSurpNotifyMembers] = useState(false);
+  const [surpNotifyTitle, setSurpNotifyTitle] = useState('');
+  const [surpNotifyMessage, setSurpNotifyMessage] = useState('');
 
   // Flash sale form state
   const [editingFlashId, setEditingFlashId] = useState<string | null>(null);
@@ -223,9 +261,36 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [flStartsAt, setFlStartsAt] = useState('');
   const [flEndsAt, setFlEndsAt] = useState('');
   const [flStatus, setFlStatus] = useState<'draft' | 'published' | 'archived'>('published');
+  const [flNotifyMembers, setFlNotifyMembers] = useState(false);
+  const [flNotifyTitle, setFlNotifyTitle] = useState('');
+  const [flNotifyMessage, setFlNotifyMessage] = useState('');
 
   // Referral filter
   const [referralFilter, setReferralFilter] = useState<'all' | 'pending' | 'verifying' | 'validated' | 'rejected'>('all');
+
+  // Manual Gift Points attribution state
+  const [memberQuery, setMemberQuery] = useState('');
+  const [memberResults, setMemberResults] = useState<SearchableMember[]>([]);
+  const [searchingMembers, setSearchingMembers] = useState(false);
+  const [selectedMember, setSelectedMember] = useState<SearchableMember | null>(null);
+  const [manualPointsInput, setManualPointsInput] = useState('');
+  const [manualReason, setManualReason] = useState('');
+  const [manualNotifyMember, setManualNotifyMember] = useState(true);
+  const [manualConfirmOpen, setManualConfirmOpen] = useState(false);
+  const [manualIdempotencyKey, setManualIdempotencyKey] = useState('');
+  const [manualSubmitting, setManualSubmitting] = useState(false);
+  const [manualFeedback, setManualFeedback] = useState<{
+    memberName: string;
+    memberEmail: string;
+    pointsAdded: number;
+    newBalance: number;
+    notified: boolean;
+  } | null>(null);
+
+  // Notification settings state
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettingRow[]>([]);
+  const [pushConfigured, setPushConfigured] = useState(false);
+  const [loadingNotifSettings, setLoadingNotifSettings] = useState(false);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -258,6 +323,156 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  // Search real members for manual Gift Points attribution
+  const searchMembers = useCallback(async (queryText: string) => {
+    setSearchingMembers(true);
+    try {
+      const data = await apiFetchJson<{ success: boolean; members: SearchableMember[] }>(
+        `/api/admin/loyalty/members/search?q=${encodeURIComponent(queryText.trim())}`,
+        { requireAdminKey: true }
+      );
+      setMemberResults(data.members || []);
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de rechercher les membres.', 'error');
+    } finally {
+      setSearchingMembers(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (tab !== 'manual_award') return;
+    const handle = window.setTimeout(() => {
+      void searchMembers(memberQuery);
+    }, 220);
+    return () => window.clearTimeout(handle);
+  }, [tab, memberQuery, searchMembers]);
+
+  // Load notification settings when opening the Notifications tab
+  const loadNotificationSettings = useCallback(async () => {
+    setLoadingNotifSettings(true);
+    try {
+      const data = await apiFetchJson<{
+        success: boolean;
+        settings: NotificationSettingRow[];
+        pushConfigured: boolean;
+      }>('/api/admin/loyalty/notification-settings', { requireAdminKey: true });
+      setNotificationSettings(data.settings || []);
+      setPushConfigured(Boolean(data.pushConfigured));
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de charger les réglages de notification.', 'error');
+    } finally {
+      setLoadingNotifSettings(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (tab === 'notifications') {
+      void loadNotificationSettings();
+    }
+  }, [tab, loadNotificationSettings]);
+
+  const handleRequestManualConfirmation = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedMember) {
+      showToast('Veuillez sélectionner un membre.', 'error');
+      return;
+    }
+    const pts = Math.floor(Number(manualPointsInput));
+    if (!Number.isFinite(pts) || pts <= 0) {
+      showToast('Veuillez saisir un nombre entier strictement positif de Gift Points.', 'error');
+      return;
+    }
+    setManualIdempotencyKey(`manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    setManualConfirmOpen(true);
+  };
+
+  const handleConfirmManualAward = async () => {
+    if (!selectedMember || manualSubmitting) return;
+    const pts = Math.floor(Number(manualPointsInput));
+    if (!Number.isFinite(pts) || pts <= 0) return;
+
+    setManualSubmitting(true);
+    try {
+      const res = await apiFetchJson<{
+        success: boolean;
+        created: boolean;
+        balance: number;
+        earned: number;
+        notification?: unknown;
+      }>('/api/admin/loyalty/award-manual', {
+        method: 'POST',
+        requireAdminKey: true,
+        body: JSON.stringify({
+          recipientEmail: selectedMember.email,
+          recipientName: selectedMember.name,
+          recipientUserId: selectedMember.userId || undefined,
+          points: pts,
+          reason: manualReason.trim() || undefined,
+          idempotencyKey: manualIdempotencyKey || `manual-${Date.now()}`,
+          notify: manualNotifyMember,
+        }),
+      });
+
+      const updatedMember: SearchableMember = {
+        ...selectedMember,
+        balance: res.balance,
+        earned: res.earned,
+      };
+      setSelectedMember(updatedMember);
+      setMemberResults((prev) =>
+        prev.map((m) =>
+          m.email.toLowerCase() === selectedMember.email.toLowerCase() ? updatedMember : m
+        )
+      );
+      setManualFeedback({
+        memberName: selectedMember.name,
+        memberEmail: selectedMember.email,
+        pointsAdded: pts,
+        newBalance: res.balance,
+        notified: Boolean(res.notification),
+      });
+      setManualPointsInput('');
+      setManualReason('');
+      setManualConfirmOpen(false);
+      await loadOverview();
+      emitStoreSync('loyalty_manual_award');
+      showToast(
+        `+${pts} Gift Points attribués à ${selectedMember.name} (nouveau solde : ${res.balance} GP).`,
+        'success'
+      );
+    } catch (err: any) {
+      showToast(err.message || 'Impossible d’attribuer ces Gift Points.', 'error');
+    } finally {
+      setManualSubmitting(false);
+    }
+  };
+
+  const handleSaveNotificationSetting = async (row: NotificationSettingRow) => {
+    setSavingKey(`notif_${row.sectionKey}`);
+    try {
+      const res = await apiFetchJson<{ success: boolean; setting: NotificationSettingRow }>(
+        `/api/admin/loyalty/notification-settings/${encodeURIComponent(row.sectionKey)}`,
+        {
+          method: 'PUT',
+          requireAdminKey: true,
+          body: JSON.stringify({
+            enabled: row.enabled,
+            defaultTitle: row.defaultTitle.trim(),
+            defaultMessage: row.defaultMessage.trim(),
+          }),
+        }
+      );
+      setNotificationSettings((prev) =>
+        prev.map((item) => (item.sectionKey === row.sectionKey ? res.setting : item))
+      );
+      showToast(`Réglage « ${row.label} » enregistré.`, 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Impossible d’enregistrer ce réglage.', 'error');
+    } finally {
+      setSavingKey(null);
+    }
+  };
 
   // --- Rule Save ---
   const handleSaveRule = async (rule: LoyaltyRule) => {
@@ -297,6 +512,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setChStatus('active');
     setChStartsAt('');
     setChEndsAt('');
+    setChNotifyMembers(false);
+    setChNotifyTitle('');
+    setChNotifyMessage('');
   };
 
   const startEditChallenge = (ch: LoyaltyChallenge) => {
@@ -310,6 +528,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setChStatus(ch.status);
     setChStartsAt(toDateTimeLocal(ch.startsAt));
     setChEndsAt(toDateTimeLocal(ch.endsAt));
+    setChNotifyMembers(false);
+    setChNotifyTitle('');
+    setChNotifyMessage('');
   };
 
   const handleSaveChallenge = async (e: React.FormEvent) => {
@@ -332,6 +553,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             status: chStatus,
             startsAt: toIsoOrNull(chStartsAt),
             endsAt: toIsoOrNull(chEndsAt),
+            notifyMembers: chStatus === 'active' ? chNotifyMembers : false,
+            notifyTitle: chNotifyTitle.trim() || undefined,
+            notifyMessage: chNotifyMessage.trim() || undefined,
           }),
         }
       );
@@ -473,6 +697,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setSurpStartsAt('');
     setSurpEndsAt('');
     setSurpStatus('published');
+    setSurpNotifyMembers(false);
+    setSurpNotifyTitle('');
+    setSurpNotifyMessage('');
   };
 
   const startEditSurprise = (s: ClubSurpriseItem) => {
@@ -486,6 +713,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setSurpStartsAt(toDateTimeLocal(s.startsAt));
     setSurpEndsAt(toDateTimeLocal(s.endsAt));
     setSurpStatus(s.status);
+    setSurpNotifyMembers(false);
+    setSurpNotifyTitle('');
+    setSurpNotifyMessage('');
   };
 
   const handleSaveSurprise = async (e: React.FormEvent) => {
@@ -508,6 +738,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             startsAt: toIsoOrNull(surpStartsAt),
             endsAt: toIsoOrNull(surpEndsAt),
             status: surpStatus,
+            notifyMembers: surpStatus === 'published' ? surpNotifyMembers : false,
+            notifyTitle: surpNotifyTitle.trim() || undefined,
+            notifyMessage: surpNotifyMessage.trim() || undefined,
           }),
         }
       );
@@ -580,6 +813,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlStartsAt('');
     setFlEndsAt('');
     setFlStatus('published');
+    setFlNotifyMembers(false);
+    setFlNotifyTitle('');
+    setFlNotifyMessage('');
   };
 
   const startEditFlash = (item: ClubFlashSaleItem) => {
@@ -598,6 +834,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlStartsAt(toDateTimeLocal(item.startsAt));
     setFlEndsAt(toDateTimeLocal(item.endsAt));
     setFlStatus(item.status);
+    setFlNotifyMembers(false);
+    setFlNotifyTitle('');
+    setFlNotifyMessage('');
   };
 
   const handleSaveFlashSale = async (e: React.FormEvent) => {
@@ -628,6 +867,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             startsAt: toIsoOrNull(flStartsAt),
             endsAt: toIsoOrNull(flEndsAt),
             status: flStatus,
+            notifyMembers: flStatus === 'published' ? flNotifyMembers : false,
+            notifyTitle: flNotifyTitle.trim() || undefined,
+            notifyMessage: flNotifyMessage.trim() || undefined,
           }),
         }
       );
@@ -763,13 +1005,15 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
         </div>
       </div>
 
-      {/* 4 Pillar Tabs */}
+      {/* Pillar & Management Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
         {[
           { id: 'challenges' as const, label: 'Défis', icon: Target },
           { id: 'referral' as const, label: 'Parrainage', icon: Users },
           { id: 'surprises' as const, label: 'Surprises', icon: Gift },
           { id: 'flash_sales' as const, label: 'Ventes flash', icon: Zap },
+          { id: 'manual_award' as const, label: 'Attribuer des points', icon: Award },
+          { id: 'notifications' as const, label: 'Notifications', icon: Bell },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -940,6 +1184,39 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                       />
                     </div>
                   </div>
+
+                  {chStatus === 'active' && (
+                    <div className="rounded-md border border-white/10 bg-[#141414] p-3 space-y-2">
+                      <label className="flex items-center gap-2 text-xs font-medium text-white cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={chNotifyMembers}
+                          onChange={(e) => setChNotifyMembers(e.target.checked)}
+                          className="accent-white"
+                        />
+                        <Bell className="h-3.5 w-3.5 text-[#a3a3a3]" />
+                        <span>Notifier les membres lors de la publication</span>
+                      </label>
+                      {chNotifyMembers && (
+                        <div className="space-y-2 pt-1">
+                          <input
+                            type="text"
+                            value={chNotifyTitle}
+                            onChange={(e) => setChNotifyTitle(e.target.value)}
+                            placeholder="Titre de notification (optionnel)"
+                            className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={chNotifyMessage}
+                            onChange={(e) => setChNotifyMessage(e.target.value)}
+                            placeholder="Message personnalisé (optionnel)"
+                            className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-end gap-2 pt-2">
                     {editingChallengeId && (
@@ -1648,6 +1925,39 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                   </div>
                 </div>
 
+                {surpStatus === 'published' && (
+                  <div className="rounded-md border border-white/10 bg-[#141414] p-3 space-y-2">
+                    <label className="flex items-center gap-2 text-xs font-medium text-white cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={surpNotifyMembers}
+                        onChange={(e) => setSurpNotifyMembers(e.target.checked)}
+                        className="accent-white"
+                      />
+                      <Bell className="h-3.5 w-3.5 text-[#a3a3a3]" />
+                      <span>Notifier les membres lors de la publication</span>
+                    </label>
+                    {surpNotifyMembers && (
+                      <div className="space-y-2 pt-1">
+                        <input
+                          type="text"
+                          value={surpNotifyTitle}
+                          onChange={(e) => setSurpNotifyTitle(e.target.value)}
+                          placeholder="Titre de notification (optionnel)"
+                          className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={surpNotifyMessage}
+                          onChange={(e) => setSurpNotifyMessage(e.target.value)}
+                          placeholder="Message personnalisé (optionnel)"
+                          className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex items-center justify-end gap-2 pt-2">
                   {editingSurpriseId && (
                     <button
@@ -1985,6 +2295,39 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                   </div>
                 </div>
 
+                {flStatus === 'published' && (
+                  <div className="rounded-md border border-white/10 bg-[#141414] p-3 space-y-2">
+                    <label className="flex items-center gap-2 text-xs font-medium text-white cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={flNotifyMembers}
+                        onChange={(e) => setFlNotifyMembers(e.target.checked)}
+                        className="accent-white"
+                      />
+                      <Bell className="h-3.5 w-3.5 text-[#a3a3a3]" />
+                      <span>Notifier les membres lors de la publication</span>
+                    </label>
+                    {flNotifyMembers && (
+                      <div className="space-y-2 pt-1">
+                        <input
+                          type="text"
+                          value={flNotifyTitle}
+                          onChange={(e) => setFlNotifyTitle(e.target.value)}
+                          placeholder="Titre de notification (optionnel)"
+                          className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={flNotifyMessage}
+                          onChange={(e) => setFlNotifyMessage(e.target.value)}
+                          placeholder="Message personnalisé (optionnel)"
+                          className="w-full rounded-md border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex items-center justify-end gap-2 pt-2">
                   {editingFlashId && (
                     <button
@@ -2116,6 +2459,454 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                         </div>
                       );
                     })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ==================== TAB 5: ATTRIBUER DES POINTS ==================== */}
+          {tab === 'manual_award' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Left: Search real member */}
+              <div className="lg:col-span-6 rounded-lg border border-white/10 bg-[#0d0d0d] p-5 space-y-4">
+                <div className="border-b border-white/10 pb-3">
+                  <h2 className="text-sm font-semibold text-white">
+                    Rechercher un membre LUMAREEL
+                  </h2>
+                  <p className="text-[11px] text-[#8a8a8a] mt-0.5">
+                    Recherchez par nom, adresse e-mail ou identifiant pour consulter son solde réel et lui attribuer des Gift Points.
+                  </p>
+                </div>
+
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#737373]" />
+                  <input
+                    type="text"
+                    value={memberQuery}
+                    onChange={(e) => setMemberQuery(e.target.value)}
+                    placeholder="Nom, prénom, e-mail ou identifiant…"
+                    className="w-full rounded-md border border-white/15 bg-[#141414] py-2 pl-9 pr-3 text-xs text-white placeholder:text-[#666] focus:border-white/35 focus:outline-none"
+                  />
+                </div>
+
+                {searchingMembers ? (
+                  <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#8a8a8a]">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Recherche en cours…</span>
+                  </div>
+                ) : memberResults.length === 0 ? (
+                  <p className="py-10 text-center text-xs text-[#8a8a8a]">
+                    Aucun membre trouvé pour cette recherche.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-[440px] overflow-y-auto pr-1">
+                    {memberResults.map((member) => {
+                      const isSelected =
+                        selectedMember?.email.toLowerCase() === member.email.toLowerCase();
+                      const initials = (member.name || member.email || 'M')
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((part) => part[0]?.toUpperCase() || '')
+                        .join('');
+                      return (
+                        <button
+                          key={member.email}
+                          type="button"
+                          onClick={() => {
+                            setSelectedMember(member);
+                            setManualConfirmOpen(false);
+                            setManualFeedback(null);
+                          }}
+                          className={`w-full text-left rounded-md border p-3 flex items-center justify-between gap-3 transition cursor-pointer ${
+                            isSelected
+                              ? 'border-white bg-white/[0.08]'
+                              : 'border-white/10 bg-[#121212] hover:border-white/25'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            {member.avatarUrl ? (
+                              <img
+                                src={member.avatarUrl}
+                                alt={member.name}
+                                className="h-9 w-9 rounded-full object-cover border border-white/15 shrink-0"
+                              />
+                            ) : (
+                              <div className="h-9 w-9 rounded-full border border-white/15 bg-white/5 flex items-center justify-center text-xs font-semibold text-white shrink-0">
+                                {initials || 'M'}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-white">
+                                {member.name}
+                              </p>
+                              <p className="truncate text-[11px] text-[#8a8a8a]">{member.email}</p>
+                              {member.userId && (
+                                <p className="truncate text-[10px] font-mono text-[#666]">
+                                  ID : {member.userId}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-xs font-semibold tabular-nums text-white">
+                              {member.balance.toLocaleString('fr-FR')} GP
+                            </p>
+                            <p className="text-[10px] text-[#737373]">Solde actuel</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Attribution form + explicit confirmation step */}
+              <div className="lg:col-span-6 rounded-lg border border-white/10 bg-[#0d0d0d] p-5 space-y-5 self-start">
+                <div className="border-b border-white/10 pb-3">
+                  <h2 className="text-sm font-semibold text-white">
+                    Attribution manuelle de Gift Points
+                  </h2>
+                  <p className="text-[11px] text-[#8a8a8a] mt-0.5">
+                    Action sécurisée côté serveur, idempotente et additive : le solde existant du membre est intégralement préservé.
+                  </p>
+                </div>
+
+                {manualFeedback && (
+                  <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3.5 space-y-1">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>
+                        +{manualFeedback.pointsAdded.toLocaleString('fr-FR')} Gift Points attribués à{' '}
+                        {manualFeedback.memberName}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-emerald-200/80">
+                      Nouveau solde réel : {manualFeedback.newBalance.toLocaleString('fr-FR')} GP ·{' '}
+                      {manualFeedback.notified
+                        ? 'Notification envoyée dans l’application.'
+                        : 'Aucune notification envoyée.'}
+                    </p>
+                  </div>
+                )}
+
+                {!selectedMember ? (
+                  <div className="rounded-md border border-dashed border-white/10 bg-[#121212] py-12 px-6 text-center space-y-2">
+                    <Award className="h-6 w-6 mx-auto text-[#666]" />
+                    <p className="text-xs text-[#a3a3a3]">
+                      Sélectionnez un membre dans la liste de gauche pour consulter son profil et lui attribuer des Gift Points.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {/* Selected member summary card */}
+                    <div className="rounded-md border border-white/15 bg-[#121212] p-4 flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="text-[10px] uppercase tracking-[0.14em] text-[#8a8a8a]">
+                          Membre sélectionné
+                        </p>
+                        <p className="text-sm font-semibold text-white truncate mt-0.5">
+                          {selectedMember.name}
+                        </p>
+                        <p className="text-xs text-[#a3a3a3] truncate">{selectedMember.email}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-[10px] uppercase tracking-[0.14em] text-[#8a8a8a]">
+                          Solde actuel
+                        </p>
+                        <p className="text-xl font-semibold tabular-nums text-white mt-0.5">
+                          {selectedMember.balance.toLocaleString('fr-FR')} GP
+                        </p>
+                      </div>
+                    </div>
+
+                    {!manualConfirmOpen ? (
+                      <form onSubmit={handleRequestManualConfirmation} className="space-y-4">
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-medium text-[#b5b5b5]">
+                            Nombre de Gift Points à ajouter *
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            required
+                            value={manualPointsInput}
+                            onChange={(e) => setManualPointsInput(e.target.value)}
+                            placeholder="Ex : 100"
+                            className="w-full rounded-md border border-white/15 bg-[#141414] px-3 py-2 text-sm font-semibold tabular-nums text-white placeholder:text-[#666] focus:border-white/35 focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-medium text-[#b5b5b5]">
+                            Motif ou commentaire (optionnel)
+                          </label>
+                          <input
+                            type="text"
+                            value={manualReason}
+                            onChange={(e) => setManualReason(e.target.value)}
+                            placeholder="Ex : Récompense spéciale LUMAREEL"
+                            className="w-full rounded-md border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/35 focus:outline-none"
+                          />
+                        </div>
+
+                        <label className="flex items-center gap-2 text-xs text-[#d4d4d4] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={manualNotifyMember}
+                            onChange={(e) => setManualNotifyMember(e.target.checked)}
+                            className="accent-white"
+                          />
+                          <span>Notifier ce membre dans l’application</span>
+                        </label>
+
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="submit"
+                            className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-200 cursor-pointer"
+                          >
+                            <Award className="w-3.5 h-3.5" />
+                            <span>Vérifier avant attribution</span>
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="rounded-lg border border-white/25 bg-[#141414] p-4 space-y-4">
+                        <div className="flex items-start gap-2.5">
+                          <AlertCircle className="h-4 w-4 text-white shrink-0 mt-0.5" />
+                          <div>
+                            <h3 className="text-xs font-semibold text-white">
+                              Confirmer l’attribution de Gift Points
+                            </h3>
+                            <p className="text-[11px] text-[#a3a3a3] mt-0.5">
+                              Vérifiez ces informations avant de créditer le compte du membre.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 rounded-md border border-white/10 bg-black/50 p-3 text-xs">
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                              Destinataire
+                            </p>
+                            <p className="font-medium text-white truncate mt-0.5">
+                              {selectedMember.name}
+                            </p>
+                            <p className="text-[11px] text-[#8a8a8a] truncate">
+                              {selectedMember.email}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                              Points à ajouter
+                            </p>
+                            <p className="text-base font-semibold tabular-nums text-white mt-0.5">
+                              +{Math.floor(Number(manualPointsInput)).toLocaleString('fr-FR')} GP
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                              Solde actuel → Nouveau solde
+                            </p>
+                            <p className="font-semibold tabular-nums text-white mt-0.5">
+                              {selectedMember.balance.toLocaleString('fr-FR')} GP →{' '}
+                              {(
+                                selectedMember.balance + Math.floor(Number(manualPointsInput))
+                              ).toLocaleString('fr-FR')}{' '}
+                              GP
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                              Notification in-app
+                            </p>
+                            <p className="font-medium text-white mt-0.5">
+                              {manualNotifyMember ? 'Activée' : 'Désactivée'}
+                            </p>
+                          </div>
+                          {manualReason.trim() && (
+                            <div className="col-span-2 pt-1 border-t border-white/10">
+                              <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                                Motif
+                              </p>
+                              <p className="text-xs text-[#d4d4d4] mt-0.5">{manualReason.trim()}</p>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={manualSubmitting}
+                            onClick={() => setManualConfirmOpen(false)}
+                            className="rounded-md border border-white/15 px-3.5 py-2 text-xs font-medium text-[#b5b5b5] hover:text-white disabled:opacity-50 cursor-pointer"
+                          >
+                            Modifier
+                          </button>
+                          <button
+                            type="button"
+                            disabled={manualSubmitting}
+                            onClick={handleConfirmManualAward}
+                            className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
+                          >
+                            {manualSubmitting ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>Confirmer l’attribution</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ==================== TAB 6: NOTIFICATIONS ==================== */}
+          {tab === 'notifications' && (
+            <div className="space-y-5">
+              {/* Honest capability status */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] p-4 space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>Notifications in-app : actives</span>
+                  </div>
+                  <p className="text-[11px] text-[#b5b5b5] leading-relaxed">
+                    Les compteurs de nouveautés et le centre de notifications dans Mon compte sont opérationnels en temps réel pour tous les membres connectés.
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-white/15 bg-[#0d0d0d] p-4 space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#d4d4d4]">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-[#8a8a8a]" />
+                    <span>
+                      Notifications push appareil : {pushConfigured ? 'configurées' : 'non configurées'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#8a8a8a] leading-relaxed">
+                    {pushConfigured
+                      ? 'Un service push externe est actif.'
+                      : 'Aucun service push externe (Web Push / FCM) n’est configuré sur cet environnement. Les alertes restent diffusées de manière fiable dans l’application.'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Per-section settings */}
+              <div className="rounded-lg border border-white/10 bg-[#0d0d0d] p-5 space-y-4">
+                <div className="border-b border-white/10 pb-3">
+                  <h2 className="text-sm font-semibold text-white">
+                    Paramètres des notifications par section
+                  </h2>
+                  <p className="text-[11px] text-[#8a8a8a] mt-0.5">
+                    Activez ou désactivez les alertes par défaut et personnalisez le titre et le message utilisés lors d’une publication.
+                  </p>
+                </div>
+
+                {loadingNotifSettings ? (
+                  <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#8a8a8a]">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Chargement des paramètres…</span>
+                  </div>
+                ) : notificationSettings.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-[#8a8a8a]">
+                    Aucun paramètre disponible pour le moment.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {notificationSettings.map((setting) => (
+                      <div
+                        key={setting.sectionKey}
+                        className="rounded-md border border-white/10 bg-[#121212] p-4 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-semibold text-white">{setting.label}</p>
+                            <p className="text-[10px] font-mono text-[#737373]">
+                              Section : {setting.sectionKey} · Destination : {setting.targetPage}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <label className="flex items-center gap-1.5 text-xs text-[#d4d4d4] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={setting.enabled}
+                                onChange={(e) =>
+                                  setNotificationSettings((prev) =>
+                                    prev.map((item) =>
+                                      item.sectionKey === setting.sectionKey
+                                        ? { ...item, enabled: e.target.checked }
+                                        : item
+                                    )
+                                  )
+                                }
+                                className="accent-white"
+                              />
+                              <span>{setting.enabled ? 'Activée' : 'Désactivée'}</span>
+                            </label>
+                            <button
+                              type="button"
+                              disabled={savingKey === `notif_${setting.sectionKey}`}
+                              onClick={() => handleSaveNotificationSetting(setting)}
+                              className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-[11px] font-semibold text-black hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
+                            >
+                              {savingKey === `notif_${setting.sectionKey}` ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Save className="w-3.5 h-3.5" />
+                              )}
+                              <span>Enregistrer</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="block text-[10px] uppercase tracking-wider text-[#7a7a7a]">
+                              Titre par défaut
+                            </label>
+                            <input
+                              type="text"
+                              value={setting.defaultTitle}
+                              onChange={(e) =>
+                                setNotificationSettings((prev) =>
+                                  prev.map((item) =>
+                                    item.sectionKey === setting.sectionKey
+                                      ? { ...item, defaultTitle: e.target.value }
+                                      : item
+                                  )
+                                )
+                              }
+                              className="w-full rounded-md border border-white/10 bg-black px-3 py-1.5 text-xs text-white focus:border-white/30 focus:outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-[10px] uppercase tracking-wider text-[#7a7a7a]">
+                              Message par défaut
+                            </label>
+                            <input
+                              type="text"
+                              value={setting.defaultMessage}
+                              onChange={(e) =>
+                                setNotificationSettings((prev) =>
+                                  prev.map((item) =>
+                                    item.sectionKey === setting.sectionKey
+                                      ? { ...item, defaultMessage: e.target.value }
+                                      : item
+                                  )
+                                )
+                              }
+                              className="w-full rounded-md border border-white/10 bg-black px-3 py-1.5 text-xs text-white focus:border-white/30 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>

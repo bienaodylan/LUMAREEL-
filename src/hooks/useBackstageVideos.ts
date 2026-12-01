@@ -4,7 +4,7 @@ import {
   BackstageVideo,
   PublishStatus,
   getSignedMediaUrls,
-  removeClubStorageFile,
+  resilientSupabaseWrite,
   uploadClubFile,
 } from '../components/admin/views/club/types';
 
@@ -15,6 +15,8 @@ export interface SaveBackstageVideoInput {
   artist_name?: string;
   event_id?: string;
   duration?: string;
+  sort_order?: number;
+  visibility?: string;
   videoFile?: File | null;
   thumbnailFile?: File | null;
   existingVideoPath?: string | null;
@@ -45,7 +47,9 @@ export interface UseBackstageVideosReturn {
     archived: number;
   };
   refresh: (silent?: boolean) => Promise<void>;
-  saveVideo: (input: SaveBackstageVideoInput) => Promise<{ ok: boolean; error?: string }>;
+  saveVideo: (
+    input: SaveBackstageVideoInput
+  ) => Promise<{ ok: boolean; id?: string; error?: string }>;
   updateVideoStatus: (
     video: BackstageVideo,
     nextStatus: PublishStatus
@@ -67,7 +71,6 @@ export function useBackstageVideos(
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Sync external parent refresh updates cleanly when provided
   useEffect(() => {
     if (initialVideos) {
       setVideos(initialVideos);
@@ -103,9 +106,14 @@ export function useBackstageVideos(
 
       if (fetchError) throw fetchError;
 
-      const rows = ((data || []) as BackstageVideo[]).filter(
-        (item) => item.media_type === 'video' || !item.media_type
-      );
+      const rows = ((data || []) as BackstageVideo[])
+        .filter((item) => item.media_type === 'video' || !item.media_type)
+        .sort((a, b) => {
+          const ao = Number(a.sort_order ?? 0);
+          const bo = Number(b.sort_order ?? 0);
+          if (ao !== bo) return ao - bo;
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        });
       setVideos(rows);
 
       const storagePaths = rows.flatMap((v) => [v.storage_path, v.thumbnail_path]);
@@ -123,14 +131,12 @@ export function useBackstageVideos(
     }
   }, []);
 
-  // Fetch on mount when not pre-hydrated by parent
   useEffect(() => {
     if (!initialVideos) {
       void fetchVideos(false);
     }
   }, [initialVideos, fetchVideos]);
 
-  // Real-time subscription to club_backstage_media table
   useEffect(() => {
     if (!supabase) return;
     const channel = supabase
@@ -160,7 +166,9 @@ export function useBackstageVideos(
   );
 
   const saveVideo = useCallback(
-    async (input: SaveBackstageVideoInput): Promise<{ ok: boolean; error?: string }> => {
+    async (
+      input: SaveBackstageVideoInput
+    ): Promise<{ ok: boolean; id?: string; error?: string }> => {
       if (!supabase) {
         return { ok: false, error: 'Connexion à la base de données indisponible.' };
       }
@@ -170,11 +178,13 @@ export function useBackstageVideos(
         return { ok: false, error: 'Veuillez renseigner un titre pour cette vidéo.' };
       }
 
-      const hasSource = Boolean(
-        input.videoFile || input.existingVideoPath || input.existingExternalUrl
-      );
+      const trimmedExternalUrl = (input.existingExternalUrl || '').trim() || null;
+      const hasSource = Boolean(input.videoFile || input.existingVideoPath || trimmedExternalUrl);
       if (!hasSource) {
-        return { ok: false, error: 'Veuillez importer un fichier vidéo avant d’enregistrer.' };
+        return {
+          ok: false,
+          error: 'Veuillez importer un fichier vidéo ou renseigner un lien vidéo externe.',
+        };
       }
 
       try {
@@ -205,37 +215,58 @@ export function useBackstageVideos(
         }
 
         const nowIso = new Date().toISOString();
-        const payload = {
+        const basePayload = {
           title: trimmedTitle,
           description: input.description?.trim() || null,
           category: 'backstage',
           media_type: 'video' as const,
           storage_path: storagePath,
           thumbnail_path: thumbnailPath,
-          external_url: storagePath ? null : input.existingExternalUrl ?? null,
+          external_url: storagePath ? trimmedExternalUrl : trimmedExternalUrl,
           duration: input.duration?.trim() || null,
           artist_name: input.artist_name?.trim() || null,
           event_id: input.event_id || null,
-          access_tier: 'free',
+          access_tier: input.visibility === 'members' ? 'club' : 'free',
           status: input.status,
           published_at: input.status === 'published' ? nowIso : null,
           updated_at: nowIso,
         };
 
+        const fullPayload = {
+          ...basePayload,
+          sort_order: Number.isFinite(Number(input.sort_order)) ? Number(input.sort_order) : 0,
+          visibility: input.visibility === 'members' ? 'members' : 'public',
+        };
+
+        let savedId = input.id || undefined;
         if (input.id) {
-          const { error: updateError } = await supabase
-            .from(BACKSTAGE_TABLE)
-            .update(payload)
-            .eq('id', input.id);
+          const { data, error: updateError } = await resilientSupabaseWrite<{ id: string }>(
+            async (useBaseOnly) =>
+              supabase
+                .from(BACKSTAGE_TABLE)
+                .update(useBaseOnly ? basePayload : fullPayload)
+                .eq('id', input.id!)
+                .select('id')
+                .single()
+          );
           if (updateError) throw updateError;
+          if (data?.id) savedId = String(data.id);
         } else {
-          const { error: insertError } = await supabase.from(BACKSTAGE_TABLE).insert(payload);
+          const { data, error: insertError } = await resilientSupabaseWrite<{ id: string }>(
+            async (useBaseOnly) =>
+              supabase
+                .from(BACKSTAGE_TABLE)
+                .insert(useBaseOnly ? basePayload : fullPayload)
+                .select('id')
+                .single()
+          );
           if (insertError) throw insertError;
+          if (data?.id) savedId = String(data.id);
         }
 
         await fetchVideos(true);
         await onMutated?.();
-        return { ok: true };
+        return { ok: true, id: savedId };
       } catch (err) {
         return {
           ok: false,
@@ -266,7 +297,6 @@ export function useBackstageVideos(
       const nextPublishedAt =
         nextStatus === 'published' ? video.published_at || nowIso : video.published_at || null;
 
-      // Optimistic status update for crisp UI responsiveness
       setBusyId(video.id);
       setVideos((prev) =>
         prev.map((item) =>
@@ -296,7 +326,6 @@ export function useBackstageVideos(
         await onMutated?.();
         return { ok: true };
       } catch (err) {
-        // Roll back on failure
         setVideos(previousVideos);
         return {
           ok: false,
@@ -324,10 +353,7 @@ export function useBackstageVideos(
           .eq('id', video.id);
         if (deleteError) throw deleteError;
 
-        // Clean up associated files from Supabase Storage
-        if (video.storage_path) await removeClubStorageFile(video.storage_path);
-        if (video.thumbnail_path) await removeClubStorageFile(video.thumbnail_path);
-
+        // Ne jamais supprimer physiquement les fichiers partagés de la médiathèque
         setVideos((prev) => prev.filter((item) => item.id !== video.id));
         await onMutated?.();
         return { ok: true };

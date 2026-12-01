@@ -17,7 +17,19 @@ import {
 
 /** Navigation desktop LUMAREEL: sidebar fixe organisée en Principal + Club LUMAREEL + Mode & Langue en bas. */
 export const DesktopSidebar: React.FC = () => {
-  const { currentPage, setCurrentPage, openAdminSection, currentUser, platformSettings, language, setLanguage, theme, setTheme, t } = useApp();
+  const {
+    currentPage,
+    setCurrentPage,
+    openAdminSection,
+    currentUser,
+    platformSettings,
+    language,
+    setLanguage,
+    theme,
+    setTheme,
+    noveltyBadges,
+    t,
+  } = useApp();
   if (['splash', 'gate_scanner', 'admin'].includes(currentPage)) return null;
 
   const isEn = language === 'en';
@@ -25,29 +37,63 @@ export const DesktopSidebar: React.FC = () => {
     currentUser?.role === 'super_admin' ||
     currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
 
+  const rewardsNoveltyCount =
+    noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;
+
   const mainItems: Array<{
     label: string;
     page: PageView;
     icon: React.ComponentType<{ size?: number; strokeWidth?: number; fill?: string; className?: string }>;
+    badgeCount?: number;
   }> = [
     { label: t('nav.home'), page: 'home', icon: Home },
     { label: isEn ? 'My tickets' : 'Mes billets', page: 'client_space', icon: Ticket },
     { label: 'LUMAREEL Black Card', page: 'member_card', icon: CreditCard },
-    { label: t('nav.account'), page: 'profile', icon: UserRound },
+    {
+      label: t('nav.account'),
+      page: 'profile',
+      icon: UserRound,
+      badgeCount: noveltyBadges.unreadNotifications,
+    },
   ];
 
   const clubItems: Array<{
     label: string;
     page: PageView;
     icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+    badgeCount?: number;
   }> = [
-    { label: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage', page: 'rewards', icon: Gift },
-    { label: 'Backstage', page: 'backstage', icon: Clapperboard },
-    { label: isEn ? 'Memories' : 'Souvenirs', page: 'memories', icon: Camera },
+    {
+      label: isEn ? 'Gift Points & Referrals' : 'Gift Points & Parrainage',
+      page: 'rewards',
+      icon: Gift,
+      badgeCount: rewardsNoveltyCount,
+    },
+    {
+      label: 'Backstage',
+      page: 'backstage',
+      icon: Clapperboard,
+      badgeCount: noveltyBadges.backstage,
+    },
+    {
+      label: isEn ? 'Memories' : 'Souvenirs',
+      page: 'memories',
+      icon: Camera,
+      badgeCount: noveltyBadges.souvenirs,
+    },
     { label: isEn ? 'Your Voice' : 'Ta Voix', page: 'suggestions', icon: Mic2 },
   ];
 
   const go = (page: PageView) => setCurrentPage(page);
+
+  const renderBadge = (count?: number) => {
+    if (!count || count <= 0) return null;
+    return (
+      <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums shrink-0">
+        {count > 99 ? '99+' : count}
+      </span>
+    );
+  };
 
   return (
     <aside className="hidden md:flex fixed inset-y-0 left-0 z-40 w-[244px] flex-col overflow-y-auto border-r border-black/[0.08] bg-white px-3 pb-5 pt-6 text-[#111111] dark:border-white/[0.10] dark:bg-black dark:text-white transition-colors duration-200">
@@ -65,7 +111,7 @@ export const DesktopSidebar: React.FC = () => {
       </button>
 
       <nav className="flex flex-col gap-0.5">
-        {mainItems.map(({ label, page, icon: Icon }) => {
+        {mainItems.map(({ label, page, icon: Icon, badgeCount }) => {
           const active =
             currentPage === page ||
             (page === 'home' && currentPage === 'discover') ||
@@ -89,6 +135,7 @@ export const DesktopSidebar: React.FC = () => {
                 className="shrink-0 transition-transform group-hover:scale-105"
               />
               <span className="min-w-0 truncate">{label}</span>
+              {renderBadge(badgeCount)}
             </button>
           );
         })}
@@ -99,7 +146,7 @@ export const DesktopSidebar: React.FC = () => {
           {isEn ? 'LUMAREEL Club' : 'Club LUMAREEL'}
         </div>
         <nav className="flex flex-col gap-0.5">
-          {clubItems.map(({ label, page, icon: Icon }) => {
+          {clubItems.map(({ label, page, icon: Icon, badgeCount }) => {
             const active =
               currentPage === page || (page === 'rewards' && currentPage === 'flash_drops');
             return (
@@ -120,6 +167,7 @@ export const DesktopSidebar: React.FC = () => {
                   className="shrink-0 transition-transform group-hover:scale-105"
                 />
                 <span className="min-w-0 truncate">{label}</span>
+                {renderBadge(badgeCount)}
               </button>
             );
           })}

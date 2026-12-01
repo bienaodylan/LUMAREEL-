@@ -16,7 +16,7 @@ interface AccountNotificationsViewProps {
     next: NotificationPreferences
   ) => Promise<{ ok: boolean; error?: string }>;
   onMarkAllRead: () => Promise<void>;
-  onOpenNotificationLink: (page?: string) => void;
+  onOpenNotification: (item: MemberNotificationItem) => void;
 }
 
 type OptionalNotifKey = Exclude<keyof NotificationPreferences, 'ordersAndTickets'>;
@@ -28,7 +28,7 @@ export const AccountNotificationsView: React.FC<AccountNotificationsViewProps> =
   onBack,
   onSavePreferences,
   onMarkAllRead,
-  onOpenNotificationLink,
+  onOpenNotification,
 }) => {
   const [prefs, setPrefs] = useState<NotificationPreferences>({
     ...DEFAULT_NOTIFICATION_PREFERENCES,
@@ -250,28 +250,43 @@ export const AccountNotificationsView: React.FC<AccountNotificationsViewProps> =
           </div>
         ) : (
           <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
-            {notifications.slice(0, 15).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onOpenNotificationLink(item.linkPage)}
-                className="w-full py-3.5 text-left flex items-start justify-between gap-3 hover:opacity-75 transition-opacity cursor-pointer"
-              >
-                <div className="space-y-0.5 min-w-0">
-                  <p
-                    className={`text-sm ${
-                      item.isRead ? 'font-agrandir-regular opacity-75' : 'font-agrandir-extrabold'
-                    }`}
-                  >
-                    {item.title}
-                  </p>
-                  <p className="text-xs text-black/55 dark:text-white/55">{item.body}</p>
-                </div>
-                {!item.isRead && (
-                  <span className="w-2 h-2 rounded-full bg-[#111111] dark:bg-white mt-2 shrink-0" />
-                )}
-              </button>
-            ))}
+            {notifications.slice(0, 25).map((item) => {
+              const formattedDate = item.createdAt
+                ? new Date(item.createdAt).toLocaleDateString(isEn ? 'en-US' : 'fr-FR', {
+                    day: '2-digit',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : '';
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenNotification(item)}
+                  className="w-full py-3.5 text-left flex items-start justify-between gap-3 hover:opacity-75 transition-opacity cursor-pointer"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <p
+                      className={`text-sm ${
+                        item.isRead ? 'font-agrandir-regular opacity-75' : 'font-agrandir-extrabold'
+                      }`}
+                    >
+                      {item.title}
+                    </p>
+                    <p className="text-xs text-black/55 dark:text-white/55">{item.body}</p>
+                    {formattedDate && (
+                      <p className="text-[10px] text-black/40 dark:text-white/40 pt-0.5">
+                        {formattedDate}
+                      </p>
+                    )}
+                  </div>
+                  {!item.isRead && (
+                    <span className="w-2 h-2 rounded-full bg-[#111111] dark:bg-white mt-2 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </section>

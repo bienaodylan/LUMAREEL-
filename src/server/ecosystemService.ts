@@ -336,13 +336,82 @@ export interface MemberNotification {
   id: string;
   userKey: string;
   userEmail: string;
-  type: 'points' | 'referral' | 'reward' | 'order' | 'card' | 'souvenir' | 'system';
+  type:
+    | 'points'
+    | 'referral'
+    | 'reward'
+    | 'order'
+    | 'card'
+    | 'souvenir'
+    | 'backstage'
+    | 'surprise'
+    | 'flash_sale'
+    | 'challenge'
+    | 'system';
   title: string;
   body: string;
   linkPage?: string;
+  linkParams?: Record<string, string>;
+  dedupKey?: string;
   isRead: boolean;
   metadata?: Record<string, unknown>;
   createdAt: string;
+}
+
+export type NotificationSectionKey =
+  | 'challenge'
+  | 'surprise'
+  | 'flash_sale'
+  | 'backstage'
+  | 'souvenirs'
+  | 'gift_points';
+
+export interface NotificationBroadcastSetting {
+  sectionKey: NotificationSectionKey;
+  label: string;
+  enabled: boolean;
+  defaultTitle: string;
+  defaultMessage: string;
+  targetPage: string;
+  updatedAt: string;
+}
+
+export interface BackstageGalleryPhotoItem {
+  id: string;
+  videoId: string;
+  photoUrl: string;
+  storagePath?: string | null;
+  caption: string;
+  sortOrder: number;
+  isCover: boolean;
+  createdAt: string;
+}
+
+export interface SouvenirArtistRecord {
+  id: string;
+  slug: string;
+  name: string;
+  coverUrl: string;
+  coverStoragePath?: string | null;
+  bio: string;
+  status: 'draft' | 'published' | 'archived';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SouvenirVenueRecord {
+  id: string;
+  slug: string;
+  name: string;
+  city: string;
+  country: string;
+  address: string;
+  coverUrl: string;
+  coverStoragePath?: string | null;
+  description: string;
+  status: 'draft' | 'published' | 'archived';
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AdminAuditLog {
@@ -361,6 +430,9 @@ interface EcosystemStore {
   blackCardCms: BlackCardCmsConfig;
   souvenirPhotos: SouvenirPhotoItem[];
   souvenirCollections: SouvenirCollection[];
+  souvenirArtists: SouvenirArtistRecord[];
+  souvenirVenues: SouvenirVenueRecord[];
+  backstageGalleries: Record<string, BackstageGalleryPhotoItem[]>;
   loyaltyRules: LoyaltyRule[];
   loyaltyCampaigns: LoyaltyCampaign[];
   loyaltyRewards: LoyaltyReward[];
@@ -373,6 +445,8 @@ interface EcosystemStore {
   loyaltyRedemptions: LoyaltyRedemption[];
   memberProfiles: MemberProfileRecord[];
   notifications: MemberNotification[];
+  notificationBroadcastSettings: NotificationBroadcastSetting[];
+  memberSectionReads: Record<string, Record<string, string>>;
   supportRequests: MemberSupportRequest[];
   auditLogs: AdminAuditLog[];
 }
@@ -782,6 +856,9 @@ function createDefaultStore(): EcosystemStore {
     },
     souvenirPhotos: defaultPhotos,
     souvenirCollections: defaultCollections,
+    souvenirArtists: [],
+    souvenirVenues: [],
+    backstageGalleries: {},
     loyaltyRules: [
       {
         key: 'referral_referrer',
@@ -860,64 +937,7 @@ function createDefaultStore(): EcosystemStore {
         createdAt: now,
       },
     ],
-    loyaltyRewards: [
-      {
-        id: 'rew_drink_concert',
-        title: 'Rafraîchissement offert au concert',
-        description: 'Présente ton bon membre au bar officiel LUMAREEL lors de ton prochain concert.',
-        benefitLabel: '1 boisson offerte',
-        pointsCost: 250,
-        stockLimit: 200,
-        redeemedCount: 0,
-        coverUrl: '',
-        conditions: 'Valable sur les concerts officiels LUMAREEL, hors alcool fort.',
-        isActive: true,
-        sortOrder: 1,
-        createdAt: now,
-      },
-      {
-        id: 'rew_discount_5000',
-        title: 'Réduction billet 5 000 FCFA',
-        description: 'Code privilège immédiatement utilisable sur ta prochaine réservation.',
-        benefitLabel: '-5 000 FCFA',
-        pointsCost: 500,
-        stockLimit: 150,
-        redeemedCount: 0,
-        coverUrl: '',
-        conditions: 'Valable dès 15 000 FCFA d’achat sur la billetterie officielle.',
-        isActive: true,
-        sortOrder: 2,
-        createdAt: now,
-      },
-      {
-        id: 'rew_fast_lane',
-        title: 'Pass File Prioritaire',
-        description: 'Accède au concert par la file rapide dédiée sur la date de ton choix.',
-        benefitLabel: 'Fast-Lane 1 soir',
-        pointsCost: 800,
-        stockLimit: 80,
-        redeemedCount: 0,
-        coverUrl: '',
-        conditions: 'Valable pour 1 titulaire muni d’un billet valide.',
-        isActive: true,
-        sortOrder: 3,
-        createdAt: now,
-      },
-      {
-        id: 'rew_black_card_credit',
-        title: 'Remise 15 000 FCFA sur la LUMAREEL Black Card',
-        description: 'Réduis le montant de ton adhésion annuelle LUMAREEL Black Card.',
-        benefitLabel: '-15 000 FCFA LUMAREEL Black Card',
-        pointsCost: 1500,
-        stockLimit: 50,
-        redeemedCount: 0,
-        coverUrl: '/assets/aistudio/IMG_6112_896cf3ce.png',
-        conditions: 'Non cumulable avec d’autres offres LUMAREEL Black Card.',
-        isActive: true,
-        sortOrder: 4,
-        createdAt: now,
-      },
-    ],
+    loyaltyRewards: [],
     loyaltyChallenges: [],
     loyaltyChallengeValidations: [],
     clubSurprises: [],
@@ -927,6 +947,63 @@ function createDefaultStore(): EcosystemStore {
     loyaltyRedemptions: [],
     memberProfiles: [],
     notifications: [],
+    notificationBroadcastSettings: [
+      {
+        sectionKey: 'challenge',
+        label: 'Défis',
+        enabled: true,
+        defaultTitle: 'Nouveau défi LUMAREEL',
+        defaultMessage: 'Un nouveau défi est disponible dans Gift Points & Parrainage.',
+        targetPage: 'rewards',
+        updatedAt: now,
+      },
+      {
+        sectionKey: 'surprise',
+        label: 'Surprises',
+        enabled: true,
+        defaultTitle: 'Nouvelle surprise LUMAREEL',
+        defaultMessage: 'Une nouvelle surprise vous attend dans votre espace LUMAREEL.',
+        targetPage: 'rewards',
+        updatedAt: now,
+      },
+      {
+        sectionKey: 'flash_sale',
+        label: 'Ventes flash',
+        enabled: true,
+        defaultTitle: 'Vente flash disponible',
+        defaultMessage: 'Une nouvelle vente flash est ouverte pour une durée limitée.',
+        targetPage: 'rewards',
+        updatedAt: now,
+      },
+      {
+        sectionKey: 'backstage',
+        label: 'Backstage',
+        enabled: true,
+        defaultTitle: 'Nouvelle vidéo Backstage',
+        defaultMessage: 'Une nouvelle vidéo Backstage vient d’être publiée.',
+        targetPage: 'backstage',
+        updatedAt: now,
+      },
+      {
+        sectionKey: 'souvenirs',
+        label: 'Souvenirs',
+        enabled: true,
+        defaultTitle: 'Nouveaux souvenirs disponibles',
+        defaultMessage: 'De nouvelles photos de concert sont disponibles dans Souvenirs.',
+        targetPage: 'memories',
+        updatedAt: now,
+      },
+      {
+        sectionKey: 'gift_points',
+        label: 'Attribution Gift Points',
+        enabled: true,
+        defaultTitle: 'Gift Points reçus',
+        defaultMessage: 'Des Gift Points ont été ajoutés à votre compte LUMAREEL.',
+        targetPage: 'rewards',
+        updatedAt: now,
+      },
+    ],
+    memberSectionReads: {},
     supportRequests: [],
     auditLogs: [],
   };
@@ -964,10 +1041,7 @@ class EcosystemService {
             Array.isArray(parsed.loyaltyRules) && parsed.loyaltyRules.length > 0
               ? parsed.loyaltyRules
               : defaults.loyaltyRules,
-          loyaltyRewards:
-            Array.isArray(parsed.loyaltyRewards) && parsed.loyaltyRewards.length > 0
-              ? parsed.loyaltyRewards
-              : defaults.loyaltyRewards,
+          loyaltyRewards: Array.isArray(parsed.loyaltyRewards) ? parsed.loyaltyRewards : [],
           loyaltyChallenges: Array.isArray(parsed.loyaltyChallenges)
             ? parsed.loyaltyChallenges
             : [],
@@ -980,6 +1054,30 @@ class EcosystemService {
           clubFlashSales: Array.isArray(parsed.clubFlashSales)
             ? parsed.clubFlashSales
             : [],
+          souvenirArtists: Array.isArray(parsed.souvenirArtists)
+            ? parsed.souvenirArtists
+            : [],
+          souvenirVenues: Array.isArray(parsed.souvenirVenues)
+            ? parsed.souvenirVenues
+            : [],
+          backstageGalleries:
+            parsed.backstageGalleries && typeof parsed.backstageGalleries === 'object'
+              ? parsed.backstageGalleries
+              : {},
+          notificationBroadcastSettings:
+            Array.isArray(parsed.notificationBroadcastSettings) &&
+            parsed.notificationBroadcastSettings.length > 0
+              ? defaults.notificationBroadcastSettings.map((def) => {
+                  const found = parsed.notificationBroadcastSettings.find(
+                    (s: NotificationBroadcastSetting) => s.sectionKey === def.sectionKey
+                  );
+                  return found ? { ...def, ...found } : def;
+                })
+              : defaults.notificationBroadcastSettings,
+          memberSectionReads:
+            parsed.memberSectionReads && typeof parsed.memberSectionReads === 'object'
+              ? parsed.memberSectionReads
+              : {},
         };
       }
     } catch (err) {
@@ -1299,29 +1397,45 @@ class EcosystemService {
     title: string;
     body: string;
     linkPage?: string;
+    linkParams?: Record<string, string>;
+    dedupKey?: string;
     metadata?: Record<string, unknown>;
   }): MemberNotification {
     const email = normalizeEmail(params.email);
+    if (params.dedupKey) {
+      const existing = this.store.notifications.find(
+        (n) => n.userKey === email && n.dedupKey === params.dedupKey
+      );
+      if (existing) return existing;
+    }
     const notif: MemberNotification = {
       id: `ntf_${crypto.randomBytes(6).toString('hex')}`,
       userKey: email,
       userEmail: email,
       type: params.type,
-      title: params.title,
-      body: params.body,
+      title: String(params.title || '').trim().slice(0, 140),
+      body: String(params.body || '').trim().slice(0, 400),
       linkPage: params.linkPage,
+      linkParams: params.linkParams,
+      dedupKey: params.dedupKey,
       isRead: false,
       metadata: params.metadata,
       createdAt: new Date().toISOString(),
     };
     this.store.notifications.unshift(notif);
+    if (this.store.notifications.length > 3000) {
+      this.store.notifications = this.store.notifications.slice(0, 3000);
+    }
     this.persist();
     return notif;
   }
 
   public getNotifications(email: string): MemberNotification[] {
     const key = normalizeEmail(email);
-    return this.store.notifications.filter((n) => n.userKey === key).slice(0, 60);
+    return this.store.notifications
+      .filter((n) => n.userKey === key)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 60);
   }
 
   public markNotificationRead(email: string, notificationId?: string): number {
@@ -1338,6 +1452,114 @@ class EcosystemService {
     }
     if (updated > 0) this.persist();
     return updated;
+  }
+
+  public getNotificationBroadcastSettings(): NotificationBroadcastSetting[] {
+    if (!Array.isArray(this.store.notificationBroadcastSettings)) {
+      this.store.notificationBroadcastSettings = createDefaultStore().notificationBroadcastSettings;
+    }
+    return this.store.notificationBroadcastSettings;
+  }
+
+  public updateNotificationBroadcastSetting(
+    actorEmail: string,
+    sectionKey: NotificationSectionKey,
+    patch: Partial<NotificationBroadcastSetting>
+  ): NotificationBroadcastSetting {
+    const list = this.getNotificationBroadcastSettings();
+    const target = list.find((s) => s.sectionKey === sectionKey);
+    if (!target) throw new Error('Type de notification introuvable.');
+    if (typeof patch.enabled === 'boolean') target.enabled = patch.enabled;
+    if (typeof patch.defaultTitle === 'string' && patch.defaultTitle.trim()) {
+      target.defaultTitle = patch.defaultTitle.trim().slice(0, 120);
+    }
+    if (typeof patch.defaultMessage === 'string' && patch.defaultMessage.trim()) {
+      target.defaultMessage = patch.defaultMessage.trim().slice(0, 320);
+    }
+    if (typeof patch.targetPage === 'string' && patch.targetPage.trim()) {
+      target.targetPage = patch.targetPage.trim().slice(0, 60);
+    }
+    target.updatedAt = new Date().toISOString();
+    this.recordAudit(actorEmail, 'update_notification_setting', 'notification_setting', sectionKey, {
+      enabled: target.enabled,
+    });
+    this.persist();
+    return target;
+  }
+
+  public broadcastNotification(params: {
+    actorEmail: string;
+    type: MemberNotification['type'];
+    title: string;
+    body: string;
+    linkPage?: string;
+    linkParams?: Record<string, string>;
+    dedupKey: string;
+    preferenceKey?: keyof MemberNotificationPreferences;
+    extraEmails?: string[];
+  }): { sentCount: number; recipients: string[] } {
+    const emailSet = new Set<string>(this.getMemberEmails());
+    for (const extra of params.extraEmails || []) {
+      const clean = normalizeEmail(extra);
+      if (clean && clean.includes('@')) emailSet.add(clean);
+    }
+
+    const recipients: string[] = [];
+    for (const email of emailSet) {
+      const profile = this.store.memberProfiles.find((p) => p.userKey === email);
+      if (params.preferenceKey && profile?.notificationPreferences) {
+        if (profile.notificationPreferences[params.preferenceKey] === false) {
+          continue;
+        }
+      }
+      const before = this.store.notifications.some(
+        (n) => n.userKey === email && n.dedupKey === params.dedupKey
+      );
+      if (!before) {
+        this.pushNotification({
+          email,
+          type: params.type,
+          title: params.title,
+          body: params.body,
+          linkPage: params.linkPage,
+          linkParams: params.linkParams,
+          dedupKey: params.dedupKey,
+          metadata: { broadcastBy: normalizeEmail(params.actorEmail) },
+        });
+        recipients.push(email);
+      }
+    }
+
+    if (recipients.length > 0) {
+      this.recordAudit(params.actorEmail, 'broadcast_notification', 'notification', params.dedupKey, {
+        type: params.type,
+        title: params.title,
+        recipientsCount: recipients.length,
+      });
+    }
+    return { sentCount: recipients.length, recipients };
+  }
+
+  public markSectionSeen(email: string, sectionKey: string): string {
+    const key = normalizeEmail(email);
+    const cleanSection = String(sectionKey || '').trim().toLowerCase();
+    const now = new Date().toISOString();
+    if (!key || !cleanSection) return now;
+    if (!this.store.memberSectionReads || typeof this.store.memberSectionReads !== 'object') {
+      this.store.memberSectionReads = {};
+    }
+    if (!this.store.memberSectionReads[key]) {
+      this.store.memberSectionReads[key] = {};
+    }
+    this.store.memberSectionReads[key][cleanSection] = now;
+    this.persist();
+    return now;
+  }
+
+  public getSectionReads(email: string): Record<string, string> {
+    const key = normalizeEmail(email);
+    if (!key || !this.store.memberSectionReads) return {};
+    return { ...(this.store.memberSectionReads[key] || {}) };
   }
 
   // ============================================================================
@@ -1580,9 +1802,11 @@ class EcosystemService {
     this.pushNotification({
       email: referrerProfile.email,
       type: 'referral',
-      title: 'Nouvel invité inscrit via ton lien',
-      body: `${refereeProfile.name} vient de rejoindre LUMAREEL. Tes ${expectedReward} Gift Points seront crédités automatiquement dès son premier achat qualifiant.`,
+      title: 'Nouvel invité inscrit via votre lien',
+      body: `${refereeProfile.name} vient de rejoindre LUMAREEL. Vos ${expectedReward} Gift Points seront crédités automatiquement dès son premier achat qualifiant.`,
       linkPage: 'rewards',
+      linkParams: { section: 'referral' },
+      dedupKey: `ref_signup:${referral.id}`,
       metadata: { referralId: referral.id },
     });
 
@@ -1590,7 +1814,7 @@ class EcosystemService {
     return {
       applied: true,
       referral,
-      message: 'Code de parrainage enregistré ! Il sera validé automatiquement après ton premier billet ou ta LUMAREEL Black Card.',
+      message: 'Code de parrainage enregistré. Il sera validé automatiquement après votre premier billet ou votre LUMAREEL Black Card.',
     };
   }
 
@@ -1740,9 +1964,10 @@ class EcosystemService {
     this.pushNotification({
       email,
       type: 'card',
-      title: 'Ta LUMAREEL Black Card est active',
-      body: `Référence ${params.cardNumber}. Tes 7 privilèges sont disponibles immédiatement.`,
+      title: 'Votre LUMAREEL Black Card est active',
+      body: `Référence ${params.cardNumber}. Vos 7 privilèges sont disponibles immédiatement.`,
       linkPage: 'member_card',
+      dedupKey: `card_active:${params.cardNumber}`,
     });
 
     this.validatePendingReferralForUser({
@@ -2556,6 +2781,353 @@ class EcosystemService {
     this.store.clubFlashSales = this.store.clubFlashSales.filter((f) => f.id !== flashSaleId);
     if (this.store.clubFlashSales.length < before) {
       this.recordAudit(actorEmail, 'delete_flash_sale', 'club_flash_sale', flashSaleId);
+      this.persist();
+      return true;
+    }
+    return false;
+  }
+
+  // ============================================================================
+  // ADMIN MANUAL GIFT POINTS ATTRIBUTION (SÉCURISÉ & IDEMPOTENT)
+  // ============================================================================
+  public adminSearchMembers(query: string) {
+    const q = String(query || '').trim().toLowerCase();
+    const list = this.store.memberProfiles
+      .filter((m) => {
+        if (!q) return true;
+        return (
+          String(m.email || '').toLowerCase().includes(q) ||
+          String(m.displayName || '').toLowerCase().includes(q) ||
+          String(m.name || '').toLowerCase().includes(q) ||
+          String(m.firstName || '').toLowerCase().includes(q) ||
+          String(m.lastName || '').toLowerCase().includes(q) ||
+          String(m.userId || '').toLowerCase().includes(q) ||
+          String(m.referralCode || '').toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 40)
+      .map((m) => {
+        const bal = this.computeBalance(m.email);
+        return {
+          userId: m.userId || null,
+          email: m.email,
+          name: m.displayName || m.name || m.email.split('@')[0],
+          firstName: m.firstName || '',
+          lastName: m.lastName || '',
+          avatarUrl: m.avatarUrl || null,
+          referralCode: m.referralCode,
+          balance: bal.balance,
+          earned: bal.earned,
+        };
+      });
+    return list;
+  }
+
+  public adminAwardManualGiftPoints(params: {
+    actorEmail: string;
+    recipientEmail: string;
+    recipientName?: string;
+    recipientUserId?: string;
+    points: number;
+    reason?: string;
+    idempotencyKey?: string;
+    notify?: boolean;
+  }): {
+    created: boolean;
+    transaction: LoyaltyTransaction;
+    balance: number;
+    notification: MemberNotification | null;
+    recipient: { email: string; name: string; userId?: string };
+  } {
+    const recipientEmail = normalizeEmail(params.recipientEmail);
+    if (!recipientEmail || !recipientEmail.includes('@')) {
+      throw new Error('Adresse e-mail du membre destinataire invalide.');
+    }
+    const points = Math.round(Number(params.points));
+    if (!Number.isFinite(points) || points <= 0 || points > 1000000) {
+      throw new Error('Le nombre de Gift Points doit être un entier positif (1 à 1 000 000).');
+    }
+
+    const profile = this.ensureMemberProfile({
+      email: recipientEmail,
+      name: params.recipientName,
+      userId: params.recipientUserId,
+    });
+
+    const cleanReason =
+      String(params.reason || '').trim().slice(0, 240) || 'Attribution spéciale LUMAREEL';
+    const idempotencyKey =
+      String(params.idempotencyKey || '').trim().slice(0, 120) ||
+      `manual_gp:${recipientEmail}:${points}:${crypto.randomBytes(6).toString('hex')}`;
+
+    const award = this.awardPoints({
+      email: recipientEmail,
+      userId: profile.userId || params.recipientUserId,
+      points,
+      reason: cleanReason,
+      source: 'admin_manual',
+      triggerRef: idempotencyKey,
+      idempotencyKey,
+      transactionType: 'bonus',
+      metadata: {
+        actorEmail: normalizeEmail(params.actorEmail),
+        manualAttribution: true,
+        reason: cleanReason,
+      },
+      notify: false,
+    });
+
+    let notification: MemberNotification | null = null;
+    if (award.created && params.notify !== false) {
+      notification = this.pushNotification({
+        email: recipientEmail,
+        type: 'points',
+        title: `+${points.toLocaleString('fr-FR')} Gift Points reçus`,
+        body: `Vous avez reçu +${points.toLocaleString('fr-FR')} Gift Points — ${cleanReason}.`,
+        linkPage: 'rewards',
+        dedupKey: `manual_gp_notif:${award.transaction.id}`,
+        metadata: {
+          transactionId: award.transaction.id,
+          points,
+          reason: cleanReason,
+        },
+      });
+    }
+
+    if (award.created) {
+      this.recordAudit(params.actorEmail, 'admin_award_manual_gift_points', 'loyalty_transaction', award.transaction.id, {
+        recipientEmail,
+        points,
+        reason: cleanReason,
+      });
+    }
+
+    return {
+      created: award.created,
+      transaction: award.transaction,
+      balance: this.computeBalance(recipientEmail).balance,
+      notification,
+      recipient: {
+        email: profile.email,
+        name: profile.displayName || profile.name || profile.email.split('@')[0],
+        userId: profile.userId,
+      },
+    };
+  }
+
+  // ============================================================================
+  // BACKSTAGE ASSOCIATED PHOTO GALLERIES
+  // ============================================================================
+  public getBackstageGallery(videoId: string): BackstageGalleryPhotoItem[] {
+    if (!this.store.backstageGalleries || typeof this.store.backstageGalleries !== 'object') {
+      this.store.backstageGalleries = {};
+    }
+    const list = this.store.backstageGalleries[videoId] || [];
+    return [...list].sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  public getAllBackstageGalleries(): Record<string, BackstageGalleryPhotoItem[]> {
+    return this.store.backstageGalleries || {};
+  }
+
+  public saveBackstageGallery(
+    actorEmail: string,
+    videoId: string,
+    photos: Array<{
+      id?: string;
+      photoUrl: string;
+      storagePath?: string | null;
+      caption?: string;
+      sortOrder?: number;
+      isCover?: boolean;
+    }>
+  ): BackstageGalleryPhotoItem[] {
+    const cleanVideoId = String(videoId || '').trim();
+    if (!cleanVideoId) throw new Error('Identifiant vidéo requis.');
+    if (!this.store.backstageGalleries || typeof this.store.backstageGalleries !== 'object') {
+      this.store.backstageGalleries = {};
+    }
+    const now = new Date().toISOString();
+    const cleaned: BackstageGalleryPhotoItem[] = (Array.isArray(photos) ? photos : [])
+      .map((p, idx) => ({
+        id: p.id && String(p.id).trim() ? String(p.id).trim() : `bg_${crypto.randomBytes(5).toString('hex')}`,
+        videoId: cleanVideoId,
+        photoUrl: String(p.photoUrl || '').trim().slice(0, 800),
+        storagePath: p.storagePath ? String(p.storagePath).trim().slice(0, 500) : null,
+        caption: String(p.caption || '').trim().slice(0, 220),
+        sortOrder: Number.isFinite(Number(p.sortOrder)) ? Number(p.sortOrder) : idx,
+        isCover: Boolean(p.isCover),
+        createdAt: now,
+      }))
+      .filter((p) => Boolean(p.photoUrl));
+
+    this.store.backstageGalleries[cleanVideoId] = cleaned;
+    this.recordAudit(actorEmail, 'save_backstage_gallery', 'backstage_gallery', cleanVideoId, {
+      photoCount: cleaned.length,
+    });
+    this.persist();
+    return cleaned;
+  }
+
+  // ============================================================================
+  // SOUVENIRS: ARTISTS & VENUES (RELATIONAL & REUSABLE)
+  // ============================================================================
+  public getSouvenirArtists(includeDrafts = false): SouvenirArtistRecord[] {
+    const list = Array.isArray(this.store.souvenirArtists) ? this.store.souvenirArtists : [];
+    return list
+      .filter((a) => includeDrafts || a.status === 'published')
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  }
+
+  public adminSaveSouvenirArtist(
+    actorEmail: string,
+    input: Partial<SouvenirArtistRecord> & { id?: string }
+  ): SouvenirArtistRecord {
+    if (!Array.isArray(this.store.souvenirArtists)) this.store.souvenirArtists = [];
+    const now = new Date().toISOString();
+    const existing = input.id
+      ? this.store.souvenirArtists.find((a) => a.id === input.id)
+      : undefined;
+    const validStatuses: Array<SouvenirArtistRecord['status']> = ['draft', 'published', 'archived'];
+    const safeStatus =
+      input.status && validStatuses.includes(input.status)
+        ? input.status
+        : existing?.status || 'published';
+
+    if (existing) {
+      if (typeof input.name === 'string' && input.name.trim()) {
+        existing.name = input.name.trim().slice(0, 120);
+        existing.slug = makeSlug(existing.name);
+      }
+      if (typeof input.coverUrl === 'string') existing.coverUrl = input.coverUrl.trim().slice(0, 800);
+      if (input.coverStoragePath !== undefined) {
+        existing.coverStoragePath = input.coverStoragePath ? String(input.coverStoragePath).trim() : null;
+      }
+      if (typeof input.bio === 'string') existing.bio = input.bio.trim().slice(0, 800);
+      existing.status = safeStatus;
+      existing.updatedAt = now;
+      this.recordAudit(actorEmail, 'update_souvenir_artist', 'souvenir_artist', existing.id, {
+        name: existing.name,
+      });
+      this.persist();
+      return existing;
+    }
+
+    const name = String(input.name || '').trim();
+    if (!name) throw new Error('Le nom de l’artiste est requis.');
+    const created: SouvenirArtistRecord = {
+      id: `art_${crypto.randomBytes(5).toString('hex')}`,
+      slug: makeSlug(name),
+      name: name.slice(0, 120),
+      coverUrl: String(input.coverUrl || '').trim().slice(0, 800),
+      coverStoragePath: input.coverStoragePath ? String(input.coverStoragePath).trim() : null,
+      bio: String(input.bio || '').trim().slice(0, 800),
+      status: safeStatus,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.store.souvenirArtists.unshift(created);
+    this.recordAudit(actorEmail, 'create_souvenir_artist', 'souvenir_artist', created.id, {
+      name: created.name,
+    });
+    this.persist();
+    return created;
+  }
+
+  public adminDeleteSouvenirArtist(actorEmail: string, artistId: string): boolean {
+    if (!Array.isArray(this.store.souvenirArtists)) return false;
+    const before = this.store.souvenirArtists.length;
+    this.store.souvenirArtists = this.store.souvenirArtists.filter((a) => a.id !== artistId);
+    if (this.store.souvenirArtists.length < before) {
+      this.recordAudit(actorEmail, 'delete_souvenir_artist', 'souvenir_artist', artistId);
+      this.persist();
+      return true;
+    }
+    return false;
+  }
+
+  public getSouvenirVenues(includeDrafts = false): SouvenirVenueRecord[] {
+    const list = Array.isArray(this.store.souvenirVenues) ? this.store.souvenirVenues : [];
+    return list
+      .filter((v) => includeDrafts || v.status === 'published')
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  }
+
+  public adminSaveSouvenirVenue(
+    actorEmail: string,
+    input: Partial<SouvenirVenueRecord> & { id?: string }
+  ): SouvenirVenueRecord {
+    if (!Array.isArray(this.store.souvenirVenues)) this.store.souvenirVenues = [];
+    const now = new Date().toISOString();
+    const existing = input.id
+      ? this.store.souvenirVenues.find((v) => v.id === input.id)
+      : undefined;
+    const validStatuses: Array<SouvenirVenueRecord['status']> = ['draft', 'published', 'archived'];
+    const safeStatus =
+      input.status && validStatuses.includes(input.status)
+        ? input.status
+        : existing?.status || 'published';
+
+    if (existing) {
+      if (typeof input.name === 'string' && input.name.trim()) {
+        existing.name = input.name.trim().slice(0, 140);
+        existing.slug = makeSlug(existing.name);
+      }
+      if (typeof input.city === 'string') existing.city = input.city.trim().slice(0, 80);
+      if (typeof input.country === 'string') existing.country = input.country.trim().slice(0, 80);
+      if (typeof input.address === 'string') existing.address = input.address.trim().slice(0, 220);
+      if (typeof input.coverUrl === 'string') existing.coverUrl = input.coverUrl.trim().slice(0, 800);
+      if (input.coverStoragePath !== undefined) {
+        existing.coverStoragePath = input.coverStoragePath ? String(input.coverStoragePath).trim() : null;
+      }
+      if (typeof input.description === 'string') existing.description = input.description.trim().slice(0, 800);
+      existing.status = safeStatus;
+      existing.updatedAt = now;
+      this.recordAudit(actorEmail, 'update_souvenir_venue', 'souvenir_venue', existing.id, {
+        name: existing.name,
+      });
+      this.persist();
+      return existing;
+    }
+
+    const name = String(input.name || '').trim();
+    if (!name) throw new Error('Le nom du lieu est requis.');
+    // Prevent duplicate venue by normalized name
+    const existingByName = this.store.souvenirVenues.find(
+      (v) => makeSlug(v.name) === makeSlug(name)
+    );
+    if (existingByName) {
+      return this.adminSaveSouvenirVenue(actorEmail, { ...input, id: existingByName.id });
+    }
+
+    const created: SouvenirVenueRecord = {
+      id: `ven_${crypto.randomBytes(5).toString('hex')}`,
+      slug: makeSlug(name),
+      name: name.slice(0, 140),
+      city: String(input.city || '').trim().slice(0, 80),
+      country: String(input.country || '').trim().slice(0, 80),
+      address: String(input.address || '').trim().slice(0, 220),
+      coverUrl: String(input.coverUrl || '').trim().slice(0, 800),
+      coverStoragePath: input.coverStoragePath ? String(input.coverStoragePath).trim() : null,
+      description: String(input.description || '').trim().slice(0, 800),
+      status: safeStatus,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.store.souvenirVenues.unshift(created);
+    this.recordAudit(actorEmail, 'create_souvenir_venue', 'souvenir_venue', created.id, {
+      name: created.name,
+    });
+    this.persist();
+    return created;
+  }
+
+  public adminDeleteSouvenirVenue(actorEmail: string, venueId: string): boolean {
+    if (!Array.isArray(this.store.souvenirVenues)) return false;
+    const before = this.store.souvenirVenues.length;
+    this.store.souvenirVenues = this.store.souvenirVenues.filter((v) => v.id !== venueId);
+    if (this.store.souvenirVenues.length < before) {
+      this.recordAudit(actorEmail, 'delete_souvenir_venue', 'souvenir_venue', venueId);
       this.persist();
       return true;
     }

@@ -62,6 +62,8 @@ export const ProfileView: React.FC = () => {
     theme,
     setTheme,
     showToast,
+    navigateToNotification,
+    refreshNoveltyBadges,
   } = useApp();
 
   const isEn = language === 'en';
@@ -459,6 +461,7 @@ export const ProfileView: React.FC = () => {
             }
           : prev
       );
+      void refreshNoveltyBadges();
     } catch {
       // ignore transient errors
     }
@@ -837,8 +840,18 @@ export const ProfileView: React.FC = () => {
             onBack={() => openSubPage('menu')}
             onSavePreferences={handleSaveNotificationPrefs}
             onMarkAllRead={handleMarkAllNotificationsRead}
-            onOpenNotificationLink={(page) => {
-              if (page) setCurrentPage(page as PageView);
+            onOpenNotification={(item) => {
+              setHub((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      notifications: prev.notifications.map((n) =>
+                        n.id === item.id ? { ...n, isRead: true } : n
+                      ),
+                    }
+                  : prev
+              );
+              navigateToNotification(item);
             }}
           />
         )}

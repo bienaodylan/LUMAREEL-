@@ -28,6 +28,9 @@ export interface BackstageVideo {
   access_tier?: string | null;
   access_note?: string | null;
   is_featured?: boolean | null;
+  sort_order?: number | null;
+  visibility?: string | null;
+  gallery_cover_path?: string | null;
   status: PublishStatus;
   published_at?: string | null;
   created_at: string;
@@ -43,6 +46,10 @@ export interface MomentAlbum {
   recap_url?: string | null;
   recap_duration?: string | null;
   artist_name?: string | null;
+  artist_names?: string[] | null;
+  venue_id?: string | null;
+  venue_name?: string | null;
+  location?: string | null;
   event_date?: string | null;
   status: PublishStatus;
   created_at: string;
@@ -304,7 +311,14 @@ export async function getSignedMediaUrls(
     new Set(
       rawPaths
         .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
-        .filter((p) => !p.startsWith('http://') && !p.startsWith('https://') && !p.startsWith('blob:'))
+        .filter(
+          (p) =>
+            !p.startsWith('http://') &&
+            !p.startsWith('https://') &&
+            !p.startsWith('blob:') &&
+            !p.startsWith('data:') &&
+            !p.startsWith('/')
+        )
     )
   );
   if (!supabase || uniquePaths.length === 0) return {};
@@ -349,7 +363,8 @@ export function resolveMediaUrl(
     pathOrUrl.startsWith('http://') ||
     pathOrUrl.startsWith('https://') ||
     pathOrUrl.startsWith('blob:') ||
-    pathOrUrl.startsWith('data:')
+    pathOrUrl.startsWith('data:') ||
+    pathOrUrl.startsWith('/')
   ) {
     return pathOrUrl;
   }

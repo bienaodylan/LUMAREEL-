@@ -142,6 +142,10 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     openAdminSection,
     setSelectedEventSlug,
     setCurrentPage,
+    rewardsSubSection,
+    setRewardsSubSection,
+    noveltyBadges,
+    markSectionSeen,
     language,
     showToast,
   } = useApp();
@@ -154,10 +158,27 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<LoyaltyDashboardData | null>(null);
   const [activeSection, setActiveSection] = useState<LoyaltySection>(() =>
-    mapInitialSection(initialSection, initialTab)
+    rewardsSubSection !== 'hub' ? rewardsSubSection : mapInitialSection(initialSection, initialTab)
   );
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Keep activeSection in sync with URL/notification deep links
+  useEffect(() => {
+    setActiveSection(rewardsSubSection);
+  }, [rewardsSubSection]);
+
+  // Clear novelty badge automatically when viewing Défis, Surprises, or Ventes flash
+  useEffect(() => {
+    if (!currentUser) return;
+    if (activeSection === 'challenges') {
+      void markSectionSeen('challenges');
+    } else if (activeSection === 'surprises') {
+      void markSectionSeen('surprises');
+    } else if (activeSection === 'flash_sales') {
+      void markSectionSeen('flash_sales');
+    }
+  }, [activeSection, currentUser, markSectionSeen]);
 
   const loadDashboard = useCallback(async () => {
     if (!currentUser) {
@@ -211,6 +232,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
 
   const openSection = (next: LoyaltySection) => {
     setActiveSection(next);
+    setRewardsSubSection(next);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -358,6 +380,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     subtitle: string;
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
     meta?: string;
+    badgeCount?: number;
   }> = [
     {
       id: 'challenges',
@@ -368,6 +391,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
         activeChallengesCount > 0
           ? `${activeChallengesCount} ${isEn ? 'active' : activeChallengesCount > 1 ? 'actifs' : 'actif'}`
           : undefined,
+      badgeCount: noveltyBadges.challenges,
     },
     {
       id: 'referral',
@@ -388,6 +412,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
         surprises.length > 0
           ? `${surprises.length} ${isEn ? 'available' : surprises.length > 1 ? 'disponibles' : 'disponible'}`
           : undefined,
+      badgeCount: noveltyBadges.surprises,
     },
     {
       id: 'flash_sales',
@@ -398,6 +423,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
         activeFlashSales.length > 0
           ? `${activeFlashSales.length} ${isEn ? 'live' : activeFlashSales.length > 1 ? 'actives' : 'active'}`
           : undefined,
+      badgeCount: noveltyBadges.flash_sales,
     },
   ];
 
@@ -458,11 +484,22 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                         <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-md border border-black/10 dark:border-white/12 flex items-center justify-center text-[#111111] dark:text-white group-hover:bg-[#111111] group-hover:text-white dark:group-hover:bg-white dark:group-hover:text-black transition-colors">
                           <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" strokeWidth={1.6} />
                         </div>
-                        {card.meta && (
-                          <span className="text-[10px] sm:text-[11px] font-agrandir-semibold text-black/50 dark:text-white/50 tabular-nums text-right">
-                            {card.meta}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {card.badgeCount && card.badgeCount > 0 ? (
+                            <span
+                              className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums"
+                              aria-label={`${card.badgeCount} nouveauté${card.badgeCount > 1 ? 's' : ''}`}
+                            >
+                              {card.badgeCount > 99 ? '99+' : card.badgeCount}
+                            </span>
+                          ) : (
+                            card.meta && (
+                              <span className="text-[10px] sm:text-[11px] font-agrandir-semibold text-black/50 dark:text-white/50 tabular-nums text-right">
+                                {card.meta}
+                              </span>
+                            )
+                          )}
+                        </div>
                       </div>
 
                       <div className="space-y-1">
