@@ -179,12 +179,15 @@ export const CheckoutModal: React.FC = () => {
 
   // Étape 2 : Récapitulatif & Compte à rebours de sécurité (20 min)
   const [lockSeconds, setLockSeconds] = useState<number>(20 * 60);
-  const [customerName, setCustomerName] = useState<string>(currentUser?.name || '');
-  const [customerEmail, setCustomerEmail] = useState<string>(
-    currentUser?.email && !currentUser.email.endsWith('@membres.lumareel.co') ? currentUser.email : ''
-  );
+  const [customerName, setCustomerName] = useState<string>('');
+  const [customerEmail, setCustomerEmail] = useState<string>('');
   const [customerDialCode, setCustomerDialCode] = useState<string>('+225');
   const [customerPhoneNumber, setCustomerPhoneNumber] = useState<string>('');
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    phone?: string;
+  }>({});
 
   // Étape 3 : Paiement
   const [, setCountry] = useState<CountryOption>('CI');
@@ -269,17 +272,9 @@ export const CheckoutModal: React.FC = () => {
       setJekopayTx(null);
       setPendingOrderRef('');
       setIsPaymentCountryDropdownOpen(false);
+      setFieldErrors({});
     }
   }, [checkoutEvent?.id, activeFlashOffer?.flashSaleId]);
-
-  useEffect(() => {
-    if (currentUser) {
-      if (!customerName) setCustomerName(currentUser.name || '');
-      if (!customerEmail && currentUser.email && !currentUser.email.endsWith('@membres.lumareel.co')) {
-        setCustomerEmail(currentUser.email);
-      }
-    }
-  }, [currentUser]);
 
   useEffect(() => {
     if (!checkoutEvent || step === 4) return;
@@ -512,19 +507,21 @@ export const CheckoutModal: React.FC = () => {
   };
 
   const handleProceedToPayment = () => {
+    const nextErrors: { name?: string; email?: string } = {};
     if (!customerName.trim()) {
-      showToast(t('checkout.errName'), 'error');
-      return;
+      nextErrors.name = t('checkout.errName');
     }
     const cleanEmail = customerEmail.trim();
     if (!cleanEmail) {
-      showToast(t('checkout.errEmailReq'), 'error');
+      nextErrors.email = t('checkout.errEmailReq');
+    } else if (!isValidRealEmail(cleanEmail)) {
+      nextErrors.email = t('checkout.errEmailInvalid');
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors((prev) => ({ ...prev, ...nextErrors }));
       return;
     }
-    if (!isValidRealEmail(cleanEmail)) {
-      showToast(t('checkout.errEmailInvalid'), 'error');
-      return;
-    }
+    setFieldErrors({});
     setStep(3);
   };
 
@@ -541,23 +538,28 @@ export const CheckoutModal: React.FC = () => {
     }
     const pPhone = paymentPhoneNumber.trim();
     if (paymentDialCode !== '+225') {
-      showToast(
-        isEn ? 'Direct payment is currently available for Côte d’Ivoire numbers only.' : 'Le paiement direct est actuellement disponible uniquement avec un numéro ivoirien.',
-        'error'
-      );
+      setFieldErrors((prev) => ({
+        ...prev,
+        phone: isEn
+          ? 'Direct payment is currently available for Côte d’Ivoire numbers only.'
+          : 'Le paiement direct est actuellement disponible uniquement avec un numéro ivoirien.',
+      }));
       return;
     }
     if (!pPhone) {
-      showToast(t('checkout.errPhoneReq'), 'error');
+      setFieldErrors((prev) => ({ ...prev, phone: t('checkout.errPhoneReq') }));
       return;
     }
     if (!isValidPhoneNumber(pPhone)) {
-      showToast(
-        isEn ? 'Enter a valid Ivorian number starting with 01, 05 or 07.' : 'Saisissez un numéro ivoirien valide commençant par 01, 05 ou 07.',
-        'error'
-      );
+      setFieldErrors((prev) => ({
+        ...prev,
+        phone: isEn
+          ? 'Enter a valid Ivorian number starting with 01, 05 or 07.'
+          : 'Saisissez un numéro ivoirien valide commençant par 01, 05 ou 07.',
+      }));
       return;
     }
+    setFieldErrors((prev) => ({ ...prev, phone: undefined }));
 
     const selectedItems = categories
       .filter((c) => (quantities[c.id] || 0) > 0)
@@ -1154,28 +1156,64 @@ export const CheckoutModal: React.FC = () => {
                     <label className="block text-[10px] font-mono uppercase tracking-wider text-[#C8C8C8]">
                       {t('checkout.fullName')} *
                     </label>
-                    <input
-                      type="text"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder={isEn ? 'Full name' : 'Nom et prénom'}
-                      required
-                      className="w-full min-h-[46px] bg-black border border-white/[0.16] focus:border-[#FFFFFF] rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none transition-colors"
-                    />
+                    <div
+                      className={`bg-black border rounded-[8px] transition-colors ${
+                        fieldErrors.name
+                          ? 'border-red-500 ring-1 ring-red-500/25'
+                          : 'border-white/[0.16] focus-within:border-[#FFFFFF]'
+                      }`}
+                    >
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        value={customerName}
+                        onChange={(e) => {
+                          setCustomerName(e.target.value);
+                          if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                        }}
+                        placeholder={isEn ? 'Full name' : 'Nom et prénom'}
+                        aria-invalid={Boolean(fieldErrors.name)}
+                        required
+                        className="w-full min-h-[46px] bg-transparent rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none"
+                      />
+                      {fieldErrors.name && (
+                        <p role="alert" className="px-3.5 pb-2 -mt-1 text-[11px] text-red-400">
+                          {fieldErrors.name}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="block text-[10px] font-mono uppercase tracking-wider text-[#C8C8C8]">
                       {t('checkout.email')} *
                     </label>
-                    <input
-                      type="email"
-                      value={customerEmail}
-                      onChange={(e) => setCustomerEmail(e.target.value)}
-                      placeholder="nom@exemple.com"
-                      required
-                      className="w-full min-h-[46px] bg-black border border-white/[0.16] focus:border-[#FFFFFF] rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none transition-colors"
-                    />
+                    <div
+                      className={`bg-black border rounded-[8px] transition-colors ${
+                        fieldErrors.email
+                          ? 'border-red-500 ring-1 ring-red-500/25'
+                          : 'border-white/[0.16] focus-within:border-[#FFFFFF]'
+                      }`}
+                    >
+                      <input
+                        type="email"
+                        autoComplete="off"
+                        value={customerEmail}
+                        onChange={(e) => {
+                          setCustomerEmail(e.target.value);
+                          if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                        }}
+                        placeholder="nom@exemple.com"
+                        aria-invalid={Boolean(fieldErrors.email)}
+                        required
+                        className="w-full min-h-[46px] bg-transparent rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none"
+                      />
+                      {fieldErrors.email && (
+                        <p role="alert" className="px-3.5 pb-2 -mt-1 text-[11px] text-red-400">
+                          {fieldErrors.email}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1292,11 +1330,25 @@ export const CheckoutModal: React.FC = () => {
                       <input
                         type="tel"
                         value={paymentPhoneNumber}
-                        onChange={(e) => setPaymentPhoneNumber(e.target.value)}
+                        autoComplete="off"
+                        onChange={(e) => {
+                          setPaymentPhoneNumber(e.target.value);
+                          if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                        }}
                         placeholder="07 00 00 00 00"
-                        className="flex-1 min-h-[48px] bg-black border border-white/[0.16] focus:border-[#FFFFFF] rounded-[8px] px-3.5 text-sm text-white font-mono placeholder-[#555] focus:outline-none transition-colors"
+                        aria-invalid={Boolean(fieldErrors.phone)}
+                        className={`flex-1 min-h-[48px] bg-black border rounded-[8px] px-3.5 text-sm text-white font-mono placeholder-[#555] focus:outline-none transition-colors ${
+                          fieldErrors.phone
+                            ? 'border-red-500 ring-1 ring-red-500/25'
+                            : 'border-white/[0.16] focus:border-[#FFFFFF]'
+                        }`}
                       />
                     </div>
+                    {fieldErrors.phone && (
+                      <p role="alert" className="text-[11px] text-red-400 pt-0.5">
+                        {fieldErrors.phone}
+                      </p>
+                    )}
                   </div>
 
                   {isPaymentCountryDropdownOpen && (

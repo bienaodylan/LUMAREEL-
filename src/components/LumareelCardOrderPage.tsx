@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -74,14 +75,24 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
   const [cardFlipped, setCardFlipped] = useState(false);
   const [perksOpen, setPerksOpen] = useState(false);
 
-  const [applicantName, setApplicantName] = useState(currentUser?.name?.toUpperCase() || '');
+  const [applicantName, setApplicantName] = useState('');
   const [handoverMode, setHandoverMode] = useState<'delivery' | 'concert_pickup'>('delivery');
-  const [applicantEmail, setApplicantEmail] = useState(
-    currentUser?.email && !currentUser.email.endsWith('@membres.lumareel.co') ? currentUser.email : ''
-  );
+  const [applicantEmail, setApplicantEmail] = useState('');
   const [applicantPhone, setApplicantPhone] = useState('');
-  const [applicantCity, setApplicantCity] = useState('Abidjan');
-  const [applicantAddress, setApplicantAddress] = useState('Cocody');
+  const [applicantCity, setApplicantCity] = useState('');
+  const [applicantAddress, setApplicantAddress] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    phone?: string;
+    city?: string;
+    address?: string;
+  }>({});
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const cityInputRef = useRef<HTMLInputElement>(null);
+  const addressInputRef = useRef<HTMLInputElement>(null);
   const [paymentMethod, setPaymentMethod] = useState<'wave' | 'orange_money'>('wave');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [issuedResult, setIssuedResult] = useState<{
@@ -94,15 +105,6 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, [step]);
-
-  useEffect(() => {
-    if (currentUser?.name && !applicantName) {
-      setApplicantName(currentUser.name.toUpperCase());
-    }
-    if (currentUser?.email && !currentUser.email.endsWith('@membres.lumareel.co') && !applicantEmail) {
-      setApplicantEmail(currentUser.email);
-    }
-  }, [currentUser]);
 
   const frontImageUrl = orderContext?.frontImageUrl || CARD_FRONT_IMG;
   const backImageUrl = orderContext?.backImageUrl || CARD_BACK_IMG;
@@ -127,37 +129,69 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
     { num: 3 as const, code: '03', label: isEn ? 'Payment' : 'Règlement' },
   ];
 
+  const clearFieldError = (key: keyof typeof fieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
   const handleNextStep1 = () => {
     if (!applicantName.trim()) {
-      showToast(
-        isEn ? 'Enter your full name to continue.' : 'Écris ton nom complet pour continuer.',
-        'error'
-      );
+      setFieldErrors({
+        name: isEn ? 'Enter your full name.' : 'Renseigne ton nom complet.',
+      });
+      nameInputRef.current?.focus();
       return;
     }
+    setFieldErrors({});
     setStep(2);
   };
 
   const handleNextStep2 = () => {
     const cleanEmail = applicantEmail.trim();
-    if (!cleanEmail || !applicantPhone.trim()) {
-      showToast(
-        isEn
-          ? 'Enter your email and phone number.'
-          : 'Renseigne ton e-mail et ton numéro de téléphone.',
-        'error'
-      );
+    const cleanPhone = applicantPhone.trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
+    const nextErrors: typeof fieldErrors = {};
+
+    if (!cleanEmail) {
+      nextErrors.email = isEn ? 'Enter your email address.' : 'Renseigne ton adresse e-mail.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      nextErrors.email = isEn ? 'Invalid email address.' : 'Adresse e-mail invalide.';
+    }
+
+    if (!cleanPhone) {
+      nextErrors.phone = isEn ? 'Enter your phone number.' : 'Renseigne ton numéro de téléphone.';
+    } else if (phoneDigits.length < 8) {
+      nextErrors.phone = isEn ? 'Incomplete phone number.' : 'Numéro de téléphone incomplet.';
+    }
+
+    if (handoverMode === 'delivery') {
+      if (!applicantCity.trim()) {
+        nextErrors.city = isEn ? 'Enter your city.' : 'Renseigne ta ville.';
+      }
+      if (!applicantAddress.trim()) {
+        nextErrors.address = isEn ? 'Enter your neighborhood or address.' : 'Renseigne ton quartier ou adresse.';
+      }
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      if (nextErrors.email) {
+        emailInputRef.current?.focus();
+      } else if (nextErrors.phone) {
+        phoneInputRef.current?.focus();
+      } else if (nextErrors.city) {
+        cityInputRef.current?.focus();
+      } else if (nextErrors.address) {
+        addressInputRef.current?.focus();
+      }
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      showToast(
-        isEn
-          ? 'Check your email address — it does not look valid.'
-          : 'Vérifie ton adresse e-mail, elle ne semble pas valide.',
-        'error'
-      );
-      return;
-    }
+
+    setFieldErrors({});
     setStep(3);
   };
 
@@ -546,7 +580,11 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                         ? isEn
                           ? 'Next concert desk'
                           : 'Guichet prochain concert'
-                        : `${applicantCity.trim() || 'Abidjan'}${applicantAddress.trim() ? ` · ${applicantAddress.trim()}` : ''}`}
+                        : applicantCity.trim() || applicantAddress.trim()
+                          ? [applicantCity.trim(), applicantAddress.trim()].filter(Boolean).join(' · ')
+                          : isEn
+                            ? 'Hand delivery'
+                            : 'Remise en main propre'}
                     </dd>
                   </div>
                   <div className="py-3 flex items-center justify-between gap-4">
@@ -660,21 +698,44 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                     >
                       {isEn ? 'Your full name' : 'Ton nom complet'}
                     </label>
-                    <input
-                      id="lum-card-holder-name"
-                      type="text"
-                      value={applicantName}
-                      onChange={(e) => setApplicantName(e.target.value.toUpperCase())}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleNextStep1();
-                        }
-                      }}
-                      placeholder={isEn ? 'YOUR FULL NAME' : 'TON NOM COMPLET'}
-                      required
-                      className="w-full min-h-[54px] px-4 py-3.5 rounded-[14px] bg-white border border-black/15 focus:border-[#111111] text-[#111111] font-mono text-sm uppercase tracking-wider outline-none transition-colors"
-                    />
+                    <div
+                      className={`rounded-[14px] bg-white border transition-colors ${
+                        fieldErrors.name
+                          ? 'border-red-600 ring-1 ring-red-600/20'
+                          : 'border-black/15 focus-within:border-[#111111]'
+                      }`}
+                    >
+                      <input
+                        ref={nameInputRef}
+                        id="lum-card-holder-name"
+                        type="text"
+                        autoComplete="off"
+                        value={applicantName}
+                        onChange={(e) => {
+                          setApplicantName(e.target.value.toUpperCase());
+                          clearFieldError('name');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleNextStep1();
+                          }
+                        }}
+                        placeholder={isEn ? 'YOUR FULL NAME' : 'TON NOM COMPLET'}
+                        aria-invalid={Boolean(fieldErrors.name)}
+                        required
+                        className="w-full min-h-[54px] px-4 py-3.5 rounded-[14px] bg-transparent text-[#111111] font-mono text-sm uppercase tracking-wider outline-none"
+                      />
+                      {fieldErrors.name && (
+                        <p
+                          role="alert"
+                          className="px-4 pb-2.5 -mt-1.5 flex items-center gap-1.5 text-[11px] font-agrandir-semibold text-red-600"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                          <span>{fieldErrors.name}</span>
+                        </p>
+                      )}
+                    </div>
                     <p className="text-xs text-black/50">
                       {isEn
                         ? 'This name is linked to your LUMAREEL Black Card and checked at VIP entrances.'
@@ -799,60 +860,168 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <label className="text-xs font-agrandir-extrabold text-[#111111] block">
+                      <label
+                        htmlFor="lum-card-email"
+                        className="text-xs font-agrandir-extrabold text-[#111111] block"
+                      >
                         {isEn ? 'Your email *' : 'Ton e-mail *'}
                       </label>
-                      <input
-                        type="email"
-                        value={applicantEmail}
-                        onChange={(e) => setApplicantEmail(e.target.value)}
-                        placeholder="email@domain.com"
-                        required
-                        className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-white border border-black/15 focus:border-[#111111] text-[#111111] text-sm outline-none transition-colors"
-                      />
+                      <div
+                        className={`rounded-[14px] bg-white border transition-colors ${
+                          fieldErrors.email
+                            ? 'border-red-600 ring-1 ring-red-600/20'
+                            : 'border-black/15 focus-within:border-[#111111]'
+                        }`}
+                      >
+                        <input
+                          ref={emailInputRef}
+                          id="lum-card-email"
+                          type="email"
+                          autoComplete="off"
+                          value={applicantEmail}
+                          onChange={(e) => {
+                            setApplicantEmail(e.target.value);
+                            clearFieldError('email');
+                          }}
+                          placeholder="email@domain.com"
+                          aria-invalid={Boolean(fieldErrors.email)}
+                          required
+                          className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none"
+                        />
+                        {fieldErrors.email && (
+                          <p
+                            role="alert"
+                            className="px-4 pb-2.5 -mt-1.5 flex items-center gap-1.5 text-[11px] font-agrandir-semibold text-red-600"
+                          >
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                            <span>{fieldErrors.email}</span>
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-xs font-agrandir-extrabold text-[#111111] block">
+                      <label
+                        htmlFor="lum-card-phone"
+                        className="text-xs font-agrandir-extrabold text-[#111111] block"
+                      >
                         {isEn ? 'Your phone number *' : 'Ton numéro de téléphone *'}
                       </label>
-                      <input
-                        type="tel"
-                        value={applicantPhone}
-                        onChange={(e) => setApplicantPhone(e.target.value)}
-                        placeholder="+225 07 00 00 00 00"
-                        required
-                        className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-white border border-black/15 focus:border-[#111111] text-[#111111] text-sm outline-none transition-colors"
-                      />
+                      <div
+                        className={`rounded-[14px] bg-white border transition-colors ${
+                          fieldErrors.phone
+                            ? 'border-red-600 ring-1 ring-red-600/20'
+                            : 'border-black/15 focus-within:border-[#111111]'
+                        }`}
+                      >
+                        <input
+                          ref={phoneInputRef}
+                          id="lum-card-phone"
+                          type="tel"
+                          autoComplete="off"
+                          value={applicantPhone}
+                          onChange={(e) => {
+                            setApplicantPhone(e.target.value);
+                            clearFieldError('phone');
+                          }}
+                          placeholder="+225 07 00 00 00 00"
+                          aria-invalid={Boolean(fieldErrors.phone)}
+                          required
+                          className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none"
+                        />
+                        {fieldErrors.phone && (
+                          <p
+                            role="alert"
+                            className="px-4 pb-2.5 -mt-1.5 flex items-center gap-1.5 text-[11px] font-agrandir-semibold text-red-600"
+                          >
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                            <span>{fieldErrors.phone}</span>
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
 
                   {handoverMode === 'delivery' ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <label className="text-xs font-agrandir-extrabold text-[#111111] block">
-                          {isEn ? 'Your city' : 'Ta ville'}
+                        <label
+                          htmlFor="lum-card-city"
+                          className="text-xs font-agrandir-extrabold text-[#111111] block"
+                        >
+                          {isEn ? 'Your city *' : 'Ta ville *'}
                         </label>
-                        <input
-                          type="text"
-                          value={applicantCity}
-                          onChange={(e) => setApplicantCity(e.target.value)}
-                          placeholder="Abidjan"
-                          className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-white border border-black/15 focus:border-[#111111] text-[#111111] text-sm outline-none transition-colors"
-                        />
+                        <div
+                          className={`rounded-[14px] bg-white border transition-colors ${
+                            fieldErrors.city
+                              ? 'border-red-600 ring-1 ring-red-600/20'
+                              : 'border-black/15 focus-within:border-[#111111]'
+                          }`}
+                        >
+                          <input
+                            ref={cityInputRef}
+                            id="lum-card-city"
+                            type="text"
+                            autoComplete="off"
+                            value={applicantCity}
+                            onChange={(e) => {
+                              setApplicantCity(e.target.value);
+                              clearFieldError('city');
+                            }}
+                            placeholder="Abidjan"
+                            aria-invalid={Boolean(fieldErrors.city)}
+                            className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none"
+                          />
+                          {fieldErrors.city && (
+                            <p
+                              role="alert"
+                              className="px-4 pb-2.5 -mt-1.5 flex items-center gap-1.5 text-[11px] font-agrandir-semibold text-red-600"
+                            >
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                              <span>{fieldErrors.city}</span>
+                            </p>
+                          )}
+                        </div>
                       </div>
 
                       <div className="space-y-2">
-                        <label className="text-xs font-agrandir-extrabold text-[#111111] block">
-                          {isEn ? 'Neighborhood / Address' : 'Ton quartier / Adresse'}
+                        <label
+                          htmlFor="lum-card-address"
+                          className="text-xs font-agrandir-extrabold text-[#111111] block"
+                        >
+                          {isEn ? 'Neighborhood / Address *' : 'Ton quartier / Adresse *'}
                         </label>
-                        <input
-                          type="text"
-                          value={applicantAddress}
-                          onChange={(e) => setApplicantAddress(e.target.value)}
-                          placeholder="Cocody, Zone 4, Marcory..."
-                          className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-white border border-black/15 focus:border-[#111111] text-[#111111] text-sm outline-none transition-colors"
-                        />
+                        <div
+                          className={`rounded-[14px] bg-white border transition-colors ${
+                            fieldErrors.address
+                              ? 'border-red-600 ring-1 ring-red-600/20'
+                              : 'border-black/15 focus-within:border-[#111111]'
+                          }`}
+                        >
+                          <input
+                            ref={addressInputRef}
+                            id="lum-card-address"
+                            type="text"
+                            autoComplete="off"
+                            value={applicantAddress}
+                            onChange={(e) => {
+                              setApplicantAddress(e.target.value);
+                              clearFieldError('address');
+                            }}
+                            placeholder="Cocody, Zone 4, Marcory..."
+                            aria-invalid={Boolean(fieldErrors.address)}
+                            className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none"
+                          />
+                          {fieldErrors.address && (
+                            <p
+                              role="alert"
+                              className="px-4 pb-2.5 -mt-1.5 flex items-center gap-1.5 text-[11px] font-agrandir-semibold text-red-600"
+                            >
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                              <span>{fieldErrors.address}</span>
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ) : (
