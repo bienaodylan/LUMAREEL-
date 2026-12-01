@@ -1064,7 +1064,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         'lumierekacou2@gmail.com',
       ]).has(founderEmail);
       const amount = isFounderPaymentTest
-        ? 50
+        ? (safeChannel === 'moov_money' ? 100 : 50)
         : kind === 'membership_card'
           ? 50000
           : ticketOrderRow
