@@ -796,7 +796,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (db) {
       try {
-        const { data: cardRow } = await db
+        let { data: cardRow } = await db
           .from('membership_cards')
           .select('*')
           .ilike('cardholder_email', lookupEmail)
@@ -804,6 +804,47 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
+
+        // Récupération idempotente : si le paiement a déjà été confirmé et
+        // enregistré, mais que l'émission de la carte a échoué ensuite,
+        // reconstruire la carte depuis la commande payée au lieu de réafficher
+        // la landing page ou de demander un nouveau paiement.
+        if (!cardRow) {
+          const { data: completedOrders } = await db
+            .from('membership_orders')
+            .select('*')
+            .eq('payment_status', 'completed')
+            .order('created_at', { ascending: false })
+            .limit(20);
+
+          const paidOrder = (completedOrders || []).find((order: any) =>
+            String(order?.metadata?.customerEmail || '').trim().toLowerCase() === lookupEmail
+          );
+
+          if (paidOrder) {
+            const meta = (paidOrder.metadata || {}) as Record<string, any>;
+            const recoveredCard = await issueOrGetSupabaseBlackCard(db, {
+              email: lookupEmail,
+              name: String(meta.customerName || auth.user.user_metadata?.name || lookupEmail.split('@')[0]),
+              phone: String(meta.customerPhone || ''),
+              userId: paidOrder.user_id || auth.user.id,
+              orderReference: String(paidOrder.order_reference),
+              providerTxId: String(paidOrder.provider_transaction_id || paidOrder.order_reference),
+              amount: Number(paidOrder.amount || 0),
+              channel: String(paidOrder.payment_provider || 'jekopay'),
+              shippingAddress: meta.shippingAddress || null,
+            });
+
+            if (recoveredCard?.id) {
+              const { data: recoveredRow } = await db
+                .from('membership_cards')
+                .select('*')
+                .eq('id', recoveredCard.id)
+                .maybeSingle();
+              cardRow = recoveredRow;
+            }
+          }
+        }
 
         if (cardRow) {
           const { data: membershipOrder } = cardRow.membership_order_id
