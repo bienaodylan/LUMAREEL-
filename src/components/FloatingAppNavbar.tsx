@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp, PageView } from '../context/AppContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
@@ -15,7 +15,7 @@ import {
   ChevronRight,
   Shield,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { lockBodyScroll } from '../utils/scrollLock';
 
 /**
@@ -24,6 +24,9 @@ import { lockBodyScroll } from '../utils/scrollLock';
 export const FloatingAppNavbar: React.FC = () => {
   const { currentPage, setCurrentPage, openAdminSection, currentUser, language, noveltyBadges, t } = useApp();
   const [clubOpen, setClubOpen] = useState(false);
+  const navRowRef = useRef<HTMLDivElement | null>(null);
+  const [navRowWidth, setNavRowWidth] = useState(0);
+  const reduceMotion = useReducedMotion();
   const { isStandalone } = usePWAInstall();
   const isSuperAdmin =
     currentUser?.role === 'super_admin' ||
@@ -38,6 +41,22 @@ export const FloatingAppNavbar: React.FC = () => {
     if (!clubOpen) return;
     return lockBodyScroll();
   }, [clubOpen]);
+
+  // Mesure la rangée pour aligner précisément l'indicateur tactile sur chaque destination.
+  useEffect(() => {
+    const row = navRowRef.current;
+    if (!row) return;
+    const measure = () => setNavRowWidth(row.getBoundingClientRect().width);
+    measure();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(row);
+    window.addEventListener('resize', measure, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isStandalone]);
+
   // Sur navigateur mobile web, le tiroir en haut à gauche gère la navigation.
   if (!isStandalone) return null;
   if (currentPage === 'splash' || currentPage === 'gate_scanner' || currentPage === 'admin') {
@@ -120,8 +139,7 @@ export const FloatingAppNavbar: React.FC = () => {
       },
     },
   ];
-
-
+  const activeNavIndex = Math.max(0, navItems.findIndex((item) => item.isActive));
 
   return (
     <>
@@ -185,20 +203,46 @@ export const FloatingAppNavbar: React.FC = () => {
         </div>
       )}
       <motion.nav
-        initial={{ y: 24, opacity: 0 }}
+        initial={reduceMotion ? false : { y: 22, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+        transition={reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 420, damping: 34 }}
         aria-label={t('nav.mainNav')}
-        className="fixed left-4 right-4 z-50 md:hidden select-none pointer-events-none"
-        style={{
-          bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))',
-        }}
+        className="fixed left-3 right-3 z-50 md:hidden select-none pointer-events-none"
+        style={{ bottom: 'max(0.85rem, env(safe-area-inset-bottom, 0px))' }}
       >
         <div
-          className="pointer-events-auto mx-auto max-w-[420px] rounded-full border border-black/[0.10] dark:border-white/14 bg-white/92 dark:bg-[#121212]/90 backdrop-blur-2xl px-1.5 py-1 shadow-[0_12px_36px_rgba(0,0,0,0.14)] dark:shadow-[0_14px_42px_rgba(0,0,0,0.88)]"
-          style={{ WebkitBackdropFilter: 'blur(28px)' }}
+          className="pointer-events-auto relative isolate mx-auto max-w-[440px] overflow-hidden rounded-full border border-white/65 dark:border-white/15 bg-white/55 dark:bg-[#171717]/58 px-1.5 py-1.5 shadow-[0_10px_34px_rgba(0,0,0,0.16),inset_0_1px_0_rgba(255,255,255,0.72)] dark:shadow-[0_12px_38px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.10)] backdrop-blur-[28px] backdrop-saturate-[180%]"
+          style={{ WebkitBackdropFilter: 'blur(28px) saturate(180%)' }}
         >
-          <div className="grid grid-cols-5 items-center">
+          <div ref={navRowRef} className="relative grid h-[58px] grid-cols-5 items-center">
+            {navRowWidth > 0 && (
+              <motion.div
+                aria-hidden="true"
+                drag={reduceMotion ? false : 'x'}
+                dragConstraints={navRowRef}
+                dragElastic={0.035}
+                dragMomentum={false}
+                onDragEnd={(_, info) => {
+                  if (!navRowWidth) return;
+                  const cellWidth = navRowWidth / navItems.length;
+                  const nextIndex = Math.max(0, Math.min(navItems.length - 1,
+                    Math.round((activeNavIndex * cellWidth + info.offset.x) / cellWidth)
+                  ));
+                  if (nextIndex !== activeNavIndex) navItems[nextIndex].onClick();
+                }}
+                animate={{
+                  x: activeNavIndex * (navRowWidth / navItems.length) + 4,
+                  scaleX: 1,
+                  scaleY: 1,
+                }}
+                transition={reduceMotion
+                  ? { duration: 0.01 }
+                  : { x: { type: 'spring', stiffness: 520, damping: 36, mass: 0.58 }, scaleX: { type: 'spring', stiffness: 600, damping: 24 }, scaleY: { type: 'spring', stiffness: 600, damping: 26 } }}
+                whileDrag={{ scaleX: 1.09, scaleY: 0.94 }}
+                className="absolute left-0 top-[3px] bottom-[3px] z-10 cursor-grab touch-none rounded-full border border-white/80 dark:border-white/15 bg-white/70 dark:bg-white/[0.14] shadow-[0_2px_12px_rgba(0,0,0,0.07),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_14px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-xl active:cursor-grabbing"
+                style={{ width: Math.max(0, navRowWidth / navItems.length - 8) }}
+              />
+            )}
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -206,29 +250,15 @@ export const FloatingAppNavbar: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={item.onClick}
-                  whileTap={{ scale: 0.9 }}
+                  whileTap={reduceMotion ? undefined : { scale: 0.94 }}
                   aria-label={item.ariaLabel}
                   aria-current={item.isActive ? 'page' : undefined}
-                  className="relative flex h-[44px] w-full items-center justify-center rounded-full outline-none cursor-pointer"
+                  className="relative z-20 flex h-[58px] w-full items-center justify-center rounded-full outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-black/50 dark:focus-visible:ring-white/60"
                 >
-                  {item.isActive && (
-                    <motion.div
-                      layoutId="lumareelActiveNavItem"
-                      transition={{
-                        type: 'spring',
-                        stiffness: 450,
-                        damping: 33,
-                        mass: 0.72,
-                      }}
-                      className="absolute inset-1 rounded-full bg-black/[0.08] ring-1 ring-inset ring-black/[0.06] dark:bg-white/[0.16] dark:ring-white/15"
-                    />
-                  )}
                   <motion.div
-                    animate={{
-                      scale: item.isActive ? 1.06 : 1,
-                    }}
-                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className="relative z-10 flex items-center justify-center"
+                    animate={{ scale: item.isActive ? 1.075 : 1 }}
+                    transition={reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 500, damping: 30 }}
+                    className="relative flex items-center justify-center"
                   >
                     <Icon
                       aria-hidden="true"
@@ -236,18 +266,19 @@ export const FloatingAppNavbar: React.FC = () => {
                       className={`h-[24px] w-[24px] shrink-0 transition-colors duration-200 ${
                         item.isActive
                           ? 'text-[#111111] dark:text-white stroke-[2.2]'
-                          : 'text-[#86868B] dark:text-neutral-400 stroke-[1.75]'
+                          : 'text-[#68686D] dark:text-neutral-300 stroke-[1.75]'
                       }`}
                     />
                     {((item.id === 'club' && clubNoveltyTotal > 0) ||
                       (item.id === 'profile' && noveltyBadges.unreadNotifications > 0)) && (
-                      <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#111111] dark:bg-white ring-2 ring-white dark:ring-[#121212]" />
+                      <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#111111] dark:bg-white ring-2 ring-white/80 dark:ring-[#292929]" />
                     )}
                   </motion.div>
                 </motion.button>
               );
             })}
           </div>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/90 to-transparent dark:via-white/20" />
         </div>
       </motion.nav>
     </>
