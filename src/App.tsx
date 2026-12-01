@@ -12,8 +12,8 @@ const ProfileView = lazy(() => import('./components/ProfileView').then((module) 
 const ScannerView = lazy(() => import('./components/ScannerView').then((module) => ({ default: module.ScannerView })));
 const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
 import { TicketBatchPrintModal } from './components/TicketBatchPrintModal';
-import { CheckoutModal } from './components/CheckoutModal';
-import { AuthModal } from './components/AuthModal';
+const CheckoutModal = lazy(() => import('./components/CheckoutModal').then((module) => ({ default: module.CheckoutModal })));
+const AuthModal = lazy(() => import('./components/AuthModal').then((module) => ({ default: module.AuthModal })));
 const LumareelMemberCardPage = lazy(() => import('./components/LumareelMemberCardPage').then((module) => ({ default: module.LumareelMemberCardPage })));
 const CardVerificationView = lazy(() => import('./components/CardVerificationView').then((module) => ({ default: module.CardVerificationView })));
 const RewardsHubView = lazy(() => import('./components/RewardsHubView').then((module) => ({ default: module.RewardsHubView })));
@@ -37,7 +37,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, AlertCircle, Info } from 'lucide-react';
 
 const MainApp: React.FC = () => {
-  const { currentPage, setCurrentPage, checkoutEvent, setCheckoutEvent, toast, showToast, refreshCustomerOrders, refreshEvents, language } = useApp();
+  const { currentPage, setCurrentPage, checkoutEvent, setCheckoutEvent, isAuthModalOpen, toast, showToast, refreshCustomerOrders, refreshEvents, language } = useApp();
   const { isStandalone } = usePWAInstall();
   const [showSplash, setShowSplash] = useState(true);
   const [paymentSuccessNotice, setPaymentSuccessNotice] = useState(false);
@@ -302,8 +302,16 @@ const MainApp: React.FC = () => {
       )}
 
       {/* Active Modals */}
-      <CheckoutModal />
-      <AuthModal />
+      {checkoutEvent && (
+        <Suspense fallback={null}>
+          <CheckoutModal />
+        </Suspense>
+      )}
+      {isAuthModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal />
+        </Suspense>
+      )}
 
       {/* Quiet Luxury Capsule Toast Notification */}
       <AnimatePresence>
