@@ -1633,8 +1633,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       for (const [categoryId, count] of counts.entries()) {
         const category: any = categoryById.get(categoryId);
         const price = Number(category?.price);
+        const quota = Number(category?.quota);
+        const sold = Number(category?.sold || 0);
         if (!Number.isFinite(price) || price <= 0) {
           return res.status(409).json({ success: false, error: 'Le tarif de cette catégorie n’est pas configuré correctement.' });
+        }
+        if (!Number.isFinite(quota) || quota <= 0 || !Number.isFinite(sold) || sold + count > quota) {
+          return res.status(409).json({ success: false, error: `La catégorie ${String(category.name || 'sélectionnée')} n’a plus assez de billets disponibles.` });
         }
         authoritativeTotal += price * count;
         if (!primaryCategory) primaryCategory = category;
