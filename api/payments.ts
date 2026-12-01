@@ -999,7 +999,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         const { data: found, error: orderLookupError } = await db
           .from('orders')
-          .select('id, reference, total_amount, payment_status, payment_ref, customer_id')
+          .select('id, reference, total_amount, payment_status, payment_ref, customer_id, event_id')
           .eq('id', String(orderId))
           .maybeSingle();
         if (orderLookupError) {
@@ -1022,6 +1022,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(409).json({ success: false, error: 'Un paiement a déjà été initialisé pour cette commande. Vérifie son statut avant toute nouvelle tentative.' });
         }
         ticketOrderRow = found;
+
+        const { data: pendingTickets, error: pendingTicketsError } = await db
+          .from('tickets')
+          .select('category_id')
+          .eq('order_id', found.id)
+          .neq('status', 'used');
+        if (pendingTicketsError || !pendingTickets?.length) {
+          return res.status(409).json({ success: false, error: 'Les billets de cette commande ne sont plus disponibles pour le paiement. Recommence une nouvelle commande.' });
+        }
+        const reservationCounts = new Map<string, number>();
+        for (const ticket of pendingTickets) {
+          const categoryId = String(ticket.category_id || '').trim();
+          if (!categoryId) {
+            return res.status(409).json({ success: false, error: 'Une catégorie de billet est invalide. Recommence une nouvelle commande.' });
+          }
+          reservationCounts.set(categoryId, (reservationCounts.get(categoryId) || 0) + 1);
+        }
+        const { error: reservationError } = await db.rpc('reserve_lumareel_ticket_inventory', {
+          p_event_id: String(found.event_id || ''),
+          p_order_id: String(found.id),
+          p_quantities: Array.from(reservationCounts.entries()).map(([category_id, quantity]) => ({ category_id, quantity })),
+          p_hold_minutes: 30,
+        });
+        if (reservationError) {
+          console.warn('[initiate] Ticket inventory reservation failed:', reservationError.code, reservationError.message);
+          return res.status(reservationError.code === 'P0001' ? 409 : 503).json({
+            success: false,
+            error: reservationError.code === 'P0001'
+              ? 'Les dernières places ne sont plus disponibles. Actualise les disponibilités et recommence.'
+              : 'Impossible de réserver les places pour ce paiement. Réessaie plus tard.',
+          });
+        }
       }
 
       const amount =

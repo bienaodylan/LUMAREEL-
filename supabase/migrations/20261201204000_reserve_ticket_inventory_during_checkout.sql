@@ -43,9 +43,10 @@ DECLARE
   v_reserved integer;
   v_expires_at timestamptz := now() + make_interval(mins => LEAST(120, GREATEST(5, COALESCE(p_hold_minutes, 30))));
   v_existing_count integer;
+  v_reservation public.ticket_inventory_reservations%ROWTYPE;
 BEGIN
-  IF p_event_id IS NULL OR p_order_id IS NULL OR jsonb_typeof(p_quantities) <> 'array'
-     OR jsonb_array_length(p_quantities) = 0 THEN
+  IF p_event_id IS NULL OR p_order_id IS NULL OR p_quantities IS NULL
+     OR jsonb_typeof(p_quantities) <> 'array' OR jsonb_array_length(p_quantities) = 0 THEN
     RAISE EXCEPTION 'Invalid ticket inventory reservation request.' USING ERRCODE = '22023';
   END IF;
 
@@ -62,20 +63,8 @@ BEGIN
   FROM public.ticket_inventory_reservations
   WHERE order_id = p_order_id;
 
-  IF v_existing_count > 0 THEN
-    IF EXISTS (
-      SELECT 1
-      FROM jsonb_array_elements(p_quantities) q
-      LEFT JOIN public.ticket_inventory_reservations r
-        ON r.order_id = p_order_id
-       AND r.category_id = q.value->>'category_id'
-      WHERE r.id IS NULL
-         OR r.quantity <> (q.value->>'quantity')::integer
-         OR r.status <> 'reserved'
-    ) OR v_existing_count <> jsonb_array_length(p_quantities) THEN
-      RAISE EXCEPTION 'Order already has a different inventory reservation.' USING ERRCODE = '23505';
-    END IF;
-    RETURN (SELECT min(expires_at) FROM public.ticket_inventory_reservations WHERE order_id = p_order_id);
+  IF v_existing_count > jsonb_array_length(p_quantities) THEN
+    RAISE EXCEPTION 'Order already has a different inventory reservation.' USING ERRCODE = '23505';
   END IF;
 
   FOR v_item IN SELECT value FROM jsonb_array_elements(p_quantities)
@@ -104,18 +93,38 @@ BEGIN
     WHERE event_id = p_event_id
       AND category_id = v_category_id
       AND status = 'reserved'
-      AND expires_at > now();
+      AND expires_at > now()
+      AND order_id <> p_order_id;
 
     IF v_quota <= 0 OR v_sold + v_reserved + v_quantity > v_quota THEN
       RAISE EXCEPTION 'Not enough tickets remaining in category %.', COALESCE(v_category->>'name', v_category_id)
         USING ERRCODE = 'P0001';
     END IF;
 
-    INSERT INTO public.ticket_inventory_reservations
-      (event_id, order_id, category_id, quantity, status, expires_at)
-    VALUES
-      (p_event_id, p_order_id, v_category_id, v_quantity, 'reserved', v_expires_at);
+    SELECT * INTO v_reservation
+    FROM public.ticket_inventory_reservations
+    WHERE order_id = p_order_id AND category_id = v_category_id
+    FOR UPDATE;
+
+    IF FOUND THEN
+      IF v_reservation.status <> 'reserved' OR v_reservation.quantity <> v_quantity THEN
+        RAISE EXCEPTION 'Order already has a different inventory reservation.' USING ERRCODE = '23505';
+      END IF;
+      UPDATE public.ticket_inventory_reservations
+      SET expires_at = v_expires_at
+      WHERE id = v_reservation.id;
+    ELSE
+      INSERT INTO public.ticket_inventory_reservations
+        (event_id, order_id, category_id, quantity, status, expires_at)
+      VALUES
+        (p_event_id, p_order_id, v_category_id, v_quantity, 'reserved', v_expires_at);
+    END IF;
   END LOOP;
+
+  IF (SELECT count(*) FROM public.ticket_inventory_reservations WHERE order_id = p_order_id)
+      <> jsonb_array_length(p_quantities) THEN
+    RAISE EXCEPTION 'Order already has a different inventory reservation.' USING ERRCODE = '23505';
+  END IF;
 
   RETURN v_expires_at;
 END;
