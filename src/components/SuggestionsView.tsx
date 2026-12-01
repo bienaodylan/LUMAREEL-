@@ -147,7 +147,7 @@ const STATUS_BADGE_META: Record<
   preparing: {
     fr: 'EN PRÉPARATION',
     en: 'IN PREPARATION',
-    className: 'bg-black text-white border border-[#D4AF37]',
+    className: 'bg-black text-white border border-black dark:border-white',
   },
   selected: {
     fr: 'RETENUE',
@@ -591,7 +591,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                 {active && (
                   <motion.span
                     layoutId="voice-tab-underline"
-                    className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#111111] dark:bg-[#D4AF37]"
+                    className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#111111] dark:bg-white"
                   />
                 )}
               </button>
@@ -773,7 +773,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                     transition={{ duration: 0.25 }}
                     className="py-12 space-y-6"
                   >
-                    <div className="w-10 h-10 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-none bg-[#111111] text-white dark:bg-white dark:text-black flex items-center justify-center">
                       <Check className="w-5 h-5" />
                     </div>
                     <h2 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight text-[#111111] dark:text-white leading-snug max-w-md">
@@ -788,7 +788,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                           setSubmitted(false);
                           setSelectedKind(null);
                         }}
-                        className="rounded-full bg-[#111111] text-white dark:bg-white dark:text-black px-5 py-2.5 text-[13px] font-agrandir-semibold hover:opacity-85 transition-opacity cursor-pointer"
+                        className="rounded-none bg-[#111111] text-white dark:bg-white dark:text-black px-5 py-2.5 text-[13px] font-agrandir-semibold hover:opacity-85 transition-opacity cursor-pointer"
                       >
                         {isEn ? 'Submit another idea' : 'Proposer autre chose'}
                       </button>
@@ -968,7 +968,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                         <button
                           type="submit"
                           disabled={sending || title.trim().length < 2}
-                          className="inline-flex items-center justify-center rounded-full bg-[#111111] text-white dark:bg-white dark:text-black px-7 py-3 text-[14px] font-medium transition-opacity hover:opacity-85 disabled:opacity-35 cursor-pointer"
+                          className="inline-flex items-center justify-center rounded-none bg-[#111111] text-white dark:bg-white dark:text-black px-7 py-3 text-[14px] font-medium transition-opacity hover:opacity-85 disabled:opacity-35 cursor-pointer"
                         >
                           {sending
                             ? isEn
@@ -1027,7 +1027,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                     setSelectedKind(null);
                     setSubmitted(false);
                   }}
-                  className="shrink-0 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black px-4 py-2 text-[12px] font-agrandir-semibold hover:opacity-85 transition-opacity cursor-pointer"
+                  className="shrink-0 rounded-none bg-[#111111] text-white dark:bg-white dark:text-black px-4 py-2 text-[12px] font-agrandir-semibold hover:opacity-85 transition-opacity cursor-pointer"
                 >
                   {isEn ? 'Propose' : 'Proposer'}
                 </button>
