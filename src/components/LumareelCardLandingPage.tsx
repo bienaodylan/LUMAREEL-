@@ -45,7 +45,7 @@ const PERKS_ZONE_END = 0.775;
 const CARD_COPY = {
   fr: {
     brandSignature: 'LUMAREEL BLACK CARD',
-    heroTitle: 'Les concerts. Mais autrement.',
+    heroTitle: '',
     heroSub:
       'Plus qu’une présence. Une expérience privilégiée dans l’univers LUMAREEL.',
     heroCta: 'Découvrir la LUMAREEL Black Card',
@@ -106,12 +106,12 @@ const CARD_COPY = {
       {
         label: 'Votre carte',
         value: 'Physique + application',
-        detail: 'Remise en main propre par notre équipe et active immédiatement sur votre compte.',
+        detail: 'Livrée à domicile à l’adresse indiquée et activée sur votre compte dès confirmation.',
       },
       {
         label: 'Règlement',
         value: 'Mobile Money ou carte',
-        detail: 'Wave, Orange Money, MTN MoMo, Moov Money ou Visa / Mastercard.',
+        detail: 'Wave, Orange Money, MTN MoMo, Moov Money, Djamo ou Visa / Mastercard.',
       },
       {
         label: 'Nature',
@@ -123,7 +123,7 @@ const CARD_COPY = {
   },
   en: {
     brandSignature: 'LUMAREEL BLACK CARD',
-    heroTitle: 'Concerts. Done differently.',
+    heroTitle: '',
     heroSub: 'More than attendance. A privileged way into the LUMAREEL universe.',
     heroCta: 'Discover the LUMAREEL Black Card',
     ctaOrder: 'Get my LUMAREEL Black Card',
@@ -183,12 +183,12 @@ const CARD_COPY = {
       {
         label: 'Your card',
         value: 'Physical + app',
-        detail: 'Hand-delivered by our team and active immediately in your account.',
+        detail: 'Delivered to your home at the address provided and activated in your account upon confirmation.',
       },
       {
         label: 'Payment',
         value: 'Mobile Money or card',
-        detail: 'Wave, Orange Money, MTN MoMo, Moov Money, or Visa / Mastercard.',
+        detail: 'Wave, Orange Money, MTN MoMo, Moov Money, Djamo, or Visa / Mastercard.',
       },
       {
         label: 'Type',
@@ -1249,9 +1249,6 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
               </span>
 
               <div className="flex flex-col items-center">
-                <h1 className="font-agrandir-extrabold text-[clamp(1.9rem,6vw,3.85rem)] leading-[1.03] tracking-[-0.03em] text-white text-balance">
-                  {heroTitleText}
-                </h1>
                 <p className="mt-2.5 sm:mt-3 text-[13px] sm:text-lg text-white/64 leading-relaxed max-w-xl text-balance">
                   {heroSubText}
                 </p>
@@ -1356,9 +1353,6 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                           {String(activePerkIndex + 1).padStart(2, '0')} /{' '}
                           {String(PERK_TOTAL).padStart(2, '0')}
                         </span>
-                        <h2 className="font-agrandir-extrabold text-[clamp(1.65rem,5.8vw,4.35rem)] leading-[1.02] tracking-[-0.035em] text-white text-balance">
-                          {activePerk.headline}
-                        </h2>
                       </div>
 
                       <div className="mt-auto max-w-md px-1">
