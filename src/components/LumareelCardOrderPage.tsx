@@ -1105,16 +1105,16 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full sm:w-auto min-h-[54px] px-9 rounded-full bg-[#111111] hover:bg-black/85 disabled:opacity-60 text-white font-agrandir-extrabold text-sm sm:text-base inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer lum-press whitespace-nowrap"
+                      className="w-full sm:w-auto min-h-[54px] px-7 sm:px-9 rounded-full bg-[#111111] hover:bg-black/85 disabled:opacity-60 text-white font-agrandir-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer lum-press"
                     >
                       <span>
                         {isSubmitting
                           ? isEn
-                            ? 'Activating...'
-                            : 'Activation...'
+                            ? 'Validating...'
+                            : 'Validation...'
                           : isEn
-                            ? 'Confirm & activate my LUMAREEL Black Card'
-                            : 'Valider et activer ma LUMAREEL Black Card'}
+                            ? 'Validate'
+                            : 'Valider'}
                       </span>
                       {!isSubmitting && <ArrowRight className="w-4 h-4" strokeWidth={2} />}
                     </button>
