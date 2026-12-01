@@ -34,6 +34,7 @@ import { usePWAInstall } from './hooks/usePWAInstall';
 import { saveStoredMemberCard } from './utils/memberCardStorage';
 import { lockBodyScroll, scrollWindowToTop } from './utils/scrollLock';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Check, AlertCircle, Info } from 'lucide-react';
 
 const MainApp: React.FC = () => {
   const { currentPage, setCurrentPage, checkoutEvent, setCheckoutEvent, toast, showToast, refreshCustomerOrders, refreshEvents, language } = useApp();
@@ -294,25 +295,48 @@ const MainApp: React.FC = () => {
       <CheckoutModal />
       <AuthModal />
 
-      {/* Minimal Toast Notification */}
-      {toast && (
-        <div
-          className={`fixed left-4 right-4 sm:left-auto sm:right-6 sm:max-w-sm z-[130] bg-[#111111]/95 dark:bg-[#161616]/95 backdrop-blur-md border border-black/10 dark:border-white/20 px-4 py-3 shadow-2xl font-agrandir-regular text-xs flex items-center gap-3 text-white animate-slideUp rounded-2xl ${
-            isStandalone ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:bottom-8' : 'bottom-6 sm:bottom-8'
-          }`}
-        >
-          <span
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              toast.type === 'success'
-                ? 'bg-emerald-400'
-                : toast.type === 'error'
-                ? 'bg-rose-500'
-                : 'bg-white'
+      {/* Quiet Luxury Capsule Toast Notification */}
+      <AnimatePresence>
+        {toast && (
+          <div
+            className={`fixed inset-x-0 z-[150] flex justify-center px-4 pointer-events-none ${
+              isStandalone
+                ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:bottom-8'
+                : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-8'
             }`}
-          />
-          <span className="min-w-0 break-words">{toast.message}</span>
-        </div>
-      )}
+          >
+            <motion.div
+              key={`${toast.type}-${toast.message}`}
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 14, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.96 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-auto max-w-[min(92vw,420px)] rounded-full bg-[#111111]/95 dark:bg-[#161616]/95 backdrop-blur-md border border-white/15 px-4 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.45)] font-agrandir-regular text-xs text-white flex items-center gap-2.5"
+            >
+              <span
+                className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                  toast.type === 'success'
+                    ? 'bg-white text-black'
+                    : toast.type === 'error'
+                      ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                      : 'bg-white/12 text-white'
+                }`}
+              >
+                {toast.type === 'success' ? (
+                  <Check className="w-2.5 h-2.5" strokeWidth={2.5} />
+                ) : toast.type === 'error' ? (
+                  <AlertCircle className="w-2.5 h-2.5" strokeWidth={2.2} />
+                ) : (
+                  <Info className="w-2.5 h-2.5" strokeWidth={2.2} />
+                )}
+              </span>
+              <span className="min-w-0 leading-snug">{toast.message}</span>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
     </div>
   );

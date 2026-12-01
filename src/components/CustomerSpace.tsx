@@ -248,20 +248,31 @@ export const CustomerSpace: React.FC = () => {
         setIsQrExpanded(false);
       }
 
-      setTransferSuccessToken(data.transferToken);
-      setTransferCreatedTicketId(String(data.ticket?.id || ''));
-      setTransferEmailSent(Boolean(data.emailSent));
-      setTransferredToSummary({ name: cleanName, email: cleanRecipient });
       setTransferTicketId('');
       setActiveTab('transferred');
-      showToast(
-        t('orders.transferSuccessToast')
-          .replace('{name}', cleanName)
-          .replace('{token}', data.transferToken),
-        'success'
-      );
-      if (!data.emailSent) {
-        showToast(data.emailWarning || (isEn ? 'Transfer complete, but the recipient email failed. Use the resend button.' : 'Transfert effectué, mais le mail du destinataire a échoué. Utilise le bouton de renvoi.'), 'error');
+
+      if (data.emailSent) {
+        setTransferSuccessToken(null);
+        setTransferCreatedTicketId(null);
+        setTransferEmailSent(true);
+        setTransferredToSummary(null);
+        setIsTransferModalOpen(false);
+        showToast(
+          isEn ? 'Ticket transferred successfully.' : 'Ticket transféré avec succès.',
+          'success'
+        );
+      } else {
+        setTransferSuccessToken(data.transferToken);
+        setTransferCreatedTicketId(String(data.ticket?.id || ''));
+        setTransferEmailSent(false);
+        setTransferredToSummary({ name: cleanName, email: cleanRecipient });
+        showToast(
+          data.emailWarning ||
+            (isEn
+              ? 'Ticket transferred — email delivery needs retry.'
+              : 'Ticket transféré — l’e-mail peut être renvoyé ci-dessous.'),
+          'info'
+        );
       }
       await refreshCustomerOrders();
     } catch (err: any) {

@@ -218,6 +218,17 @@ export interface LoyaltyChallengeValidation {
   createdAt: string;
 }
 
+export type SurpriseRewardType =
+  | 'concert_ticket'
+  | 'vip_ticket'
+  | 'backstage_access'
+  | 'gift_points'
+  | 'experience'
+  | 'physical_gift'
+  | 'exclusive_surprise'
+  | 'partner_perk'
+  | 'custom';
+
 export interface ClubSurpriseItem {
   id: string;
   title: string;
@@ -228,6 +239,8 @@ export interface ClubSurpriseItem {
   conditions: string;
   requiresSecretCode?: boolean;
   secretCode?: string;
+  rewardType?: SurpriseRewardType;
+  rewardPoints?: number | null;
   rewardTitle?: string;
   rewardSubtitle?: string;
   startsAt: string | null;
@@ -253,14 +266,22 @@ export interface ClubFlashSaleItem {
   coverUrl: string;
   priceLabel: string;
   priceAmount: number | null;
+  originalPrice?: number | null;
+  promotionalPrice?: number | null;
+  discountType?: 'percentage' | 'fixed';
+  discountValue?: number | null;
   currency: string;
   stockLimit?: number | null;
   claimedCount?: number;
+  maxPerUser?: number | null;
   availabilityLabel: string;
   conditions: string;
   actionLabel: string;
   actionUrl: string;
   eventId: string | null;
+  ticketCategoryId?: string | null;
+  ticketCategoryName?: string;
+  visibility?: 'public' | 'members';
   startsAt: string | null;
   endsAt: string | null;
   status: 'draft' | 'published' | 'archived';
@@ -275,6 +296,8 @@ export interface FlashSaleClaimRecord {
   userEmail: string;
   userName: string;
   claimCode: string;
+  orderReference?: string;
+  quantity?: number;
   claimedAt: string;
 }
 
@@ -1098,18 +1121,20 @@ function createDefaultStore(): EcosystemStore {
     clubSurprises: [
       {
         id: 'sur_secret_code_1',
-        title: 'Surprise secrète LUMAREEL',
+        title: 'Code secret vidéo',
         description:
-          'Des indices sont cachés dans nos vidéos. Saisissez le code secret à 4 chiffres pour dévoiler votre cadeau.',
-        natureLabel: 'Code secret · 4 chiffres',
+          'Des indices sont dissimulés dans nos vidéos. Saisissez le code à 4 chiffres pour révéler votre récompense.',
+        natureLabel: 'Code secret',
         coverUrl: '',
-        availabilityLabel: 'Indices cachés dans nos vidéos',
-        conditions: 'Trouvez les 4 chiffres dans nos vidéos puis validez le code ici.',
+        availabilityLabel: 'Indices vidéo',
+        conditions: '1 utilisation par compte membre.',
         requiresSecretCode: true,
         secretCode: '1234',
+        rewardType: 'physical_gift',
+        rewardPoints: null,
         rewardTitle: 'Vous avez gagné une voiture',
         rewardSubtitle:
-          'Félicitations ! Vous avez trouvé le code secret LUMAREEL. Votre surprise a bien été enregistrée sur votre compte membre.',
+          'Code secret validé. Votre récompense est enregistrée sur votre compte membre LUMAREEL.',
         startsAt: null,
         endsAt: null,
         status: 'published',
@@ -1121,20 +1146,28 @@ function createDefaultStore(): EcosystemStore {
     clubFlashSales: [
       {
         id: 'fls_tiakola_50_1',
-        title: 'Ticket de concert Tiakola — -50 %',
+        title: 'TIAKOLA — M’POINT M ABIDJAN',
         description:
-          'Vente flash exclusive LUMAREEL : profitez de 50 % de réduction sur un billet officiel pour le concert de Tiakola.',
-        coverUrl: '',
-        priceLabel: '-50 % · 10 000 FCFA (au lieu de 20 000 FCFA)',
+          'Carré Or · Tarif vente flash appliqué automatiquement au paiement.',
+        coverUrl: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31_ef0db41e.jpeg',
+        priceLabel: '-50 % · 10 000 FCFA',
         priceAmount: 10000,
+        originalPrice: 20000,
+        promotionalPrice: 10000,
+        discountType: 'percentage',
+        discountValue: 50,
         currency: 'FCFA',
         stockLimit: 1,
         claimedCount: 0,
-        availabilityLabel: '1 seul billet disponible',
-        conditions: 'Offre limitée à 1 seul billet pour le premier membre qui réserve.',
-        actionLabel: 'Réserver ce billet (-50 %)',
+        maxPerUser: 1,
+        availabilityLabel: '1 billet disponible',
+        conditions: '1 billet maximum par compte.',
+        actionLabel: 'Acheter',
         actionUrl: '',
-        eventId: null,
+        eventId: 'evt_tiakola',
+        ticketCategoryId: 'cat_tiakola_or',
+        ticketCategoryName: 'CARRÉ OR',
+        visibility: 'members',
         startsAt: null,
         endsAt: null,
         status: 'published',
@@ -1143,20 +1176,28 @@ function createDefaultStore(): EcosystemStore {
       },
       {
         id: 'fls_soundcheck_40_2',
-        title: 'Pass Backstage Soundcheck — -40 %',
+        title: 'JEUNE LION EN CONCERT',
         description:
-          'Accès privilégié aux balances avant l’ouverture des portes avec l’équipe LUMAREEL.',
-        coverUrl: '',
-        priceLabel: '-40 % · 15 000 FCFA (au lieu de 25 000 FCFA)',
-        priceAmount: 15000,
+          'Pass VIP · Édition limitée réservée aux membres.',
+        coverUrl: '/assets/aistudio/WhatsApp_Image_2026-10-28_at_16.54.31__2__4a5b834d.jpeg',
+        priceLabel: '-40 % · 12 000 FCFA',
+        priceAmount: 12000,
+        originalPrice: 20000,
+        promotionalPrice: 12000,
+        discountType: 'percentage',
+        discountValue: 40,
         currency: 'FCFA',
         stockLimit: 3,
         claimedCount: 0,
-        availabilityLabel: '3 places disponibles',
-        conditions: '1 réservation maximum par compte membre.',
-        actionLabel: 'Réserver ce pass (-40 %)',
+        maxPerUser: 1,
+        availabilityLabel: '3 billets disponibles',
+        conditions: '1 billet maximum par compte.',
+        actionLabel: 'Acheter',
         actionUrl: '',
-        eventId: null,
+        eventId: 'evt_jeune_lion',
+        ticketCategoryId: 'cat_jl_vip',
+        ticketCategoryName: 'PASS VIP',
+        visibility: 'members',
         startsAt: null,
         endsAt: null,
         status: 'published',
@@ -1274,14 +1315,39 @@ class EcosystemService {
             : [],
           clubSurprises:
             Array.isArray(parsed.clubSurprises) && parsed.clubSurprises.length > 0
-              ? parsed.clubSurprises
+              ? parsed.clubSurprises.map((s: ClubSurpriseItem) => {
+                  const seedMatch = defaults.clubSurprises.find((d) => d.id === s.id);
+                  return seedMatch
+                    ? {
+                        ...seedMatch,
+                        ...s,
+                        rewardType: s.rewardType || seedMatch.rewardType,
+                      }
+                    : s;
+                })
               : defaults.clubSurprises,
           surpriseUnlocks: Array.isArray(parsed.surpriseUnlocks)
             ? parsed.surpriseUnlocks
             : [],
           clubFlashSales:
             Array.isArray(parsed.clubFlashSales) && parsed.clubFlashSales.length > 0
-              ? parsed.clubFlashSales
+              ? parsed.clubFlashSales.map((f: ClubFlashSaleItem) => {
+                  const seedMatch = defaults.clubFlashSales.find((d) => d.id === f.id);
+                  if (!seedMatch) return f;
+                  return {
+                    ...seedMatch,
+                    ...f,
+                    eventId: f.eventId || seedMatch.eventId,
+                    ticketCategoryId: f.ticketCategoryId || seedMatch.ticketCategoryId,
+                    ticketCategoryName: f.ticketCategoryName || seedMatch.ticketCategoryName,
+                    discountType: f.discountType || seedMatch.discountType,
+                    discountValue: f.discountValue ?? seedMatch.discountValue,
+                    originalPrice: f.originalPrice ?? seedMatch.originalPrice,
+                    promotionalPrice: f.promotionalPrice ?? seedMatch.promotionalPrice,
+                    maxPerUser: f.maxPerUser ?? seedMatch.maxPerUser,
+                    coverUrl: f.coverUrl || seedMatch.coverUrl,
+                  };
+                })
               : defaults.clubFlashSales,
           flashSaleClaims: Array.isArray(parsed.flashSaleClaims)
             ? parsed.flashSaleClaims
@@ -2273,7 +2339,12 @@ class EcosystemService {
       });
 
     const userClaims = (this.store.flashSaleClaims || []).filter((cl) => cl.userKey === key);
-    const claimByFlash = new Map(userClaims.map((cl) => [cl.flashSaleId, cl]));
+    const claimByFlash = new Map<string, FlashSaleClaimRecord>();
+    const claimCountByFlash = new Map<string, number>();
+    for (const cl of userClaims) {
+      if (!claimByFlash.has(cl.flashSaleId)) claimByFlash.set(cl.flashSaleId, cl);
+      claimCountByFlash.set(cl.flashSaleId, (claimCountByFlash.get(cl.flashSaleId) || 0) + Math.max(1, Number(cl.quantity || 1)));
+    }
 
     const flashSales = (this.store.clubFlashSales || [])
       .filter((f) => f.status === 'published')
@@ -2287,21 +2358,55 @@ class EcosystemService {
         const claimedCount = Math.max(0, Number(f.claimedCount || 0));
         const remainingStock = stockLimit !== null ? Math.max(0, stockLimit - claimedCount) : null;
         const userClaim = claimByFlash.get(f.id) || null;
+        const userClaimedCount = claimCountByFlash.get(f.id) || 0;
+        const originalPrice =
+          typeof f.originalPrice === 'number' && Number.isFinite(f.originalPrice) && f.originalPrice > 0
+            ? f.originalPrice
+            : null;
+        const promotionalPrice = this.computePromotionalUnitPrice({
+          originalPrice: originalPrice ?? f.priceAmount ?? null,
+          discountType: f.discountType,
+          discountValue: f.discountValue,
+          explicitPromotionalPrice: f.promotionalPrice ?? f.priceAmount ?? null,
+        });
         return {
           ...f,
+          originalPrice,
+          promotionalPrice,
+          priceAmount: promotionalPrice ?? f.priceAmount ?? null,
+          maxPerUser:
+            typeof f.maxPerUser === 'number' && Number.isFinite(f.maxPerUser) && f.maxPerUser > 0
+              ? f.maxPerUser
+              : null,
           stockLimit,
           claimedCount,
           remainingStock,
           userClaimed: Boolean(userClaim),
+          userClaimedCount,
           userClaimCode: userClaim?.claimCode || null,
           isUpcoming: upcoming,
         };
       });
 
+    const transactions = (this.store.loyaltyTransactions || [])
+      .filter((tx) => tx.userKey === key)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 30)
+      .map((tx) => ({
+        id: tx.id,
+        points: tx.points,
+        reason: tx.reason,
+        source: tx.source,
+        transactionType: tx.transactionType,
+        createdAt: tx.createdAt,
+      }));
+
     return {
       profile,
       balance: summary.balance,
       earned: summary.earned,
+      spent: summary.spent,
+      transactions,
       referralRulePoints,
       referrals,
       referredBy,
@@ -2310,6 +2415,181 @@ class EcosystemService {
       flashSales,
       rules,
     };
+  }
+
+  public computePromotionalUnitPrice(params: {
+    originalPrice: number | null;
+    discountType?: 'percentage' | 'fixed';
+    discountValue?: number | null;
+    explicitPromotionalPrice?: number | null;
+  }): number | null {
+    const base =
+      typeof params.originalPrice === 'number' && Number.isFinite(params.originalPrice) && params.originalPrice >= 0
+        ? params.originalPrice
+        : null;
+    const val =
+      typeof params.discountValue === 'number' && Number.isFinite(params.discountValue) && params.discountValue > 0
+        ? params.discountValue
+        : null;
+
+    if (base !== null && val !== null && params.discountType) {
+      if (params.discountType === 'percentage') {
+        const clampedPct = Math.min(100, Math.max(0, val));
+        return Math.max(0, Math.round(base * (1 - clampedPct / 100)));
+      }
+      if (params.discountType === 'fixed') {
+        return Math.max(0, Math.round(base - val));
+      }
+    }
+
+    if (
+      typeof params.explicitPromotionalPrice === 'number' &&
+      Number.isFinite(params.explicitPromotionalPrice) &&
+      params.explicitPromotionalPrice >= 0
+    ) {
+      return Math.round(params.explicitPromotionalPrice);
+    }
+
+    return base;
+  }
+
+  public resolveFlashSaleForOrder(params: {
+    flashSaleId: string;
+    eventId: string;
+    items: Array<{ categoryId: string; quantity: number }>;
+    categories: Array<{ id: string; name: string; price: number }>;
+    userEmail: string;
+    userId?: string;
+  }): {
+    flashSaleId: string;
+    flashSaleTitle: string;
+    categoryId: string;
+    originalUnitPrice: number;
+    promotionalUnitPrice: number;
+    quantity: number;
+  } {
+    if (!Array.isArray(this.store.clubFlashSales)) this.store.clubFlashSales = [];
+    if (!Array.isArray(this.store.flashSaleClaims)) this.store.flashSaleClaims = [];
+
+    const offer = this.store.clubFlashSales.find((f) => f.id === params.flashSaleId);
+    if (!offer || offer.status !== 'published') {
+      throw new Error('Cette vente flash n’est plus disponible.');
+    }
+    const nowMs = Date.now();
+    if (offer.startsAt && new Date(offer.startsAt).getTime() > nowMs) {
+      throw new Error('Cette vente flash n’a pas encore commencé.');
+    }
+    if (offer.endsAt && new Date(offer.endsAt).getTime() < nowMs) {
+      throw new Error('Cette vente flash est expirée.');
+    }
+    if (offer.eventId && offer.eventId !== params.eventId) {
+      throw new Error('Cette vente flash ne correspond pas à cet événement.');
+    }
+
+    const targetCategoryId = offer.ticketCategoryId || params.items[0]?.categoryId;
+    const matchingLine = params.items.find((i) => i.categoryId === targetCategoryId);
+    if (!matchingLine || matchingLine.quantity <= 0) {
+      throw new Error('Sélectionnez la catégorie de billet éligible à cette vente flash.');
+    }
+    if (params.items.length > 1) {
+      throw new Error('Une vente flash s’applique uniquement à la catégorie promotionnelle sélectionnée.');
+    }
+
+    const category = params.categories.find((c) => c.id === matchingLine.categoryId);
+    if (!category) {
+      throw new Error('Catégorie de billet introuvable pour cette vente flash.');
+    }
+
+    const stockLimit =
+      typeof offer.stockLimit === 'number' && offer.stockLimit > 0 ? offer.stockLimit : null;
+    const claimedCount = Math.max(0, Number(offer.claimedCount || 0));
+    if (stockLimit !== null && claimedCount + matchingLine.quantity > stockLimit) {
+      const left = Math.max(0, stockLimit - claimedCount);
+      throw new Error(
+        left === 0
+          ? 'Cette vente flash est épuisée.'
+          : `Il ne reste que ${left} billet${left > 1 ? 's' : ''} en vente flash.`
+      );
+    }
+
+    const profile = this.ensureMemberProfile({
+      email: params.userEmail,
+      userId: params.userId,
+    });
+    const maxPerUser =
+      typeof offer.maxPerUser === 'number' && offer.maxPerUser > 0 ? offer.maxPerUser : null;
+    if (maxPerUser !== null) {
+      const alreadyBoughtByUser = this.store.flashSaleClaims
+        .filter((cl) => cl.flashSaleId === offer.id && cl.userKey === profile.userKey)
+        .reduce((sum, cl) => sum + Math.max(1, Number(cl.quantity || 1)), 0);
+      if (alreadyBoughtByUser + matchingLine.quantity > maxPerUser) {
+        throw new Error(
+          `Limite atteinte : maximum ${maxPerUser} billet${maxPerUser > 1 ? 's' : ''} par compte pour cette vente flash.`
+        );
+      }
+    }
+
+    const originalUnitPrice = Math.max(0, Math.round(Number(category.price)));
+    const computedPromo = this.computePromotionalUnitPrice({
+      originalPrice: originalUnitPrice,
+      discountType: offer.discountType,
+      discountValue: offer.discountValue,
+      explicitPromotionalPrice: offer.promotionalPrice ?? offer.priceAmount ?? null,
+    });
+    const promotionalUnitPrice = Math.min(
+      originalUnitPrice,
+      Math.max(0, Math.round(computedPromo ?? originalUnitPrice))
+    );
+
+    return {
+      flashSaleId: offer.id,
+      flashSaleTitle: offer.title,
+      categoryId: category.id,
+      originalUnitPrice,
+      promotionalUnitPrice,
+      quantity: matchingLine.quantity,
+    };
+  }
+
+  public recordFlashSaleOrderCompletion(params: {
+    flashSaleId: string;
+    userEmail: string;
+    userName?: string;
+    quantity: number;
+    orderReference: string;
+  }) {
+    if (!Array.isArray(this.store.clubFlashSales)) this.store.clubFlashSales = [];
+    if (!Array.isArray(this.store.flashSaleClaims)) this.store.flashSaleClaims = [];
+    const offer = this.store.clubFlashSales.find((f) => f.id === params.flashSaleId);
+    if (!offer) return null;
+
+    // Idempotence par référence de commande
+    const existing = this.store.flashSaleClaims.find(
+      (cl) => cl.flashSaleId === offer.id && cl.orderReference === params.orderReference
+    );
+    if (existing) return existing;
+
+    const profile = this.ensureMemberProfile({
+      email: params.userEmail,
+      name: params.userName,
+    });
+    const qty = Math.max(1, Math.round(Number(params.quantity || 1)));
+    offer.claimedCount = Math.max(0, Number(offer.claimedCount || 0)) + qty;
+
+    const claim: FlashSaleClaimRecord = {
+      id: `fcl_${crypto.randomBytes(6).toString('hex')}`,
+      flashSaleId: offer.id,
+      userKey: profile.userKey,
+      userEmail: profile.email,
+      userName: profile.displayName || profile.name || profile.email.split('@')[0],
+      claimCode: params.orderReference,
+      orderReference: params.orderReference,
+      quantity: qty,
+      claimedAt: new Date().toISOString(),
+    };
+    this.store.flashSaleClaims.unshift(claim);
+    this.persist();
+    return claim;
   }
 
   public submitMemberQuiz(params: {
@@ -2439,25 +2719,31 @@ class EcosystemService {
 
     const cleanCode = String(params.code || '').replace(/\D/g, '').slice(0, 4);
     if (!/^\d{4}$/.test(cleanCode)) {
-      throw new Error('Veuillez saisir un code secret valide à 4 chiffres.');
+      throw new Error('Veuillez saisir un code valide à 4 chiffres.');
     }
 
     const nowMs = Date.now();
-    const candidates = this.store.clubSurprises.filter(
-      (s) =>
-        s.status === 'published' &&
-        s.requiresSecretCode &&
-        (!s.endsAt || new Date(s.endsAt).getTime() >= nowMs) &&
-        (!params.surpriseId || s.id === params.surpriseId)
+    const allSecretSurprises = this.store.clubSurprises.filter(
+      (s) => s.requiresSecretCode && (!params.surpriseId || s.id === params.surpriseId)
     );
 
-    const matched = candidates.find(
+    const matchedAny = allSecretSurprises.find(
       (s) => String(s.secretCode || '').replace(/\D/g, '') === cleanCode
     );
-    if (!matched) {
-      throw new Error('Code secret incorrect. Vérifiez les indices dans nos vidéos.');
+    if (!matchedAny) {
+      throw new Error('Code invalide. Vérifiez les indices et réessayez.');
+    }
+    if (matchedAny.status !== 'published') {
+      throw new Error('Cette surprise n’est plus disponible.');
+    }
+    if (matchedAny.startsAt && new Date(matchedAny.startsAt).getTime() > nowMs) {
+      throw new Error('Cette surprise n’est pas encore active.');
+    }
+    if (matchedAny.endsAt && new Date(matchedAny.endsAt).getTime() < nowMs) {
+      throw new Error('Ce code a expiré.');
     }
 
+    const matched = matchedAny;
     const profile = this.ensureMemberProfile({
       email: params.email,
       userId: params.userId,
@@ -2469,6 +2755,8 @@ class EcosystemService {
     let unlock = this.store.surpriseUnlocks.find(
       (u) => u.surpriseId === matched.id && u.userKey === key
     );
+    const alreadyUnlocked = Boolean(unlock);
+
     if (!unlock) {
       unlock = {
         id: `sun_${crypto.randomBytes(6).toString('hex')}`,
@@ -2479,16 +2767,39 @@ class EcosystemService {
         unlockedAt: now,
       };
       this.store.surpriseUnlocks.unshift(unlock);
+
+      if (
+        matched.rewardType === 'gift_points' &&
+        typeof matched.rewardPoints === 'number' &&
+        matched.rewardPoints > 0
+      ) {
+        this.awardPoints({
+          email: profile.email,
+          userId: profile.userId,
+          points: Math.round(matched.rewardPoints),
+          reason: `Surprise débloquée : ${matched.rewardTitle || matched.title}`,
+          source: 'campaign',
+          triggerRef: matched.id,
+          idempotencyKey: `surprise:${matched.id}:${key}`,
+          transactionType: 'bonus',
+          metadata: { surpriseId: matched.id },
+          notify: true,
+        });
+      }
       this.persist();
     }
 
     return {
       success: true,
+      alreadyUnlocked,
+      balance: this.computeBalance(key).balance,
       surprise: {
         id: matched.id,
         title: matched.title,
         natureLabel: matched.natureLabel,
         coverUrl: matched.coverUrl,
+        rewardType: matched.rewardType || 'exclusive_surprise',
+        rewardPoints: matched.rewardPoints ?? null,
         rewardTitle: matched.rewardTitle || matched.title,
         rewardSubtitle: matched.rewardSubtitle || matched.description,
         unlocked: true,
@@ -3247,6 +3558,15 @@ class EcosystemService {
       if (typeof input.rewardSubtitle === 'string') {
         existing.rewardSubtitle = input.rewardSubtitle.trim().slice(0, 500);
       }
+      if (typeof input.rewardType === 'string') {
+        existing.rewardType = input.rewardType as SurpriseRewardType;
+      }
+      if (input.rewardPoints !== undefined) {
+        existing.rewardPoints =
+          input.rewardPoints === null || input.rewardPoints === ('' as any)
+            ? null
+            : Math.max(0, Math.round(Number(input.rewardPoints)));
+      }
       if (input.startsAt !== undefined) existing.startsAt = input.startsAt || null;
       if (input.endsAt !== undefined) existing.endsAt = input.endsAt || null;
       existing.status = safeStatus;
@@ -3277,6 +3597,11 @@ class EcosystemService {
       conditions: String(input.conditions || '').trim().slice(0, 400),
       requiresSecretCode,
       secretCode: requiresSecretCode ? cleanCode : '',
+      rewardType: (input.rewardType as SurpriseRewardType) || 'exclusive_surprise',
+      rewardPoints:
+        input.rewardPoints !== undefined && input.rewardPoints !== null && input.rewardPoints !== ('' as any)
+          ? Math.max(0, Math.round(Number(input.rewardPoints)))
+          : null,
       rewardTitle: String(input.rewardTitle || '').trim().slice(0, 160),
       rewardSubtitle: String(input.rewardSubtitle || '').trim().slice(0, 500),
       startsAt: input.startsAt || null,
@@ -3326,25 +3651,70 @@ class EcosystemService {
       return '';
     };
 
+    const parseOptionalNum = (val: unknown, min = 0): number | null => {
+      if (val === undefined || val === null || val === '') return null;
+      const num = Number(val);
+      if (!Number.isFinite(num)) return null;
+      return Math.max(min, Math.round(num));
+    };
+
+    const normalizeDiscount = (
+      discountType: 'percentage' | 'fixed' | undefined,
+      discountValue: number | null,
+      originalPrice: number | null,
+      explicitPromo: number | null
+    ) => {
+      let safeValue = discountValue;
+      if (discountType === 'percentage' && safeValue !== null) {
+        safeValue = Math.min(100, Math.max(1, safeValue));
+      } else if (discountType === 'fixed' && safeValue !== null) {
+        safeValue = Math.max(0, safeValue);
+        if (originalPrice !== null) safeValue = Math.min(originalPrice, safeValue);
+      }
+      const computedPromo = this.computePromotionalUnitPrice({
+        originalPrice,
+        discountType,
+        discountValue: safeValue,
+        explicitPromotionalPrice: explicitPromo,
+      });
+      return { discountValue: safeValue, promotionalPrice: computedPromo };
+    };
+
     if (existing) {
       if (typeof input.title === 'string' && input.title.trim()) existing.title = input.title.trim().slice(0, 120);
       if (typeof input.description === 'string') existing.description = input.description.trim().slice(0, 800);
       if (typeof input.coverUrl === 'string') existing.coverUrl = input.coverUrl.trim().slice(0, 600);
       if (typeof input.priceLabel === 'string') existing.priceLabel = input.priceLabel.trim().slice(0, 120);
+      if (input.originalPrice !== undefined) existing.originalPrice = parseOptionalNum(input.originalPrice, 0);
+      if (input.discountType === 'percentage' || input.discountType === 'fixed') {
+        existing.discountType = input.discountType;
+      }
+      if (input.discountValue !== undefined) existing.discountValue = parseOptionalNum(input.discountValue, 0);
       if (input.priceAmount !== undefined) {
-        existing.priceAmount =
-          input.priceAmount === null || input.priceAmount === ('' as any)
-            ? null
-            : Math.max(0, Number(input.priceAmount));
+        existing.priceAmount = parseOptionalNum(input.priceAmount, 0);
+      }
+      if (input.promotionalPrice !== undefined) {
+        existing.promotionalPrice = parseOptionalNum(input.promotionalPrice, 0);
+      }
+      const normalized = normalizeDiscount(
+        existing.discountType,
+        existing.discountValue ?? null,
+        existing.originalPrice ?? null,
+        existing.promotionalPrice ?? existing.priceAmount ?? null
+      );
+      existing.discountValue = normalized.discountValue;
+      existing.promotionalPrice = normalized.promotionalPrice;
+      if (normalized.promotionalPrice !== null) {
+        existing.priceAmount = normalized.promotionalPrice;
       }
       if (typeof input.currency === 'string' && input.currency.trim()) {
         existing.currency = input.currency.trim().slice(0, 12);
       }
       if (input.stockLimit !== undefined) {
-        existing.stockLimit =
-          input.stockLimit === null || input.stockLimit === ('' as any)
-            ? null
-            : Math.max(1, Math.round(Number(input.stockLimit)));
+        existing.stockLimit = parseOptionalNum(input.stockLimit, 1);
+      }
+      if (input.maxPerUser !== undefined) {
+        existing.maxPerUser = parseOptionalNum(input.maxPerUser, 1);
       }
       if (typeof input.availabilityLabel === 'string') {
         existing.availabilityLabel = input.availabilityLabel.trim().slice(0, 120);
@@ -3353,6 +3723,15 @@ class EcosystemService {
       if (typeof input.actionLabel === 'string') existing.actionLabel = input.actionLabel.trim().slice(0, 60);
       if (input.actionUrl !== undefined) existing.actionUrl = sanitizeUrl(input.actionUrl);
       if (input.eventId !== undefined) existing.eventId = input.eventId ? String(input.eventId).trim() : null;
+      if (input.ticketCategoryId !== undefined) {
+        existing.ticketCategoryId = input.ticketCategoryId ? String(input.ticketCategoryId).trim() : null;
+      }
+      if (typeof input.ticketCategoryName === 'string') {
+        existing.ticketCategoryName = input.ticketCategoryName.trim().slice(0, 100);
+      }
+      if (input.visibility === 'public' || input.visibility === 'members') {
+        existing.visibility = input.visibility;
+      }
       if (input.startsAt !== undefined) existing.startsAt = input.startsAt || null;
       if (input.endsAt !== undefined) existing.endsAt = input.endsAt || null;
       existing.status = safeStatus;
@@ -3368,27 +3747,38 @@ class EcosystemService {
     const title = String(input.title || '').trim();
     if (!title) throw new Error('Le nom de la vente flash est requis.');
 
+    const originalPrice = parseOptionalNum(input.originalPrice, 0);
+    const discountType: 'percentage' | 'fixed' | undefined =
+      input.discountType === 'percentage' || input.discountType === 'fixed'
+        ? input.discountType
+        : undefined;
+    const rawDiscountValue = parseOptionalNum(input.discountValue, 0);
+    const rawPromo = parseOptionalNum(input.promotionalPrice ?? input.priceAmount, 0);
+    const normalized = normalizeDiscount(discountType, rawDiscountValue, originalPrice, rawPromo);
+
     const created: ClubFlashSaleItem = {
       id: `fls_${crypto.randomBytes(6).toString('hex')}`,
       title: title.slice(0, 120),
       description: String(input.description || '').trim().slice(0, 800),
       coverUrl: String(input.coverUrl || '').trim().slice(0, 600),
       priceLabel: String(input.priceLabel || '').trim().slice(0, 120),
-      priceAmount:
-        input.priceAmount !== undefined && input.priceAmount !== null && input.priceAmount !== ('' as any)
-          ? Math.max(0, Number(input.priceAmount))
-          : null,
+      priceAmount: normalized.promotionalPrice,
+      originalPrice,
+      promotionalPrice: normalized.promotionalPrice,
+      discountType,
+      discountValue: normalized.discountValue,
       currency: String(input.currency || 'FCFA').trim().slice(0, 12),
-      stockLimit:
-        input.stockLimit !== undefined && input.stockLimit !== null && input.stockLimit !== ('' as any)
-          ? Math.max(1, Math.round(Number(input.stockLimit)))
-          : null,
+      stockLimit: parseOptionalNum(input.stockLimit, 1),
       claimedCount: 0,
+      maxPerUser: parseOptionalNum(input.maxPerUser, 1),
       availabilityLabel: String(input.availabilityLabel || '').trim().slice(0, 120),
       conditions: String(input.conditions || '').trim().slice(0, 400),
-      actionLabel: String(input.actionLabel || '').trim().slice(0, 60),
+      actionLabel: String(input.actionLabel || 'Acheter').trim().slice(0, 60),
       actionUrl: sanitizeUrl(input.actionUrl),
       eventId: input.eventId ? String(input.eventId).trim() : null,
+      ticketCategoryId: input.ticketCategoryId ? String(input.ticketCategoryId).trim() : null,
+      ticketCategoryName: String(input.ticketCategoryName || '').trim().slice(0, 100),
+      visibility: input.visibility === 'public' ? 'public' : 'members',
       startsAt: input.startsAt || null,
       endsAt: input.endsAt || null,
       status: safeStatus,

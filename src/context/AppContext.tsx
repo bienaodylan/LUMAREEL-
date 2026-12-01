@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { User, ConcertEvent, Order, Ticket, ArchiveProduction, PlatformSettings, NewsArticle } from '../types';
+import { User, ConcertEvent, Order, Ticket, ArchiveProduction, PlatformSettings, NewsArticle, ActiveFlashCheckoutOffer } from '../types';
 import { INITIAL_EVENTS, INITIAL_ORDERS, INITIAL_ARCHIVES, INITIAL_NEWS } from '../data/initialData';
 import type { DiscoverDetailPayload } from '../utils/discoverCatalog';
 import { convertToYouTubeEmbed } from '../utils/mediaUtils';
@@ -128,6 +128,8 @@ interface AppContextType {
   setIsAuthModalOpen: (open: boolean) => void;
   checkoutEvent: ConcertEvent | null;
   setCheckoutEvent: (event: ConcertEvent | null) => void;
+  checkoutFlashOffer: ActiveFlashCheckoutOffer | null;
+  setCheckoutFlashOffer: (offer: ActiveFlashCheckoutOffer | null) => void;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   toast: { message: string; type: 'info' | 'success' | 'error' } | null;
@@ -827,7 +829,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Modals & Navigation
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [checkoutEvent, setCheckoutEvent] = useState<ConcertEvent | null>(null);
+  const [checkoutEvent, setCheckoutEventState] = useState<ConcertEvent | null>(null);
+  const [checkoutFlashOffer, setCheckoutFlashOffer] = useState<ActiveFlashCheckoutOffer | null>(null);
+  const setCheckoutEvent = useCallback((event: ConcertEvent | null) => {
+    setCheckoutEventState(event);
+    if (!event) {
+      setCheckoutFlashOffer(null);
+    }
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<{ message: string; type: 'info' | 'success' | 'error' } | null>(null);
 
@@ -2308,6 +2317,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsAuthModalOpen,
         checkoutEvent,
         setCheckoutEvent,
+        checkoutFlashOffer,
+        setCheckoutFlashOffer,
         searchQuery,
         setSearchQuery,
         toast,

@@ -120,6 +120,25 @@ export interface Order {
   deliveredAt?: string | null;
   deliveredTo?: string | null;
   deliveryError?: string | null;
+  flashSaleId?: string | null;
+  flashSaleTitle?: string | null;
+  originalTotalAmount?: number;
+  discountAmount?: number;
+}
+
+export interface ActiveFlashCheckoutOffer {
+  flashSaleId: string;
+  title: string;
+  eventId: string;
+  ticketCategoryId?: string | null;
+  ticketCategoryName?: string | null;
+  discountType?: 'percentage' | 'fixed';
+  discountValue?: number | null;
+  originalPrice?: number | null;
+  promotionalPrice?: number | null;
+  maxPerUser?: number | null;
+  remainingStock?: number | null;
+  endsAt?: string | null;
 }
 
 export interface Ticket {

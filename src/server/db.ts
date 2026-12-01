@@ -1230,6 +1230,13 @@ class LumareelDatabase {
     paymentProvider?: string;
     items?: Array<{ categoryId: string; quantity: number }>;
     eventSnapshot?: Partial<ConcertEvent>;
+    flashSalePricing?: {
+      flashSaleId: string;
+      flashSaleTitle: string;
+      categoryId: string;
+      promotionalUnitPrice: number;
+      originalUnitPrice: number;
+    };
   }): { success: boolean; order?: Order; error?: string } {
     let event = this.getEvent(params.eventId);
     if (!event && params.eventSnapshot && Array.isArray(params.eventSnapshot.categories) && params.eventSnapshot.categories.length > 0) {
@@ -1281,6 +1288,7 @@ class LumareelDatabase {
 
     const resolvedItems: Array<{ categoryId: string; categoryName: string; quantity: number; price: number }> = [];
     let totalAmount = 0;
+    let originalTotalAmount = 0;
 
     for (const item of rawItems) {
       const cat = event.categories.find((c) => c.id === item.categoryId);
@@ -1292,18 +1300,27 @@ class LumareelDatabase {
           error: `Quota insuffisant pour ${cat.name}. Seuls ${available} billets restants.`,
         };
       }
+      const isFlashLine =
+        Boolean(params.flashSalePricing) &&
+        params.flashSalePricing!.categoryId === cat.id;
+      const effectiveUnitPrice = isFlashLine
+        ? Math.max(0, Math.round(params.flashSalePricing!.promotionalUnitPrice))
+        : cat.price;
+
       resolvedItems.push({
         categoryId: cat.id,
         categoryName: cat.name,
         quantity: Number(item.quantity),
-        price: cat.price,
+        price: effectiveUnitPrice,
       });
-      totalAmount += cat.price * Number(item.quantity);
+      totalAmount += effectiveUnitPrice * Number(item.quantity);
+      originalTotalAmount += cat.price * Number(item.quantity);
     }
 
     const primaryCat = event.categories.find((c) => c.id === resolvedItems[0].categoryId) || event.categories[0];
     const orderRef = `LMR-${Math.floor(1000 + Math.random() * 9000)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const orderId = `ord_${crypto.randomBytes(6).toString('hex')}`;
+    const discountAmount = Math.max(0, originalTotalAmount - totalAmount);
 
     const order: Order = {
       id: orderId,
@@ -1322,7 +1339,7 @@ class LumareelDatabase {
           ? resolvedItems.map((i) => `${i.categoryName} x${i.quantity}`).join(', ')
           : primaryCat.name,
       quantity: totalQty,
-      unitPrice: primaryCat.price,
+      unitPrice: resolvedItems[0]?.price ?? primaryCat.price,
       totalAmount,
       currency: primaryCat.currency || 'FCFA',
       paymentStatus: 'pending',
@@ -1330,6 +1347,14 @@ class LumareelDatabase {
       paymentRef: `jeko_init_${crypto.randomBytes(8).toString('hex')}`,
       items: resolvedItems,
       createdAt: new Date().toISOString(),
+      ...(params.flashSalePricing
+        ? {
+            flashSaleId: params.flashSalePricing.flashSaleId,
+            flashSaleTitle: params.flashSalePricing.flashSaleTitle,
+            originalTotalAmount,
+            discountAmount,
+          }
+        : {}),
     };
 
     this.orders.set(order.id, order);

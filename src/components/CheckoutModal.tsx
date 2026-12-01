@@ -153,6 +153,8 @@ export const CheckoutModal: React.FC = () => {
   const {
     checkoutEvent,
     setCheckoutEvent,
+    checkoutFlashOffer,
+    setCheckoutFlashOffer,
     currentUser,
     showToast,
     refreshCustomerOrders,
@@ -235,12 +237,32 @@ export const CheckoutModal: React.FC = () => {
   const [issuedTickets, setIssuedTickets] = useState<Ticket[]>([]);
   const [showEmailPreview, setShowEmailPreview] = useState<boolean>(false);
 
+  const activeFlashOffer =
+    checkoutEvent && checkoutFlashOffer && checkoutFlashOffer.eventId === checkoutEvent.id
+      ? checkoutFlashOffer
+      : null;
+
+  const flashTargetCategoryId = activeFlashOffer
+    ? activeFlashOffer.ticketCategoryId || checkoutEvent?.categories?.[0]?.id || null
+    : null;
+
   useEffect(() => {
     if (checkoutEvent && checkoutEvent.categories.length > 0) {
       const initial: Record<string, number> = {};
       checkoutEvent.categories.forEach((c) => {
         initial[c.id] = 0;
       });
+      if (activeFlashOffer && flashTargetCategoryId && initial[flashTargetCategoryId] !== undefined) {
+        const targetCat = checkoutEvent.categories.find((c) => c.id === flashTargetCategoryId);
+        const catRemaining = targetCat ? Math.max(0, targetCat.quota - targetCat.sold) : 0;
+        const flashRemaining =
+          typeof activeFlashOffer.remainingStock === 'number'
+            ? Math.max(0, activeFlashOffer.remainingStock)
+            : catRemaining;
+        if (catRemaining > 0 && flashRemaining > 0) {
+          initial[flashTargetCategoryId] = 1;
+        }
+      }
       setQuantities(initial);
       setStep(1);
       setLockSeconds(20 * 60);
@@ -248,7 +270,7 @@ export const CheckoutModal: React.FC = () => {
       setPendingOrderRef('');
       setIsPaymentCountryDropdownOpen(false);
     }
-  }, [checkoutEvent?.id]);
+  }, [checkoutEvent?.id, activeFlashOffer?.flashSaleId]);
 
   useEffect(() => {
     if (currentUser) {
@@ -284,6 +306,7 @@ export const CheckoutModal: React.FC = () => {
 
   const resetCheckoutState = () => {
     setCheckoutEvent(null);
+    setCheckoutFlashOffer(null);
     setCreatedOrder(null);
     setIssuedTickets([]);
     setStep(1);
@@ -384,11 +407,32 @@ export const CheckoutModal: React.FC = () => {
   if (!checkoutEvent) return null;
 
   const categories = checkoutEvent.categories || [];
+
+  const getEffectiveCategoryPrice = (cat: TicketCategory): { unitPrice: number; isDiscounted: boolean; originalPrice: number } => {
+    if (activeFlashOffer && flashTargetCategoryId === cat.id) {
+      let promo = cat.price;
+      if (activeFlashOffer.discountType === 'percentage' && activeFlashOffer.discountValue) {
+        promo = Math.max(0, Math.round(cat.price * (1 - Math.min(100, activeFlashOffer.discountValue) / 100)));
+      } else if (activeFlashOffer.discountType === 'fixed' && activeFlashOffer.discountValue) {
+        promo = Math.max(0, Math.round(cat.price - activeFlashOffer.discountValue));
+      } else if (typeof activeFlashOffer.promotionalPrice === 'number') {
+        promo = Math.min(cat.price, Math.max(0, Math.round(activeFlashOffer.promotionalPrice)));
+      }
+      return { unitPrice: promo, isDiscounted: promo < cat.price, originalPrice: cat.price };
+    }
+    return { unitPrice: cat.price, isDiscounted: false, originalPrice: cat.price };
+  };
+
   const totalQuantity = Object.values(quantities).reduce((acc, q) => acc + (q || 0), 0);
-  const finalTotalAmount = categories.reduce((sum, cat) => {
+  const originalTotalAmount = categories.reduce((sum, cat) => {
     const q = quantities[cat.id] || 0;
     return sum + cat.price * q;
   }, 0);
+  const finalTotalAmount = categories.reduce((sum, cat) => {
+    const q = quantities[cat.id] || 0;
+    return sum + getEffectiveCategoryPrice(cat).unitPrice * q;
+  }, 0);
+  const flashSavingsAmount = Math.max(0, originalTotalAmount - finalTotalAmount);
 
   const formatCountdown = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -403,6 +447,32 @@ export const CheckoutModal: React.FC = () => {
       const otherTotal = Object.entries(prev)
         .filter(([id]) => id !== catId)
         .reduce((sum, [, q]) => sum + q, 0);
+
+      if (activeFlashOffer && flashTargetCategoryId && catId !== flashTargetCategoryId && delta > 0) {
+        showToast(
+          isEn
+            ? 'This flash sale applies exclusively to the featured ticket tier.'
+            : 'Cette vente flash s’applique uniquement à la catégorie promotionnelle.',
+          'info'
+        );
+        return prev;
+      }
+
+      if (activeFlashOffer && flashTargetCategoryId === catId && delta > 0) {
+        const flashMax = Math.min(
+          activeFlashOffer.maxPerUser || 8,
+          typeof activeFlashOffer.remainingStock === 'number' ? activeFlashOffer.remainingStock : 8
+        );
+        if (updated > flashMax) {
+          showToast(
+            isEn
+              ? `Flash offer limited to ${flashMax} ticket${flashMax > 1 ? 's' : ''}.`
+              : `Offre vente flash limitée à ${flashMax} billet${flashMax > 1 ? 's' : ''}.`,
+            'info'
+          );
+          return prev;
+        }
+      }
 
       if (delta > 0 && otherTotal + updated > 8) {
         showToast(
@@ -592,6 +662,7 @@ export const CheckoutModal: React.FC = () => {
           quantity: totalQuantity,
           items: selectedItems,
           paymentProvider: paymentMethod,
+          flashSaleId: activeFlashOffer?.flashSaleId || undefined,
           eventSnapshot: {
             id: checkoutEvent.id,
             title: checkoutEvent.title,
@@ -798,13 +869,40 @@ export const CheckoutModal: React.FC = () => {
                 </div>
               </div>
 
+              {/* Bandeau Vente Flash active */}
+              {activeFlashOffer && (
+                <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-[10px] border border-white/25 bg-white/[0.06]">
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-[0.18em] text-white/60 font-agrandir-semibold">
+                      {isEn ? 'Flash Sale Applied' : 'Vente Flash appliquée'}
+                    </p>
+                    <p className="text-xs text-white font-agrandir-semibold truncate mt-0.5">
+                      {activeFlashOffer.ticketCategoryName || activeFlashOffer.title}
+                    </p>
+                  </div>
+                  {activeFlashOffer.discountType === 'percentage' && activeFlashOffer.discountValue ? (
+                    <span className="px-2.5 py-1 rounded-full bg-white text-black text-[11px] font-agrandir-extrabold tabular-nums shrink-0">
+                      -{activeFlashOffer.discountValue} %
+                    </span>
+                  ) : flashSavingsAmount > 0 ? (
+                    <span className="px-2.5 py-1 rounded-full bg-white text-black text-[11px] font-agrandir-extrabold tabular-nums shrink-0">
+                      -{flashSavingsAmount.toLocaleString('fr-FR')} F
+                    </span>
+                  ) : null}
+                </div>
+              )}
+
               {/* Catégories tarifaires */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-agrandir-semibold tracking-[0.2em] text-[#9A9A9A] uppercase">
                     {t('checkout.step1Title')}
                   </span>
-                  <span className="text-[10px] font-mono text-[#777]">MAX 8 / CMD</span>
+                  <span className="text-[10px] font-mono text-[#777]">
+                    {activeFlashOffer?.maxPerUser
+                      ? `MAX ${activeFlashOffer.maxPerUser} / COMPTE`
+                      : 'MAX 8 / CMD'}
+                  </span>
                 </div>
 
                 {categories.map((cat: TicketCategory) => {
@@ -879,9 +977,16 @@ export const CheckoutModal: React.FC = () => {
                       </div>
 
                       <div className="flex items-center justify-between gap-4">
-                        <div className="font-mono font-bold text-base sm:text-lg text-white tabular-nums">
-                          {cat.price.toLocaleString('fr-FR')}{' '}
-                          <span className="text-xs text-[#9A9A9A] font-normal">F CFA</span>
+                        <div className="flex items-baseline gap-2.5 flex-wrap">
+                          {getEffectiveCategoryPrice(cat).isDiscounted && (
+                            <span className="font-mono text-xs text-[#777] line-through tabular-nums">
+                              {cat.price.toLocaleString('fr-FR')} F
+                            </span>
+                          )}
+                          <div className="font-mono font-bold text-base sm:text-lg text-white tabular-nums">
+                            {getEffectiveCategoryPrice(cat).unitPrice.toLocaleString('fr-FR')}{' '}
+                            <span className="text-xs text-[#9A9A9A] font-normal">F CFA</span>
+                          </div>
                         </div>
 
                         {/* Stepper */}
@@ -989,20 +1094,37 @@ export const CheckoutModal: React.FC = () => {
                     .filter((c) => (quantities[c.id] || 0) > 0)
                     .map((cat) => {
                       const q = quantities[cat.id];
-                      const sub = cat.price * q;
+                      const pricing = getEffectiveCategoryPrice(cat);
+                      const sub = pricing.unitPrice * q;
                       return (
                         <div key={cat.id} className="flex justify-between items-center gap-3">
                           <span className="text-white font-agrandir-semibold">
                             {cat.name}{' '}
                             <span className="text-[#9A9A9A] font-normal">× {q}</span>
                           </span>
-                          <span className="font-mono text-white tabular-nums">
-                            {sub.toLocaleString('fr-FR')} F CFA
-                          </span>
+                          <div className="flex items-baseline gap-2">
+                            {pricing.isDiscounted && (
+                              <span className="font-mono text-[11px] text-[#777] line-through tabular-nums">
+                                {(cat.price * q).toLocaleString('fr-FR')} F
+                              </span>
+                            )}
+                            <span className="font-mono text-white tabular-nums">
+                              {sub.toLocaleString('fr-FR')} F CFA
+                            </span>
+                          </div>
                         </div>
                       );
                     })}
                 </div>
+
+                {flashSavingsAmount > 0 && (
+                  <div className="flex justify-between items-center text-[11px] text-white/70 pt-1">
+                    <span>{isEn ? 'Flash Sale discount' : 'Réduction Vente Flash'}</span>
+                    <span className="font-mono tabular-nums">
+                      -{flashSavingsAmount.toLocaleString('fr-FR')} F CFA
+                    </span>
+                  </div>
+                )}
 
                 <div className="pt-3 border-t border-dashed border-white/[0.16] flex justify-between items-baseline">
                   <span className="text-xs font-agrandir-extrabold uppercase tracking-wider text-white">

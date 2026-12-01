@@ -1972,9 +1972,59 @@ async function startServer() {
   // 5. Checkout & Ticketing Orders
   app.post('/api/orders/checkout', (req: Request, res: Response) => {
     try {
-      const { customerId, customerName, customerEmail, customerPhone, eventId, categoryId, quantity, items, paymentProvider, eventSnapshot } = req.body;
+      const {
+        customerId,
+        customerName,
+        customerEmail,
+        customerPhone,
+        eventId,
+        categoryId,
+        quantity,
+        items,
+        paymentProvider,
+        eventSnapshot,
+        flashSaleId,
+      } = req.body;
       if (!customerEmail || !eventId || (!categoryId && (!Array.isArray(items) || items.length === 0))) {
         return res.status(400).json({ success: false, error: 'Données de commande incomplètes.' });
+      }
+
+      let flashSalePricing:
+        | {
+            flashSaleId: string;
+            flashSaleTitle: string;
+            categoryId: string;
+            promotionalUnitPrice: number;
+            originalUnitPrice: number;
+          }
+        | undefined;
+
+      if (flashSaleId && String(flashSaleId).trim()) {
+        const targetEvent = db.getEvent(String(eventId)) || eventSnapshot;
+        const rawItems =
+          Array.isArray(items) && items.length > 0
+            ? items.filter((i: any) => i && i.categoryId && Number(i.quantity) > 0)
+            : [{ categoryId: String(categoryId), quantity: Number(quantity || 1) }];
+
+        const resolvedFlash = ecosystemService.resolveFlashSaleForOrder({
+          flashSaleId: String(flashSaleId).trim(),
+          eventId: String(eventId),
+          items: rawItems.map((i: any) => ({
+            categoryId: String(i.categoryId),
+            quantity: Math.max(1, Math.round(Number(i.quantity || 1))),
+          })),
+          categories: Array.isArray(targetEvent?.categories) ? targetEvent.categories : [],
+          userEmail: String(customerEmail),
+          userId: customerId ? String(customerId) : undefined,
+        });
+
+        flashSalePricing = {
+          flashSaleId: resolvedFlash.flashSaleId,
+          flashSaleTitle: resolvedFlash.flashSaleTitle,
+          categoryId: resolvedFlash.categoryId,
+          promotionalUnitPrice: resolvedFlash.promotionalUnitPrice,
+          originalUnitPrice: resolvedFlash.originalUnitPrice,
+        };
       }
 
       const result = db.createPendingOrder({
@@ -1988,6 +2038,7 @@ async function startServer() {
         paymentProvider: paymentProvider || 'jekopay',
         items,
         eventSnapshot,
+        flashSalePricing,
       });
 
       if (!result.success) {
@@ -1999,7 +2050,7 @@ async function startServer() {
 
       res.json(result);
     } catch (error: any) {
-      res.status(500).json({ success: false, error: error.message });
+      res.status(400).json({ success: false, error: error.message });
     }
   });
 
@@ -2024,6 +2075,15 @@ async function startServer() {
         const issuedTickets = confirmed.tickets || confirmed.order.tickets || [];
         void syncOrderAndTicketsToSupabase(confirmed.order, issuedTickets);
         try {
+          if (confirmed.order.flashSaleId) {
+            ecosystemService.recordFlashSaleOrderCompletion({
+              flashSaleId: confirmed.order.flashSaleId,
+              userEmail: confirmed.order.customerEmail,
+              userName: confirmed.order.customerName,
+              quantity: Number(confirmed.order.quantity || 1),
+              orderReference: confirmed.order.reference,
+            });
+          }
           ecosystemService.onOrderCompleted({
             customerEmail: confirmed.order.customerEmail,
             customerName: confirmed.order.customerName,
