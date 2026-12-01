@@ -1701,17 +1701,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!auth?.user?.email) {
       return res.status(401).json({ success: false, error: 'Authentification requise.', orders: [] });
     }
-    if (!db) return res.status(200).json({ success: true, orders: [] });
+    if (!db) return res.status(503).json({ success: false, error: 'Service de commandes indisponible. Réessaie plus tard.', orders: [] });
     try {
       const normalizedAuthEmail = auth.user.email.trim().toLowerCase();
-      const { data: ordersData } = await db.from('orders').select('*')
-        .eq('customer_id', auth.user.id || '').eq('payment_status', 'completed')
+      const { data: ordersData, error: ordersError } = await db.from('orders').select('*')
+        .eq('customer_id', auth.user.id).eq('payment_status', 'completed')
         .order('created_at', { ascending: false });
+      if (ordersError) {
+        console.error('[customer-orders] order lookup failed:', ordersError.message);
+        return res.status(503).json({ success: false, error: 'Impossible de charger les commandes.', orders: [] });
+      }
       const safeOrders = ordersData || [];
       const orderIds = safeOrders.map((order: any) => order.id);
-      const { data: ticketsData } = orderIds.length
+      const { data: ticketsData, error: ticketsError } = orderIds.length
         ? await db.from('tickets').select('*').in('order_id', orderIds)
-        : { data: [] as any[] };
+        : { data: [] as any[], error: null };
+      if (ticketsError) {
+        console.error('[customer-orders] ticket lookup failed:', ticketsError.message);
+        return res.status(503).json({ success: false, error: 'Impossible de charger les billets.', orders: [] });
+      }
       // Filtrer strictement les billets rattachés aux commandes d'origine par titulaire :
       // un billet transféré et réémis au nom d'un autre destinataire ne doit plus jamais
       // apparaître dans les billets actifs de l'expéditeur (seul son ancien billet 'cancelled' reste en historique transféré).
@@ -1720,8 +1728,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return !holderEmail || holderEmail === normalizedAuthEmail;
       });
       // Les billets transférés reçus sont récupérés par titulaire pour apparaître chez le destinataire.
-      const { data: heldTicketsData } = await db.from('tickets').select('*')
+      const { data: heldTicketsData, error: heldTicketsError } = await db.from('tickets').select('*')
         .eq('holder_email', normalizedAuthEmail).in('status', ['valid', 'used']);
+      if (heldTicketsError) {
+        console.error('[customer-orders] transferred ticket lookup failed:', heldTicketsError.message);
+        return res.status(503).json({ success: false, error: 'Impossible de charger les billets transférés.', orders: [] });
+      }
 
       const orders = safeOrders.map((row: any) => ({
         id: row.id, reference: row.reference, customerId: row.customer_id,
