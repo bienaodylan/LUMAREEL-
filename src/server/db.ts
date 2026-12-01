@@ -34,12 +34,16 @@ if (!fs.existsSync(DATA_DIR)) {
 
 // Admin email authority (automatic super_admin role detection)
 export const FOUNDER_ADMIN_EMAIL = 'bienaodylan428@gmail.com';
+export const FOUNDER_ADMIN_EMAILS = [
+  'bienaodylan428@gmail.com',
+  'lumierekacou2@gmail.com',
+] as const;
 
 export function isAdminEmail(email?: string | null): boolean {
   const clean = String(email || '').trim().toLowerCase();
   if (!clean) return false;
   const canonical = canonicalizeEmail(clean);
-  if (clean === FOUNDER_ADMIN_EMAIL || canonical === canonicalizeEmail(FOUNDER_ADMIN_EMAIL)) return true;
+  if (FOUNDER_ADMIN_EMAILS.some((founderEmail) => clean === founderEmail || canonical === canonicalizeEmail(founderEmail))) return true;
   const extra = String(process.env.ADMIN_EMAILS || '')
     .split(',')
     .map((e) => e.trim().toLowerCase())
