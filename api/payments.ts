@@ -810,16 +810,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // reconstruire la carte depuis la commande payée au lieu de réafficher
         // la landing page ou de demander un nouveau paiement.
         if (!cardRow) {
-          const { data: completedOrders } = await db
+          const { data: recentOrders } = await db
             .from('membership_orders')
             .select('*')
-            .eq('payment_status', 'completed')
+            .in('payment_status', ['pending', 'completed'])
             .order('created_at', { ascending: false })
-            .limit(20);
+            .limit(30);
 
-          const paidOrder = (completedOrders || []).find((order: any) =>
+          const memberOrders = (recentOrders || []).filter((order: any) =>
             String(order?.metadata?.customerEmail || '').trim().toLowerCase() === lookupEmail
           );
+
+          // Les retours de paiement ou webhooks peuvent être manqués. À l'ouverture
+          // de l'espace carte, re-vérifier côté serveur les commandes en attente
+          // directement auprès de JèkoPay. Seul SUCCESS autorise l'émission.
+          let paidOrder = memberOrders.find((order: any) => order.payment_status === 'completed') || null;
+          if (!paidOrder) {
+            for (const pendingOrder of memberOrders.filter((order: any) => order.payment_status === 'pending')) {
+              const providerStatus = await fetchJekoPaymentStatus(
+                apiBase,
+                apiKeyId,
+                apiKeySecret,
+                String(pendingOrder.provider_transaction_id || '')
+              );
+              if (providerStatus?.status === 'SUCCESS') {
+                paidOrder = pendingOrder;
+                break;
+              }
+              if (providerStatus?.status === 'FAILED' || providerStatus?.status === 'CANCELLED') {
+                await db
+                  .from('membership_orders')
+                  .update({ payment_status: 'failed' })
+                  .eq('id', pendingOrder.id)
+                  .eq('payment_status', 'pending');
+              }
+            }
+          }
 
           if (paidOrder) {
             const meta = (paidOrder.metadata || {}) as Record<string, any>;
