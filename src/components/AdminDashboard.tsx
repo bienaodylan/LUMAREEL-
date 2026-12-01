@@ -67,7 +67,7 @@ const AdminDashboardContent: React.FC = () => {
 
   const isSuperAdmin =
     currentUser?.role === 'super_admin' ||
-    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
+    ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(String(currentUser?.email || '').trim().toLowerCase());
 
   const [currentSection, setCurrentSection] = useState<AdminSection>(() =>
     normalizeAdminSection(adminInitialSection)

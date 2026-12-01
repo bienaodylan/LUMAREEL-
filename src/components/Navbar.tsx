@@ -172,7 +172,7 @@ export const Navbar: React.FC = () => {
   ];
 
   const isSuperAdmin =
-    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com' ||
+    ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(String(currentUser?.email || '').trim().toLowerCase()) ||
     currentUser?.role === 'super_admin';
 
   const navigateFromDrawer = (page: PageView) => {

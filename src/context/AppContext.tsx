@@ -948,7 +948,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [currentUser, setCurrentUserState] = useState<User | null>(() => {
     const saved = readLocal<User | null>(STORAGE_KEYS.CURRENT_USER, null);
     if (!saved) return null;
-    return { ...saved, role: String(saved.email || '').toLowerCase() === 'bienaodylan428@gmail.com' ? 'super_admin' : 'customer' };
+    const savedEmail = String(saved.email || '').trim().toLowerCase();
+    const isFounderAdmin = ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(savedEmail);
+    return { ...saved, role: isFounderAdmin ? 'super_admin' : 'customer' };
   });
 
   // Capture ?ref=CODE immediately on mount so it survives OAuth redirects & navigation
@@ -999,7 +1001,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!authUser || authUser.id !== userId) return;
 
         const email = (authUser.email || '').toLowerCase();
-        const isSuperAdmin = email === 'bienaodylan428@gmail.com';
+        const isSuperAdmin = ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(email);
         const { data: profile } = await supabase
           .from('users')
           .select('*')
