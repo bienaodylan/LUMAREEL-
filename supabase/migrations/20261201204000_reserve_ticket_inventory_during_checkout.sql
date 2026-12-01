@@ -43,6 +43,7 @@ DECLARE
   v_reserved integer;
   v_expires_at timestamptz := now() + make_interval(mins => LEAST(120, GREATEST(5, COALESCE(p_hold_minutes, 30))));
   v_existing_count integer;
+  v_reservation public.ticket_inventory_reservations%ROWTYPE;
 BEGIN
   IF p_event_id IS NULL OR p_order_id IS NULL OR p_quantities IS NULL
      OR jsonb_typeof(p_quantities) <> 'array' OR jsonb_array_length(p_quantities) = 0 THEN
