@@ -171,6 +171,7 @@ function mapCardRowToFrontend(row: any) {
     issuedAt: row.issued_at || row.created_at,
     expiresAt: row.expires_at,
     physicalStatus: row.physical_card_status || 'in_production',
+    physicalCardTrackingNumber: row.physical_card_tracking_number || '',
     walletBalance: 0,
     currency: 'FCFA',
   };
@@ -784,6 +785,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .maybeSingle();
 
         if (cardRow) {
+          const { data: membershipOrder } = cardRow.membership_order_id
+            ? await db.from('membership_orders').select('metadata').eq('id', cardRow.membership_order_id).maybeSingle()
+            : { data: null };
+          const memberCard = {
+            ...mapCardRowToFrontend(cardRow),
+            shippingAddress: (membershipOrder?.metadata || {}).shippingAddress || null,
+          };
           const { data: ticketsRows } = await db
             .from('tickets')
             .select('*')
@@ -814,7 +822,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(200).json({
             success: true,
             hasCard: true,
-            card: mapCardRowToFrontend(cardRow),
+            card: memberCard,
             concertTickets,
           });
         }
@@ -861,7 +869,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .order('created_at', { ascending: false }),
       ]);
 
-      const card = cardRow ? mapCardRowToFrontend(cardRow) : null;
+      const { data: membershipOrder } = cardRow?.membership_order_id
+        ? await db.from('membership_orders').select('metadata').eq('id', cardRow.membership_order_id).maybeSingle()
+        : { data: null };
+      const card = cardRow
+        ? { ...mapCardRowToFrontend(cardRow), shippingAddress: (membershipOrder?.metadata || {}).shippingAddress || null }
+        : null;
       const tickets = (ticketsRows || []).map((t: any) => ({
         id: t.id,
         orderId: t.order_id,
