@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireRole, methodNotAllowed } from '../../_lib/supabase.js';
+import { sendResendEmail } from '../../_lib/emailService.js';
 
 const jsonBody = (req: VercelRequest) => {
   if (typeof req.body === 'string') {
@@ -49,7 +50,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const [editionRes, cardsRes, ordersRes, redemptionsRes] = await Promise.all([
         db.from('membership_editions').select('*').eq('status', 'active').order('created_at', { ascending: true }).limit(1).maybeSingle(),
         db.from('membership_cards').select('*').order('created_at', { ascending: false }).limit(500),
-        db.from('membership_orders').select('id,amount,payment_status,created_at').order('created_at', { ascending: false }).limit(500),
+        db.from('membership_orders').select('id,order_reference,amount,currency,payment_status,paid_at,created_at,metadata').order('created_at', { ascending: false }).limit(500),
         db.from('membership_redemptions').select('*').order('created_at', { ascending: false }).limit(10),
       ]);
       if (editionRes.error) throw editionRes.error;
@@ -78,6 +79,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           cardholderName: r.cardholder_name || '',
           redemptionReference: r.redemption_reference || '',
           redeemedAt: r.redeemed_at || r.created_at,
+        })),
+        recentOrders: orders.slice(0, 30).map((o: any) => ({
+          id: o.id,
+          orderReference: o.order_reference,
+          amount: Number(o.amount || 0),
+          currency: o.currency || 'XOF',
+          paymentStatus: o.payment_status,
+          paidAt: o.paid_at,
+          createdAt: o.created_at,
+          customerName: o.metadata?.customerName || '',
+          customerEmail: o.metadata?.customerEmail || '',
+          customerPhone: o.metadata?.customerPhone || '',
+          shippingAddress: o.metadata?.shippingAddress || null,
         })),
         stats: {
           allocated: cards.length,
@@ -148,6 +162,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           entity_id: cardId,
           details: { physicalStatus, trackingNumber: tracking || null },
         });
+        const labels: Record<string, string> = {
+          in_production: 'en préparation',
+          shipped: 'expédiée',
+          delivered: 'livrée',
+        };
+        const addressResult = data.membership_order_id
+          ? await db.from('membership_orders').select('metadata').eq('id', data.membership_order_id).maybeSingle()
+          : { data: null };
+        const memberEmail = String(data.cardholder_email || '').trim();
+        if (memberEmail) {
+          const address = addressResult.data?.metadata?.shippingAddress || {};
+          const trackingLine = tracking ? `\nNuméro de suivi : ${tracking}` : '';
+          await sendResendEmail({
+            to: memberEmail,
+            subject: 'Mise à jour de ta LUMAREEL Black Card',
+            text: `Bonjour ${data.cardholder_name || ''}, ta carte physique LUMAREEL Black Card est maintenant ${labels[physicalStatus]}.${trackingLine}\n\nLUMAREEL CO.`,
+            html: `<div style="font-family:Arial,sans-serif;color:#111;padding:24px"><h2>LUMAREEL CO.</h2><p>Bonjour ${String(data.cardholder_name || 'membre').replace(/[<>]/g, '')},</p><p>Le statut de ta carte physique <strong>${String(data.card_number || '')}</strong> est maintenant : <strong>${labels[physicalStatus]}</strong>.</p>${tracking ? `<p>Numéro de suivi : <strong>${tracking}</strong></p>` : ''}<p>Adresse de livraison : ${[address.street,address.city,address.country].filter(Boolean).join(', ')}</p><p>LUMAREEL CO.</p></div>`,
+            type: 'membership_delivery_update',
+            db,
+          });
+        }
         return res.status(200).json({ success: true, card: mapCard(data) });
       }
     }
