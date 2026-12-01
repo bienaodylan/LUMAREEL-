@@ -1088,8 +1088,8 @@ export const ConcertMemoriesView: React.FC = () => {
           </label>
         </header>
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
-            {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="aspect-[16/10] bg-black/[0.06] dark:bg-white/[0.06] animate-pulse" />)}
+          <div className="divide-y divide-black/10 dark:divide-white/15 border-y border-black/10 dark:border-white/15">
+            {[0, 1, 2, 3, 4].map((i) => <div key={i} className="flex items-center gap-3 py-3"><div className="h-[76px] w-[112px] shrink-0 bg-black/[0.06] dark:bg-white/[0.06] animate-pulse" /><div className="flex-1 space-y-2"><div className="h-3 w-2/3 bg-black/[0.06] dark:bg-white/[0.06] animate-pulse" /><div className="h-2.5 w-1/2 bg-black/[0.05] dark:bg-white/[0.05] animate-pulse" /></div></div>)}
           </div>
         ) : filteredPhotos.length === 0 ? (
           <div className="py-16 text-center border-y border-black/10 dark:border-white/10">
@@ -1097,19 +1097,29 @@ export const ConcertMemoriesView: React.FC = () => {
             <p className="text-sm font-agrandir-semibold">{isEn ? 'No memories available yet' : 'Aucun souvenir publié pour le moment'}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+          <div className="divide-y divide-black/10 dark:divide-white/15 border-y border-black/10 dark:border-white/15">
             {filteredPhotos.map((photo, index) => (
-              <button key={photo.id} type="button" onClick={() => openLightbox(filteredPhotos, index)} className="group min-w-0 text-left cursor-pointer">
-                <div className="relative aspect-[16/10] overflow-hidden bg-black/[0.06] dark:bg-white/[0.06] border border-black/10 dark:border-white/15">
-                  <img src={photo.photoUrl} alt={photo.title || photo.concertTitle || 'Souvenir LUMAREEL'} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.025]" />
+              <button
+                key={photo.id}
+                type="button"
+                onClick={() => openLightbox(filteredPhotos, index)}
+                className="group flex w-full min-w-0 items-center gap-3 sm:gap-4 py-3 sm:py-3.5 text-left cursor-pointer"
+              >
+                <div className="relative h-[76px] w-[112px] sm:h-[88px] sm:w-[144px] shrink-0 overflow-hidden border border-black/10 dark:border-white/15 bg-black/[0.06] dark:bg-white/[0.06]">
+                  <img
+                    src={photo.photoUrl}
+                    alt={photo.title || photo.concertTitle || 'Souvenir LUMAREEL'}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025]"
+                  />
                 </div>
-                <div className="pt-2 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-agrandir-extrabold truncate">{photo.title || photo.concertTitle}</h2>
-                    <p className="mt-0.5 text-[11px] text-black/50 dark:text-white/50 truncate">{[photo.concertTitle, photo.venueName, photo.concertDate].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  <span className="text-[10px] uppercase tracking-[0.12em] text-black/45 dark:text-white/45 shrink-0">{String(index + 1).padStart(2, '0')}</span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm sm:text-[15px] font-agrandir-extrabold truncate">{photo.title || photo.concertTitle}</h2>
+                  <p className="mt-1 text-[11px] sm:text-xs text-black/50 dark:text-white/50 line-clamp-2">
+                    {[photo.concertTitle, photo.venueName, photo.concertDate].filter(Boolean).join(' · ')}
+                  </p>
                 </div>
+                <span className="shrink-0 pl-1 text-[10px] tabular-nums text-black/40 dark:text-white/40">{String(index + 1).padStart(2, '0')}</span>
               </button>
             ))}
           </div>
