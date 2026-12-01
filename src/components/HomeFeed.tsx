@@ -243,7 +243,7 @@ export const HomeFeed: React.FC = () => {
           : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-0'
       }`}
     >
-      <div className="w-full flex-1 min-h-0 flex flex-col justify-start md:justify-center gap-[clamp(12px,1.9dvh,18px)] md:gap-6 pt-[calc(3.75rem+env(safe-area-inset-top,0px))] md:pt-5">
+      <div className="w-full flex-1 min-h-0 flex flex-col justify-start md:justify-center gap-[clamp(10px,1.5dvh,14px)] md:gap-4 pt-[calc(3.75rem+env(safe-area-inset-top,0px))] md:pt-5">
         {homeCms?.announcementActive && homeCms.announcementBanner && (
           <div className="w-full px-4 sm:px-7 lg:px-10 shrink-0">
             <div className="w-full max-w-2xl rounded-xl border border-black/10 dark:border-white/15 bg-black/[0.04] dark:bg-white/[0.06] px-3.5 py-1.5 text-xs font-agrandir-semibold text-[#111111] dark:text-white/90 truncate">
@@ -323,14 +323,14 @@ export const HomeFeed: React.FC = () => {
                     }}
                     className="home-event-card flex flex-col h-full md:h-auto w-[82vw] max-w-[355px] shrink-0 snap-start bg-transparent text-left sm:w-[46vw] sm:max-w-[385px] lg:w-[34vw] lg:max-w-[420px]"
                   >
-                    <div className="relative flex-1 min-h-[144px] max-h-[360px] md:flex-none md:max-h-none">
+                    <div className="relative flex-1 min-h-[144px] max-h-[280px] md:flex-none md:max-h-none">
                       <button
                         type="button"
                         onClick={() => handleViewDetails(event)}
                         className="home-event-media group block h-full w-full overflow-hidden rounded-[16px] sm:rounded-[18px] bg-black/[0.06] dark:bg-[#111] text-left cursor-pointer"
                         aria-label={`${event.artist} — ${isEn ? 'Event details' : 'Détails du concert'}`}
                       >
-                        <div className="relative h-full min-h-[144px] md:h-[clamp(180px,28dvh,250px)] w-full overflow-hidden bg-black/[0.06] dark:bg-[#111]">
+                        <div className="relative h-full min-h-[144px] md:h-[clamp(160px,24dvh,220px)] w-full overflow-hidden bg-black/[0.06] dark:bg-[#111]">
                           <img
                             src={event.officialPoster || event.bannerImage}
                             alt={event.title || event.artist}
