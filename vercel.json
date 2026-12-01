@@ -26,6 +26,110 @@
       "destination": "/api/club?route=submit-quiz"
     },
     {
+      "source": "/api/member/loyalty/surprises/unlock",
+      "destination": "/api/club?route=unlock-surprise"
+    },
+    {
+      "source": "/api/member/loyalty/flash-sales/:id/claim",
+      "destination": "/api/club?route=claim-flash-sale&id=:id"
+    },
+    {
+      "source": "/api/admin/session-key",
+      "destination": "/api/club?route=admin-session-key"
+    },
+    {
+      "source": "/api/admin/overview",
+      "destination": "/api/club?route=admin-dashboard-overview"
+    },
+    {
+      "source": "/api/admin/production-readiness",
+      "destination": "/api/club?route=admin-production-readiness"
+    },
+    {
+      "source": "/api/admin/emails",
+      "destination": "/api/club?route=admin-emails"
+    },
+    {
+      "source": "/api/admin/settings",
+      "destination": "/api/club?route=admin-settings"
+    },
+    {
+      "source": "/api/admin/media",
+      "destination": "/api/club?route=admin-media"
+    },
+    {
+      "source": "/api/admin/tv/overview",
+      "destination": "/api/club?route=admin-tv-overview"
+    },
+    {
+      "source": "/api/admin/tv/plans",
+      "destination": "/api/club?route=admin-tv-plans"
+    },
+    {
+      "source": "/api/admin/tv/card-eligibility",
+      "destination": "/api/club?route=admin-tv-card-eligibility"
+    },
+    {
+      "source": "/api/admin/tv/subscriptions/grant",
+      "destination": "/api/club?route=admin-tv-grant"
+    },
+    {
+      "source": "/api/admin/tv/subscriptions/:id/status",
+      "destination": "/api/club?route=admin-tv-sub-status&id=:id"
+    },
+    {
+      "source": "/api/admin/cms/homepage",
+      "destination": "/api/club?route=admin-cms-homepage"
+    },
+    {
+      "source": "/api/admin/cms/black-card",
+      "destination": "/api/club?route=admin-cms-black-card"
+    },
+    {
+      "source": "/api/cms/public",
+      "destination": "/api/club?route=cms-public"
+    },
+    {
+      "source": "/api/admin/souvenirs/entities",
+      "destination": "/api/club?route=admin-souvenirs-entities"
+    },
+    {
+      "source": "/api/admin/souvenirs/artists",
+      "destination": "/api/club?route=admin-souvenirs-artist"
+    },
+    {
+      "source": "/api/admin/souvenirs/artists/:id",
+      "destination": "/api/club?route=admin-souvenirs-artist&id=:id"
+    },
+    {
+      "source": "/api/admin/souvenirs/venues",
+      "destination": "/api/club?route=admin-souvenirs-venue"
+    },
+    {
+      "source": "/api/admin/souvenirs/venues/:id",
+      "destination": "/api/club?route=admin-souvenirs-venue&id=:id"
+    },
+    {
+      "source": "/api/admin/backstage/videos/:id/gallery",
+      "destination": "/api/club?route=admin-backstage-gallery&id=:id"
+    },
+    {
+      "source": "/api/admin/club/notify-publication",
+      "destination": "/api/club?route=admin-club-notify"
+    },
+    {
+      "source": "/api/health",
+      "destination": "/api/club?route=health"
+    },
+    {
+      "source": "/api/membership/plans",
+      "destination": "/api/club?route=membership-plans"
+    },
+    {
+      "source": "/api/membership/benefits",
+      "destination": "/api/club?route=membership-benefits"
+    },
+    {
       "source": "/api/admin/loyalty/overview",
       "destination": "/api/club?route=admin-overview"
     },
@@ -40,6 +144,42 @@
     {
       "source": "/api/admin/loyalty/challenges/:id/validate",
       "destination": "/api/club?route=admin-validate-challenge&id=:id"
+    },
+    {
+      "source": "/api/admin/loyalty/surprises",
+      "destination": "/api/club?route=admin-surprises"
+    },
+    {
+      "source": "/api/admin/loyalty/surprises/:id",
+      "destination": "/api/club?route=admin-surprise&id=:id"
+    },
+    {
+      "source": "/api/admin/loyalty/flash-sales",
+      "destination": "/api/club?route=admin-flash-sales"
+    },
+    {
+      "source": "/api/admin/loyalty/flash-sales/:id",
+      "destination": "/api/club?route=admin-flash-sale&id=:id"
+    },
+    {
+      "source": "/api/admin/loyalty/members/search",
+      "destination": "/api/club?route=admin-members-search"
+    },
+    {
+      "source": "/api/admin/loyalty/award-manual",
+      "destination": "/api/club?route=admin-award-manual"
+    },
+    {
+      "source": "/api/admin/loyalty/notification-settings",
+      "destination": "/api/club?route=admin-notification-settings"
+    },
+    {
+      "source": "/api/admin/loyalty/notification-settings/:sectionKey",
+      "destination": "/api/club?route=admin-notification-setting&id=:sectionKey"
+    },
+    {
+      "source": "/api/admin/loyalty/rules/:key",
+      "destination": "/api/club?route=admin-rule&id=:key"
     },
     {
       "source": "/api/admin/loyalty/referrals/:id/status",

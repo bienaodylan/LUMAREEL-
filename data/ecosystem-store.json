@@ -447,6 +447,9 @@
       "updatedAt": "2026-11-29T08:05:31.092Z"
     }
   ],
+  "souvenirArtists": [],
+  "souvenirVenues": [],
+  "backstageGalleries": {},
   "loyaltyRules": [
     {
       "key": "referral_referrer",
@@ -583,10 +586,363 @@
       "createdAt": "2026-11-29T08:05:31.092Z"
     }
   ],
+  "loyaltyChallenges": [
+    {
+      "id": "chl_quiz_lumareel_live_1",
+      "title": "Quiz LUMAREEL — Culture & Scène",
+      "description": "Répondez correctement aux 3 questions ci-dessous pour gagner instantanément +100 Gift Points sur votre compte.",
+      "conditions": "Score minimum requis : 67 % (2 bonnes réponses sur 3). 1 tentative par compte.",
+      "points": 100,
+      "challengeType": "quiz",
+      "quizQuestions": [
+        {
+          "id": "q1",
+          "question": "Dans quelle ville se tiennent principalement les grands événements LUMAREEL ?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Abidjan"
+            },
+            {
+              "id": "b",
+              "text": "Dakar"
+            },
+            {
+              "id": "c",
+              "text": "Paris"
+            },
+            {
+              "id": "d",
+              "text": "Lagos"
+            }
+          ]
+        },
+        {
+          "id": "q2",
+          "question": "Quel est le nom des points de fidélité cumulés sur LUMAREEL ?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Star Coins"
+            },
+            {
+              "id": "b",
+              "text": "Gift Points"
+            },
+            {
+              "id": "c",
+              "text": "VIP Tokens"
+            },
+            {
+              "id": "d",
+              "text": "Gold Pass"
+            }
+          ]
+        },
+        {
+          "id": "q3",
+          "question": "Où retrouver les coulisses et vidéos exclusives de nos concerts ?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Paramètres"
+            },
+            {
+              "id": "b",
+              "text": "Backstage"
+            },
+            {
+              "id": "c",
+              "text": "Aide"
+            },
+            {
+              "id": "d",
+              "text": "Billetterie"
+            }
+          ]
+        }
+      ],
+      "quizAnswerKey": {
+        "q1": "a",
+        "q2": "b",
+        "q3": "b"
+      },
+      "passingScore": 67,
+      "ruleKey": null,
+      "validationMode": "automatic",
+      "status": "active",
+      "startsAt": null,
+      "endsAt": null,
+      "createdAt": "2026-12-01T15:18:45.559Z",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    },
+    {
+      "id": "chl_quiz_abidjan_rap_2",
+      "title": "Quiz Scène & Rap Francophone",
+      "description": "Testez vos connaissances sur les artistes et les grands rendez-vous live pour cumuler encore plus de Gift Points.",
+      "conditions": "Validation automatique immédiate dès 2 bonnes réponses sur 3.",
+      "points": 75,
+      "challengeType": "quiz",
+      "quizQuestions": [
+        {
+          "id": "q1",
+          "question": "Quel album solo a consacré Tiakola sur la scène francophone en 2022 ?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Mélo"
+            },
+            {
+              "id": "b",
+              "text": "BDLM Vol. 1"
+            },
+            {
+              "id": "c",
+              "text": "Néo"
+            },
+            {
+              "id": "d",
+              "text": "Écho"
+            }
+          ]
+        },
+        {
+          "id": "q2",
+          "question": "Quelle rubrique permet de proposer les prochains artistes à programmer sur LUMAREEL ?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Facturation"
+            },
+            {
+              "id": "b",
+              "text": "Ta voix / Boîte à idées"
+            },
+            {
+              "id": "c",
+              "text": "Support"
+            },
+            {
+              "id": "d",
+              "text": "Paramètres"
+            }
+          ]
+        },
+        {
+          "id": "q3",
+          "question": "Que se passe-t-il lorsque vous validez un défi Quiz sur LUMAREEL ?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Vos Gift Points augmentent immédiatement"
+            },
+            {
+              "id": "b",
+              "text": "Votre compte est réinitialisé"
+            },
+            {
+              "id": "c",
+              "text": "Rien ne se passe"
+            },
+            {
+              "id": "d",
+              "text": "Votre carte est désactivée"
+            }
+          ]
+        }
+      ],
+      "quizAnswerKey": {
+        "q1": "a",
+        "q2": "b",
+        "q3": "a"
+      },
+      "passingScore": 67,
+      "ruleKey": null,
+      "validationMode": "automatic",
+      "status": "active",
+      "startsAt": null,
+      "endsAt": null,
+      "createdAt": "2026-12-01T15:18:45.559Z",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    },
+    {
+      "id": "chl_concert_presence_3",
+      "title": "Assister à un concert LUMAREEL",
+      "description": "Présentez votre billet officiel lors de votre prochain concert LUMAREEL à Abidjan pour obtenir un bonus fidélité.",
+      "conditions": "Billet scanné à l’entrée ou validation par l’équipe LUMAREEL.",
+      "points": 150,
+      "challengeType": "task",
+      "ruleKey": null,
+      "validationMode": "admin",
+      "status": "active",
+      "startsAt": null,
+      "endsAt": null,
+      "createdAt": "2026-12-01T15:18:45.559Z",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    }
+  ],
+  "loyaltyChallengeValidations": [],
+  "clubSurprises": [
+    {
+      "id": "sur_secret_code_1",
+      "title": "Surprise secrète LUMAREEL",
+      "description": "Des indices sont cachés dans nos vidéos. Saisissez le code secret à 4 chiffres pour dévoiler votre cadeau.",
+      "natureLabel": "Code secret · 4 chiffres",
+      "coverUrl": "",
+      "availabilityLabel": "Indices cachés dans nos vidéos",
+      "conditions": "Trouvez les 4 chiffres dans nos vidéos puis validez le code ici.",
+      "requiresSecretCode": true,
+      "secretCode": "1234",
+      "rewardTitle": "Vous avez gagné une voiture",
+      "rewardSubtitle": "Félicitations ! Vous avez trouvé le code secret LUMAREEL. Votre surprise a bien été enregistrée sur votre compte membre.",
+      "startsAt": null,
+      "endsAt": null,
+      "status": "published",
+      "createdAt": "2026-12-01T15:18:45.559Z",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    }
+  ],
+  "surpriseUnlocks": [],
+  "clubFlashSales": [
+    {
+      "id": "fls_tiakola_50_1",
+      "title": "Ticket de concert Tiakola — -50 %",
+      "description": "Vente flash exclusive LUMAREEL : profitez de 50 % de réduction sur un billet officiel pour le concert de Tiakola.",
+      "coverUrl": "",
+      "priceLabel": "-50 % · 10 000 FCFA (au lieu de 20 000 FCFA)",
+      "priceAmount": 10000,
+      "currency": "FCFA",
+      "stockLimit": 1,
+      "claimedCount": 0,
+      "availabilityLabel": "1 seul billet disponible",
+      "conditions": "Offre limitée à 1 seul billet pour le premier membre qui réserve.",
+      "actionLabel": "Réserver ce billet (-50 %)",
+      "actionUrl": "",
+      "eventId": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "published",
+      "createdAt": "2026-12-01T15:18:45.559Z",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    },
+    {
+      "id": "fls_soundcheck_40_2",
+      "title": "Pass Backstage Soundcheck — -40 %",
+      "description": "Accès privilégié aux balances avant l’ouverture des portes avec l’équipe LUMAREEL.",
+      "coverUrl": "",
+      "priceLabel": "-40 % · 15 000 FCFA (au lieu de 25 000 FCFA)",
+      "priceAmount": 15000,
+      "currency": "FCFA",
+      "stockLimit": 3,
+      "claimedCount": 0,
+      "availabilityLabel": "3 places disponibles",
+      "conditions": "1 réservation maximum par compte membre.",
+      "actionLabel": "Réserver ce pass (-40 %)",
+      "actionUrl": "",
+      "eventId": null,
+      "startsAt": null,
+      "endsAt": null,
+      "status": "published",
+      "createdAt": "2026-12-01T15:18:45.559Z",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    }
+  ],
+  "flashSaleClaims": [],
   "loyaltyTransactions": [],
   "loyaltyReferrals": [],
   "loyaltyRedemptions": [],
-  "memberProfiles": [],
+  "memberProfiles": [
+    {
+      "userKey": "smoke-test@lumareel.com",
+      "email": "smoke-test@lumareel.com",
+      "name": "Test",
+      "displayName": "Test",
+      "firstName": "",
+      "lastName": "",
+      "bio": "",
+      "phone": "",
+      "birthDate": null,
+      "city": "",
+      "avatarUrl": null,
+      "avatarPath": null,
+      "notificationPreferences": {
+        "ordersAndTickets": true,
+        "newEvents": true,
+        "favoriteArtistsAndEvents": true,
+        "flashSales": true,
+        "promotionsAndOffers": false,
+        "lumareelNews": true,
+        "clubAndBenefits": true
+      },
+      "privacyPreferences": {
+        "showDisplayNameInClub": true,
+        "personalizedRecommendations": true,
+        "allowOrganizerEventUpdates": true
+      },
+      "deletionRequestedAt": null,
+      "referralCode": "LMR-2A8B1480",
+      "createdAt": "2026-12-01T15:18:45.560Z",
+      "updatedAt": "2026-12-01T15:18:45.560Z"
+    }
+  ],
   "notifications": [],
+  "notificationBroadcastSettings": [
+    {
+      "sectionKey": "challenge",
+      "label": "Défis",
+      "enabled": true,
+      "defaultTitle": "Nouveau défi LUMAREEL",
+      "defaultMessage": "Un nouveau défi est disponible dans Gift Points & Parrainage.",
+      "targetPage": "rewards",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    },
+    {
+      "sectionKey": "surprise",
+      "label": "Surprises",
+      "enabled": true,
+      "defaultTitle": "Nouvelle surprise LUMAREEL",
+      "defaultMessage": "Une nouvelle surprise vous attend dans votre espace LUMAREEL.",
+      "targetPage": "rewards",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    },
+    {
+      "sectionKey": "flash_sale",
+      "label": "Ventes flash",
+      "enabled": true,
+      "defaultTitle": "Vente flash disponible",
+      "defaultMessage": "Une nouvelle vente flash est ouverte pour une durée limitée.",
+      "targetPage": "rewards",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    },
+    {
+      "sectionKey": "backstage",
+      "label": "Backstage",
+      "enabled": true,
+      "defaultTitle": "Nouvelle vidéo Backstage",
+      "defaultMessage": "Une nouvelle vidéo Backstage vient d’être publiée.",
+      "targetPage": "backstage",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    },
+    {
+      "sectionKey": "souvenirs",
+      "label": "Souvenirs",
+      "enabled": true,
+      "defaultTitle": "Nouveaux souvenirs disponibles",
+      "defaultMessage": "De nouvelles photos de concert sont disponibles dans Souvenirs.",
+      "targetPage": "memories",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    },
+    {
+      "sectionKey": "gift_points",
+      "label": "Attribution Gift Points",
+      "enabled": true,
+      "defaultTitle": "Gift Points reçus",
+      "defaultMessage": "Des Gift Points ont été ajoutés à votre compte LUMAREEL.",
+      "targetPage": "rewards",
+      "updatedAt": "2026-12-01T15:18:45.559Z"
+    }
+  ],
+  "memberSectionReads": {},
+  "supportRequests": [],
   "auditLogs": []
 }

@@ -1284,6 +1284,48 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                     </section>
                   )}
 
+                  {/* SURPRISE VERROUILLÉE EN ATTENTE DU CODE */}
+                  {lockedSecretSurprises.length > 0 && (
+                    <section className="space-y-3">
+                      <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+                        {isEn ? 'Locked surprise' : 'Surprise à dévoiler'}
+                      </h2>
+                      <div className="space-y-3">
+                        {lockedSecretSurprises.map((item) => (
+                          <article
+                            key={item.id}
+                            className="rounded-lg border border-dashed border-black/25 dark:border-white/25 bg-white dark:bg-[#0B0B0B] p-5 flex items-center justify-between gap-4"
+                          >
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.16em] font-agrandir-semibold px-2 py-0.5 rounded border border-black/20 dark:border-white/20">
+                                  <Lock className="w-3 h-3" strokeWidth={1.7} />
+                                  <span>{isEn ? 'Locked' : 'Verrouillée'}</span>
+                                </span>
+                                {item.natureLabel && (
+                                  <span className="text-[10px] uppercase tracking-[0.14em] text-black/45 dark:text-white/45">
+                                    {item.natureLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="font-agrandir-extrabold text-base sm:text-lg text-[#111111] dark:text-white">
+                                {item.title}
+                              </h3>
+                              <p className="text-xs text-black/55 dark:text-white/55 leading-relaxed">
+                                {isEn
+                                  ? 'Gift hidden until the 4-digit secret code is entered above.'
+                                  : 'Cadeau masqué jusqu’à la saisie du code secret à 4 chiffres ci-dessus.'}
+                              </p>
+                            </div>
+                            <div className="w-12 h-12 rounded-md border border-black/15 dark:border-white/15 flex items-center justify-center shrink-0">
+                              <Gift className="w-5 h-5 opacity-70" strokeWidth={1.6} />
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
                   {/* SURPRISES DÉVOILÉES */}
                   {unlockedSecretSurprises.length > 0 && (
                     <section className="space-y-3">

@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "id": "log_331704b3923b",
+    "type": "admin_auth_blocked",
+    "timestamp": "2026-12-01T15:10:36.528Z",
+    "target": "GET /api/admin/loyalty/overview",
+    "actor": "IP 127.0.0.1",
+    "summary": "Requête admin bloquée (x-admin-api-key manquant) sur GET /api/admin/loyalty/overview",
+    "metadata": {
+      "securityGuard": "x-admin-api-key",
+      "reason": "missing",
+      "method": "GET",
+      "path": "/api/admin/loyalty/overview"
+    }
+  }
+]
