@@ -1666,7 +1666,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           serial_number: `LMR-${new Date().getFullYear()}-${artistCode}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
           token: `LMR-TKT-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
           holder_name: String(ticket.holderName || cleanName).trim().slice(0, 120),
-          holder_email: contactEmail,
+          holder_email: verifiedEmail,
           status: 'cancelled',
           issued_at: now,
         };
