@@ -13,6 +13,18 @@ import { useApp } from '../context/AppContext';
 import { getAuthHeaders } from '../lib/apiClient';
 import { LightboxPhoto, PhotoLightbox } from './ui/PhotoLightbox';
 import { NotFoundView } from './NotFoundView';
+import imgArtist1 from '../assets/images/black_card_hero_portrait_left_1794694901752.jpg';
+import imgArtist2 from '../assets/images/backstage_artist_dressing_1795857144421.jpg';
+import imgArtist3 from '../assets/images/backstage_studio_booth_1795857146499.jpg';
+import imgArtist4 from '../assets/images/black_card_hero_night_tall_1794694902515.jpg';
+import imgConcert1 from '../assets/images/concert_memories_crowd_1795735706315.jpg';
+import imgConcert2 from '../assets/images/black_card_concerts_crowd_1794694902084.jpg';
+import imgConcert3 from '../assets/images/backstage_stage_beams_1795857146120.jpg';
+import imgVenue1 from '../assets/images/vip_lounge_empty_stage_1795099845090.jpg';
+import imgVenue2 from '../assets/images/black_card_vip_mezzanine_1794694903429.jpg';
+import imgVenue3 from '../assets/images/black_card_hero_lounge_top_1794694901310.jpg';
+import imgExtra1 from '../assets/images/backstage_soundcheck_1795735706175.jpg';
+import imgExtra2 from '../assets/images/backstage_studio_session_1795735706831.jpg';
 
 interface SouvenirArtistItem {
   id: string;
@@ -72,6 +84,286 @@ interface SouvenirPhotoItem {
 
 type SouvenirMainTab = 'artists' | 'concerts' | 'venues';
 
+const FICTIONAL_SOUVENIRS_FEED: {
+  artists: SouvenirArtistItem[];
+  concerts: SouvenirConcertItem[];
+  venues: SouvenirVenueItem[];
+  photos: SouvenirPhotoItem[];
+} = {
+  artists: [
+    {
+      id: 'demo-art-1',
+      slug: 'didi-b',
+      name: 'Didi B',
+      coverUrl: imgArtist1,
+      bio: 'Performance mémorable sur la grande scène LUMAREEL à Abidjan devant une salle comble.',
+      concertIds: ['demo-con-1', 'demo-con-3'],
+      photoIds: ['demo-ph-1', 'demo-ph-2', 'demo-ph-7'],
+    },
+    {
+      id: 'demo-art-2',
+      slug: 'josey',
+      name: 'Josey',
+      coverUrl: imgArtist2,
+      bio: 'Session live acoustique et moments d’émotion partagés au cœur du Plateau.',
+      concertIds: ['demo-con-1', 'demo-con-2'],
+      photoIds: ['demo-ph-3', 'demo-ph-4', 'demo-ph-5'],
+    },
+    {
+      id: 'demo-art-3',
+      slug: 'himra',
+      name: 'Himra',
+      coverUrl: imgArtist3,
+      bio: 'Énergie brute et scénographie sur-mesure lors de la soirée LUMAREEL Night.',
+      concertIds: ['demo-con-2'],
+      photoIds: ['demo-ph-5', 'demo-ph-6'],
+    },
+    {
+      id: 'demo-art-4',
+      slug: 'tems',
+      name: 'Tems',
+      coverUrl: imgArtist4,
+      bio: 'Apparition spéciale et set coucher de soleil face à la lagune.',
+      concertIds: ['demo-con-3'],
+      photoIds: ['demo-ph-7', 'demo-ph-8', 'demo-ph-9'],
+    },
+  ],
+  concerts: [
+    {
+      id: 'demo-con-1',
+      slug: 'nuit-lumareel-palais-culture',
+      title: 'Nuit LUMAREEL — Édition Abidjan',
+      description:
+        'Une soirée de concerts live réunissant la scène ivoirienne et internationale au Palais de la Culture.',
+      date: '14 Nov 2026',
+      coverUrl: imgConcert1,
+      venueSlug: 'palais-de-la-culture',
+      venueName: 'Palais de la Culture',
+      location: 'Treichville, Abidjan',
+      artistSlugs: ['didi-b', 'josey'],
+      artistNames: ['Didi B', 'Josey'],
+      photoIds: ['demo-ph-1', 'demo-ph-2', 'demo-ph-3'],
+      publishedAt: '2026-11-16T12:00:00Z',
+    },
+    {
+      id: 'demo-con-2',
+      slug: 'session-sunset-rooftop-plateau',
+      title: 'Session Sunset — Rooftop Plateau',
+      description:
+        'Format intimiste au coucher du soleil réservé aux membres LUMAREEL.',
+      date: '25 Oct 2026',
+      coverUrl: imgConcert2,
+      venueSlug: 'rooftop-du-plateau',
+      venueName: 'Le Rooftop du Plateau',
+      location: 'Le Plateau, Abidjan',
+      artistSlugs: ['josey', 'himra'],
+      artistNames: ['Josey', 'Himra'],
+      photoIds: ['demo-ph-4', 'demo-ph-5', 'demo-ph-6'],
+      publishedAt: '2026-10-27T12:00:00Z',
+    },
+    {
+      id: 'demo-con-3',
+      slug: 'edition-plage-assinie',
+      title: 'LUMAREEL Plage — Assinie',
+      description:
+        'Scène en plein air face à l’océan, installations lumineuses et live exclusifs.',
+      date: '04 Oct 2026',
+      coverUrl: imgConcert3,
+      venueSlug: 'baie-d-assinie',
+      venueName: 'Baie d’Assinie',
+      location: 'Assinie-Mafia, Côte d’Ivoire',
+      artistSlugs: ['didi-b', 'tems'],
+      artistNames: ['Didi B', 'Tems'],
+      photoIds: ['demo-ph-7', 'demo-ph-8', 'demo-ph-9'],
+      publishedAt: '2026-10-06T12:00:00Z',
+    },
+  ],
+  venues: [
+    {
+      id: 'demo-ven-1',
+      slug: 'palais-de-la-culture',
+      name: 'Palais de la Culture',
+      city: 'Abidjan',
+      country: 'Côte d’Ivoire',
+      address: 'Treichville, Bord de lagune',
+      coverUrl: imgVenue1,
+      description: 'Grande scène emblématique des rendez-vous majeurs LUMAREEL à Abidjan.',
+      concertIds: ['demo-con-1'],
+      photoIds: ['demo-ph-1', 'demo-ph-2', 'demo-ph-3'],
+    },
+    {
+      id: 'demo-ven-2',
+      slug: 'rooftop-du-plateau',
+      name: 'Le Rooftop du Plateau',
+      city: 'Abidjan',
+      country: 'Côte d’Ivoire',
+      address: 'Quartier du Plateau',
+      coverUrl: imgVenue2,
+      description: 'Vue panoramique sur la skyline pour nos sessions privées et showcases.',
+      concertIds: ['demo-con-2'],
+      photoIds: ['demo-ph-4', 'demo-ph-5', 'demo-ph-6'],
+    },
+    {
+      id: 'demo-ven-3',
+      slug: 'baie-d-assinie',
+      name: 'Baie d’Assinie',
+      city: 'Assinie-Mafia',
+      country: 'Côte d’Ivoire',
+      address: 'Littoral Est',
+      coverUrl: imgVenue3,
+      description: 'Écrin naturel en bord de mer accueillant nos festivals de plage.',
+      concertIds: ['demo-con-3'],
+      photoIds: ['demo-ph-7', 'demo-ph-8', 'demo-ph-9'],
+    },
+  ],
+  photos: [
+    {
+      id: 'demo-ph-1',
+      photoKey: 'demo-ph-1',
+      photoUrl: imgConcert1,
+      title: 'Ouverture Nuit LUMAREEL',
+      caption: 'Le public réuni dès les premières notes.',
+      concertId: 'demo-con-1',
+      concertTitle: 'Nuit LUMAREEL — Édition Abidjan',
+      concertDate: '14 Nov 2026',
+      venueSlug: 'palais-de-la-culture',
+      venueName: 'Palais de la Culture',
+      artistSlugs: ['didi-b'],
+      artistNames: ['Didi B'],
+      downloadable: true,
+      createdAt: '2026-11-16T12:00:00Z',
+    },
+    {
+      id: 'demo-ph-2',
+      photoKey: 'demo-ph-2',
+      photoUrl: imgExtra1,
+      title: 'Entrée sur scène',
+      caption: 'Jeux de lumières sur la grande scène.',
+      concertId: 'demo-con-1',
+      concertTitle: 'Nuit LUMAREEL — Édition Abidjan',
+      concertDate: '14 Nov 2026',
+      venueSlug: 'palais-de-la-culture',
+      venueName: 'Palais de la Culture',
+      artistSlugs: ['didi-b'],
+      artistNames: ['Didi B'],
+      downloadable: true,
+      createdAt: '2026-11-16T12:05:00Z',
+    },
+    {
+      id: 'demo-ph-3',
+      photoKey: 'demo-ph-3',
+      photoUrl: imgArtist2,
+      title: 'Avant le rappel',
+      caption: 'Instant suspendu côté coulisses.',
+      concertId: 'demo-con-1',
+      concertTitle: 'Nuit LUMAREEL — Édition Abidjan',
+      concertDate: '14 Nov 2026',
+      venueSlug: 'palais-de-la-culture',
+      venueName: 'Palais de la Culture',
+      artistSlugs: ['josey'],
+      artistNames: ['Josey'],
+      downloadable: true,
+      createdAt: '2026-11-16T12:10:00Z',
+    },
+    {
+      id: 'demo-ph-4',
+      photoKey: 'demo-ph-4',
+      photoUrl: imgConcert2,
+      title: 'Foule au coucher du soleil',
+      caption: 'Ambiance chaleureuse sur le toit-terrasse.',
+      concertId: 'demo-con-2',
+      concertTitle: 'Session Sunset — Rooftop Plateau',
+      concertDate: '25 Oct 2026',
+      venueSlug: 'rooftop-du-plateau',
+      venueName: 'Le Rooftop du Plateau',
+      artistSlugs: ['josey'],
+      artistNames: ['Josey'],
+      downloadable: true,
+      createdAt: '2026-10-27T12:00:00Z',
+    },
+    {
+      id: 'demo-ph-5',
+      photoKey: 'demo-ph-5',
+      photoUrl: imgExtra2,
+      title: 'Set acoustique',
+      caption: 'Session intimiste au plus près du public.',
+      concertId: 'demo-con-2',
+      concertTitle: 'Session Sunset — Rooftop Plateau',
+      concertDate: '25 Oct 2026',
+      venueSlug: 'rooftop-du-plateau',
+      venueName: 'Le Rooftop du Plateau',
+      artistSlugs: ['josey', 'himra'],
+      artistNames: ['Josey', 'Himra'],
+      downloadable: true,
+      createdAt: '2026-10-27T12:05:00Z',
+    },
+    {
+      id: 'demo-ph-6',
+      photoKey: 'demo-ph-6',
+      photoUrl: imgVenue2,
+      title: 'Mezzanine membres',
+      caption: 'Vue dégagée sur la scène principale.',
+      concertId: 'demo-con-2',
+      concertTitle: 'Session Sunset — Rooftop Plateau',
+      concertDate: '25 Oct 2026',
+      venueSlug: 'rooftop-du-plateau',
+      venueName: 'Le Rooftop du Plateau',
+      artistSlugs: ['himra'],
+      artistNames: ['Himra'],
+      downloadable: true,
+      createdAt: '2026-10-27T12:10:00Z',
+    },
+    {
+      id: 'demo-ph-7',
+      photoKey: 'demo-ph-7',
+      photoUrl: imgConcert3,
+      title: 'Faisceaux sur la plage',
+      caption: 'Scénographie nocturne à Assinie.',
+      concertId: 'demo-con-3',
+      concertTitle: 'LUMAREEL Plage — Assinie',
+      concertDate: '04 Oct 2026',
+      venueSlug: 'baie-d-assinie',
+      venueName: 'Baie d’Assinie',
+      artistSlugs: ['didi-b', 'tems'],
+      artistNames: ['Didi B', 'Tems'],
+      downloadable: true,
+      createdAt: '2026-10-06T12:00:00Z',
+    },
+    {
+      id: 'demo-ph-8',
+      photoKey: 'demo-ph-8',
+      photoUrl: imgArtist4,
+      title: 'Clôture en bord de mer',
+      caption: 'Dernier rappel sous les étoiles.',
+      concertId: 'demo-con-3',
+      concertTitle: 'LUMAREEL Plage — Assinie',
+      concertDate: '04 Oct 2026',
+      venueSlug: 'baie-d-assinie',
+      venueName: 'Baie d’Assinie',
+      artistSlugs: ['tems'],
+      artistNames: ['Tems'],
+      downloadable: true,
+      createdAt: '2026-10-06T12:05:00Z',
+    },
+    {
+      id: 'demo-ph-9',
+      photoKey: 'demo-ph-9',
+      photoUrl: imgVenue3,
+      title: 'Lounge face à l’océan',
+      caption: 'Espace détente entre deux sets.',
+      concertId: 'demo-con-3',
+      concertTitle: 'LUMAREEL Plage — Assinie',
+      concertDate: '04 Oct 2026',
+      venueSlug: 'baie-d-assinie',
+      venueName: 'Baie d’Assinie',
+      artistSlugs: ['tems'],
+      artistNames: ['Tems'],
+      downloadable: true,
+      createdAt: '2026-10-06T12:10:00Z',
+    },
+  ],
+};
+
 export const ConcertMemoriesView: React.FC = () => {
   const {
     currentUser,
@@ -100,13 +392,32 @@ export const ConcertMemoriesView: React.FC = () => {
       const res = await fetch('/api/souvenirs/feed', { headers });
       const data = await res.json();
       if (res.ok && data?.success) {
-        setArtists(Array.isArray(data.artists) ? data.artists : []);
-        setConcerts(Array.isArray(data.concerts) ? data.concerts : []);
-        setVenues(Array.isArray(data.venues) ? data.venues : []);
-        setPhotos(Array.isArray(data.photos) ? data.photos : []);
+        const hasLive =
+          (Array.isArray(data.concerts) && data.concerts.length > 0) ||
+          (Array.isArray(data.artists) && data.artists.length > 0) ||
+          (Array.isArray(data.venues) && data.venues.length > 0);
+        if (hasLive) {
+          setArtists(Array.isArray(data.artists) ? data.artists : []);
+          setConcerts(Array.isArray(data.concerts) ? data.concerts : []);
+          setVenues(Array.isArray(data.venues) ? data.venues : []);
+          setPhotos(Array.isArray(data.photos) ? data.photos : []);
+        } else {
+          setArtists(FICTIONAL_SOUVENIRS_FEED.artists);
+          setConcerts(FICTIONAL_SOUVENIRS_FEED.concerts);
+          setVenues(FICTIONAL_SOUVENIRS_FEED.venues);
+          setPhotos(FICTIONAL_SOUVENIRS_FEED.photos);
+        }
+      } else {
+        setArtists(FICTIONAL_SOUVENIRS_FEED.artists);
+        setConcerts(FICTIONAL_SOUVENIRS_FEED.concerts);
+        setVenues(FICTIONAL_SOUVENIRS_FEED.venues);
+        setPhotos(FICTIONAL_SOUVENIRS_FEED.photos);
       }
     } catch {
-      // keep previous state on transient network failure
+      setArtists(FICTIONAL_SOUVENIRS_FEED.artists);
+      setConcerts(FICTIONAL_SOUVENIRS_FEED.concerts);
+      setVenues(FICTIONAL_SOUVENIRS_FEED.venues);
+      setPhotos(FICTIONAL_SOUVENIRS_FEED.photos);
     } finally {
       setLoading(false);
     }

@@ -4,6 +4,14 @@ import { useApp } from '../context/AppContext';
 import { convertToYouTubeEmbed } from '../utils/mediaUtils';
 import { LightboxPhoto, PhotoLightbox } from './ui/PhotoLightbox';
 import { NotFoundView } from './NotFoundView';
+import imgSoundcheck from '../assets/images/backstage_soundcheck_1795735706175.jpg';
+import imgStudioSession from '../assets/images/backstage_studio_session_1795735706831.jpg';
+import imgStageBeams from '../assets/images/backstage_stage_beams_1795857146120.jpg';
+import imgDressing from '../assets/images/backstage_artist_dressing_1795857144421.jpg';
+import imgStudioBooth from '../assets/images/backstage_studio_booth_1795857146499.jpg';
+import imgPitch from '../assets/images/backstage_ballon_pitch_1795857143980.jpg';
+import imgCrowd from '../assets/images/concert_memories_crowd_1795735706315.jpg';
+import imgVipStage from '../assets/images/vip_lounge_empty_stage_1795099845090.jpg';
 
 interface BackstageGalleryPhoto {
   id: string;
@@ -65,6 +73,73 @@ const formatDate = (iso?: string, isEn?: boolean): string => {
   });
 };
 
+const FICTIONAL_BACKSTAGE_VIDEOS: BackstageVideoItem[] = [
+  {
+    id: 'demo-bs-1',
+    title: 'Balances & répétitions — Nuit LUMAREEL Abidjan',
+    description:
+      'Immersion en coulisses quelques heures avant l’ouverture des portes au Palais de la Culture : réglages sonores, lumières et arrivée de l’équipe artistique.',
+    artistName: 'Didi B · Équipe LUMAREEL',
+    duration: '04:18',
+    videoUrl: '',
+    externalUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+    thumbnailUrl: imgSoundcheck,
+    visibility: 'members',
+    sortOrder: 1,
+    publishedAt: '2026-11-24T19:00:00Z',
+    createdAt: '2026-11-24T19:00:00Z',
+    gallery: [
+      { id: 'bs1-g1', videoId: 'demo-bs-1', photoUrl: imgSoundcheck, storagePath: null, caption: 'Balances sur scène', sortOrder: 0, isCover: true },
+      { id: 'bs1-g2', videoId: 'demo-bs-1', photoUrl: imgStageBeams, storagePath: null, caption: 'Tests faisceaux lumineux', sortOrder: 1, isCover: false },
+      { id: 'bs1-g3', videoId: 'demo-bs-1', photoUrl: imgDressing, storagePath: null, caption: 'Préparation en loge', sortOrder: 2, isCover: false },
+      { id: 'bs1-g4', videoId: 'demo-bs-1', photoUrl: imgVipStage, storagePath: null, caption: 'Salle avant ouverture', sortOrder: 3, isCover: false },
+      { id: 'bs1-g5', videoId: 'demo-bs-1', photoUrl: imgCrowd, storagePath: null, caption: 'Entrée du public', sortOrder: 4, isCover: false },
+    ],
+  },
+  {
+    id: 'demo-bs-2',
+    title: 'Dans le studio — Création de la session acoustique',
+    description:
+      'Captation privée de l’enregistrement des arrangements live préparés spécialement pour les membres du Club LUMAREEL.',
+    artistName: 'Josey & Orchestre Live',
+    duration: '06:05',
+    videoUrl: '',
+    externalUrl: 'https://www.youtube.com/watch?v=5qap5aO4i9A',
+    thumbnailUrl: imgStudioSession,
+    visibility: 'members',
+    sortOrder: 2,
+    publishedAt: '2026-11-16T17:30:00Z',
+    createdAt: '2026-11-16T17:30:00Z',
+    gallery: [
+      { id: 'bs2-g1', videoId: 'demo-bs-2', photoUrl: imgStudioSession, storagePath: null, caption: 'Enregistrement cabine', sortOrder: 0, isCover: true },
+      { id: 'bs2-g2', videoId: 'demo-bs-2', photoUrl: imgStudioBooth, storagePath: null, caption: 'Prise voix', sortOrder: 1, isCover: false },
+      { id: 'bs2-g3', videoId: 'demo-bs-2', photoUrl: imgDressing, storagePath: null, caption: 'Pause entre deux prises', sortOrder: 2, isCover: false },
+      { id: 'bs2-g4', videoId: 'demo-bs-2', photoUrl: imgSoundcheck, storagePath: null, caption: 'Console de mixage', sortOrder: 3, isCover: false },
+    ],
+  },
+  {
+    id: 'demo-bs-3',
+    title: 'Scénographie & lumières — Édition Rooftop Plateau',
+    description:
+      'Comment nos équipes techniques transforment un toit-terrasse d’Abidjan en scène panoramique au coucher du soleil.',
+    artistName: 'Direction Artistique LUMAREEL',
+    duration: '03:42',
+    videoUrl: '',
+    externalUrl: 'https://www.youtube.com/watch?v=DWcJFNfaw9c',
+    thumbnailUrl: imgStageBeams,
+    visibility: 'members',
+    sortOrder: 3,
+    publishedAt: '2026-11-08T18:15:00Z',
+    createdAt: '2026-11-08T18:15:00Z',
+    gallery: [
+      { id: 'bs3-g1', videoId: 'demo-bs-3', photoUrl: imgStageBeams, storagePath: null, caption: 'Installation scène', sortOrder: 0, isCover: true },
+      { id: 'bs3-g2', videoId: 'demo-bs-3', photoUrl: imgPitch, storagePath: null, caption: 'Repérage extérieur', sortOrder: 1, isCover: false },
+      { id: 'bs3-g3', videoId: 'demo-bs-3', photoUrl: imgVipStage, storagePath: null, caption: 'Espace membres', sortOrder: 2, isCover: false },
+      { id: 'bs3-g4', videoId: 'demo-bs-3', photoUrl: imgCrowd, storagePath: null, caption: 'Ambiance nocturne', sortOrder: 3, isCover: false },
+    ],
+  },
+];
+
 export const BackstageView: React.FC<{ embedded?: boolean }> = () => {
   const {
     currentUser,
@@ -90,13 +165,13 @@ export const BackstageView: React.FC<{ embedded?: boolean }> = () => {
     try {
       const res = await fetch('/api/backstage/videos');
       const data = await res.json();
-      if (res.ok && data?.success && Array.isArray(data.videos)) {
+      if (res.ok && data?.success && Array.isArray(data.videos) && data.videos.length > 0) {
         setVideos(data.videos);
       } else {
-        setVideos([]);
+        setVideos(FICTIONAL_BACKSTAGE_VIDEOS);
       }
     } catch {
-      setVideos([]);
+      setVideos(FICTIONAL_BACKSTAGE_VIDEOS);
     } finally {
       setLoading(false);
     }
