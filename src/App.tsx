@@ -107,18 +107,30 @@ const MainApp: React.FC = () => {
           const isTvPass = ref.startsWith('JEKO-TV-') || ref.startsWith('PMT-TV-');
           if (isCard && data?.fulfillment?.card) {
             saveStoredMemberCard(data.fulfillment.card);
+            showToast(
+              language === 'en'
+                ? 'Payment confirmed. Your LUMAREEL Black Card is active.'
+                : 'Paiement confirmé. Ta LUMAREEL Black Card est active.',
+              'success'
+            );
+            setCurrentPage('member_card');
+          } else if (isCard) {
+            showToast(
+              language === 'en'
+                ? 'Payment confirmed. Your card activation is being finalized. Do not pay again.'
+                : 'Paiement confirmé. L’activation de ta carte est en cours de finalisation. Ne repaie pas.',
+              'info'
+            );
+          } else {
+            showToast(
+              isTvPass
+                ? (language === 'en' ? 'LUMAREEL Backstage access confirmed.' : 'Paiement confirmé. Votre accès Backstage est actif.')
+                : (language === 'en' ? 'Payment confirmed! Your tickets are available.' : 'Paiement confirmé. Vos billets sont disponibles.'),
+              'success'
+            );
+            if (isTvPass) setCurrentPage('backstage');
+            else setPaymentSuccessNotice(true);
           }
-          showToast(
-            isCard
-              ? (language === 'en' ? 'LUMAREEL Black Card confirmed! Your card is ready.' : 'Paiement confirmé. Votre LUMAREEL Black Card est prête.')
-              : isTvPass
-              ? (language === 'en' ? 'LUMAREEL Backstage access confirmed.' : 'Paiement confirmé. Votre accès Backstage est actif.')
-              : (language === 'en' ? 'Payment confirmed! Your tickets are available.' : 'Paiement confirmé. Vos billets sont disponibles.'),
-            'success'
-          );
-          if (isCard) setCurrentPage('member_card');
-          else if (isTvPass) setCurrentPage('backstage');
-          else setPaymentSuccessNotice(true);
         } else if (
           data?.transaction?.status === 'FAILED' ||
           data?.transaction?.status === 'CANCELLED' ||
