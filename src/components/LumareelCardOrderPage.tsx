@@ -10,8 +10,6 @@ import {
   MapPin,
   RotateCw,
   ShieldCheck,
-  Sparkles,
-  Ticket,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -78,7 +76,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
   const [perksOpen, setPerksOpen] = useState(false);
 
   const [applicantName, setApplicantName] = useState('');
-  const [handoverMode, setHandoverMode] = useState<'delivery' | 'concert_pickup'>('delivery');
+  const handoverMode = 'delivery' as const;
   const [applicantEmail, setApplicantEmail] = useState('');
   const [applicantPhone, setApplicantPhone] = useState('');
   const [applicantCity, setApplicantCity] = useState('');
@@ -95,7 +93,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const cityInputRef = useRef<HTMLInputElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
-  const [paymentMethod, setPaymentMethod] = useState<'wave' | 'orange_money'>('wave');
+  const [paymentMethod, setPaymentMethod] = useState<'wave' | 'orange_money' | 'mtn_momo' | 'moov_money' | 'djamo' | 'card'>('wave');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [issuedResult, setIssuedResult] = useState<{
     card: MembershipCard;
@@ -121,8 +119,12 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
         : DEFAULT_BENEFITS_FR;
 
   const paymentMethods = [
-    { id: 'wave', label: 'Wave', desc: isEn ? '0% fee' : '0% frais' },
-    { id: 'orange_money', label: 'Orange Money', desc: 'Mobile' },
+    { id: 'wave', label: 'Wave', desc: 'Mobile Money' },
+    { id: 'orange_money', label: 'Orange Money', desc: 'Mobile Money' },
+    { id: 'mtn_momo', label: 'MTN MoMo', desc: 'Mobile Money' },
+    { id: 'moov_money', label: 'Moov Money', desc: 'Mobile Money' },
+    { id: 'djamo', label: 'Djamo', desc: 'Mobile Money' },
+    { id: 'card', label: 'Visa · Mastercard', desc: isEn ? 'Bank card' : 'Carte bancaire', disabled: true },
   ] as const;
 
   const stepsMeta = [
@@ -264,12 +266,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
       let issuedCard: MembershipCard | null = null;
       let qrDataUrl = '';
 
-      const handoverAddress =
-        handoverMode === 'concert_pickup'
-          ? isEn
-            ? 'Concert VIP desk pickup'
-            : 'Retrait au guichet dédié au prochain concert'
-          : applicantAddress.trim() || 'Remise en main propre';
+      const handoverAddress = applicantAddress.trim();
 
       const shippingAddress = {
         street: handoverAddress,
@@ -432,13 +429,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
             <div className="py-3.5 flex items-center justify-between gap-4">
               <dt className="text-white/50">{isEn ? 'Physical card' : 'Carte physique'}</dt>
               <dd className="font-agrandir-semibold text-white">
-                {handoverMode === 'concert_pickup'
-                  ? isEn
-                    ? 'Ready at next concert desk'
-                    : 'Retrait au prochain concert'
-                  : isEn
-                    ? 'Hand-delivery in preparation'
-                    : 'Remise en main propre · En préparation'}
+                {isEn ? 'Home delivery in preparation' : 'Livraison à domicile en préparation'}
               </dd>
             </div>
           </dl>
@@ -584,15 +575,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                   <div className="py-3 flex items-center justify-between gap-4">
                     <dt className="text-white/45">{isEn ? 'Handover' : 'Remise'}</dt>
                     <dd className="font-agrandir-semibold text-white/85 truncate max-w-[60%] text-right">
-                      {handoverMode === 'concert_pickup'
-                        ? isEn
-                          ? 'Next concert desk'
-                          : 'Guichet prochain concert'
-                        : applicantCity.trim() || applicantAddress.trim()
-                          ? [applicantCity.trim(), applicantAddress.trim()].filter(Boolean).join(' · ')
-                          : isEn
-                            ? 'Hand delivery'
-                            : 'Remise en main propre'}
+                      {[applicantCity.trim(), applicantAddress.trim()].filter(Boolean).join(' · ') || (isEn ? 'Home delivery' : 'Livraison à domicile')}
                     </dd>
                   </div>
                   <div className="py-3 flex items-center justify-between gap-4">
@@ -751,73 +734,20 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                     </p>
                   </div>
 
-                  {/* Choix du mode de remise */}
-                  <div className="space-y-3">
-                    <p className="text-sm font-agrandir-extrabold text-[#111111]">
-                      {isEn ? 'How would you like to receive your physical card?' : 'Comment préfères-tu recevoir ta carte physique ?'}
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setHandoverMode('delivery')}
-                        className={`p-4 sm:p-5 rounded-[16px] border text-left transition-all cursor-pointer ${
-                          handoverMode === 'delivery'
-                            ? 'bg-[#111111] border-[#111111] text-white'
-                            : 'bg-white border-black/12 text-[#111111] hover:border-black/35'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <MapPin className="w-4 h-4 shrink-0" strokeWidth={1.8} />
-                          {handoverMode === 'delivery' && (
-                            <span className="w-5 h-5 rounded-full bg-white text-black flex items-center justify-center">
-                              <Check className="w-3 h-3" strokeWidth={2.5} />
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-3 font-agrandir-extrabold text-sm">
-                          {isEn ? 'Hand delivery' : 'Remise en main propre'}
+                  {/* Livraison à domicile uniquement */}
+                  <div className="rounded-[16px] border border-black/10 bg-white p-4 sm:p-5">
+                    <div className="flex items-start gap-3">
+                      <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#111111]" strokeWidth={1.8} />
+                      <div>
+                        <p className="font-agrandir-extrabold text-sm text-[#111111]">
+                          {isEn ? 'Home delivery only' : 'Livraison à domicile uniquement'}
                         </p>
-                        <p
-                          className={`mt-1 text-xs leading-relaxed ${
-                            handoverMode === 'delivery' ? 'text-white/65' : 'text-black/55'
-                          }`}
-                        >
+                        <p className="mt-1 text-xs leading-relaxed text-black/60">
                           {isEn
-                            ? 'Our team contacts you and hands your card directly in Abidjan.'
-                            : 'Notre équipe te contacte et te remet ta carte directement à Abidjan.'}
+                            ? 'Your physical LUMAREEL Black Card is delivered straight to your home at the address you provide. No trip or concert pickup is needed.'
+                            : 'Ta LUMAREEL Black Card physique est livrée directement chez toi, à l’adresse que tu indiques. Tu n’as pas besoin de te déplacer : nous nous chargeons de te la faire parvenir.'}
                         </p>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setHandoverMode('concert_pickup')}
-                        className={`p-4 sm:p-5 rounded-[16px] border text-left transition-all cursor-pointer ${
-                          handoverMode === 'concert_pickup'
-                            ? 'bg-[#111111] border-[#111111] text-white'
-                            : 'bg-white border-black/12 text-[#111111] hover:border-black/35'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <Ticket className="w-4 h-4 shrink-0" strokeWidth={1.8} />
-                          {handoverMode === 'concert_pickup' && (
-                            <span className="w-5 h-5 rounded-full bg-white text-black flex items-center justify-center">
-                              <Check className="w-3 h-3" strokeWidth={2.5} />
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-3 font-agrandir-extrabold text-sm">
-                          {isEn ? 'Pickup at next concert' : 'Retrait au prochain concert'}
-                        </p>
-                        <p
-                          className={`mt-1 text-xs leading-relaxed ${
-                            handoverMode === 'concert_pickup' ? 'text-white/65' : 'text-black/55'
-                          }`}
-                        >
-                          {isEn
-                            ? 'Ready for you at the dedicated LUMAREEL Black Card welcome desk.'
-                            : 'Elle t’attend à l’accueil dédié LUMAREEL Black Card dès ton arrivée.'}
-                        </p>
-                      </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1074,33 +1004,51 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                   transition={{ duration: 0.25, ease: EASE_CINEMA }}
                   className="pt-8 space-y-7"
                 >
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     {paymentMethods.map((m) => {
                       const isSelected = paymentMethod === m.id;
                       return (
                         <button
                           key={m.id}
                           type="button"
-                          onClick={() => setPaymentMethod(m.id)}
-                          className={`relative min-h-[84px] p-4 rounded-[15px] border text-left transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#111111] border-[#111111] text-white shadow-md'
-                              : 'bg-white border-black/12 text-[#111111] hover:border-black/35'
+                          disabled={Boolean(m.disabled)}
+                          onClick={() => {
+                            if (!m.disabled) setPaymentMethod(m.id);
+                          }}
+                          className={`relative min-h-[88px] rounded-[14px] border p-3 text-left transition-all ${
+                            m.disabled
+                              ? 'cursor-not-allowed border-black/[0.08] bg-[#F4F4F4] opacity-65'
+                              : isSelected
+                                ? 'border-[#111111] bg-[#111111] text-white shadow-md'
+                                : 'border-black/12 bg-white text-[#111111] hover:border-black/35'
                           }`}
                         >
                           {isSelected && (
-                            <span className="absolute top-3 right-3 w-4 h-4 rounded-full bg-white text-black flex items-center justify-center">
-                              <Check className="w-2.5 h-2.5" strokeWidth={2.5} />
+                            <span className="absolute right-2.5 top-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-black">
+                              <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
                             </span>
                           )}
-                          <div className="font-agrandir-extrabold text-sm pr-5">{m.label}</div>
-                          <div
-                            className={`text-xs mt-1 ${
-                              isSelected ? 'text-white/65' : 'text-black/45'
-                            }`}
-                          >
-                            {m.desc}
+                          <div className="flex h-10 items-center justify-center gap-2">
+                            {m.id === 'wave' && <img src="https://developer.jeko.africa/logos/wave.png" alt="Wave" className="max-h-8 max-w-[104px] object-contain" />}
+                            {m.id === 'orange_money' && <img src="https://developer.jeko.africa/logos/orange-money.png" alt="Orange Money" className="max-h-8 max-w-[112px] object-contain" />}
+                            {m.id === 'mtn_momo' && <img src="https://developer.jeko.africa/logos/mtn.png" alt="MTN Mobile Money" className="max-h-8 max-w-[92px] object-contain" />}
+                            {m.id === 'moov_money' && <img src="https://developer.jeko.africa/logos/moov-money.png" alt="Moov Money" className="max-h-8 max-w-[92px] object-contain" />}
+                            {m.id === 'djamo' && <img src="https://developer.jeko.africa/logos/djamo.png" alt="Djamo" className="max-h-8 max-w-[100px] object-contain" />}
+                            {m.id === 'card' && (
+                              <div className="flex items-center justify-center gap-2">
+                                <img src="https://developer.jeko.africa/logos/visa.svg" alt="Visa" className="h-7 w-auto max-w-[58px] object-contain" />
+                                <img src="https://developer.jeko.africa/logos/mastercard.png" alt="Mastercard" className="h-7 w-auto max-w-[48px] object-contain" />
+                              </div>
+                            )}
                           </div>
+                          <div className={`mt-1 text-center text-[11px] font-agrandir-semibold ${
+                            isSelected ? 'text-white/70' : 'text-black/55'
+                          }`}>{m.label}</div>
+                          {m.disabled && (
+                            <div className="mt-0.5 text-center text-[9px] text-black/40">
+                              {isEn ? 'Not yet available' : 'Activation à confirmer par Jèko'}
+                            </div>
+                          )}
                         </button>
                       );
                     })}
@@ -1120,13 +1068,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                     </div>
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-black/60">
-                        {handoverMode === 'concert_pickup'
-                          ? isEn
-                            ? 'Physical card (concert desk pickup)'
-                            : 'Carte physique (retrait au concert)'
-                          : isEn
-                            ? 'Physical card (hand delivery)'
-                            : 'Carte physique (remise en main propre)'}
+                        {isEn ? 'Physical card (home delivery)' : 'Carte physique (livraison à domicile)'}
                       </span>
                       <span className="font-agrandir-semibold text-[#111111]">
                         {isEn ? 'Included' : 'Incluse'}
