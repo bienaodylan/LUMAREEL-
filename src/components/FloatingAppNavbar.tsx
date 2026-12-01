@@ -19,8 +19,7 @@ import { motion } from 'framer-motion';
 import { lockBodyScroll } from '../utils/scrollLock';
 
 /**
- * Barre de navigation flottante mobile style Instagram (App installée / standalone).
- * Barre minimaliste à angles doux, sans navigation en forme de pilule.
+ * Navigation mobile flottante en double capsule, compacte et animée.
  */
 export const FloatingAppNavbar: React.FC = () => {
   const { currentPage, setCurrentPage, openAdminSection, currentUser, language, noveltyBadges, t } = useApp();
@@ -126,7 +125,7 @@ export const FloatingAppNavbar: React.FC = () => {
 
   return (
     <>
-      {/* Barre de navigation flottante monochrome, sans menus en pilule */}
+      {/* Barre de navigation flottante monochrome en capsule */}
       {clubOpen && (
         <div className="fixed inset-0 z-[40] flex items-end justify-center overscroll-none md:items-center" role="dialog" aria-modal="true" aria-label="LUMAREEL Club">
           <button type="button" className="absolute inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-md" onClick={() => setClubOpen(false)} aria-label="Fermer le Club" />
@@ -196,7 +195,7 @@ export const FloatingAppNavbar: React.FC = () => {
         }}
       >
         <div
-          className="pointer-events-auto mx-auto max-w-[440px] rounded-2xl border border-black/[0.10] dark:border-white/14 bg-white/92 dark:bg-[#121212]/90 backdrop-blur-2xl px-2 py-2 shadow-[0_12px_36px_rgba(0,0,0,0.14)] dark:shadow-[0_14px_42px_rgba(0,0,0,0.88)]"
+          className="pointer-events-auto mx-auto max-w-[420px] rounded-full border border-black/[0.10] dark:border-white/14 bg-white/92 dark:bg-[#121212]/90 backdrop-blur-2xl px-1.5 py-1 shadow-[0_12px_36px_rgba(0,0,0,0.14)] dark:shadow-[0_14px_42px_rgba(0,0,0,0.88)]"
           style={{ WebkitBackdropFilter: 'blur(28px)' }}
         >
           <div className="grid grid-cols-5 items-center">
@@ -210,7 +209,7 @@ export const FloatingAppNavbar: React.FC = () => {
                   whileTap={{ scale: 0.9 }}
                   aria-label={item.ariaLabel}
                   aria-current={item.isActive ? 'page' : undefined}
-                  className="relative flex h-[50px] w-full items-center justify-center rounded-xl outline-none cursor-pointer"
+                  className="relative flex h-[44px] w-full items-center justify-center rounded-full outline-none cursor-pointer"
                 >
                   {item.isActive && (
                     <motion.div
@@ -221,7 +220,7 @@ export const FloatingAppNavbar: React.FC = () => {
                         damping: 33,
                         mass: 0.72,
                       }}
-                      className="absolute inset-1 rounded-lg bg-black/[0.08] ring-1 ring-inset ring-black/[0.06] dark:bg-white/[0.16] dark:ring-white/15"
+                      className="absolute inset-1 rounded-full bg-black/[0.08] ring-1 ring-inset ring-black/[0.06] dark:bg-white/[0.16] dark:ring-white/15"
                     />
                   )}
                   <motion.div
