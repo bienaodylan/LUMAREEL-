@@ -44,6 +44,10 @@ interface LoyaltyChallenge {
   description: string;
   conditions: string;
   points: number;
+  challengeType?: 'task' | 'quiz' | 'poll' | 'prediction' | 'community';
+  quizQuestions?: Array<{ id: string; question: string; options: Array<{ id: string; text: string }> }>;
+  quizAnswerKey?: Record<string, string>;
+  passingScore?: number;
   ruleKey?: string | null;
   validationMode: 'automatic' | 'admin';
   status: 'draft' | 'active' | 'paused' | 'ended';
@@ -215,6 +219,11 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [chTitle, setChTitle] = useState('');
   const [chDescription, setChDescription] = useState('');
   const [chConditions, setChConditions] = useState('');
+  const [chType, setChType] = useState<'task' | 'quiz' | 'poll' | 'prediction' | 'community'>('task');
+  const [chQuizQuestions, setChQuizQuestions] = useState<Array<{ id: string; question: string; options: Array<{ id: string; text: string }>; correctOptionId: string }>>([
+    { id: 'q1', question: '', options: [{ id: 'a', text: '' }, { id: 'b', text: '' }, { id: 'c', text: '' }, { id: 'd', text: '' }], correctOptionId: 'a' },
+  ]);
+  const [chPassingScore, setChPassingScore] = useState(70);
   const [chPoints, setChPoints] = useState<number>(50);
   const [chValidationMode, setChValidationMode] = useState<'automatic' | 'admin'>('admin');
   const [chRuleKey, setChRuleKey] = useState<string>('');
@@ -506,6 +515,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setChTitle('');
     setChDescription('');
     setChConditions('');
+    setChType('task');
+    setChQuizQuestions([{ id: 'q1', question: '', options: [{ id: 'a', text: '' }, { id: 'b', text: '' }, { id: 'c', text: '' }, { id: 'd', text: '' }], correctOptionId: 'a' }]);
+    setChPassingScore(70);
     setChPoints(50);
     setChValidationMode('admin');
     setChRuleKey('');
@@ -522,6 +534,19 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setChTitle(ch.title);
     setChDescription(ch.description);
     setChConditions(ch.conditions);
+    setChType(ch.challengeType || 'task');
+    setChQuizQuestions((ch.quizQuestions || []).map((q, index) => ({
+      id: q.id || `q${index + 1}`,
+      question: q.question || '',
+      options: (q.options || []).map((option, optionIndex) => ({ id: option.id || `o${optionIndex + 1}`, text: option.text || '' })),
+      correctOptionId: ch.quizAnswerKey?.[q.id] || q.options?.[0]?.id || 'o1',
+    })).length ? (ch.quizQuestions || []).map((q, index) => ({
+      id: q.id || `q${index + 1}`,
+      question: q.question || '',
+      options: (q.options || []).map((option, optionIndex) => ({ id: option.id || `o${optionIndex + 1}`, text: option.text || '' })),
+      correctOptionId: ch.quizAnswerKey?.[q.id] || q.options?.[0]?.id || 'o1',
+    })) : [{ id: 'q1', question: '', options: [{ id: 'a', text: '' }, { id: 'b', text: '' }, { id: 'c', text: '' }, { id: 'd', text: '' }], correctOptionId: 'a' }]);
+    setChPassingScore(ch.passingScore || 70);
     setChPoints(ch.points);
     setChValidationMode(ch.validationMode);
     setChRuleKey(ch.ruleKey || '');
@@ -547,6 +572,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             title: chTitle.trim(),
             description: chDescription.trim(),
             conditions: chConditions.trim(),
+            challengeType: chType,
+            quizQuestions: chQuizQuestions,
+            passingScore: chPassingScore,
             points: Math.max(0, Math.round(Number(chPoints) || 0)),
             ruleKey: chValidationMode === 'automatic' && chRuleKey ? chRuleKey : null,
             validationMode: chValidationMode,
@@ -1105,6 +1133,50 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                       className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
                     />
                   </div>
+
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Type d’activité</label>
+                    <select value={chType} onChange={(e) => setChType(e.target.value as typeof chType)} className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none">
+                      <option value="task">Défi classique</option>
+                      <option value="quiz">Quiz à points</option>
+                      <option value="poll">Sondage</option>
+                      <option value="prediction">Pronostic</option>
+                      <option value="community">Défi communautaire</option>
+                    </select>
+                  </div>
+
+                  {chType === 'quiz' && (
+                    <div className="space-y-4 rounded-lg border border-white/10 bg-[#101010] p-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-semibold text-white">Questions du quiz</p>
+                          <p className="mt-1 text-[10px] text-[#888]">Les bonnes réponses restent privées et sont vérifiées côté serveur.</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <label className="text-[10px] text-[#aaa]">Réussite (%)</label>
+                          <input type="number" min={1} max={100} value={chPassingScore} onChange={(e) => setChPassingScore(Math.min(100, Math.max(1, Number(e.target.value) || 70)))} className="w-16 rounded-md border border-white/10 bg-[#181818] px-2 py-1.5 text-xs text-white" />
+                        </div>
+                      </div>
+                      {chQuizQuestions.map((question, questionIndex) => (
+                        <div key={question.id} className="space-y-2 border-t border-white/10 pt-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] uppercase tracking-wider text-[#aaa]">Question {questionIndex + 1}</span>
+                            {chQuizQuestions.length > 1 && <button type="button" onClick={() => setChQuizQuestions((prev) => prev.filter((q) => q.id !== question.id))} className="text-[10px] text-[#aaa] hover:text-white">Supprimer</button>}
+                          </div>
+                          <textarea rows={2} value={question.question} onChange={(e) => setChQuizQuestions((prev) => prev.map((q) => q.id === question.id ? { ...q, question: e.target.value } : q))} placeholder="Écrivez la question…" className="w-full rounded-md border border-white/10 bg-[#181818] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:outline-none" />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {question.options.map((option) => (
+                              <div key={option.id} className={`flex items-center gap-2 border px-2 py-1.5 ${question.correctOptionId === option.id ? 'border-white/60 bg-white/[0.06]' : 'border-white/10'}`}>
+                                <input type="radio" name={`correct-${question.id}`} checked={question.correctOptionId === option.id} onChange={() => setChQuizQuestions((prev) => prev.map((q) => q.id === question.id ? { ...q, correctOptionId: option.id } : q))} aria-label="Bonne réponse" />
+                                <input value={option.text} onChange={(e) => setChQuizQuestions((prev) => prev.map((q) => q.id === question.id ? { ...q, options: q.options.map((o) => o.id === option.id ? { ...o, text: e.target.value } : o) } : q))} placeholder={`Réponse ${option.id.toUpperCase()}`} className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none placeholder:text-[#666]" />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                      <button type="button" onClick={() => setChQuizQuestions((prev) => [...prev, { id: `q${Date.now()}`, question: '', options: [{ id: 'a', text: '' }, { id: 'b', text: '' }, { id: 'c', text: '' }, { id: 'd', text: '' }], correctOptionId: 'a' }])} className="w-full border border-dashed border-white/20 px-3 py-2 text-xs text-white hover:bg-white/[0.04]">+ Ajouter une question</button>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
