@@ -69,6 +69,17 @@ interface LoyaltyChallengeValidation {
   validatedAt?: string;
 }
 
+type SurpriseRewardType =
+  | 'concert_ticket'
+  | 'vip_ticket'
+  | 'backstage_access'
+  | 'gift_points'
+  | 'experience'
+  | 'physical_gift'
+  | 'exclusive_surprise'
+  | 'partner_perk'
+  | 'custom';
+
 interface ClubSurpriseItem {
   id: string;
   title: string;
@@ -79,6 +90,8 @@ interface ClubSurpriseItem {
   conditions: string;
   requiresSecretCode?: boolean;
   secretCode?: string;
+  rewardType?: SurpriseRewardType;
+  rewardPoints?: number | null;
   rewardTitle?: string;
   rewardSubtitle?: string;
   startsAt: string | null;
@@ -95,14 +108,21 @@ interface ClubFlashSaleItem {
   coverUrl: string;
   priceLabel: string;
   priceAmount: number | null;
+  originalPrice?: number | null;
+  promotionalPrice?: number | null;
+  discountType?: 'percentage' | 'fixed';
+  discountValue?: number | null;
   currency: string;
   availabilityLabel: string;
   conditions: string;
   actionLabel: string;
   actionUrl: string;
   eventId: string | null;
+  ticketCategoryId?: string | null;
+  ticketCategoryName?: string;
   stockLimit?: number | null;
   claimedCount?: number;
+  maxPerUser?: number | null;
   startsAt: string | null;
   endsAt: string | null;
   status: 'draft' | 'published' | 'archived';
@@ -255,6 +275,8 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [surpConditions, setSurpConditions] = useState('');
   const [surpRequiresSecretCode, setSurpRequiresSecretCode] = useState(true);
   const [surpSecretCode, setSurpSecretCode] = useState('1234');
+  const [surpRewardType, setSurpRewardType] = useState<SurpriseRewardType>('exclusive_surprise');
+  const [surpRewardPoints, setSurpRewardPoints] = useState('');
   const [surpRewardTitle, setSurpRewardTitle] = useState('');
   const [surpRewardSubtitle, setSurpRewardSubtitle] = useState('');
   const [surpStartsAt, setSurpStartsAt] = useState('');
@@ -271,13 +293,18 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [flCover, setFlCover] = useState('');
   const [flPriceLabel, setFlPriceLabel] = useState('');
   const [flPriceAmount, setFlPriceAmount] = useState('');
+  const [flOriginalPrice, setFlOriginalPrice] = useState('');
+  const [flDiscountType, setFlDiscountType] = useState<'percentage' | 'fixed'>('percentage');
+  const [flDiscountValue, setFlDiscountValue] = useState('50');
   const [flCurrency, setFlCurrency] = useState('FCFA');
   const [flStockLimit, setFlStockLimit] = useState('');
+  const [flMaxPerUser, setFlMaxPerUser] = useState('1');
   const [flAvailability, setFlAvailability] = useState('');
   const [flConditions, setFlConditions] = useState('');
-  const [flActionLabel, setFlActionLabel] = useState('Réserver ce billet');
+  const [flActionLabel, setFlActionLabel] = useState('Acheter');
   const [flActionUrl, setFlActionUrl] = useState('');
   const [flEventId, setFlEventId] = useState('');
+  const [flTicketCategoryId, setFlTicketCategoryId] = useState('');
   const [flStartsAt, setFlStartsAt] = useState('');
   const [flEndsAt, setFlEndsAt] = useState('');
   const [flStatus, setFlStatus] = useState<'draft' | 'published' | 'archived'>('published');
@@ -735,6 +762,8 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setSurpConditions('');
     setSurpRequiresSecretCode(true);
     setSurpSecretCode('1234');
+    setSurpRewardType('exclusive_surprise');
+    setSurpRewardPoints('');
     setSurpRewardTitle('');
     setSurpRewardSubtitle('');
     setSurpStartsAt('');
@@ -755,6 +784,8 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setSurpConditions(s.conditions);
     setSurpRequiresSecretCode(Boolean(s.requiresSecretCode));
     setSurpSecretCode(s.secretCode || '1234');
+    setSurpRewardType(s.rewardType || 'exclusive_surprise');
+    setSurpRewardPoints(s.rewardPoints ? String(s.rewardPoints) : '');
     setSurpRewardTitle(s.rewardTitle || '');
     setSurpRewardSubtitle(s.rewardSubtitle || '');
     setSurpStartsAt(toDateTimeLocal(s.startsAt));
@@ -773,6 +804,13 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
       showToast('Le code secret doit contenir exactement 4 chiffres (ex. 1234).', 'error');
       return;
     }
+    const parsedRewardPoints =
+      surpRewardType === 'gift_points' &&
+      surpRewardPoints.trim() !== '' &&
+      Number.isFinite(Number(surpRewardPoints)) &&
+      Number(surpRewardPoints) > 0
+        ? Math.floor(Number(surpRewardPoints))
+        : null;
     setSavingKey('surprise_form');
     try {
       const res = await apiFetchJson<{ success: boolean; surprise: ClubSurpriseItem }>(
@@ -782,13 +820,15 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
           body: JSON.stringify({
             id: editingSurpriseId || undefined,
             title: surpTitle.trim(),
-            natureLabel: surpNature.trim() || (surpRequiresSecretCode ? 'Code secret vidéo' : 'Avantage membre'),
+            natureLabel: surpNature.trim() || (surpRequiresSecretCode ? 'Code secret' : 'Avantage membre'),
             description: surpDescription.trim(),
             coverUrl: surpCover.trim(),
             availabilityLabel: surpAvailability.trim(),
             conditions: surpConditions.trim(),
             requiresSecretCode: surpRequiresSecretCode,
             secretCode: surpRequiresSecretCode ? cleanCode : '',
+            rewardType: surpRewardType,
+            rewardPoints: parsedRewardPoints,
             rewardTitle: surpRequiresSecretCode ? surpRewardTitle.trim() : '',
             rewardSubtitle: surpRequiresSecretCode ? surpRewardSubtitle.trim() : '',
             startsAt: toIsoOrNull(surpStartsAt),
@@ -853,6 +893,50 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   };
 
   // --- Flash Sales ---
+  const selectedFlashEvent = useMemo(
+    () => (flEventId ? events.find((ev) => ev.id === flEventId) || null : null),
+    [events, flEventId]
+  );
+
+  const selectedFlashCategory = useMemo(() => {
+    if (!selectedFlashEvent) return null;
+    if (flTicketCategoryId) {
+      return selectedFlashEvent.categories.find((c) => c.id === flTicketCategoryId) || null;
+    }
+    return selectedFlashEvent.categories[0] || null;
+  }, [selectedFlashEvent, flTicketCategoryId]);
+
+  const computedFlashPricingPreview = useMemo(() => {
+    const basePrice =
+      selectedFlashCategory && Number.isFinite(selectedFlashCategory.price)
+        ? selectedFlashCategory.price
+        : flOriginalPrice.trim() !== '' && Number.isFinite(Number(flOriginalPrice))
+          ? Math.max(0, Number(flOriginalPrice))
+          : null;
+    const discVal =
+      flDiscountValue.trim() !== '' && Number.isFinite(Number(flDiscountValue))
+        ? Math.max(0, Number(flDiscountValue))
+        : null;
+
+    if (basePrice === null) {
+      return { basePrice: null, promoPrice: null, discountLabel: '' };
+    }
+
+    let promo = basePrice;
+    let discountLabel = '';
+    if (discVal !== null && discVal > 0) {
+      if (flDiscountType === 'percentage') {
+        const pct = Math.min(99, discVal);
+        promo = Math.max(0, Math.round(basePrice * (1 - pct / 100)));
+        discountLabel = `-${Math.round(pct)} %`;
+      } else {
+        promo = Math.max(0, Math.round(basePrice - discVal));
+        discountLabel = `-${Math.round(discVal).toLocaleString('fr-FR')} ${flCurrency}`;
+      }
+    }
+    return { basePrice, promoPrice: promo, discountLabel };
+  }, [selectedFlashCategory, flOriginalPrice, flDiscountType, flDiscountValue, flCurrency]);
+
   const resetFlashForm = () => {
     setEditingFlashId(null);
     setFlTitle('');
@@ -860,13 +944,18 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlCover('');
     setFlPriceLabel('');
     setFlPriceAmount('');
+    setFlOriginalPrice('');
+    setFlDiscountType('percentage');
+    setFlDiscountValue('50');
     setFlCurrency('FCFA');
     setFlStockLimit('');
+    setFlMaxPerUser('1');
     setFlAvailability('');
     setFlConditions('');
-    setFlActionLabel('Réserver ce billet');
+    setFlActionLabel('Acheter');
     setFlActionUrl('');
     setFlEventId('');
+    setFlTicketCategoryId('');
     setFlStartsAt('');
     setFlEndsAt('');
     setFlStatus('published');
@@ -881,14 +970,33 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlDescription(item.description);
     setFlCover(item.coverUrl);
     setFlPriceLabel(item.priceLabel);
-    setFlPriceAmount(item.priceAmount !== null && item.priceAmount !== undefined ? String(item.priceAmount) : '');
+    setFlPriceAmount(
+      item.promotionalPrice !== null && item.promotionalPrice !== undefined
+        ? String(item.promotionalPrice)
+        : item.priceAmount !== null && item.priceAmount !== undefined
+          ? String(item.priceAmount)
+          : ''
+    );
+    setFlOriginalPrice(
+      item.originalPrice !== null && item.originalPrice !== undefined
+        ? String(item.originalPrice)
+        : ''
+    );
+    setFlDiscountType(item.discountType === 'fixed' ? 'fixed' : 'percentage');
+    setFlDiscountValue(
+      item.discountValue !== null && item.discountValue !== undefined
+        ? String(item.discountValue)
+        : ''
+    );
     setFlCurrency(item.currency || 'FCFA');
     setFlStockLimit(item.stockLimit !== null && item.stockLimit !== undefined ? String(item.stockLimit) : '');
+    setFlMaxPerUser(item.maxPerUser !== null && item.maxPerUser !== undefined ? String(item.maxPerUser) : '1');
     setFlAvailability(item.availabilityLabel);
     setFlConditions(item.conditions);
-    setFlActionLabel(item.actionLabel || 'Réserver ce billet');
+    setFlActionLabel(item.actionLabel || 'Acheter');
     setFlActionUrl(item.actionUrl);
     setFlEventId(item.eventId || '');
+    setFlTicketCategoryId(item.ticketCategoryId || '');
     setFlStartsAt(toDateTimeLocal(item.startsAt));
     setFlEndsAt(toDateTimeLocal(item.endsAt));
     setFlStatus(item.status);
@@ -902,12 +1010,42 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     if (!flTitle.trim()) return;
     setSavingKey('flash_form');
     try {
-      const parsedAmount = flPriceAmount.trim() !== '' && Number.isFinite(Number(flPriceAmount))
-        ? Number(flPriceAmount)
-        : null;
-      const parsedStockLimit = flStockLimit.trim() !== '' && Number.isFinite(Number(flStockLimit)) && Number(flStockLimit) > 0
-        ? Math.floor(Number(flStockLimit))
-        : null;
+      const parsedOriginalPrice =
+        computedFlashPricingPreview.basePrice !== null
+          ? computedFlashPricingPreview.basePrice
+          : flOriginalPrice.trim() !== '' && Number.isFinite(Number(flOriginalPrice))
+            ? Number(flOriginalPrice)
+            : null;
+      const parsedDiscountValue =
+        flDiscountValue.trim() !== '' && Number.isFinite(Number(flDiscountValue))
+          ? Math.max(0, Number(flDiscountValue))
+          : null;
+      const parsedPromoPrice =
+        computedFlashPricingPreview.promoPrice !== null
+          ? computedFlashPricingPreview.promoPrice
+          : flPriceAmount.trim() !== '' && Number.isFinite(Number(flPriceAmount))
+            ? Number(flPriceAmount)
+            : null;
+      const parsedStockLimit =
+        flStockLimit.trim() !== '' && Number.isFinite(Number(flStockLimit)) && Number(flStockLimit) > 0
+          ? Math.floor(Number(flStockLimit))
+          : null;
+      const parsedMaxPerUser =
+        flMaxPerUser.trim() !== '' && Number.isFinite(Number(flMaxPerUser)) && Number(flMaxPerUser) > 0
+          ? Math.floor(Number(flMaxPerUser))
+          : 1;
+      const effectiveCover =
+        flCover.trim() ||
+        selectedFlashEvent?.bannerImage ||
+        selectedFlashEvent?.officialPoster ||
+        selectedFlashEvent?.coverImage ||
+        '';
+      const effectivePriceLabel =
+        flPriceLabel.trim() ||
+        (computedFlashPricingPreview.discountLabel && parsedPromoPrice !== null
+          ? `${computedFlashPricingPreview.discountLabel} · ${parsedPromoPrice.toLocaleString('fr-FR')} ${flCurrency}`
+          : '');
+
       const res = await apiFetchJson<{ success: boolean; flashSale: ClubFlashSaleItem }>(
         '/api/admin/loyalty/flash-sales',
         {
@@ -916,16 +1054,23 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             id: editingFlashId || undefined,
             title: flTitle.trim(),
             description: flDescription.trim(),
-            coverUrl: flCover.trim(),
-            priceLabel: flPriceLabel.trim(),
-            priceAmount: parsedAmount,
+            coverUrl: effectiveCover,
+            priceLabel: effectivePriceLabel,
+            priceAmount: parsedPromoPrice,
+            originalPrice: parsedOriginalPrice,
+            promotionalPrice: parsedPromoPrice,
+            discountType: flDiscountType,
+            discountValue: parsedDiscountValue,
             currency: flCurrency.trim() || 'FCFA',
             stockLimit: parsedStockLimit,
+            maxPerUser: parsedMaxPerUser,
             availabilityLabel: flAvailability.trim(),
             conditions: flConditions.trim(),
-            actionLabel: flActionLabel.trim() || 'Réserver ce billet',
+            actionLabel: flActionLabel.trim() || 'Acheter',
             actionUrl: flActionUrl.trim(),
             eventId: flEventId || null,
+            ticketCategoryId: selectedFlashCategory?.id || flTicketCategoryId || null,
+            ticketCategoryName: selectedFlashCategory?.name || '',
             startsAt: toIsoOrNull(flStartsAt),
             endsAt: toIsoOrNull(flEndsAt),
             status: flStatus,
@@ -1980,7 +2125,61 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
 
                   {surpRequiresSecretCode && (
                     <div className="space-y-3 pt-1 border-t border-white/10">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
+                            Type de récompense
+                          </label>
+                          <select
+                            value={surpRewardType}
+                            onChange={(e) => setSurpRewardType(e.target.value as SurpriseRewardType)}
+                            className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                          >
+                            <option value="concert_ticket">Ticket de concert</option>
+                            <option value="vip_ticket">Ticket VIP</option>
+                            <option value="backstage_access">Accès Backstage</option>
+                            <option value="gift_points">Gift Points (crédit auto)</option>
+                            <option value="experience">Expérience</option>
+                            <option value="physical_gift">Cadeau physique</option>
+                            <option value="exclusive_surprise">Surprise exclusive</option>
+                            <option value="partner_perk">Avantage partenaire</option>
+                            <option value="custom">Personnalisé</option>
+                          </select>
+                        </div>
+
+                        {surpRewardType === 'gift_points' ? (
+                          <div className="space-y-1">
+                            <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
+                              Gift Points crédités *
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={surpRewardPoints}
+                              onChange={(e) => setSurpRewardPoints(e.target.value)}
+                              placeholder="Ex : 250"
+                              className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                            />
+                          </div>
+                        ) : (
+                          <div className="space-y-1">
+                            <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
+                              Code à 4 chiffres *
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={4}
+                              value={surpSecretCode}
+                              onChange={(e) => setSurpSecretCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                              placeholder="1234"
+                              className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-sm font-mono font-bold tracking-[0.25em] text-center text-white focus:border-white/40 focus:outline-none"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {surpRewardType === 'gift_points' && (
                         <div className="space-y-1">
                           <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
                             Code à 4 chiffres *
@@ -1995,19 +2194,21 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                             className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-sm font-mono font-bold tracking-[0.25em] text-center text-white focus:border-white/40 focus:outline-none"
                           />
                         </div>
-                        <div className="sm:col-span-2 space-y-1">
-                          <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
-                            Cadeau dévoilé après saisie *
-                          </label>
-                          <input
-                            type="text"
-                            value={surpRewardTitle}
-                            onChange={(e) => setSurpRewardTitle(e.target.value)}
-                            placeholder="Ex : Vous avez gagné une voiture"
-                            className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
-                          />
-                        </div>
+                      )}
+
+                      <div className="space-y-1">
+                        <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
+                          Cadeau dévoilé après saisie *
+                        </label>
+                        <input
+                          type="text"
+                          value={surpRewardTitle}
+                          onChange={(e) => setSurpRewardTitle(e.target.value)}
+                          placeholder="Ex : Accès Carré Or offert — Concert Tiakola"
+                          className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                        />
                       </div>
+
                       <div className="space-y-1">
                         <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
                           Message de révélation (optionnel)
@@ -2016,7 +2217,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                           type="text"
                           value={surpRewardSubtitle}
                           onChange={(e) => setSurpRewardSubtitle(e.target.value)}
-                          placeholder="Ex : Félicitations ! L’équipe LUMAREEL vous contactera pour la remise."
+                          placeholder="Ex : Votre récompense a été enregistrée sur votre compte LUMAREEL."
                           className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
                         />
                       </div>
@@ -2317,26 +2518,128 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                   />
                 </div>
 
+                {/* Concert & Catégorie de billet liée */}
+                <div className="rounded-md border border-white/15 bg-[#141414] p-3.5 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">Concert / Événement lié</label>
+                      <select
+                        value={flEventId}
+                        onChange={(e) => {
+                          const nextEventId = e.target.value;
+                          setFlEventId(nextEventId);
+                          const ev = events.find((item) => item.id === nextEventId);
+                          setFlTicketCategoryId(ev?.categories?.[0]?.id || '');
+                        }}
+                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
+                      >
+                        <option value="">Offre autonome (sans concert)</option>
+                        {events.map((ev) => (
+                          <option key={ev.id} value={ev.id}>
+                            {ev.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">Catégorie de billet</label>
+                      <select
+                        value={flTicketCategoryId}
+                        disabled={!selectedFlashEvent}
+                        onChange={(e) => setFlTicketCategoryId(e.target.value)}
+                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none disabled:opacity-45"
+                      >
+                        {!selectedFlashEvent ? (
+                          <option value="">Sélectionner un concert</option>
+                        ) : (
+                          selectedFlashEvent.categories.map((cat) => (
+                            <option key={cat.id} value={cat.id}>
+                              {cat.name} — {cat.price.toLocaleString('fr-FR')} {flCurrency}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Tarification & Réduction automatique */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-white/10">
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">Type de réduction</label>
+                      <select
+                        value={flDiscountType}
+                        onChange={(e) => setFlDiscountType(e.target.value as 'percentage' | 'fixed')}
+                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
+                      >
+                        <option value="percentage">Pourcentage (%)</option>
+                        <option value="fixed">Montant fixe ({flCurrency})</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">
+                        {flDiscountType === 'percentage' ? 'Réduction (%)' : `Réduction (${flCurrency})`}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={flDiscountType === 'percentage' ? 99 : undefined}
+                        value={flDiscountValue}
+                        onChange={(e) => setFlDiscountValue(e.target.value)}
+                        placeholder={flDiscountType === 'percentage' ? '50' : '5000'}
+                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">
+                        {selectedFlashCategory ? 'Prix original (auto)' : 'Prix original'}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        disabled={Boolean(selectedFlashCategory)}
+                        value={selectedFlashCategory ? String(selectedFlashCategory.price) : flOriginalPrice}
+                        onChange={(e) => setFlOriginalPrice(e.target.value)}
+                        placeholder="20000"
+                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+
+                  {computedFlashPricingPreview.basePrice !== null &&
+                    computedFlashPricingPreview.promoPrice !== null && (
+                      <div className="rounded bg-black/70 border border-white/10 px-3 py-2 flex items-center justify-between gap-3 text-xs">
+                        <span className="text-[#9a9a9a]">Aperçu tarifaire serveur :</span>
+                        <div className="flex items-center gap-2 tabular-nums">
+                          {computedFlashPricingPreview.promoPrice < computedFlashPricingPreview.basePrice && (
+                            <span className="line-through text-[#777]">
+                              {computedFlashPricingPreview.basePrice.toLocaleString('fr-FR')} {flCurrency}
+                            </span>
+                          )}
+                          <span className="font-bold text-white">
+                            {computedFlashPricingPreview.promoPrice.toLocaleString('fr-FR')} {flCurrency}
+                          </span>
+                          {computedFlashPricingPreview.discountLabel && (
+                            <span className="rounded bg-white text-black px-1.5 py-0.5 text-[10px] font-bold">
+                              {computedFlashPricingPreview.discountLabel}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div className="sm:col-span-1 space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Tarif / Avantage</label>
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Libellé tarif (opt.)</label>
                     <input
                       type="text"
                       value={flPriceLabel}
                       onChange={(e) => setFlPriceLabel(e.target.value)}
-                      placeholder="Ex : -20 % membres"
+                      placeholder="Auto si vide"
                       className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Montant (opt.)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={flPriceAmount}
-                      onChange={(e) => setFlPriceAmount(e.target.value)}
-                      placeholder="Ex : 15000"
-                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -2351,10 +2654,22 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                       <option value="USD">USD</option>
                     </select>
                   </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Statut</label>
+                    <select
+                      value={flStatus}
+                      onChange={(e) => setFlStatus(e.target.value as ClubFlashSaleItem['status'])}
+                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
+                    >
+                      <option value="draft">Brouillon</option>
+                      <option value="published">Publiée</option>
+                      <option value="archived">Archivée</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-medium text-[#b5b5b5]">Visuel (optionnel)</label>
+                  <label className="block text-[11px] font-medium text-[#b5b5b5]">Visuel (auto depuis le concert si vide)</label>
                   <div className="flex gap-2">
                     <input
                       type="text"
@@ -2371,36 +2686,6 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                     >
                       <ImageIcon className="w-4 h-4" />
                     </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Événement lié (optionnel)</label>
-                    <select
-                      value={flEventId}
-                      onChange={(e) => setFlEventId(e.target.value)}
-                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
-                    >
-                      <option value="">Aucun événement lié</option>
-                      {events.map((ev) => (
-                        <option key={ev.id} value={ev.id}>
-                          {ev.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Statut</label>
-                    <select
-                      value={flStatus}
-                      onChange={(e) => setFlStatus(e.target.value as ClubFlashSaleItem['status'])}
-                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
-                    >
-                      <option value="draft">Brouillon</option>
-                      <option value="published">Publiée</option>
-                      <option value="archived">Archivée</option>
-                    </select>
                   </div>
                 </div>
 
@@ -2425,9 +2710,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Stock limité (opt.)</label>
+                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Stock promotionnel</label>
                     <input
                       type="number"
                       min={1}
@@ -2437,6 +2722,20 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                       className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
                     />
                   </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Limite par utilisateur</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={flMaxPerUser}
+                      onChange={(e) => setFlMaxPerUser(e.target.value)}
+                      placeholder="Ex : 1"
+                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <label className="block text-[11px] font-medium text-[#b5b5b5]">Disponibilité (opt.)</label>
                     <input
@@ -2552,9 +2851,33 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                   <div className="space-y-3">
                     {flashSales.map((item) => {
                       const expired = isExpiredIso(item.endsAt);
+                      const scheduled =
+                        Boolean(item.startsAt) && new Date(item.startsAt as string).getTime() > Date.now();
+                      const soldOut =
+                        typeof item.stockLimit === 'number' &&
+                        item.stockLimit > 0 &&
+                        (item.claimedCount || 0) >= item.stockLimit;
                       const linkedEv = item.eventId
                         ? events.find((ev) => ev.id === item.eventId)
                         : null;
+                      const linkedCat =
+                        linkedEv && item.ticketCategoryId
+                          ? linkedEv.categories.find((c) => c.id === item.ticketCategoryId)
+                          : null;
+                      const origPrice = item.originalPrice ?? linkedCat?.price ?? null;
+                      const promoPrice = item.promotionalPrice ?? item.priceAmount ?? null;
+                      const statusLabel = expired
+                        ? 'Expirée'
+                        : item.status === 'archived'
+                          ? 'Archivée'
+                          : item.status === 'draft'
+                            ? 'Brouillon'
+                            : soldOut
+                              ? 'Épuisée'
+                              : scheduled
+                                ? 'Programmée'
+                                : 'Active';
+
                       return (
                         <div
                           key={item.id}
@@ -2575,41 +2898,56 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                             <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="text-sm font-semibold text-white">{item.title}</h3>
-                                {(item.priceLabel || item.priceAmount !== null) && (
-                                  <span className="rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-white">
-                                    {item.priceLabel ||
-                                      `${Number(item.priceAmount).toLocaleString('fr-FR')} ${item.currency}`}
+                                {promoPrice !== null ? (
+                                  <span className="rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-white tabular-nums inline-flex items-center gap-1.5">
+                                    {origPrice !== null && promoPrice < origPrice && (
+                                      <span className="line-through text-white/45">
+                                        {Number(origPrice).toLocaleString('fr-FR')}
+                                      </span>
+                                    )}
+                                    <span>
+                                      {Number(promoPrice).toLocaleString('fr-FR')} {item.currency}
+                                    </span>
                                   </span>
+                                ) : (
+                                  item.priceLabel && (
+                                    <span className="rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-white">
+                                      {item.priceLabel}
+                                    </span>
+                                  )
                                 )}
                                 <span
                                   className={`rounded px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${
-                                    expired
+                                    expired || soldOut
                                       ? 'bg-red-500/15 text-red-300 border border-red-500/25'
-                                      : item.status === 'published'
+                                      : statusLabel === 'Active'
                                         ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
                                         : 'bg-white/5 text-[#9a9a9a] border border-white/10'
                                   }`}
                                 >
-                                  {expired
-                                    ? 'Expirée'
-                                    : item.status === 'published'
-                                      ? 'Publiée'
-                                      : item.status === 'archived'
-                                        ? 'Archivée'
-                                        : 'Brouillon'}
+                                  {statusLabel}
                                 </span>
                               </div>
                               {item.description && (
                                 <p className="text-xs text-[#a3a3a3] line-clamp-2">{item.description}</p>
                               )}
                               <div className="flex flex-wrap items-center gap-3 text-[10px] text-[#7a7a7a]">
-                                {linkedEv && <span>Événement : {linkedEv.title}</span>}
-                                {typeof item.stockLimit === 'number' && item.stockLimit > 0 && (
-                                  <span className="text-white/80 font-medium tabular-nums">
-                                    Stock : {item.claimedCount || 0}/{item.stockLimit} réservé(s)
+                                {linkedEv && (
+                                  <span>
+                                    {linkedEv.title}
+                                    {linkedCat?.name || item.ticketCategoryName
+                                      ? ` · ${linkedCat?.name || item.ticketCategoryName}`
+                                      : ''}
                                   </span>
                                 )}
-                                {item.availabilityLabel && <span>{item.availabilityLabel}</span>}
+                                {typeof item.stockLimit === 'number' && item.stockLimit > 0 && (
+                                  <span className="text-white/80 font-medium tabular-nums">
+                                    Ventes : {item.claimedCount || 0}/{item.stockLimit}
+                                  </span>
+                                )}
+                                {typeof item.maxPerUser === 'number' && item.maxPerUser > 0 && (
+                                  <span className="tabular-nums">Max {item.maxPerUser}/compte</span>
+                                )}
                                 {(item.startsAt || item.endsAt) && (
                                   <span className="inline-flex items-center gap-1">
                                     <Clock className="w-3 h-3" />

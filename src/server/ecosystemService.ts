@@ -2405,7 +2405,7 @@ class EcosystemService {
       profile,
       balance: summary.balance,
       earned: summary.earned,
-      spent: summary.spent,
+      spent: summary.used,
       transactions,
       referralRulePoints,
       referrals,

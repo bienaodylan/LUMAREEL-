@@ -253,7 +253,7 @@ export const CustomerSpace: React.FC = () => {
 
       if (data.emailSent) {
         setTransferSuccessToken(null);
-        setTransferCreatedTicketId(null);
+        setTransferCreatedTicketId('');
         setTransferEmailSent(true);
         setTransferredToSummary(null);
         setIsTransferModalOpen(false);
