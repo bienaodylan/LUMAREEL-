@@ -999,7 +999,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         const { data: found, error: orderLookupError } = await db
           .from('orders')
-          .select('id, reference, total_amount, payment_status, customer_id')
+          .select('id, reference, total_amount, payment_status, payment_ref, customer_id')
           .eq('id', String(orderId))
           .maybeSingle();
         if (orderLookupError) {
@@ -1014,6 +1014,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         if (found.payment_status === 'completed') {
           return res.status(409).json({ success: false, error: 'Cette commande est déjà payée.' });
+        }
+        if (found.payment_status !== 'pending') {
+          return res.status(409).json({ success: false, error: 'Cette commande n’est plus en attente. Recommence une nouvelle commande.' });
+        }
+        if (found.payment_ref && found.payment_ref !== found.reference) {
+          return res.status(409).json({ success: false, error: 'Un paiement a déjà été initialisé pour cette commande. Vérifie son statut avant toute nouvelle tentative.' });
         }
         ticketOrderRow = found;
       }
@@ -1169,6 +1175,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
+      if (ticketOrderRow) {
+        // Aucun paiement n'a été lancé : libérer immédiatement les places afin
+        // qu'une configuration manquante ne bloque pas le quota pendant 30 min.
+        await db.rpc('release_lumareel_ticket_inventory', { p_order_id: String(ticketOrderRow.id) });
+        await db.from('tickets').update({ status: 'cancelled' })
+          .eq('order_id', ticketOrderRow.id).neq('status', 'used');
+        await db.from('orders').update({ payment_status: 'failed' })
+          .eq('id', ticketOrderRow.id).eq('payment_status', 'pending');
+      }
       return res.status(503).json({
         success: false,
         error: 'Mode réel actif : configurez JEKOPAY_API_KEY_ID, JEKOPAY_API_KEY_SECRET et JEKOPAY_STORE_ID côté serveur pour lancer un paiement réel.',
@@ -1335,6 +1350,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .update({ status: 'cancelled' })
             .eq('order_id', orderRow.id)
             .neq('status', 'used');
+          const { error: releaseError } = await db.rpc('release_lumareel_ticket_inventory', {
+            p_order_id: String(orderRow.id),
+          });
+          if (releaseError) console.error('[webhook] Inventory reservation release failed:', releaseError.message);
         }
       }
 
@@ -1487,6 +1506,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .update({ status: 'cancelled' })
             .eq('order_id', ticketOrderForVerify.id)
             .neq('status', 'used');
+          const { error: releaseError } = await db.rpc('release_lumareel_ticket_inventory', {
+            p_order_id: String(ticketOrderForVerify.id),
+          });
+          if (releaseError) console.error('[verify] Inventory reservation release failed:', releaseError.message);
         }
 
         if (normalized === 'SUCCESS' && db && isCard) {
@@ -1687,6 +1710,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (orderError) {
         console.error('[orders] Pending order insert failed:', orderError.message);
         return res.status(503).json({ success: false, error: 'La commande n’a pas pu être enregistrée. Aucun paiement n’a été lancé.' });
+      }
+
+      // Réservation transactionnelle : le RPC verrouille l'événement et tient
+      // compte des ventes ainsi que des autres commandes en cours de paiement.
+      const reservationQuantities = Array.from(counts.entries()).map(([categoryId, count]) => ({
+        category_id: categoryId,
+        quantity: count,
+      }));
+      const { error: reservationError } = await db.rpc('reserve_lumareel_ticket_inventory', {
+        p_event_id: String(event.id),
+        p_order_id: orderId,
+        p_quantities: reservationQuantities,
+        p_hold_minutes: 30,
+      });
+      if (reservationError) {
+        console.warn('[orders] Inventory reservation rejected:', reservationError.code, reservationError.message);
+        await db.from('orders').delete().eq('id', orderId).eq('customer_id', auth.user.id);
+        return res.status(reservationError.code === 'P0001' ? 409 : 503).json({
+          success: false,
+          error: reservationError.code === 'P0001'
+            ? 'Cette catégorie vient d’être épuisée ou les dernières places sont en cours de réservation. Actualise les disponibilités.'
+            : 'Impossible de réserver les places pour le moment. Aucun paiement n’a été lancé.',
+        });
       }
 
       const artistCode = String(event.artist || eventTitle).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'LMR';
