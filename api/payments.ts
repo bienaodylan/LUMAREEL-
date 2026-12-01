@@ -1335,6 +1335,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .update({ status: 'cancelled' })
             .eq('order_id', orderRow.id)
             .neq('status', 'used');
+          const { error: releaseError } = await db.rpc('release_lumareel_ticket_inventory', {
+            p_order_id: String(orderRow.id),
+          });
+          if (releaseError) console.error('[webhook] Inventory reservation release failed:', releaseError.message);
         }
       }
 
@@ -1487,6 +1491,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .update({ status: 'cancelled' })
             .eq('order_id', ticketOrderForVerify.id)
             .neq('status', 'used');
+          const { error: releaseError } = await db.rpc('release_lumareel_ticket_inventory', {
+            p_order_id: String(ticketOrderForVerify.id),
+          });
+          if (releaseError) console.error('[verify] Inventory reservation release failed:', releaseError.message);
         }
 
         if (normalized === 'SUCCESS' && db && isCard) {
