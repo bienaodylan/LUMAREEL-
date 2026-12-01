@@ -1056,8 +1056,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
-      const amount =
-        kind === 'membership_card'
+      // Débit de test réel limité aux comptes fondateurs autorisés.
+      // Tous les autres clients conservent les tarifs réels de la commande / de la carte.
+      const founderEmail = String(auth?.user?.email || '').trim().toLowerCase();
+      const isFounderPaymentTest = new Set([
+        'bienaodylan428@gmail.com',
+        'lumierekacou2@gmail.com',
+      ]).has(founderEmail);
+      const amount = isFounderPaymentTest
+        ? 50
+        : kind === 'membership_card'
           ? 50000
           : ticketOrderRow
             ? Number(ticketOrderRow.total_amount || 0)
