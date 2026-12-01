@@ -157,8 +157,7 @@ BEGIN
     )
   );
 END;
-$function$
-
+$function$;
 
 REVOKE ALL ON FUNCTION public.verify_and_check_in_physical_ticket(text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.verify_and_check_in_physical_ticket(text, text, text, text) TO anon, authenticated, service_role;
