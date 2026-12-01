@@ -497,23 +497,14 @@ async function fetchJekoPaymentStatus(
  * Idempotent : un webhook rejoué ou une vérification au retour n'envoient pas de doublon.
  */
 async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTxId: string): Promise<void> {
-  // Les billets restent non valides tant que le paiement n'est pas confirmé.
-  // En cas de webhook rejoué, cette mise à jour reste sans effet sur les billets déjà actifs.
-  const { error: ticketActivationError } = await db
-    .from('tickets')
-    .update({ status: 'valid' })
-    .eq('order_id', orderRow.id)
-    .eq('status', 'cancelled');
-  if (ticketActivationError) throw ticketActivationError;
-
-  const { data: updated, error: orderUpdateError } = await db
-    .from('orders')
-    .update({ payment_status: 'completed', payment_ref: providerTxId, paid_at: new Date().toISOString() })
-    .eq('id', orderRow.id)
-    .neq('payment_status', 'completed')
-    .select('id');
-  if (orderUpdateError) throw orderUpdateError;
-  if (!updated || updated.length === 0) return;
+  // La commande, les billets et les compteurs vendus sont mis à jour dans
+  // une seule transaction PostgreSQL. Le verrou sur la commande rend le webhook idempotent.
+  const { data: completedNow, error: completionError } = await db.rpc('complete_lumareel_ticket_order', {
+    p_order_id: String(orderRow.id),
+    p_provider_tx_id: String(providerTxId),
+  });
+  if (completionError) throw completionError;
+  if (!completedNow) return;
 
   const [{ data: tickets }, { data: eventRow }] = await Promise.all([
     db.from('tickets')
