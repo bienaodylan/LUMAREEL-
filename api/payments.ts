@@ -428,6 +428,13 @@ async function issueOrGetSupabaseBlackCard(
 async function isAdminAuthorized(req: VercelRequest): Promise<boolean> {
   const adminKey = (process.env.ADMIN_API_KEY || '').trim();
   const providedKey = String(req.headers['x-admin-api-key'] || '').trim();
+
+  // If no master key is configured, rely on the verified Supabase super_admin role
+  // instead of making every admin-only diagnostic endpoint inaccessible.
+  if (!adminKey) {
+    const roleCheck = await requireRole(req, ['super_admin']);
+    return roleCheck.ok;
+  }
   if (!providedKey) {
     return false;
   }
