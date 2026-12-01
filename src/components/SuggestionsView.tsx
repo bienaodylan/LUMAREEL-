@@ -142,17 +142,17 @@ const STATUS_BADGE_META: Record<
   reviewing: {
     fr: 'EN COURS D’ÉTUDE',
     en: 'UNDER REVIEW',
-    className: 'bg-[#1D2D48] text-[#9CC2FF] border border-[#2F4670]',
+    className: 'bg-black/[0.06] text-black border border-black/15 dark:bg-white/10 dark:text-white dark:border-white/20',
   },
   preparing: {
     fr: 'EN PRÉPARATION',
     en: 'IN PREPARATION',
-    className: 'bg-[#D4AF37] text-black border border-[#D4AF37]',
+    className: 'bg-black text-white border border-[#D4AF37]',
   },
   selected: {
     fr: 'RETENUE',
     en: 'SELECTED',
-    className: 'bg-[#3A2D15] text-[#E6C262] border border-[#5B4721]',
+    className: 'bg-black/[0.06] text-black border border-black/15 dark:bg-white/10 dark:text-white dark:border-white/20',
   },
   new: {
     fr: 'NOUVELLE',
@@ -169,12 +169,12 @@ const STATUS_BADGE_META: Record<
   realized: {
     fr: 'RÉALISÉE',
     en: 'REALIZED',
-    className: 'bg-[#143322] text-[#6EE7B7] border border-[#1E5035]',
+    className: 'bg-black/[0.06] text-black border border-black/15 dark:bg-white/10 dark:text-white dark:border-white/20',
   },
   declined: {
     fr: 'NON RETENUE',
     en: 'DECLINED',
-    className: 'bg-red-500/15 text-red-400 border border-red-500/25',
+    className: 'bg-black/[0.06] text-black border border-black/15 dark:bg-white/10 dark:text-white dark:border-white/20',
   },
 };
 
@@ -535,8 +535,8 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white pt-6 sm:pt-10 pb-32 md:pb-24 transition-colors duration-200 font-agrandir-regular">
-      <div className="mx-auto max-w-[680px] px-5 sm:px-8">
+    <div className="voice-editorial min-h-screen bg-white text-black dark:bg-black dark:text-white pt-4 sm:pt-6 pb-24 md:pb-16 transition-colors duration-200 font-agrandir-regular">
+      <div className="mx-auto max-w-[760px] px-5 sm:px-8">
         {/* Retour Mes points */}
         <button
           type="button"
@@ -549,10 +549,10 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
 
         {/* En-tête éditorial — BOÎTE À SUGGESTIONS / Vos idées. Votre scène. */}
         <header className="space-y-2">
-          <p className="text-[11px] font-agrandir-bold uppercase tracking-[0.22em] text-[#9E7C1E] dark:text-[#D4AF37]">
+          <p className="text-[10px] font-agrandir-bold uppercase tracking-[0.2em] text-black/55 dark:text-white/55">
             {isEn ? 'SUGGESTION BOX' : 'BOÎTE À SUGGESTIONS'}
           </p>
-          <h1 className="font-agrandir-extrabold text-[34px] sm:text-[44px] leading-[1.03] tracking-tight text-[#111111] dark:text-white">
+          <h1 className="font-agrandir-extrabold text-[30px] sm:text-[36px] leading-[1.04] tracking-tight text-[#111111] dark:text-white">
             <span className="block">{isEn ? 'Your ideas.' : 'Vos idées.'}</span>
             <span className="block">{isEn ? 'Your stage.' : 'Votre scène.'}</span>
           </h1>
@@ -561,7 +561,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
         {/* 3 onglets principaux : Tendances | Proposer | Mes idées */}
         <nav
           aria-label={isEn ? 'Suggestion box sections' : 'Sections de la boîte à suggestions'}
-          className="mt-7 flex items-center gap-6 border-b border-black/[0.08] dark:border-white/[0.12]"
+          className="mt-5 flex items-center gap-6 border-b border-black/[0.08] dark:border-white/[0.12]"
         >
           {(
             [
@@ -581,7 +581,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                     setSubmitted(false);
                   }
                 }}
-                className={`relative pb-3 text-[15px] font-agrandir-semibold transition-colors cursor-pointer ${
+                className={`relative pb-2 text-[14px] font-agrandir-semibold transition-colors cursor-pointer ${
                   active
                     ? 'text-[#111111] dark:text-white'
                     : 'text-[#6E6E73] hover:text-[#111111] dark:text-[#8A8A8A] dark:hover:text-white'
@@ -610,29 +610,8 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.2 }}
-              className="mt-6 space-y-9"
+              className="mt-5 space-y-5"
             >
-              {/* Filtres horizontaux */}
-              <div className="-mx-5 px-5 sm:mx-0 sm:px-0 flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {filterChips.map((chip) => {
-                  const active = trendFilter === chip.id;
-                  return (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      onClick={() => setTrendFilter(chip.id)}
-                      className={`shrink-0 rounded-full px-4 py-1.5 text-[13px] font-agrandir-semibold transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#111111] text-white dark:bg-white dark:text-black'
-                          : 'border border-black/15 text-[#4A4A4F] hover:border-black/40 hover:text-[#111111] dark:border-white/15 dark:text-[#C8C8CC] dark:hover:border-white/35 dark:hover:text-white'
-                      }`}
-                    >
-                      {isEn ? chip.labelEn : chip.labelFr}
-                    </button>
-                  );
-                })}
-              </div>
-
               {/* Section : Qui voulez-vous voir ? */}
               <section className="space-y-3.5">
                 <div className="flex items-baseline justify-between gap-3">
@@ -657,7 +636,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                         onClick={() => toggleArtistVote(artist.id)}
                         className={`relative w-full overflow-hidden rounded-[6px] border px-4 py-4 text-left transition-colors cursor-pointer ${
                           artist.voted
-                            ? 'border-[#9E7C1E]/60 bg-black/[0.03] dark:border-[#D4AF37]/60 dark:bg-[#111111]'
+                            ? 'border-black/60 bg-black/[0.03] dark:border-white/60 dark:bg-[#111111]'
                             : 'border-black/10 bg-black/[0.02] hover:border-black/25 dark:border-white/10 dark:bg-[#0B0B0B] dark:hover:border-white/25'
                         }`}
                       >
@@ -669,8 +648,8 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                           className={`absolute inset-y-0 left-0 pointer-events-none ${
                             artist.voted
-                              ? 'bg-[#D4AF37]/25 dark:bg-[#4A3B1C]/80'
-                              : 'bg-[#D4AF37]/15 dark:bg-[#2F281C]/85'
+                              ? 'bg-black/10 dark:bg-white/15'
+                              : 'bg-black/5 dark:bg-white/10'
                           }`}
                         />
 
@@ -681,7 +660,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                           <span
                             className={`text-[13px] tabular-nums shrink-0 ${
                               artist.voted
-                                ? 'font-agrandir-bold text-[#9E7C1E] dark:text-[#D4AF37]'
+                                ? 'font-agrandir-bold text-[#111111] dark:text-white'
                                 : 'text-[#6E6E73] dark:text-[#A3A3A3]'
                             }`}
                           >
@@ -718,7 +697,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                           className="py-4 flex items-center justify-between gap-4"
                         >
                           <div className="flex items-start gap-4 min-w-0">
-                            <span className="w-5 pt-0.5 text-[17px] font-agrandir-extrabold tabular-nums text-[#9E7C1E] dark:text-[#D4AF37] shrink-0">
+                            <span className="w-5 pt-0.5 text-[17px] font-agrandir-extrabold tabular-nums text-[#111111] dark:text-white shrink-0">
                               {index + 1}
                             </span>
 
@@ -748,7 +727,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                             }
                             className={`w-[54px] shrink-0 rounded-[6px] border py-2 flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
                               idea.voted
-                                ? 'border-[#9E7C1E] bg-[#D4AF37]/15 text-[#9E7C1E] dark:border-[#D4AF37] dark:bg-[#D4AF37]/15 dark:text-[#D4AF37]'
+                                ? 'border-black bg-black/5 text-[#111111] dark:border-white dark:bg-black/5 dark:text-white'
                                 : 'border-black/15 bg-black/[0.02] text-[#111111] hover:border-black/35 dark:border-white/15 dark:bg-[#0D0D0D] dark:text-white dark:hover:border-white/35'
                             }`}
                           >
@@ -794,7 +773,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                     transition={{ duration: 0.25 }}
                     className="py-12 space-y-6"
                   >
-                    <div className="w-10 h-10 rounded-full bg-[#111111] text-white dark:bg-[#D4AF37] dark:text-black flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black flex items-center justify-center">
                       <Check className="w-5 h-5" />
                     </div>
                     <h2 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight text-[#111111] dark:text-white leading-snug max-w-md">
@@ -1100,7 +1079,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
 
                       {reply && (
                         <div className="rounded-md border border-black/[0.08] dark:border-white/[0.1] bg-black/[0.02] dark:bg-white/[0.03] px-4 py-3 text-[13px] leading-relaxed">
-                          <p className="text-[11px] font-agrandir-semibold text-[#9E7C1E] dark:text-[#D4AF37] mb-1">
+                          <p className="text-[11px] font-agrandir-semibold text-[#111111] dark:text-white mb-1">
                             {isEn ? 'Reply from LUMAREEL CO.' : 'Réponse de LUMAREEL CO.'}
                           </p>
                           <p className="text-[#1D1D1F] dark:text-neutral-200 whitespace-pre-wrap">
