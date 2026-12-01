@@ -330,6 +330,96 @@ async function submitQuiz(req: VercelRequest, res: VercelResponse) {
   return res.status(200).json(data);
 }
 
+async function adminValidateChallenge(req: VercelRequest, res: VercelResponse) {
+  const gate = await requireRole(req, ['super_admin']);
+  if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
+  const admin = serviceDb();
+  if (!admin) return res.status(503).json({ success: false, error: 'Service de fidélité indisponible.' });
+  const challengeId = String(req.query.id || '');
+  const memberEmail = String(bodyOf(req).memberEmail || '').trim().toLowerCase();
+  if (!/^[0-9a-f-]{36}$/i.test(challengeId) || !memberEmail.includes('@')) {
+    return res.status(400).json({ success: false, error: 'Défi et membre valides requis.' });
+  }
+  const [{ data: challenge }, { data: member }] = await Promise.all([
+    admin.from('loyalty_challenges').select('id,title,points,status,ends_at').eq('id', challengeId).maybeSingle(),
+    admin.from('users').select('id,email,name,username').eq('email', memberEmail).maybeSingle(),
+  ]);
+  if (!challenge || !member) return res.status(404).json({ success: false, error: 'Défi ou membre introuvable.' });
+  if (challenge.status !== 'active' || (challenge.ends_at && new Date(challenge.ends_at).getTime() <= Date.now())) {
+    return res.status(400).json({ success: false, error: 'Ce défi n’est plus actif.' });
+  }
+  const { data: inserted, error: insertError } = await admin.from('loyalty_challenge_completions').insert({
+    challenge_id: challengeId,
+    user_id: member.id,
+    status: 'validated',
+    score: 100,
+    points_awarded: Number(challenge.points || 0),
+    validated_at: new Date().toISOString(),
+  }).select('id').maybeSingle();
+  if (insertError?.code === '23505') {
+    const { data: existing } = await admin.from('loyalty_challenge_completions')
+      .select('status,points_awarded').eq('challenge_id', challengeId).eq('user_id', member.id).maybeSingle();
+    return res.status(200).json({ success: true, awarded: 0, balance: 0, validation: existing });
+  }
+  if (insertError || !inserted) return res.status(500).json({ success: false, error: 'Validation du défi impossible.' });
+  const points = Number(challenge.points || 0);
+  await admin.from('club_point_transactions').insert({
+    user_id: member.id,
+    points,
+    reason: `Défi validé : ${challenge.title}`,
+    source: 'challenge',
+    reference_id: `challenge:${challengeId}:${member.id}`,
+  });
+  const { data: tx } = await admin.from('club_point_transactions').select('points').eq('user_id', member.id);
+  const balance = Math.max(0, (tx || []).reduce((sum: number, row: any) => sum + Number(row.points || 0), 0));
+  return res.status(200).json({
+    success: true,
+    awarded: points,
+    balance,
+    validation: { id: inserted.id, challengeId, userEmail: member.email, userName: member.name || member.username || '', status: 'validated', pointsAwarded: points, createdAt: new Date().toISOString() },
+  });
+}
+
+async function adminReferralStatus(req: VercelRequest, res: VercelResponse) {
+  const gate = await requireRole(req, ['super_admin']);
+  if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
+  const admin = serviceDb();
+  if (!admin) return res.status(503).json({ success: false, error: 'Service de parrainage indisponible.' });
+  const id = String(req.query.id || '');
+  const status = String(bodyOf(req).status || '');
+  const reason = String(bodyOf(req).reason || '').trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !['pending', 'verifying', 'rejected'].includes(status)) {
+    return res.status(400).json({ success: false, error: 'Statut ou parrainage invalide.' });
+  }
+  const { data: current } = await admin.from('club_referrals').select('*').eq('id', id).maybeSingle();
+  if (!current) return res.status(404).json({ success: false, error: 'Parrainage introuvable.' });
+  if (current.status === 'validated') return res.status(409).json({ success: false, error: 'Un parrainage validé ne peut plus être modifié.' });
+  const { data: updated, error } = await admin.from('club_referrals')
+    .update({ status, validated_at: null }).eq('id', id).select('*').single();
+  if (error || !updated) return res.status(500).json({ success: false, error: 'Mise à jour du parrainage impossible.' });
+  const [{ data: referrer }, { data: referee }] = await Promise.all([
+    admin.from('users').select('email,name,username').eq('id', updated.referrer_user_id).maybeSingle(),
+    admin.from('users').select('email,name,username').eq('id', updated.referred_user_id).maybeSingle(),
+  ]);
+  return res.status(200).json({
+    success: true,
+    referral: {
+      id: updated.id,
+      referrerEmail: referrer?.email || '',
+      referrerName: referrer?.name || referrer?.username || '',
+      refereeEmail: referee?.email || '',
+      refereeName: referee?.name || referee?.username || '',
+      referralCode: updated.referral_code,
+      status: updated.status,
+      rewardPoints: Number(updated.reward_points || 0),
+      refereeBonusPoints: 0,
+      rejectionReason: status === 'rejected' ? reason.slice(0, 240) : undefined,
+      createdAt: updated.created_at,
+      validatedAt: undefined,
+    },
+  });
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   applyCors(req, res, 'GET, POST, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -350,6 +440,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (error) return res.status(500).json({ success: false, error: 'Suppression impossible.' });
       return res.status(200).json({ success: true, deleted: true });
     }
+    if (route === 'admin-validate-challenge' && req.method === 'POST') return await adminValidateChallenge(req, res);
+    if (route === 'admin-referral-status' && req.method === 'POST') return await adminReferralStatus(req, res);
     if (route === 'submit-quiz' && req.method === 'POST') return await submitQuiz(req, res);
     return res.status(404).json({ success: false, error: 'Route Club introuvable.' });
   } catch (error: any) {
