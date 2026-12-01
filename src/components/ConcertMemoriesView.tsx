@@ -1055,240 +1055,64 @@ export const ConcertMemoriesView: React.FC = () => {
   }
 
   // =========================================================================
-  // VUE PRINCIPALE SOUVENIRS : UNIQUEMENT ARTISTES | CONCERTS | LIEUX
+  // VUE PRINCIPALE SOUVENIRS : galerie photographique unifiée
   // =========================================================================
-  const mainTabs: Array<{ id: SouvenirMainTab; label: string }> = [
-    { id: 'artists', label: isEn ? 'Artists' : 'Artistes' },
-    { id: 'concerts', label: 'Concerts' },
-    { id: 'venues', label: isEn ? 'Venues' : 'Lieux' },
-  ];
-
-  const activeTab = souvenirRoute.tab;
+  const filteredPhotos = photos.filter((photo) => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
+    return [photo.title, photo.caption, photo.concertTitle, photo.venueName, ...photo.artistNames]
+      .filter(Boolean).join(' ').toLowerCase().includes(query);
+  });
 
   return (
-    <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-6 sm:pt-10 pb-28 sm:pb-20 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
-      <div className="max-w-6xl mx-auto space-y-8">
-        {/* En-tête + Navigation principale UNIQUEMENT Artistes | Concerts | Lieux */}
-        <header className="space-y-5 pb-5 border-b border-black/10 dark:border-white/10">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
-              Souvenirs
-            </h1>
-
-            <label className="relative flex items-center w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 w-4 h-4 text-black/40 dark:text-white/40" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  activeTab === 'artists'
-                    ? isEn
-                      ? 'Search an artist…'
-                      : 'Rechercher un artiste…'
-                    : activeTab === 'venues'
-                      ? isEn
-                        ? 'Search a venue…'
-                        : 'Rechercher un lieu…'
-                      : isEn
-                        ? 'Search a concert…'
-                        : 'Rechercher un concert…'
-                }
-                className="w-full h-10 rounded-md border border-black/12 dark:border-white/12 bg-white dark:bg-[#0B0B0B] pl-9 pr-8 text-xs sm:text-sm outline-none focus:border-black dark:focus:border-white transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={isEn ? 'Clear search' : 'Effacer la recherche'}
-                  className="absolute right-2.5 w-6 h-6 flex items-center justify-center text-black/45 dark:text-white/45 hover:text-black dark:hover:text-white cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </label>
+    <div className="min-h-screen w-full bg-white text-black dark:bg-black dark:text-white pt-5 sm:pt-7 pb-24 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
+      <div className="max-w-6xl mx-auto space-y-5">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-black/10 dark:border-white/15 pb-4">
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.2em] text-black/45 dark:text-white/45 mb-1">LUMAREEL</p>
+            <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">Souvenirs</h1>
           </div>
-
-          <nav
-            aria-label="Navigation Souvenirs"
-            className="flex items-center gap-6 border-t border-black/[0.06] dark:border-white/[0.06] pt-3"
-          >
-            {mainTabs.map((t) => {
-              const active = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => handleSelectTab(t.id)}
-                  className={`relative pb-2 text-sm transition-colors cursor-pointer ${
-                    active
-                      ? 'font-agrandir-extrabold text-[#111111] dark:text-white'
-                      : 'font-agrandir-semibold text-black/45 hover:text-black/80 dark:text-white/45 dark:hover:text-white/80'
-                  }`}
-                >
-                  {t.label}
-                  {active && (
-                    <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#111111] dark:bg-white" />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          <label className="relative flex items-center w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-3 w-4 h-4 text-black/40 dark:text-white/40" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={isEn ? 'Search memories…' : 'Rechercher un souvenir…'}
+              className="w-full h-10 rounded-none border border-black/15 dark:border-white/20 bg-white dark:bg-[#0B0B0B] pl-9 pr-8 text-xs sm:text-sm outline-none focus:border-black dark:focus:border-white transition-colors"
+            />
+            {searchQuery && (
+              <button type="button" onClick={() => setSearchQuery('')} aria-label={isEn ? 'Clear search' : 'Effacer la recherche'} className="absolute right-2.5 w-6 h-6 flex items-center justify-center text-black/45 dark:text-white/45 hover:text-black dark:hover:text-white cursor-pointer">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </label>
         </header>
-
-        {/* Contenu selon l'onglet actif */}
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-              <div
-                key={i}
-                className="aspect-[3/4] rounded-xl bg-black/[0.06] dark:bg-white/[0.06] animate-pulse"
-              />
-            ))}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+            {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="aspect-[16/10] bg-black/[0.06] dark:bg-white/[0.06] animate-pulse" />)}
           </div>
-        ) : activeTab === 'artists' ? (
-          filteredArtists.length === 0 ? (
-            <div className="py-20 text-center space-y-2 border-t border-b border-black/10 dark:border-white/10">
-              <Camera className="w-6 h-6 mx-auto text-black/35 dark:text-white/35" strokeWidth={1.5} />
-              <p className="text-sm font-agrandir-semibold">
-                {isEn ? 'No artists available yet' : 'Aucun artiste publié pour le moment'}
-              </p>
-            </div>
-          ) : (
-            /* ARTISTES : Cartes portrait verticales 3:4 orientées photographie */
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-              {filteredArtists.map((artist) => (
-                <button
-                  key={artist.slug}
-                  type="button"
-                  onClick={() => openArtist(artist.slug)}
-                  className="group text-left space-y-2.5 cursor-pointer"
-                >
-                  <div className="aspect-[3/4] w-full overflow-hidden rounded-xl bg-black/[0.06] dark:bg-[#111111] border border-black/10 dark:border-white/10">
-                    {artist.coverUrl ? (
-                      <img
-                        src={artist.coverUrl}
-                        alt={artist.name}
-                        loading="lazy"
-                        className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-black/25 dark:text-white/25">
-                        <User className="w-8 h-8" strokeWidth={1.4} />
-                      </div>
-                    )}
-                  </div>
-                  <div className="px-0.5 space-y-0.5">
-                    <h2 className="font-agrandir-extrabold text-sm sm:text-base tracking-tight truncate">
-                      {artist.name}
-                    </h2>
-                    <p className="text-[11px] text-black/50 dark:text-white/50 tabular-nums">
-                      {artist.concertIds.length}{' '}
-                      {artist.concertIds.length > 1 ? 'concerts' : 'concert'} ·{' '}
-                      {artist.photoIds.length}{' '}
-                      {artist.photoIds.length > 1 ? 'photos' : 'photo'}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )
-        ) : activeTab === 'concerts' ? (
-          filteredConcerts.length === 0 ? (
-            <div className="py-20 text-center space-y-2 border-t border-b border-black/10 dark:border-white/10">
-              <Camera className="w-6 h-6 mx-auto text-black/35 dark:text-white/35" strokeWidth={1.5} />
-              <p className="text-sm font-agrandir-semibold">
-                {isEn ? 'No concerts available yet' : 'Aucun concert publié pour le moment'}
-              </p>
-            </div>
-          ) : (
-            /* CONCERTS : Visuels photographiques adaptables (4:5, non forcés en 16:9) */
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-              {filteredConcerts.map((concert) => (
-                <button
-                  key={concert.id}
-                  type="button"
-                  onClick={() => openConcert(concert.id)}
-                  className="group text-left space-y-2.5 cursor-pointer"
-                >
-                  <div className="aspect-[4/5] w-full overflow-hidden rounded-xl bg-black/[0.06] dark:bg-[#111111] border border-black/10 dark:border-white/10">
-                    {concert.coverUrl ? (
-                      <img
-                        src={concert.coverUrl}
-                        alt={concert.title}
-                        loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-black/25 dark:text-white/25">
-                        <Camera className="w-8 h-8" strokeWidth={1.4} />
-                      </div>
-                    )}
-                  </div>
-                  <div className="px-0.5 space-y-0.5">
-                    <h2 className="font-agrandir-extrabold text-base tracking-tight leading-snug line-clamp-2">
-                      {concert.title}
-                    </h2>
-                    <p className="text-xs text-black/55 dark:text-white/55 truncate">
-                      {[concert.date, concert.venueName].filter(Boolean).join(' · ')}
-                    </p>
-                    <p className="text-[11px] text-black/45 dark:text-white/45 tabular-nums">
-                      {concert.photoIds.length}{' '}
-                      {concert.photoIds.length > 1 ? 'photos' : 'photo'}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )
-        ) : filteredVenues.length === 0 ? (
-          <div className="py-20 text-center space-y-2 border-t border-b border-black/10 dark:border-white/10">
-            <MapPin className="w-6 h-6 mx-auto text-black/35 dark:text-white/35" strokeWidth={1.5} />
-            <p className="text-sm font-agrandir-semibold">
-              {isEn ? 'No venues available yet' : 'Aucun lieu publié pour le moment'}
-            </p>
+        ) : filteredPhotos.length === 0 ? (
+          <div className="py-16 text-center border-y border-black/10 dark:border-white/10">
+            <Camera className="w-6 h-6 mx-auto mb-3 text-black/35 dark:text-white/35" strokeWidth={1.5} />
+            <p className="text-sm font-agrandir-semibold">{isEn ? 'No memories available yet' : 'Aucun souvenir publié pour le moment'}</p>
           </div>
         ) : (
-          /* LIEUX : Image de couverture, nom du lieu, localisation, nombre de concerts */
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-            {filteredVenues.map((venue) => {
-              const loc = [venue.city, venue.country].filter(Boolean).join(', ');
-              return (
-                <button
-                  key={venue.slug}
-                  type="button"
-                  onClick={() => openVenue(venue.slug)}
-                  className="group text-left space-y-2.5 cursor-pointer"
-                >
-                  <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-black/[0.06] dark:bg-[#111111] border border-black/10 dark:border-white/10">
-                    {venue.coverUrl ? (
-                      <img
-                        src={venue.coverUrl}
-                        alt={venue.name}
-                        loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-black/25 dark:text-white/25">
-                        <MapPin className="w-8 h-8" strokeWidth={1.4} />
-                      </div>
-                    )}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+            {filteredPhotos.map((photo, index) => (
+              <button key={photo.id} type="button" onClick={() => openLightbox(filteredPhotos, index)} className="group min-w-0 text-left cursor-pointer">
+                <div className="relative aspect-[16/10] overflow-hidden bg-black/[0.06] dark:bg-white/[0.06] border border-black/10 dark:border-white/15">
+                  <img src={photo.photoUrl} alt={photo.title || photo.concertTitle || 'Souvenir LUMAREEL'} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.025]" />
+                </div>
+                <div className="pt-2 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-agrandir-extrabold truncate">{photo.title || photo.concertTitle}</h2>
+                    <p className="mt-0.5 text-[11px] text-black/50 dark:text-white/50 truncate">{[photo.concertTitle, photo.venueName, photo.concertDate].filter(Boolean).join(' · ')}</p>
                   </div>
-                  <div className="px-0.5 space-y-0.5">
-                    <h2 className="font-agrandir-extrabold text-base tracking-tight truncate">
-                      {venue.name}
-                    </h2>
-                    {loc && (
-                      <p className="text-xs text-black/55 dark:text-white/55 truncate">{loc}</p>
-                    )}
-                    <p className="text-[11px] text-black/45 dark:text-white/45 tabular-nums">
-                      {venue.concertIds.length}{' '}
-                      {venue.concertIds.length > 1 ? 'concerts' : 'concert'}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
+                  <span className="text-[10px] uppercase tracking-[0.12em] text-black/45 dark:text-white/45 shrink-0">{String(index + 1).padStart(2, '0')}</span>
+                </div>
+              </button>
+            ))}
           </div>
         )}
       </div>
