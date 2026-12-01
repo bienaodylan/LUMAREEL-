@@ -97,7 +97,21 @@ const MainApp: React.FC = () => {
           if (res.ok && data?.success && (status === 'SUCCESS' || status === 'FAILED' || status === 'CANCELLED' || status === 'EXPIRED')) {
             break;
           }
-          if (attempt < 5) await new Promise((resolve) => window.setTimeout(resolve, 1800));
+          if (attempt < 5) {
+            // Jèko peut demander 60 s avant la prochaine réconciliation (jusqu'à 5 min).
+            // Ne pas arrêter le parcours Black Card après quelques vérifications trop rapprochées.
+            const retryAfterHeader = Number(res?.headers.get('Retry-After') || 0);
+            const retryAfterBody = Number(
+              data?.transaction?.retryAfterSeconds || data?.retryAfterSeconds || 0
+            );
+            const retryAfterSeconds = Math.min(
+              300,
+              Math.max(10, retryAfterBody || retryAfterHeader || 60)
+            );
+            await new Promise((resolve) =>
+              window.setTimeout(resolve, retryAfterSeconds * 1000)
+            );
+          }
         }
 
         if (res?.ok && data?.success && data?.transaction?.status === 'SUCCESS') {
