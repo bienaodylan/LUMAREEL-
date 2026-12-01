@@ -35,8 +35,8 @@
     --text-secondary: #48484A;
     --text-muted: #6E6E73;
     --border: rgba(0, 0, 0, 0.09);
-    --gold: #D4AF6A;
-    --gold-hover: #E1BE7D;
+    --gold: #111111;
+    --gold-hover: #333333;
 
     /* Statuts éditoriaux & scanner */
     --status-valid-fg: #127A43;
@@ -74,6 +74,8 @@
     --text-secondary: #C8C8C8;
     --text-muted: #9A9A9A;
     --border: rgba(255, 255, 255, 0.12);
+    --gold: #FFFFFF;
+    --gold-hover: #D4D4D4;
 
     --status-valid-fg: #7FE0A6;
     --status-valid-bg: #0F2A1A;
