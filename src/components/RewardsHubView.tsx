@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -6,10 +6,14 @@ import {
   Check,
   Copy,
   Gift,
+  KeyRound,
   Loader2,
+  Lock,
   Share2,
   Shield,
   Target,
+  Ticket,
+  Unlock,
   Users,
   Zap,
 } from 'lucide-react';
@@ -72,6 +76,11 @@ interface ClubSurpriseItem {
   coverUrl: string;
   availabilityLabel: string;
   conditions: string;
+  requiresSecretCode?: boolean;
+  unlocked?: boolean;
+  unlockedAt?: string | null;
+  rewardTitle?: string;
+  rewardSubtitle?: string;
   startsAt: string | null;
   endsAt: string | null;
   status: 'draft' | 'published' | 'archived';
@@ -90,6 +99,11 @@ interface ClubFlashSaleItem {
   actionLabel: string;
   actionUrl: string;
   eventId: string | null;
+  stockLimit?: number | null;
+  claimedCount?: number;
+  remainingStock?: number | null;
+  userClaimed?: boolean;
+  userClaimCode?: string | null;
   startsAt: string | null;
   endsAt: string | null;
   status: 'draft' | 'published' | 'archived';
@@ -175,6 +189,14 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
   const [quizAnswers, setQuizAnswers] = useState<Record<string, Record<string, string>>>({});
   const [quizSubmitting, setQuizSubmitting] = useState<string | null>(null);
   const [quizResults, setQuizResults] = useState<Record<string, { score: number; points_awarded: number; status: string; already_attempted?: boolean }>>({});
+  const [secretDigits, setSecretDigits] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [unlockingSurprise, setUnlockingSurprise] = useState(false);
+  const [surpriseError, setSurpriseError] = useState<string | null>(null);
+  const [recentlyUnlocked, setRecentlyUnlocked] = useState<
+    Record<string, { rewardTitle: string; rewardSubtitle: string; coverUrl?: string; unlockedAt: string }>
+  >({});
+  const digitInputRefs = useRef<Array<HTMLInputElement | null>>([null, null, null, null]);
+  const [claimingFlashId, setClaimingFlashId] = useState<string | null>(null);
 
   // Keep activeSection in sync with URL/notification deep links
   useEffect(() => {
@@ -253,11 +275,21 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     }
     setQuizSubmitting(challenge.id);
     try {
-      const result = await apiFetchJson<{ success: boolean; score: number; points_awarded: number; status: string; already_attempted?: boolean }>(
+      const result = await apiFetchJson<{
+        success: boolean;
+        score: number;
+        points_awarded: number;
+        status: string;
+        already_attempted?: boolean;
+        balance?: number;
+      }>(
         '/api/member/loyalty/quiz',
         { method: 'POST', body: JSON.stringify({ challengeId: challenge.id, answers }) }
       );
       setQuizResults((prev) => ({ ...prev, [challenge.id]: result }));
+      if (typeof result.balance === 'number') {
+        setData((prev) => (prev ? { ...prev, balance: result.balance as number } : prev));
+      }
       await loadDashboard();
       showToast(
         result.points_awarded > 0
@@ -269,6 +301,131 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
       showToast(err?.message || (isEn ? 'Unable to submit this quiz.' : 'Impossible de valider ce quiz.'), 'error');
     } finally {
       setQuizSubmitting(null);
+    }
+  };
+
+  const handleDigitChange = (index: number, rawValue: string) => {
+    const digit = rawValue.replace(/\D/g, '').slice(-1);
+    setSurpriseError(null);
+    setSecretDigits((prev) => {
+      const next: [string, string, string, string] = [...prev] as [string, string, string, string];
+      next[index] = digit;
+      return next;
+    });
+    if (digit && index < 3) {
+      digitInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleDigitKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace' && !secretDigits[index] && index > 0) {
+      digitInputRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleDigitPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4);
+    if (!pasted) return;
+    e.preventDefault();
+    setSurpriseError(null);
+    const next: [string, string, string, string] = [
+      pasted[0] || '',
+      pasted[1] || '',
+      pasted[2] || '',
+      pasted[3] || '',
+    ];
+    setSecretDigits(next);
+    const focusIdx = Math.min(3, pasted.length);
+    digitInputRefs.current[focusIdx]?.focus();
+  };
+
+  const handleUnlockSurprise = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = secretDigits.join('');
+    if (!/^\d{4}$/.test(code)) {
+      setSurpriseError(
+        isEn
+          ? 'Please enter all 4 digits of the secret code.'
+          : 'Veuillez saisir les 4 chiffres du code secret.'
+      );
+      return;
+    }
+    setUnlockingSurprise(true);
+    setSurpriseError(null);
+    try {
+      const res = await apiFetchJson<{
+        success: boolean;
+        surprise: {
+          id: string;
+          title: string;
+          natureLabel: string;
+          coverUrl: string;
+          rewardTitle: string;
+          rewardSubtitle: string;
+          unlocked: boolean;
+          unlockedAt: string;
+        };
+      }>('/api/member/loyalty/surprises/unlock', {
+        method: 'POST',
+        body: JSON.stringify({ code }),
+      });
+      if (res?.surprise) {
+        setRecentlyUnlocked((prev) => ({
+          ...prev,
+          [res.surprise.id]: {
+            rewardTitle: res.surprise.rewardTitle,
+            rewardSubtitle: res.surprise.rewardSubtitle,
+            coverUrl: res.surprise.coverUrl,
+            unlockedAt: res.surprise.unlockedAt,
+          },
+        }));
+        setSecretDigits(['', '', '', '']);
+        await loadDashboard();
+        showToast(res.surprise.rewardTitle || (isEn ? 'Surprise unlocked.' : 'Surprise dévoilée.'), 'success');
+      }
+    } catch (err: any) {
+      const message =
+        err?.message ||
+        (isEn
+          ? 'Incorrect secret code. Check the clues hidden in our videos.'
+          : 'Code secret incorrect. Vérifiez les indices dans nos vidéos.');
+      setSurpriseError(message);
+    } finally {
+      setUnlockingSurprise(false);
+    }
+  };
+
+  const handleClaimFlashSale = async (offerId: string) => {
+    setClaimingFlashId(offerId);
+    try {
+      const res = await apiFetchJson<{
+        success: boolean;
+        alreadyClaimed?: boolean;
+        claim?: { claimCode: string };
+        remainingStock?: number | null;
+      }>(`/api/member/loyalty/flash-sales/${encodeURIComponent(offerId)}/claim`, {
+        method: 'POST',
+      });
+      await loadDashboard();
+      const code = res?.claim?.claimCode;
+      showToast(
+        code
+          ? isEn
+            ? `Flash ticket reserved (${code}).`
+            : `Billet réservé avec succès (${code}).`
+          : isEn
+            ? 'Flash offer reserved.'
+            : 'Offre vente flash réservée.',
+        'success'
+      );
+    } catch (err: any) {
+      showToast(
+        err?.message ||
+          (isEn ? 'Unable to reserve this flash sale.' : 'Impossible de réserver cette vente flash.'),
+        'error'
+      );
+    } finally {
+      setClaimingFlashId(null);
     }
   };
 
@@ -987,104 +1144,273 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
         )}
 
         {/* SOUS-RUBRIQUE C : SURPRISES */}
-        {activeSection === 'surprises' && (
-          <div className="space-y-8">
-            <header className="pb-6 border-b border-black/10 dark:border-white/10 space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => openSection('hub')}
-                  className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
-                  <span>Gift Points</span>
-                </button>
-              </div>
-              <div className="space-y-1">
-                <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
-                  Surprises
-                </h1>
-                <p className="text-xs sm:text-sm text-black/55 dark:text-white/55">
-                  {isEn
-                    ? 'Gifts, announcements and member advantages offered by LUMAREEL CO.'
-                    : 'Découvrez les surprises, cadeaux et avantages proposés par LUMAREEL CO.'}
-                </p>
-              </div>
-            </header>
+        {activeSection === 'surprises' && (() => {
+          const secretSurprises = surprises.filter((s) => s.requiresSecretCode);
+          const regularSurprises = surprises.filter((s) => !s.requiresSecretCode);
+          const unlockedSecretSurprises = secretSurprises.filter(
+            (s) => s.unlocked || Boolean(recentlyUnlocked[s.id])
+          );
+          const lockedSecretSurprises = secretSurprises.filter(
+            (s) => !s.unlocked && !recentlyUnlocked[s.id]
+          );
 
-            {loading && !data ? (
-              <div className="py-12 flex items-center justify-center gap-2 text-xs text-black/50 dark:text-white/50">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{isEn ? 'Loading surprises…' : 'Chargement des surprises…'}</span>
-              </div>
-            ) : surprises.length === 0 ? (
-              <div className="py-12 border-t border-b border-black/10 dark:border-white/10 space-y-2">
-                <p className="text-sm font-agrandir-semibold">
-                  {isEn
-                    ? 'No surprises published at the moment'
-                    : 'Aucune surprise publiée pour le moment'}
-                </p>
-                <p className="text-xs text-black/50 dark:text-white/50">
-                  {isEn
-                    ? 'Published surprises and special advantages from LUMAREEL CO. will appear here.'
-                    : 'Les prochaines surprises et attentions publiées par LUMAREEL CO. apparaîtront ici.'}
-                </p>
-              </div>
-            ) : (
-              <div className="grid sm:grid-cols-2 gap-4">
-                {surprises.map((item) => (
-                  <article
-                    key={item.id}
-                    className="rounded-lg border border-black/12 dark:border-white/12 bg-white dark:bg-[#0B0B0B] overflow-hidden flex flex-col"
+          return (
+            <div className="space-y-8">
+              <header className="pb-6 border-b border-black/10 dark:border-white/10 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openSection('hub')}
+                    className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
                   >
-                    {isSafeUrl(item.coverUrl) && (
-                      <div className="aspect-[16/10] w-full bg-black/[0.04] dark:bg-white/[0.04] overflow-hidden">
-                        <img
-                          src={item.coverUrl}
-                          alt={item.title}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    )}
-                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                      <div className="space-y-2">
-                        {item.natureLabel && (
-                          <p className="text-[10px] uppercase tracking-[0.16em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-                            {item.natureLabel}
+                    <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
+                    <span>Gift Points</span>
+                  </button>
+                  <span className="text-xs font-agrandir-extrabold tabular-nums">
+                    {balance.toLocaleString('fr-FR')} GP
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
+                    Surprises
+                  </h1>
+                  <p className="text-xs sm:text-sm text-black/55 dark:text-white/55">
+                    {isEn
+                      ? 'Enter the 4-digit secret code hidden in our videos to reveal your LUMAREEL surprise.'
+                      : 'Saisissez le code secret à 4 chiffres caché dans nos vidéos pour dévoiler votre surprise LUMAREEL.'}
+                  </p>
+                </div>
+              </header>
+
+              {loading && !data ? (
+                <div className="py-12 flex items-center justify-center gap-2 text-xs text-black/50 dark:text-white/50">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{isEn ? 'Loading surprises…' : 'Chargement des surprises…'}</span>
+                </div>
+              ) : surprises.length === 0 ? (
+                <div className="py-12 border-t border-b border-black/10 dark:border-white/10 space-y-2">
+                  <p className="text-sm font-agrandir-semibold">
+                    {isEn
+                      ? 'No surprises published at the moment'
+                      : 'Aucune surprise publiée pour le moment'}
+                  </p>
+                  <p className="text-xs text-black/50 dark:text-white/50">
+                    {isEn
+                      ? 'Published surprises and special advantages from LUMAREEL CO. will appear here.'
+                      : 'Les prochaines surprises et attentions publiées par LUMAREEL CO. apparaîtront ici.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {/* JEU DU CODE SECRET À 4 CHIFFRES */}
+                  {secretSurprises.length > 0 && (
+                    <section className="rounded-lg border border-black/15 dark:border-white/15 bg-white dark:bg-[#0B0B0B] p-5 sm:p-7 space-y-6">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-1.5">
+                          <p className="text-[10px] uppercase tracking-[0.2em] font-agrandir-semibold text-black/45 dark:text-white/45 inline-flex items-center gap-1.5">
+                            <KeyRound className="w-3.5 h-3.5" strokeWidth={1.7} />
+                            <span>{isEn ? 'Secret code · 4 digits' : 'Code secret · 4 chiffres'}</span>
                           </p>
-                        )}
-                        <h2 className="font-agrandir-extrabold text-base sm:text-lg leading-snug">
-                          {item.title}
-                        </h2>
-                        {item.description && (
-                          <p className="text-xs text-black/60 dark:text-white/60 leading-relaxed">
-                            {item.description}
+                          <h2 className="font-agrandir-extrabold text-xl sm:text-2xl tracking-tight">
+                            {isEn ? 'Enter the secret code' : 'Saisir le code secret'}
+                          </h2>
+                          <p className="text-xs sm:text-sm text-black/55 dark:text-white/55 leading-relaxed max-w-lg">
+                            {lockedSecretSurprises[0]?.description ||
+                              (isEn
+                                ? 'Find the 4-digit clues hidden in our LUMAREEL videos and enter them below to reveal your gift.'
+                                : 'Retrouvez les indices cachés dans nos vidéos LUMAREEL et entrez le code à 4 chiffres ci-dessous pour dévoiler votre cadeau.')}
                           </p>
-                        )}
+                        </div>
+                        <div className="w-10 h-10 rounded-md border border-black/15 dark:border-white/15 flex items-center justify-center shrink-0">
+                          {lockedSecretSurprises.length === 0 ? (
+                            <Unlock className="w-4 h-4" strokeWidth={1.7} />
+                          ) : (
+                            <Lock className="w-4 h-4" strokeWidth={1.7} />
+                          )}
+                        </div>
                       </div>
 
-                      <div className="pt-3 border-t border-black/10 dark:border-white/10 space-y-1 text-[11px] text-black/50 dark:text-white/50">
-                        {item.availabilityLabel && (
-                          <p className="font-agrandir-semibold text-[#111111] dark:text-white">
-                            {item.availabilityLabel}
+                      <form onSubmit={handleUnlockSurprise} className="space-y-4">
+                        <div className="grid grid-cols-4 gap-3 max-w-xs">
+                          {[0, 1, 2, 3].map((idx) => (
+                            <input
+                              key={idx}
+                              ref={(el) => {
+                                digitInputRefs.current[idx] = el;
+                              }}
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="one-time-code"
+                              maxLength={1}
+                              aria-label={`${isEn ? 'Digit' : 'Chiffre'} ${idx + 1}`}
+                              value={secretDigits[idx]}
+                              onChange={(e) => handleDigitChange(idx, e.target.value)}
+                              onKeyDown={(e) => handleDigitKeyDown(idx, e)}
+                              onPaste={idx === 0 ? handleDigitPaste : undefined}
+                              placeholder="•"
+                              className="h-14 sm:h-16 w-full rounded-md border border-black/25 dark:border-white/25 bg-[#FBFBFD] dark:bg-[#050505] text-center font-mono text-2xl sm:text-3xl font-agrandir-extrabold tracking-widest text-[#111111] dark:text-white placeholder:text-black/20 dark:placeholder:text-white/20 focus:border-black dark:focus:border-white focus:outline-none transition-colors"
+                            />
+                          ))}
+                        </div>
+
+                        {surpriseError && (
+                          <p className="text-xs font-agrandir-semibold text-[#111111] dark:text-white border-l-2 border-black dark:border-white pl-3">
+                            {surpriseError}
                           </p>
                         )}
-                        {(item.startsAt || item.endsAt) && (
-                          <p>
-                            {item.startsAt ? `${isEn ? 'From ' : 'Du '}${formatDate(item.startsAt)}` : ''}
-                            {item.startsAt && item.endsAt ? ' · ' : ''}
-                            {item.endsAt ? `${isEn ? 'Until ' : 'Jusqu’au '}${formatDate(item.endsAt)}` : ''}
-                          </p>
-                        )}
-                        {item.conditions && <p>{item.conditions}</p>}
+
+                        <div className="flex flex-wrap items-center gap-3">
+                          <button
+                            type="submit"
+                            disabled={unlockingSurprise || secretDigits.some((d) => !d)}
+                            className="min-h-[44px] px-6 rounded-md bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
+                          >
+                            {unlockingSurprise ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>{isEn ? 'Checking…' : 'Vérification…'}</span>
+                              </>
+                            ) : (
+                              <span>{isEn ? 'Reveal the surprise' : 'Dévoiler la surprise'}</span>
+                            )}
+                          </button>
+                          {lockedSecretSurprises[0]?.conditions && (
+                            <span className="text-[11px] text-black/45 dark:text-white/45">
+                              {lockedSecretSurprises[0].conditions}
+                            </span>
+                          )}
+                        </div>
+                      </form>
+                    </section>
+                  )}
+
+                  {/* SURPRISES DÉVOILÉES */}
+                  {unlockedSecretSurprises.length > 0 && (
+                    <section className="space-y-3">
+                      <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+                        {isEn ? 'Unlocked surprises' : 'Surprises dévoilées'}
+                      </h2>
+                      <div className="space-y-4">
+                        {unlockedSecretSurprises.map((item) => {
+                          const localReveal = recentlyUnlocked[item.id];
+                          const rewardTitle = localReveal?.rewardTitle || item.rewardTitle || item.title;
+                          const rewardSubtitle = localReveal?.rewardSubtitle || item.rewardSubtitle || '';
+                          const coverUrl = localReveal?.coverUrl || item.coverUrl;
+                          const unlockedAt = localReveal?.unlockedAt || item.unlockedAt;
+
+                          return (
+                            <article
+                              key={item.id}
+                              className="rounded-lg border-2 border-black dark:border-white bg-white dark:bg-[#0B0B0B] overflow-hidden"
+                            >
+                              {isSafeUrl(coverUrl) && (
+                                <div className="aspect-[16/8] w-full bg-black/[0.04] dark:bg-white/[0.04] overflow-hidden border-b border-black/10 dark:border-white/10">
+                                  <img
+                                    src={coverUrl}
+                                    alt={rewardTitle}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </div>
+                              )}
+                              <div className="p-6 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] font-agrandir-extrabold px-2.5 py-1 rounded bg-[#111111] text-white dark:bg-white dark:text-black">
+                                    <Unlock className="w-3 h-3" strokeWidth={2} />
+                                    <span>{isEn ? 'Surprise unlocked · LUMAREEL' : 'Surprise débloquée · LUMAREEL'}</span>
+                                  </span>
+                                  {unlockedAt && (
+                                    <span className="text-[11px] text-black/45 dark:text-white/45">
+                                      {formatDate(unlockedAt)}
+                                    </span>
+                                  )}
+                                </div>
+                                <h3 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight text-[#111111] dark:text-white">
+                                  {rewardTitle}
+                                </h3>
+                                {rewardSubtitle && (
+                                  <p className="text-xs sm:text-sm text-black/65 dark:text-white/65 leading-relaxed">
+                                    {rewardSubtitle}
+                                  </p>
+                                )}
+                                {item.conditions && (
+                                  <p className="pt-2 border-t border-black/10 dark:border-white/10 text-[11px] text-black/50 dark:text-white/50">
+                                    {item.conditions}
+                                  </p>
+                                )}
+                              </div>
+                            </article>
+                          );
+                        })}
                       </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+                    </section>
+                  )}
+
+                  {/* AUTRES SURPRISES CLASSIQUES (SANS CODE SECRET) */}
+                  {regularSurprises.length > 0 && (
+                    <section className="space-y-3">
+                      {secretSurprises.length > 0 && (
+                        <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+                          {isEn ? 'Member perks' : 'Avantages membres'}
+                        </h2>
+                      )}
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        {regularSurprises.map((item) => (
+                          <article
+                            key={item.id}
+                            className="rounded-lg border border-black/12 dark:border-white/12 bg-white dark:bg-[#0B0B0B] overflow-hidden flex flex-col"
+                          >
+                            {isSafeUrl(item.coverUrl) && (
+                              <div className="aspect-[16/10] w-full bg-black/[0.04] dark:bg-white/[0.04] overflow-hidden">
+                                <img
+                                  src={item.coverUrl}
+                                  alt={item.title}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                            )}
+                            <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                              <div className="space-y-2">
+                                {item.natureLabel && (
+                                  <p className="text-[10px] uppercase tracking-[0.16em] text-black/45 dark:text-white/45 font-agrandir-semibold">
+                                    {item.natureLabel}
+                                  </p>
+                                )}
+                                <h2 className="font-agrandir-extrabold text-base sm:text-lg leading-snug">
+                                  {item.title}
+                                </h2>
+                                {item.description && (
+                                  <p className="text-xs text-black/60 dark:text-white/60 leading-relaxed">
+                                    {item.description}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="pt-3 border-t border-black/10 dark:border-white/10 space-y-1 text-[11px] text-black/50 dark:text-white/50">
+                                {item.availabilityLabel && (
+                                  <p className="font-agrandir-semibold text-[#111111] dark:text-white">
+                                    {item.availabilityLabel}
+                                  </p>
+                                )}
+                                {(item.startsAt || item.endsAt) && (
+                                  <p>
+                                    {item.startsAt ? `${isEn ? 'From ' : 'Du '}${formatDate(item.startsAt)}` : ''}
+                                    {item.startsAt && item.endsAt ? ' · ' : ''}
+                                    {item.endsAt ? `${isEn ? 'Until ' : 'Jusqu’au '}${formatDate(item.endsAt)}` : ''}
+                                  </p>
+                                )}
+                                {item.conditions && <p>{item.conditions}</p>}
+                              </div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* SOUS-RUBRIQUE D : VENTES FLASH */}
         {activeSection === 'flash_sales' && (
@@ -1142,6 +1468,14 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                       ? `${offer.priceAmount.toLocaleString('fr-FR')} ${offer.currency || 'FCFA'}`
                       : '');
                   const hasExternalAction = !linkedEvent && isSafeUrl(offer.actionUrl);
+                  const hasLimitedStock = typeof offer.stockLimit === 'number' && offer.stockLimit > 0;
+                  const remaining =
+                    typeof offer.remainingStock === 'number'
+                      ? offer.remainingStock
+                      : hasLimitedStock
+                        ? Math.max(0, (offer.stockLimit || 0) - (offer.claimedCount || 0))
+                        : null;
+                  const isSoldOut = remaining !== null && remaining <= 0 && !offer.userClaimed;
 
                   return (
                     <article
@@ -1162,15 +1496,46 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                         <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                           <div className="space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[10px] uppercase tracking-[0.16em] font-agrandir-semibold px-2 py-0.5 rounded border border-black/15 dark:border-white/15">
-                                {offer.isUpcoming
-                                  ? isEn
-                                    ? 'Upcoming'
-                                    : 'À venir'
-                                  : isEn
-                                    ? 'Active'
-                                    : 'Active'}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`text-[10px] uppercase tracking-[0.16em] font-agrandir-semibold px-2 py-0.5 rounded border ${
+                                    offer.userClaimed
+                                      ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+                                      : isSoldOut
+                                        ? 'border-black/15 dark:border-white/15 text-black/45 dark:text-white/45'
+                                        : 'border-black/20 dark:border-white/20 text-[#111111] dark:text-white'
+                                  }`}
+                                >
+                                  {offer.userClaimed
+                                    ? isEn
+                                      ? 'Reserved'
+                                      : 'Réservé'
+                                    : isSoldOut
+                                      ? isEn
+                                        ? 'Sold out'
+                                        : 'Épuisé'
+                                      : offer.isUpcoming
+                                        ? isEn
+                                          ? 'Upcoming'
+                                          : 'À venir'
+                                        : isEn
+                                          ? 'Active'
+                                          : 'Active'}
+                                </span>
+
+                                {remaining !== null && !offer.userClaimed && !isSoldOut && (
+                                  <span className="text-[10px] uppercase tracking-[0.14em] font-agrandir-extrabold px-2 py-0.5 rounded border border-black dark:border-white text-[#111111] dark:text-white tabular-nums">
+                                    {remaining === 1
+                                      ? isEn
+                                        ? '1 ticket left'
+                                        : '1 seul billet disponible'
+                                      : isEn
+                                        ? `${remaining} tickets left`
+                                        : `${remaining} billets restants`}
+                                  </span>
+                                )}
+                              </div>
+
                               {priceDisplay && (
                                 <span className="text-sm font-agrandir-extrabold tabular-nums">
                                   {priceDisplay}
@@ -1209,7 +1574,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                             </div>
                           </div>
 
-                          {!offer.isUpcoming && (linkedEvent || hasExternalAction) && (
+                          {!offer.isUpcoming && (
                             <div className="pt-2">
                               {linkedEvent ? (
                                 <button
@@ -1226,7 +1591,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                                   </span>
                                   <ArrowUpRight className="w-3.5 h-3.5" />
                                 </button>
-                              ) : (
+                              ) : hasExternalAction ? (
                                 <a
                                   href={offer.actionUrl}
                                   target={offer.actionUrl.startsWith('http') ? '_blank' : undefined}
@@ -1243,6 +1608,46 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                                   </span>
                                   <ArrowUpRight className="w-3.5 h-3.5" />
                                 </a>
+                              ) : offer.userClaimed ? (
+                                <div className="rounded-md border border-black dark:border-white bg-black/[0.03] dark:bg-white/[0.04] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                                  <div className="inline-flex items-center gap-2 text-xs font-agrandir-extrabold">
+                                    <Ticket className="w-4 h-4" strokeWidth={1.7} />
+                                    <span>
+                                      {isEn
+                                        ? 'Your flash ticket is reserved'
+                                        : 'Votre billet vente flash est réservé'}
+                                    </span>
+                                  </div>
+                                  {offer.userClaimCode && (
+                                    <span className="font-mono text-xs font-agrandir-extrabold tracking-wider px-2.5 py-1 rounded bg-[#111111] text-white dark:bg-white dark:text-black">
+                                      {offer.userClaimCode}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isSoldOut || claimingFlashId === offer.id}
+                                  onClick={() => void handleClaimFlashSale(offer.id)}
+                                  className="min-h-[42px] px-5 rounded-md bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold uppercase tracking-[0.12em] inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-35 transition-opacity cursor-pointer"
+                                >
+                                  {claimingFlashId === offer.id ? (
+                                    <>
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      <span>{isEn ? 'Reserving…' : 'Réservation…'}</span>
+                                    </>
+                                  ) : isSoldOut ? (
+                                    <span>{isEn ? 'Sold out' : 'Épuisé'}</span>
+                                  ) : (
+                                    <>
+                                      <Ticket className="w-3.5 h-3.5" strokeWidth={1.7} />
+                                      <span>
+                                        {offer.actionLabel ||
+                                          (isEn ? 'Reserve this ticket' : 'Réserver ce billet')}
+                                      </span>
+                                    </>
+                                  )}
+                                </button>
                               )}
                             </div>
                           )}

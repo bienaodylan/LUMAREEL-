@@ -6525,6 +6525,9 @@ async function startServer() {
                 description: String(row.description || ''),
                 conditions: String(row.conditions || ''),
                 points: Number(row.points || 0),
+                challengeType: (row.challenge_type as any) || 'task',
+                quizQuestions: Array.isArray(row.quiz_questions) ? row.quiz_questions : undefined,
+                passingScore: typeof row.passing_score === 'number' ? row.passing_score : undefined,
                 ruleKey: row.rule_key || null,
                 validationMode: row.validation_mode === 'automatic' ? 'automatic' : 'admin',
                 status: row.status === 'active' && isExpired ? 'ended' : row.status,
@@ -6533,6 +6536,7 @@ async function startServer() {
                 createdAt: row.created_at || new Date().toISOString(),
                 updatedAt: row.updated_at || new Date().toISOString(),
                 userValidationStatus: (comp?.status as any) || null,
+                userScore: null,
                 validatedAt: comp?.validated_at || null,
               });
             }
@@ -6562,6 +6566,9 @@ async function startServer() {
                   coverUrl: String(row.cover_url || row.cover_path || ''),
                   availabilityLabel: String(row.availability_label || ''),
                   conditions: String(row.conditions || ''),
+                  requiresSecretCode: false,
+                  unlocked: true,
+                  unlockedAt: null,
                   startsAt: row.starts_at || null,
                   endsAt: row.ends_at || null,
                   status: 'published',
@@ -6584,6 +6591,11 @@ async function startServer() {
                   actionLabel: String(row.action_label || ''),
                   actionUrl: String(row.action_url || ''),
                   eventId: row.event_id || null,
+                  stockLimit: null,
+                  claimedCount: 0,
+                  remainingStock: null,
+                  userClaimed: false,
+                  userClaimCode: null,
                   startsAt: row.starts_at || null,
                   endsAt: row.ends_at || null,
                   status: 'published',
@@ -6613,7 +6625,99 @@ async function startServer() {
         rules: dashboard.rules,
       });
     } catch (error: any) {
-      return res.status(500).json({ success: false, error: error.message });
+      return res.status(404).json({ success: false, error: 'Erreur 404' });
+    }
+  });
+
+  app.post('/api/member/loyalty/quiz', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const challengeId = String(req.body?.challengeId || '').trim();
+      const answers =
+        req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
+      if (!challengeId) {
+        return res.status(400).json({ success: false, error: 'Quiz invalide.' });
+      }
+      const result = ecosystemService.submitMemberQuiz({
+        email: member.email,
+        userId: member.id,
+        name: member.name,
+        challengeId,
+        answers,
+      });
+
+      // Synchroniser les points gagnés dans Supabase si configuré
+      const adminClient = getAdminSupabaseForMember();
+      if (adminClient && result.points_awarded > 0 && !result.already_attempted) {
+        const supaId = await resolveSupabaseUserId(adminClient, member);
+        if (supaId) {
+          try {
+            await adminClient.from('club_point_transactions').insert({
+              user_id: supaId,
+              points: result.points_awarded,
+              reason: `Quiz réussi (${challengeId})`,
+              source: 'challenge',
+              reference_id: `quiz:${challengeId}:${supaId}`,
+              transaction_type: 'earn',
+              status: 'confirmed',
+            });
+          } catch {
+            // non-blocking
+          }
+        }
+      }
+
+      return res.json(result);
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message || 'Impossible de valider ce quiz.' });
+    }
+  });
+
+  app.post('/api/member/loyalty/surprises/unlock', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const code = String(req.body?.code || '').trim();
+      const surpriseId = req.body?.surpriseId ? String(req.body.surpriseId).trim() : undefined;
+      const result = ecosystemService.unlockMemberSurprise({
+        email: member.email,
+        userId: member.id,
+        name: member.name,
+        code,
+        surpriseId,
+      });
+      return res.json(result);
+    } catch (error: any) {
+      return res.status(400).json({
+        success: false,
+        error: error.message || 'Code secret incorrect.',
+      });
+    }
+  });
+
+  app.post('/api/member/loyalty/flash-sales/:id/claim', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const result = ecosystemService.claimMemberFlashSale({
+        email: member.email,
+        userId: member.id,
+        name: member.name,
+        flashSaleId: req.params.id,
+      });
+      return res.json(result);
+    } catch (error: any) {
+      return res.status(400).json({
+        success: false,
+        error: error.message || 'Impossible de réserver cette vente flash.',
+      });
     }
   });
 

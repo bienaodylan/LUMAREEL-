@@ -179,12 +179,22 @@ export interface LoyaltyReferral {
   validatedAt?: string;
 }
 
+export interface LoyaltyQuizQuestion {
+  id: string;
+  question: string;
+  options: Array<{ id: string; text: string }>;
+}
+
 export interface LoyaltyChallenge {
   id: string;
   title: string;
   description: string;
   conditions: string;
   points: number;
+  challengeType?: 'task' | 'quiz' | 'poll' | 'prediction' | 'community';
+  quizQuestions?: LoyaltyQuizQuestion[];
+  quizAnswerKey?: Record<string, string>;
+  passingScore?: number;
   ruleKey?: LoyaltyRule['key'] | null;
   validationMode: 'automatic' | 'admin';
   status: 'draft' | 'active' | 'paused' | 'ended';
@@ -201,6 +211,7 @@ export interface LoyaltyChallengeValidation {
   userEmail: string;
   userName: string;
   status: 'pending' | 'validated' | 'rejected';
+  score?: number;
   pointsAwarded: number;
   validatedBy?: string;
   validatedAt?: string;
@@ -215,11 +226,24 @@ export interface ClubSurpriseItem {
   coverUrl: string;
   availabilityLabel: string;
   conditions: string;
+  requiresSecretCode?: boolean;
+  secretCode?: string;
+  rewardTitle?: string;
+  rewardSubtitle?: string;
   startsAt: string | null;
   endsAt: string | null;
   status: 'draft' | 'published' | 'archived';
   createdAt: string;
   updatedAt: string;
+}
+
+export interface SurpriseUnlockRecord {
+  id: string;
+  surpriseId: string;
+  userKey: string;
+  userEmail: string;
+  userName: string;
+  unlockedAt: string;
 }
 
 export interface ClubFlashSaleItem {
@@ -230,6 +254,8 @@ export interface ClubFlashSaleItem {
   priceLabel: string;
   priceAmount: number | null;
   currency: string;
+  stockLimit?: number | null;
+  claimedCount?: number;
   availabilityLabel: string;
   conditions: string;
   actionLabel: string;
@@ -240,6 +266,16 @@ export interface ClubFlashSaleItem {
   status: 'draft' | 'published' | 'archived';
   createdAt: string;
   updatedAt: string;
+}
+
+export interface FlashSaleClaimRecord {
+  id: string;
+  flashSaleId: string;
+  userKey: string;
+  userEmail: string;
+  userName: string;
+  claimCode: string;
+  claimedAt: string;
 }
 
 export interface LoyaltyRedemption {
@@ -439,7 +475,9 @@ interface EcosystemStore {
   loyaltyChallenges: LoyaltyChallenge[];
   loyaltyChallengeValidations: LoyaltyChallengeValidation[];
   clubSurprises: ClubSurpriseItem[];
+  surpriseUnlocks: SurpriseUnlockRecord[];
   clubFlashSales: ClubFlashSaleItem[];
+  flashSaleClaims: FlashSaleClaimRecord[];
   loyaltyTransactions: LoyaltyTransaction[];
   loyaltyReferrals: LoyaltyReferral[];
   loyaltyRedemptions: LoyaltyRedemption[];
@@ -938,10 +976,107 @@ function createDefaultStore(): EcosystemStore {
       },
     ],
     loyaltyRewards: [],
-    loyaltyChallenges: [],
+    loyaltyChallenges: [
+      {
+        id: 'chl_quiz_lumareel_live_1',
+        title: 'Quiz LUMAREEL — Culture & Scène',
+        description:
+          'Répondez correctement aux 3 questions ci-dessous pour gagner instantanément +100 Gift Points sur votre compte.',
+        conditions: 'Score minimum requis : 67 % (2 bonnes réponses sur 3). 1 tentative par compte.',
+        points: 100,
+        challengeType: 'quiz',
+        quizQuestions: [
+          {
+            id: 'q1',
+            question: 'Dans quelle ville se tiennent principalement les grands événements LUMAREEL ?',
+            options: [
+              { id: 'a', text: 'Abidjan' },
+              { id: 'b', text: 'Dakar' },
+              { id: 'c', text: 'Paris' },
+              { id: 'd', text: 'Lagos' },
+            ],
+          },
+          {
+            id: 'q2',
+            question: 'Quel est le nom des points de fidélité cumulés sur LUMAREEL ?',
+            options: [
+              { id: 'a', text: 'Star Coins' },
+              { id: 'b', text: 'Gift Points' },
+              { id: 'c', text: 'VIP Tokens' },
+              { id: 'd', text: 'Gold Pass' },
+            ],
+          },
+          {
+            id: 'q3',
+            question: 'Où retrouver les coulisses et vidéos exclusives de nos concerts ?',
+            options: [
+              { id: 'a', text: 'Paramètres' },
+              { id: 'b', text: 'Backstage' },
+              { id: 'c', text: 'Aide' },
+              { id: 'd', text: 'Billetterie' },
+            ],
+          },
+        ],
+        quizAnswerKey: { q1: 'a', q2: 'b', q3: 'b' },
+        passingScore: 67,
+        ruleKey: null,
+        validationMode: 'automatic',
+        status: 'active',
+        startsAt: null,
+        endsAt: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
     loyaltyChallengeValidations: [],
-    clubSurprises: [],
-    clubFlashSales: [],
+    clubSurprises: [
+      {
+        id: 'sur_secret_code_1',
+        title: 'Surprise secrète LUMAREEL',
+        description:
+          'Des indices sont cachés dans nos vidéos. Saisissez le code secret à 4 chiffres pour dévoiler votre cadeau.',
+        natureLabel: 'Code secret · 4 chiffres',
+        coverUrl: '',
+        availabilityLabel: 'Indices cachés dans nos vidéos',
+        conditions: 'Trouvez les 4 chiffres dans nos vidéos puis validez le code ici.',
+        requiresSecretCode: true,
+        secretCode: '1234',
+        rewardTitle: 'Vous avez gagné une voiture',
+        rewardSubtitle:
+          'Félicitations ! Vous avez trouvé le code secret LUMAREEL. Votre surprise a bien été enregistrée sur votre compte membre.',
+        startsAt: null,
+        endsAt: null,
+        status: 'published',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    surpriseUnlocks: [],
+    clubFlashSales: [
+      {
+        id: 'fls_tiakola_50_1',
+        title: 'Ticket de concert Tiakola — -50 %',
+        description:
+          'Vente flash exclusive LUMAREEL : profitez de 50 % de réduction sur un billet officiel pour le concert de Tiakola.',
+        coverUrl: '',
+        priceLabel: '-50 % · 10 000 FCFA (au lieu de 20 000 FCFA)',
+        priceAmount: 10000,
+        currency: 'FCFA',
+        stockLimit: 1,
+        claimedCount: 0,
+        availabilityLabel: '1 seul billet disponible',
+        conditions: 'Offre limitée à 1 seul billet pour le premier membre qui réserve.',
+        actionLabel: 'Réserver ce billet (-50 %)',
+        actionUrl: '',
+        eventId: null,
+        startsAt: null,
+        endsAt: null,
+        status: 'published',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    flashSaleClaims: [],
     loyaltyTransactions: [],
     loyaltyReferrals: [],
     loyaltyRedemptions: [],
@@ -1042,17 +1177,26 @@ class EcosystemService {
               ? parsed.loyaltyRules
               : defaults.loyaltyRules,
           loyaltyRewards: Array.isArray(parsed.loyaltyRewards) ? parsed.loyaltyRewards : [],
-          loyaltyChallenges: Array.isArray(parsed.loyaltyChallenges)
-            ? parsed.loyaltyChallenges
-            : [],
+          loyaltyChallenges:
+            Array.isArray(parsed.loyaltyChallenges) && parsed.loyaltyChallenges.length > 0
+              ? parsed.loyaltyChallenges
+              : defaults.loyaltyChallenges,
           loyaltyChallengeValidations: Array.isArray(parsed.loyaltyChallengeValidations)
             ? parsed.loyaltyChallengeValidations
             : [],
-          clubSurprises: Array.isArray(parsed.clubSurprises)
-            ? parsed.clubSurprises
+          clubSurprises:
+            Array.isArray(parsed.clubSurprises) && parsed.clubSurprises.length > 0
+              ? parsed.clubSurprises
+              : defaults.clubSurprises,
+          surpriseUnlocks: Array.isArray(parsed.surpriseUnlocks)
+            ? parsed.surpriseUnlocks
             : [],
-          clubFlashSales: Array.isArray(parsed.clubFlashSales)
-            ? parsed.clubFlashSales
+          clubFlashSales:
+            Array.isArray(parsed.clubFlashSales) && parsed.clubFlashSales.length > 0
+              ? parsed.clubFlashSales
+              : defaults.clubFlashSales,
+          flashSaleClaims: Array.isArray(parsed.flashSaleClaims)
+            ? parsed.flashSaleClaims
             : [],
           souvenirArtists: Array.isArray(parsed.souvenirArtists)
             ? parsed.souvenirArtists
@@ -2000,25 +2144,68 @@ class EcosystemService {
         const effectiveStatus: LoyaltyChallenge['status'] =
           c.status === 'active' && isExpired ? 'ended' : c.status;
         const validation = validationByChallenge.get(c.id) || null;
+        // Ne jamais exposer quizAnswerKey au client public
+        const { quizAnswerKey: _hiddenKey, ...safeChallenge } = c;
         return {
-          ...c,
+          ...safeChallenge,
           status: effectiveStatus,
           userValidationStatus: validation?.status || null,
+          userScore: typeof validation?.score === 'number' ? validation.score : null,
           validatedAt: validation?.validatedAt || null,
         };
       });
 
+    const userUnlocks = (this.store.surpriseUnlocks || []).filter((u) => u.userKey === key);
+    const unlockBySurprise = new Map(userUnlocks.map((u) => [u.surpriseId, u]));
+
     const surprises = (this.store.clubSurprises || [])
       .filter((s) => s.status === 'published')
-      .filter((s) => !s.endsAt || new Date(s.endsAt).getTime() >= nowMs);
+      .filter((s) => !s.endsAt || new Date(s.endsAt).getTime() >= nowMs)
+      .map((s) => {
+        const { secretCode: _hiddenCode, ...safeBase } = s;
+        const unlock = unlockBySurprise.get(s.id) || null;
+        if (s.requiresSecretCode) {
+          return {
+            ...safeBase,
+            requiresSecretCode: true,
+            unlocked: Boolean(unlock),
+            unlockedAt: unlock?.unlockedAt || null,
+            // Cacher le cadeau tant que le code secret 4 chiffres n'est pas validé
+            rewardTitle: unlock ? s.rewardTitle || s.title : '',
+            rewardSubtitle: unlock ? s.rewardSubtitle || '' : '',
+            coverUrl: unlock ? s.coverUrl : '',
+          };
+        }
+        return {
+          ...safeBase,
+          requiresSecretCode: false,
+          unlocked: true,
+          unlockedAt: null,
+        };
+      });
+
+    const userClaims = (this.store.flashSaleClaims || []).filter((cl) => cl.userKey === key);
+    const claimByFlash = new Map(userClaims.map((cl) => [cl.flashSaleId, cl]));
 
     const flashSales = (this.store.clubFlashSales || [])
       .filter((f) => f.status === 'published')
       .filter((f) => !f.endsAt || new Date(f.endsAt).getTime() >= nowMs)
       .map((f) => {
         const upcoming = Boolean(f.startsAt && new Date(f.startsAt).getTime() > nowMs);
+        const stockLimit =
+          typeof f.stockLimit === 'number' && Number.isFinite(f.stockLimit) && f.stockLimit > 0
+            ? f.stockLimit
+            : null;
+        const claimedCount = Math.max(0, Number(f.claimedCount || 0));
+        const remainingStock = stockLimit !== null ? Math.max(0, stockLimit - claimedCount) : null;
+        const userClaim = claimByFlash.get(f.id) || null;
         return {
           ...f,
+          stockLimit,
+          claimedCount,
+          remainingStock,
+          userClaimed: Boolean(userClaim),
+          userClaimCode: userClaim?.claimCode || null,
           isUpcoming: upcoming,
         };
       });
@@ -2034,6 +2221,262 @@ class EcosystemService {
       surprises,
       flashSales,
       rules,
+    };
+  }
+
+  public submitMemberQuiz(params: {
+    email: string;
+    userId?: string;
+    name?: string;
+    challengeId: string;
+    answers: Record<string, string>;
+  }): {
+    success: true;
+    already_attempted: boolean;
+    status: 'validated' | 'rejected';
+    score: number;
+    passing_score: number;
+    points_awarded: number;
+    balance: number;
+  } {
+    if (!Array.isArray(this.store.loyaltyChallenges)) this.store.loyaltyChallenges = [];
+    if (!Array.isArray(this.store.loyaltyChallengeValidations)) {
+      this.store.loyaltyChallengeValidations = [];
+    }
+
+    const challenge = this.store.loyaltyChallenges.find((c) => c.id === params.challengeId);
+    if (!challenge || challenge.challengeType !== 'quiz') {
+      throw new Error('Quiz introuvable.');
+    }
+    if (challenge.status !== 'active') {
+      throw new Error('Ce quiz n’est plus actif.');
+    }
+    if (challenge.endsAt && new Date(challenge.endsAt).getTime() < Date.now()) {
+      throw new Error('Ce quiz est terminé.');
+    }
+
+    const questions = Array.isArray(challenge.quizQuestions) ? challenge.quizQuestions : [];
+    const answerKey = challenge.quizAnswerKey || {};
+    if (questions.length === 0) {
+      throw new Error('Ce quiz ne contient aucune question.');
+    }
+
+    const profile = this.ensureMemberProfile({
+      email: params.email,
+      userId: params.userId,
+      name: params.name,
+    });
+    const key = profile.userKey;
+    const passingScore = Math.min(100, Math.max(1, Number(challenge.passingScore || 70)));
+
+    const existing = this.store.loyaltyChallengeValidations.find(
+      (v) => v.challengeId === challenge.id && v.userKey === key
+    );
+    if (existing) {
+      return {
+        success: true,
+        already_attempted: true,
+        status: existing.status === 'validated' ? 'validated' : 'rejected',
+        score: typeof existing.score === 'number' ? existing.score : existing.status === 'validated' ? 100 : 0,
+        passing_score: passingScore,
+        points_awarded: existing.pointsAwarded || 0,
+        balance: this.computeBalance(key).balance,
+      };
+    }
+
+    const submitted = params.answers && typeof params.answers === 'object' ? params.answers : {};
+    let correct = 0;
+    for (const q of questions) {
+      if (submitted[q.id] && answerKey[q.id] && String(submitted[q.id]) === String(answerKey[q.id])) {
+        correct += 1;
+      }
+    }
+
+    const score = Math.round((correct / questions.length) * 100);
+    const passed = score >= passingScore;
+    const status: 'validated' | 'rejected' = passed ? 'validated' : 'rejected';
+    const pointsAwarded = passed ? challenge.points : 0;
+    const now = new Date().toISOString();
+
+    if (passed && pointsAwarded > 0) {
+      this.awardPoints({
+        email: profile.email,
+        userId: profile.userId,
+        points: pointsAwarded,
+        reason: `Quiz réussi : ${challenge.title}`,
+        source: 'challenge',
+        triggerRef: challenge.id,
+        idempotencyKey: `quiz:${challenge.id}:${key}`,
+        transactionType: 'earn',
+        metadata: { challengeId: challenge.id, score },
+        notify: true,
+      });
+    }
+
+    const validation: LoyaltyChallengeValidation = {
+      id: `chv_${crypto.randomBytes(6).toString('hex')}`,
+      challengeId: challenge.id,
+      userKey: key,
+      userEmail: profile.email,
+      userName: profile.displayName || profile.name || profile.email.split('@')[0],
+      status,
+      score,
+      pointsAwarded,
+      validatedAt: passed ? now : undefined,
+      createdAt: now,
+    };
+    this.store.loyaltyChallengeValidations.unshift(validation);
+    this.persist();
+
+    return {
+      success: true,
+      already_attempted: false,
+      status,
+      score,
+      passing_score: passingScore,
+      points_awarded: pointsAwarded,
+      balance: this.computeBalance(key).balance,
+    };
+  }
+
+  public unlockMemberSurprise(params: {
+    email: string;
+    userId?: string;
+    name?: string;
+    code: string;
+    surpriseId?: string;
+  }) {
+    if (!Array.isArray(this.store.clubSurprises)) this.store.clubSurprises = [];
+    if (!Array.isArray(this.store.surpriseUnlocks)) this.store.surpriseUnlocks = [];
+
+    const cleanCode = String(params.code || '').replace(/\D/g, '').slice(0, 4);
+    if (!/^\d{4}$/.test(cleanCode)) {
+      throw new Error('Veuillez saisir un code secret valide à 4 chiffres.');
+    }
+
+    const nowMs = Date.now();
+    const candidates = this.store.clubSurprises.filter(
+      (s) =>
+        s.status === 'published' &&
+        s.requiresSecretCode &&
+        (!s.endsAt || new Date(s.endsAt).getTime() >= nowMs) &&
+        (!params.surpriseId || s.id === params.surpriseId)
+    );
+
+    const matched = candidates.find(
+      (s) => String(s.secretCode || '').replace(/\D/g, '') === cleanCode
+    );
+    if (!matched) {
+      throw new Error('Code secret incorrect. Vérifiez les indices dans nos vidéos.');
+    }
+
+    const profile = this.ensureMemberProfile({
+      email: params.email,
+      userId: params.userId,
+      name: params.name,
+    });
+    const key = profile.userKey;
+    const now = new Date().toISOString();
+
+    let unlock = this.store.surpriseUnlocks.find(
+      (u) => u.surpriseId === matched.id && u.userKey === key
+    );
+    if (!unlock) {
+      unlock = {
+        id: `sun_${crypto.randomBytes(6).toString('hex')}`,
+        surpriseId: matched.id,
+        userKey: key,
+        userEmail: profile.email,
+        userName: profile.displayName || profile.name || profile.email.split('@')[0],
+        unlockedAt: now,
+      };
+      this.store.surpriseUnlocks.unshift(unlock);
+      this.persist();
+    }
+
+    return {
+      success: true,
+      surprise: {
+        id: matched.id,
+        title: matched.title,
+        natureLabel: matched.natureLabel,
+        coverUrl: matched.coverUrl,
+        rewardTitle: matched.rewardTitle || matched.title,
+        rewardSubtitle: matched.rewardSubtitle || matched.description,
+        unlocked: true,
+        unlockedAt: unlock.unlockedAt,
+      },
+    };
+  }
+
+  public claimMemberFlashSale(params: {
+    email: string;
+    userId?: string;
+    name?: string;
+    flashSaleId: string;
+  }) {
+    if (!Array.isArray(this.store.clubFlashSales)) this.store.clubFlashSales = [];
+    if (!Array.isArray(this.store.flashSaleClaims)) this.store.flashSaleClaims = [];
+
+    const offer = this.store.clubFlashSales.find((f) => f.id === params.flashSaleId);
+    if (!offer || offer.status !== 'published') {
+      throw new Error('Cette vente flash n’est plus disponible.');
+    }
+    const nowMs = Date.now();
+    if (offer.startsAt && new Date(offer.startsAt).getTime() > nowMs) {
+      throw new Error('Cette vente flash n’a pas encore commencé.');
+    }
+    if (offer.endsAt && new Date(offer.endsAt).getTime() < nowMs) {
+      throw new Error('Cette vente flash est terminée.');
+    }
+
+    const profile = this.ensureMemberProfile({
+      email: params.email,
+      userId: params.userId,
+      name: params.name,
+    });
+    const key = profile.userKey;
+
+    const existing = this.store.flashSaleClaims.find(
+      (c) => c.flashSaleId === offer.id && c.userKey === key
+    );
+    const stockLimit =
+      typeof offer.stockLimit === 'number' && offer.stockLimit > 0 ? offer.stockLimit : null;
+    if (existing) {
+      const remainingStock =
+        stockLimit !== null ? Math.max(0, stockLimit - Number(offer.claimedCount || 0)) : null;
+      return {
+        success: true,
+        alreadyClaimed: true,
+        claim: existing,
+        remainingStock,
+      };
+    }
+
+    const currentClaimed = Math.max(0, Number(offer.claimedCount || 0));
+    if (stockLimit !== null && currentClaimed >= stockLimit) {
+      throw new Error('Épuisé — le billet en vente flash a déjà été réservé.');
+    }
+
+    offer.claimedCount = currentClaimed + 1;
+    const claim: FlashSaleClaimRecord = {
+      id: `fcl_${crypto.randomBytes(6).toString('hex')}`,
+      flashSaleId: offer.id,
+      userKey: key,
+      userEmail: profile.email,
+      userName: profile.displayName || profile.name || profile.email.split('@')[0],
+      claimCode: `FLASH-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+      claimedAt: new Date().toISOString(),
+    };
+    this.store.flashSaleClaims.unshift(claim);
+    this.persist();
+
+    const remainingStock = stockLimit !== null ? Math.max(0, stockLimit - offer.claimedCount) : null;
+    return {
+      success: true,
+      alreadyClaimed: false,
+      claim,
+      remainingStock,
     };
   }
 
@@ -2468,7 +2911,15 @@ class EcosystemService {
 
   public adminSaveChallenge(
     actorEmail: string,
-    input: Partial<LoyaltyChallenge> & { id?: string }
+    input: Partial<LoyaltyChallenge> & {
+      id?: string;
+      quizQuestions?: Array<{
+        id?: string;
+        question?: string;
+        options?: Array<{ id?: string; text?: string }>;
+        correctOptionId?: string;
+      }>;
+    }
   ): LoyaltyChallenge {
     if (!Array.isArray(this.store.loyaltyChallenges)) this.store.loyaltyChallenges = [];
     const now = new Date().toISOString();
@@ -2476,8 +2927,54 @@ class EcosystemService {
     const validStatuses: Array<LoyaltyChallenge['status']> = ['draft', 'active', 'paused', 'ended'];
     const safeStatus =
       input.status && validStatuses.includes(input.status) ? input.status : existing?.status || 'draft';
+    const validTypes = ['task', 'quiz', 'poll', 'prediction', 'community'] as const;
+    const safeType =
+      input.challengeType && validTypes.includes(input.challengeType)
+        ? input.challengeType
+        : existing?.challengeType || 'task';
     const safeValidationMode: LoyaltyChallenge['validationMode'] =
-      input.validationMode === 'automatic' ? 'automatic' : input.validationMode === 'admin' ? 'admin' : existing?.validationMode || 'admin';
+      safeType === 'quiz'
+        ? 'automatic'
+        : input.validationMode === 'automatic'
+          ? 'automatic'
+          : input.validationMode === 'admin'
+            ? 'admin'
+            : existing?.validationMode || 'admin';
+
+    const parseQuizPayload = () => {
+      if (safeType !== 'quiz' || !Array.isArray(input.quizQuestions)) {
+        return {
+          questions: existing?.quizQuestions || [],
+          answerKey: existing?.quizAnswerKey || {},
+        };
+      }
+      const questions: LoyaltyQuizQuestion[] = [];
+      const answerKey: Record<string, string> = {};
+      input.quizQuestions.forEach((raw, idx) => {
+        const qText = String(raw?.question || '').trim().slice(0, 500);
+        const qId = String(raw?.id || `q${idx + 1}`).slice(0, 32);
+        const cleanOpts = (Array.isArray(raw?.options) ? raw.options : [])
+          .map((o, oIdx) => ({
+            id: String(o?.id || `o${oIdx + 1}`).slice(0, 32),
+            text: String(o?.text || '').trim().slice(0, 240),
+          }))
+          .filter((o) => o.text);
+        if (!qText || cleanOpts.length < 2) return;
+        const correctId = String((raw as { correctOptionId?: string })?.correctOptionId || cleanOpts[0].id);
+        questions.push({ id: qId, question: qText, options: cleanOpts });
+        answerKey[qId] = cleanOpts.some((o) => o.id === correctId) ? correctId : cleanOpts[0].id;
+      });
+      if (questions.length === 0) {
+        throw new Error('Ajoutez au moins une question avec deux réponses pour un quiz.');
+      }
+      return { questions, answerKey };
+    };
+
+    const parsedQuiz = input.quizQuestions ? parseQuizPayload() : null;
+    const safePassingScore =
+      input.passingScore !== undefined
+        ? Math.min(100, Math.max(1, Math.round(Number(input.passingScore) || 70)))
+        : existing?.passingScore || 70;
 
     if (existing) {
       if (typeof input.title === 'string' && input.title.trim()) existing.title = input.title.trim().slice(0, 120);
@@ -2486,6 +2983,12 @@ class EcosystemService {
       if (input.points !== undefined && Number.isFinite(Number(input.points)) && Number(input.points) > 0) {
         existing.points = Math.round(Number(input.points));
       }
+      existing.challengeType = safeType;
+      if (parsedQuiz) {
+        existing.quizQuestions = parsedQuiz.questions;
+        existing.quizAnswerKey = parsedQuiz.answerKey;
+      }
+      existing.passingScore = safePassingScore;
       if (input.ruleKey !== undefined) existing.ruleKey = input.ruleKey || null;
       existing.validationMode = safeValidationMode;
       existing.status = safeStatus;
@@ -2513,6 +3016,10 @@ class EcosystemService {
       description: String(input.description || '').trim().slice(0, 600),
       conditions: String(input.conditions || '').trim().slice(0, 400),
       points,
+      challengeType: safeType,
+      quizQuestions: parsedQuiz ? parsedQuiz.questions : [],
+      quizAnswerKey: parsedQuiz ? parsedQuiz.answerKey : {},
+      passingScore: safePassingScore,
       ruleKey: input.ruleKey || null,
       validationMode: safeValidationMode,
       status: safeStatus,
@@ -2629,6 +3136,8 @@ class EcosystemService {
     const safeStatus =
       input.status && validStatuses.includes(input.status) ? input.status : existing?.status || 'draft';
 
+    const sanitizeCode = (raw?: string) => String(raw || '').replace(/\D/g, '').slice(0, 4);
+
     if (existing) {
       if (typeof input.title === 'string' && input.title.trim()) existing.title = input.title.trim().slice(0, 120);
       if (typeof input.description === 'string') existing.description = input.description.trim().slice(0, 800);
@@ -2638,6 +3147,18 @@ class EcosystemService {
         existing.availabilityLabel = input.availabilityLabel.trim().slice(0, 120);
       }
       if (typeof input.conditions === 'string') existing.conditions = input.conditions.trim().slice(0, 400);
+      if (typeof input.requiresSecretCode === 'boolean') existing.requiresSecretCode = input.requiresSecretCode;
+      if (typeof input.secretCode === 'string') {
+        const cleanCode = sanitizeCode(input.secretCode);
+        if (existing.requiresSecretCode && cleanCode.length !== 4) {
+          throw new Error('Le code secret doit contenir exactement 4 chiffres.');
+        }
+        existing.secretCode = cleanCode;
+      }
+      if (typeof input.rewardTitle === 'string') existing.rewardTitle = input.rewardTitle.trim().slice(0, 160);
+      if (typeof input.rewardSubtitle === 'string') {
+        existing.rewardSubtitle = input.rewardSubtitle.trim().slice(0, 500);
+      }
       if (input.startsAt !== undefined) existing.startsAt = input.startsAt || null;
       if (input.endsAt !== undefined) existing.endsAt = input.endsAt || null;
       existing.status = safeStatus;
@@ -2652,6 +3173,11 @@ class EcosystemService {
 
     const title = String(input.title || '').trim();
     if (!title) throw new Error('Le nom de la surprise est requis.');
+    const requiresSecretCode = Boolean(input.requiresSecretCode);
+    const cleanCode = sanitizeCode(input.secretCode);
+    if (requiresSecretCode && cleanCode.length !== 4) {
+      throw new Error('Le code secret doit contenir exactement 4 chiffres.');
+    }
 
     const created: ClubSurpriseItem = {
       id: `sur_${crypto.randomBytes(6).toString('hex')}`,
@@ -2661,6 +3187,10 @@ class EcosystemService {
       coverUrl: String(input.coverUrl || '').trim().slice(0, 600),
       availabilityLabel: String(input.availabilityLabel || '').trim().slice(0, 120),
       conditions: String(input.conditions || '').trim().slice(0, 400),
+      requiresSecretCode,
+      secretCode: requiresSecretCode ? cleanCode : '',
+      rewardTitle: String(input.rewardTitle || '').trim().slice(0, 160),
+      rewardSubtitle: String(input.rewardSubtitle || '').trim().slice(0, 500),
       startsAt: input.startsAt || null,
       endsAt: input.endsAt || null,
       status: safeStatus,
@@ -2722,6 +3252,12 @@ class EcosystemService {
       if (typeof input.currency === 'string' && input.currency.trim()) {
         existing.currency = input.currency.trim().slice(0, 12);
       }
+      if (input.stockLimit !== undefined) {
+        existing.stockLimit =
+          input.stockLimit === null || input.stockLimit === ('' as any)
+            ? null
+            : Math.max(1, Math.round(Number(input.stockLimit)));
+      }
       if (typeof input.availabilityLabel === 'string') {
         existing.availabilityLabel = input.availabilityLabel.trim().slice(0, 120);
       }
@@ -2755,6 +3291,11 @@ class EcosystemService {
           ? Math.max(0, Number(input.priceAmount))
           : null,
       currency: String(input.currency || 'FCFA').trim().slice(0, 12),
+      stockLimit:
+        input.stockLimit !== undefined && input.stockLimit !== null && input.stockLimit !== ('' as any)
+          ? Math.max(1, Math.round(Number(input.stockLimit)))
+          : null,
+      claimedCount: 0,
       availabilityLabel: String(input.availabilityLabel || '').trim().slice(0, 120),
       conditions: String(input.conditions || '').trim().slice(0, 400),
       actionLabel: String(input.actionLabel || '').trim().slice(0, 60),

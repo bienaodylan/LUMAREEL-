@@ -77,6 +77,10 @@ interface ClubSurpriseItem {
   coverUrl: string;
   availabilityLabel: string;
   conditions: string;
+  requiresSecretCode?: boolean;
+  secretCode?: string;
+  rewardTitle?: string;
+  rewardSubtitle?: string;
   startsAt: string | null;
   endsAt: string | null;
   status: 'draft' | 'published' | 'archived';
@@ -97,6 +101,8 @@ interface ClubFlashSaleItem {
   actionLabel: string;
   actionUrl: string;
   eventId: string | null;
+  stockLimit?: number | null;
+  claimedCount?: number;
   startsAt: string | null;
   endsAt: string | null;
   status: 'draft' | 'published' | 'archived';
@@ -247,6 +253,10 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [surpCover, setSurpCover] = useState('');
   const [surpAvailability, setSurpAvailability] = useState('');
   const [surpConditions, setSurpConditions] = useState('');
+  const [surpRequiresSecretCode, setSurpRequiresSecretCode] = useState(true);
+  const [surpSecretCode, setSurpSecretCode] = useState('1234');
+  const [surpRewardTitle, setSurpRewardTitle] = useState('');
+  const [surpRewardSubtitle, setSurpRewardSubtitle] = useState('');
   const [surpStartsAt, setSurpStartsAt] = useState('');
   const [surpEndsAt, setSurpEndsAt] = useState('');
   const [surpStatus, setSurpStatus] = useState<'draft' | 'published' | 'archived'>('published');
@@ -262,9 +272,10 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [flPriceLabel, setFlPriceLabel] = useState('');
   const [flPriceAmount, setFlPriceAmount] = useState('');
   const [flCurrency, setFlCurrency] = useState('FCFA');
+  const [flStockLimit, setFlStockLimit] = useState('');
   const [flAvailability, setFlAvailability] = useState('');
   const [flConditions, setFlConditions] = useState('');
-  const [flActionLabel, setFlActionLabel] = useState('Accéder à l’offre');
+  const [flActionLabel, setFlActionLabel] = useState('Réserver ce billet');
   const [flActionUrl, setFlActionUrl] = useState('');
   const [flEventId, setFlEventId] = useState('');
   const [flStartsAt, setFlStartsAt] = useState('');
@@ -722,6 +733,10 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setSurpCover('');
     setSurpAvailability('');
     setSurpConditions('');
+    setSurpRequiresSecretCode(true);
+    setSurpSecretCode('1234');
+    setSurpRewardTitle('');
+    setSurpRewardSubtitle('');
     setSurpStartsAt('');
     setSurpEndsAt('');
     setSurpStatus('published');
@@ -738,6 +753,10 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setSurpCover(s.coverUrl);
     setSurpAvailability(s.availabilityLabel);
     setSurpConditions(s.conditions);
+    setSurpRequiresSecretCode(Boolean(s.requiresSecretCode));
+    setSurpSecretCode(s.secretCode || '1234');
+    setSurpRewardTitle(s.rewardTitle || '');
+    setSurpRewardSubtitle(s.rewardSubtitle || '');
     setSurpStartsAt(toDateTimeLocal(s.startsAt));
     setSurpEndsAt(toDateTimeLocal(s.endsAt));
     setSurpStatus(s.status);
@@ -749,6 +768,11 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const handleSaveSurprise = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!surpTitle.trim()) return;
+    const cleanCode = surpSecretCode.replace(/\D/g, '').slice(0, 4);
+    if (surpRequiresSecretCode && !/^\d{4}$/.test(cleanCode)) {
+      showToast('Le code secret doit contenir exactement 4 chiffres (ex. 1234).', 'error');
+      return;
+    }
     setSavingKey('surprise_form');
     try {
       const res = await apiFetchJson<{ success: boolean; surprise: ClubSurpriseItem }>(
@@ -758,11 +782,15 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
           body: JSON.stringify({
             id: editingSurpriseId || undefined,
             title: surpTitle.trim(),
-            natureLabel: surpNature.trim() || 'Avantage membre',
+            natureLabel: surpNature.trim() || (surpRequiresSecretCode ? 'Code secret vidéo' : 'Avantage membre'),
             description: surpDescription.trim(),
             coverUrl: surpCover.trim(),
             availabilityLabel: surpAvailability.trim(),
             conditions: surpConditions.trim(),
+            requiresSecretCode: surpRequiresSecretCode,
+            secretCode: surpRequiresSecretCode ? cleanCode : '',
+            rewardTitle: surpRequiresSecretCode ? surpRewardTitle.trim() : '',
+            rewardSubtitle: surpRequiresSecretCode ? surpRewardSubtitle.trim() : '',
             startsAt: toIsoOrNull(surpStartsAt),
             endsAt: toIsoOrNull(surpEndsAt),
             status: surpStatus,
@@ -833,9 +861,10 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlPriceLabel('');
     setFlPriceAmount('');
     setFlCurrency('FCFA');
+    setFlStockLimit('');
     setFlAvailability('');
     setFlConditions('');
-    setFlActionLabel('Accéder à l’offre');
+    setFlActionLabel('Réserver ce billet');
     setFlActionUrl('');
     setFlEventId('');
     setFlStartsAt('');
@@ -854,9 +883,10 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlPriceLabel(item.priceLabel);
     setFlPriceAmount(item.priceAmount !== null && item.priceAmount !== undefined ? String(item.priceAmount) : '');
     setFlCurrency(item.currency || 'FCFA');
+    setFlStockLimit(item.stockLimit !== null && item.stockLimit !== undefined ? String(item.stockLimit) : '');
     setFlAvailability(item.availabilityLabel);
     setFlConditions(item.conditions);
-    setFlActionLabel(item.actionLabel || 'Accéder à l’offre');
+    setFlActionLabel(item.actionLabel || 'Réserver ce billet');
     setFlActionUrl(item.actionUrl);
     setFlEventId(item.eventId || '');
     setFlStartsAt(toDateTimeLocal(item.startsAt));
@@ -875,6 +905,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
       const parsedAmount = flPriceAmount.trim() !== '' && Number.isFinite(Number(flPriceAmount))
         ? Number(flPriceAmount)
         : null;
+      const parsedStockLimit = flStockLimit.trim() !== '' && Number.isFinite(Number(flStockLimit)) && Number(flStockLimit) > 0
+        ? Math.floor(Number(flStockLimit))
+        : null;
       const res = await apiFetchJson<{ success: boolean; flashSale: ClubFlashSaleItem }>(
         '/api/admin/loyalty/flash-sales',
         {
@@ -887,9 +920,10 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             priceLabel: flPriceLabel.trim(),
             priceAmount: parsedAmount,
             currency: flCurrency.trim() || 'FCFA',
+            stockLimit: parsedStockLimit,
             availabilityLabel: flAvailability.trim(),
             conditions: flConditions.trim(),
-            actionLabel: flActionLabel.trim() || 'Accéder à l’offre',
+            actionLabel: flActionLabel.trim() || 'Réserver ce billet',
             actionUrl: flActionUrl.trim(),
             eventId: flEventId || null,
             startsAt: toIsoOrNull(flStartsAt),
@@ -1922,14 +1956,72 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-medium text-[#b5b5b5]">Description</label>
+                  <label className="block text-[11px] font-medium text-[#b5b5b5]">Description (affichée avant saisie)</label>
                   <textarea
-                    rows={3}
+                    rows={2}
                     value={surpDescription}
                     onChange={(e) => setSurpDescription(e.target.value)}
-                    placeholder="Décrivez précisément la surprise et comment les membres peuvent en bénéficier."
+                    placeholder="Ex : Repérez les indices dans nos vidéos LUMAREEL et entrez le code à 4 chiffres."
                     className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none resize-none"
                   />
+                </div>
+
+                {/* Jeu du Code Secret à 4 chiffres */}
+                <div className="rounded-md border border-white/15 bg-[#141414] p-3.5 space-y-3">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={surpRequiresSecretCode}
+                      onChange={(e) => setSurpRequiresSecretCode(e.target.checked)}
+                      className="accent-white"
+                    />
+                    <span>Protéger par un code secret à 4 chiffres (indices vidéo)</span>
+                  </label>
+
+                  {surpRequiresSecretCode && (
+                    <div className="space-y-3 pt-1 border-t border-white/10">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="space-y-1">
+                          <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
+                            Code à 4 chiffres *
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={4}
+                            value={surpSecretCode}
+                            onChange={(e) => setSurpSecretCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                            placeholder="1234"
+                            className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-sm font-mono font-bold tracking-[0.25em] text-center text-white focus:border-white/40 focus:outline-none"
+                          />
+                        </div>
+                        <div className="sm:col-span-2 space-y-1">
+                          <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
+                            Cadeau dévoilé après saisie *
+                          </label>
+                          <input
+                            type="text"
+                            value={surpRewardTitle}
+                            onChange={(e) => setSurpRewardTitle(e.target.value)}
+                            placeholder="Ex : Vous avez gagné une voiture"
+                            className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[10px] uppercase tracking-wider text-[#9a9a9a]">
+                          Message de révélation (optionnel)
+                        </label>
+                        <input
+                          type="text"
+                          value={surpRewardSubtitle}
+                          onChange={(e) => setSurpRewardSubtitle(e.target.value)}
+                          placeholder="Ex : Félicitations ! L’équipe LUMAREEL vous contactera pour la remise."
+                          className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/40 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -2112,6 +2204,18 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                               </div>
                               {s.description && (
                                 <p className="text-xs text-[#a3a3a3] line-clamp-2">{s.description}</p>
+                              )}
+                              {s.requiresSecretCode && (
+                                <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+                                  <span className="rounded border border-white/20 bg-white/10 px-2 py-0.5 font-mono font-semibold text-white">
+                                    Code : {s.secretCode || '—'}
+                                  </span>
+                                  {s.rewardTitle && (
+                                    <span className="text-white/85 font-medium truncate">
+                                      Gain : {s.rewardTitle}
+                                    </span>
+                                  )}
+                                </div>
                               )}
                               <div className="flex flex-wrap items-center gap-3 text-[10px] text-[#7a7a7a]">
                                 {s.availabilityLabel && <span>{s.availabilityLabel}</span>}
@@ -2321,14 +2425,25 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-medium text-[#b5b5b5]">Stock limité (opt.)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={flStockLimit}
+                      onChange={(e) => setFlStockLimit(e.target.value)}
+                      placeholder="Ex : 1"
+                      className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs tabular-nums text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
+                    />
+                  </div>
                   <div className="space-y-1.5">
                     <label className="block text-[11px] font-medium text-[#b5b5b5]">Disponibilité (opt.)</label>
                     <input
                       type="text"
                       value={flAvailability}
                       onChange={(e) => setFlAvailability(e.target.value)}
-                      placeholder="Ex : 50 places disponibles"
+                      placeholder="Ex : 1 seul billet disponible"
                       className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none"
                     />
                   </div>
@@ -2489,6 +2604,11 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                               )}
                               <div className="flex flex-wrap items-center gap-3 text-[10px] text-[#7a7a7a]">
                                 {linkedEv && <span>Événement : {linkedEv.title}</span>}
+                                {typeof item.stockLimit === 'number' && item.stockLimit > 0 && (
+                                  <span className="text-white/80 font-medium tabular-nums">
+                                    Stock : {item.claimedCount || 0}/{item.stockLimit} réservé(s)
+                                  </span>
+                                )}
                                 {item.availabilityLabel && <span>{item.availabilityLabel}</span>}
                                 {(item.startsAt || item.endsAt) && (
                                   <span className="inline-flex items-center gap-1">

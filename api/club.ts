@@ -153,7 +153,7 @@ async function adminOverview(req: VercelRequest, res: VercelResponse) {
   const admin = serviceDb();
   if (!admin) return res.status(503).json({ success: false, error: 'Service de fidélité indisponible.' });
 
-  const [ch, comps, refs, profiles, users, tx, offers] = await Promise.all([
+  const [ch, comps, refs, profiles, users, tx, offersRes] = await Promise.all([
     admin.from('loyalty_challenges').select('*').order('created_at', { ascending: false }),
     admin.from('loyalty_challenge_completions').select('*').order('created_at', { ascending: false }).limit(150),
     admin.from('club_referrals').select('*').order('created_at', { ascending: false }).limit(500),
@@ -225,7 +225,7 @@ async function adminOverview(req: VercelRequest, res: VercelResponse) {
       score: Number(c.score || 0),
     };
   });
-  const offers = offers.data || [];
+  const offers = offersRes.data || [];
   return res.status(200).json({
     success: true,
     rules: [],
