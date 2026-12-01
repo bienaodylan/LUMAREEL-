@@ -38,11 +38,6 @@ export const AccountSalesPointsView: React.FC<AccountSalesPointsViewProps> = ({
     <div className="space-y-9">
       <AccountSubPageHeader
         title={isEn ? 'Points of Sale' : 'Point de vente'}
-        subtitle={
-          isEn
-            ? 'Official LUMAREEL CO. ticketing channels and authorized box offices.'
-            : 'Canaux officiels de billetterie et points de retrait agréés LUMAREEL CO.'
-        }
         backLabel={isEn ? 'My Account' : 'Mon compte'}
         onBack={onBack}
       />

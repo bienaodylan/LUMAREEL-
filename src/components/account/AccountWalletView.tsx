@@ -104,11 +104,6 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
     <div className="space-y-8">
       <AccountSubPageHeader
         title={isEn ? 'My Wallet' : 'Mon portefeuille'}
-        subtitle={
-          isEn
-            ? 'Your Gift Points balance, referral code and ticketing order history.'
-            : 'Consultez votre solde de Gift Points, votre code de parrainage et l’historique de vos paiements de billets.'
-        }
         backLabel={isEn ? 'My Account' : 'Mon compte'}
         onBack={onBack}
       />
@@ -164,10 +159,10 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenRewardsHub}
-                className="self-start sm:self-auto px-4 py-2 rounded-md bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="self-start sm:self-auto min-h-[40px] px-4 py-2 rounded-md bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Gift className="w-3.5 h-3.5" />
-                <span>{isEn ? 'Open Gift Points' : 'Ouvrir Gift Points'}</span>
+                <span>{isEn ? 'Open Privileges' : 'Ouvrir Les Privilèges'}</span>
               </button>
             </div>
 

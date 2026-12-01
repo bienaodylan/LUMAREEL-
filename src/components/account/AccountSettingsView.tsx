@@ -286,11 +286,6 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
     <div className="space-y-9">
       <AccountSubPageHeader
         title={isEn ? 'Settings' : 'Paramètres'}
-        subtitle={
-          isEn
-            ? 'Manage your account, privacy, security and application preferences.'
-            : 'Gérez votre compte, la confidentialité, la sécurité et les préférences de l’application.'
-        }
         backLabel={isEn ? 'My Account' : 'Mon compte'}
         onBack={onBack}
       />
@@ -336,7 +331,7 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
                   setShowEmailForm((prev) => !prev);
                   setEmailMsg(null);
                 }}
-                className="text-xs font-agrandir-semibold underline text-black/70 dark:text-white/70 hover:text-black dark:hover:text-white cursor-pointer shrink-0"
+                className="min-h-[40px] px-2 -mr-2 inline-flex items-center text-xs font-agrandir-semibold underline text-black/70 dark:text-white/70 hover:text-black dark:hover:text-white cursor-pointer shrink-0"
               >
                 {showEmailForm ? (isEn ? 'Close' : 'Fermer') : isEn ? 'Change' : 'Modifier'}
               </button>
@@ -457,24 +452,17 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
           {/* Changement mot de passe */}
           <div className="py-4 space-y-3">
             <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-agrandir-semibold flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 opacity-60" strokeWidth={1.6} />
-                  <span>{isEn ? 'Password' : 'Mot de passe'}</span>
-                </p>
-                <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                  {isEn
-                    ? 'Update your account password securely.'
-                    : 'Modifiez le mot de passe de votre compte LUMAREEL.'}
-                </p>
-              </div>
+              <p className="text-sm font-agrandir-semibold flex items-center gap-2">
+                <KeyRound className="w-4 h-4 opacity-60" strokeWidth={1.6} />
+                <span>{isEn ? 'Password' : 'Mot de passe'}</span>
+              </p>
               <button
                 type="button"
                 onClick={() => {
                   setShowPasswordForm((prev) => !prev);
                   setPasswordMsg(null);
                 }}
-                className="text-xs font-agrandir-semibold underline text-black/70 dark:text-white/70 hover:text-black dark:hover:text-white cursor-pointer shrink-0"
+                className="min-h-[40px] px-2 -mr-2 inline-flex items-center text-xs font-agrandir-semibold underline text-black/70 dark:text-white/70 hover:text-black dark:hover:text-white cursor-pointer shrink-0"
               >
                 {showPasswordForm ? (isEn ? 'Close' : 'Fermer') : isEn ? 'Change' : 'Modifier'}
               </button>
@@ -548,7 +536,7 @@ export const AccountSettingsView: React.FC<AccountSettingsViewProps> = ({
             <button
               type="button"
               onClick={onRequestLogout}
-              className="inline-flex items-center gap-1.5 text-xs font-agrandir-semibold text-red-600 dark:text-red-400 hover:opacity-75 cursor-pointer shrink-0"
+              className="min-h-[40px] px-2 -mr-2 inline-flex items-center gap-1.5 text-xs font-agrandir-semibold text-red-600 dark:text-red-400 hover:opacity-75 cursor-pointer shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>{isEn ? 'Sign out' : 'Déconnexion'}</span>

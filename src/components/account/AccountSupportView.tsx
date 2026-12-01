@@ -174,11 +174,6 @@ export const AccountSupportView: React.FC<AccountSupportViewProps> = ({
     <div className="space-y-9">
       <AccountSubPageHeader
         title={isEn ? 'Support & Assistance' : 'Support & assistance'}
-        subtitle={
-          isEn
-            ? 'Contact LUMAREEL CO. Support regarding your tickets, orders, card or account.'
-            : 'Contactez l’équipe LUMAREEL CO. pour toute question concernant vos billets, commandes, carte ou compte.'
-        }
         backLabel={isEn ? 'My Account' : 'Mon compte'}
         onBack={onBack}
       />

@@ -537,24 +537,20 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
   return (
     <div className="voice-editorial min-h-screen bg-white text-black dark:bg-black dark:text-white pt-4 sm:pt-6 pb-24 md:pb-16 transition-colors duration-200 font-agrandir-regular">
       <div className="mx-auto max-w-[760px] px-5 sm:px-8">
-        {/* Retour Mes points */}
+        {/* Retour Les Privilèges */}
         <button
           type="button"
           onClick={() => setCurrentPage('rewards')}
-          className="inline-flex items-center gap-1.5 text-[13px] text-[#6E6E73] hover:text-[#111111] dark:text-[#9A9A9A] dark:hover:text-white transition-colors mb-5 cursor-pointer"
+          className="inline-flex min-h-[40px] -ml-1 px-1 items-center gap-1.5 text-[13px] font-agrandir-semibold text-[#6E6E73] hover:text-[#111111] dark:text-[#9A9A9A] dark:hover:text-white transition-colors mb-2 cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4" strokeWidth={1.8} />
-          <span>{isEn ? 'My points' : 'Mes points'}</span>
+          <span>{isEn ? 'Privileges' : 'Les Privilèges'}</span>
         </button>
 
-        {/* En-tête éditorial — BOÎTE À SUGGESTIONS / Vos idées. Votre scène. */}
-        <header className="space-y-2">
-          <p className="text-[10px] font-agrandir-bold uppercase tracking-[0.2em] text-black/55 dark:text-white/55">
-            {isEn ? 'SUGGESTION BOX' : 'BOÎTE À SUGGESTIONS'}
-          </p>
-          <h1 className="font-agrandir-extrabold text-[30px] sm:text-[36px] leading-[1.04] tracking-tight text-[#111111] dark:text-white">
-            <span className="block">{isEn ? 'Your ideas.' : 'Vos idées.'}</span>
-            <span className="block">{isEn ? 'Your stage.' : 'Votre scène.'}</span>
+        {/* En-tête éditorial épuré */}
+        <header>
+          <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl leading-tight tracking-tight text-[#111111] dark:text-white">
+            {isEn ? 'Your Voice' : 'Ta Voix'}
           </h1>
         </header>
 
@@ -612,11 +608,8 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
               transition={{ duration: 0.2 }}
               className="mt-5 space-y-5"
             >
-              {/* Section : Les idées les plus soutenues */}
+              {/* Liste des idées */}
               <section className="space-y-2">
-                <h2 className="font-agrandir-extrabold text-[20px] sm:text-[22px] tracking-tight text-[#111111] dark:text-white pb-1">
-                  {isEn ? 'Most supported ideas' : 'Les idées les plus soutenues'}
-                </h2>
 
                 {visibleIdeas.length === 0 ? (
                   <div className="py-10 text-center text-xs text-[#6E6E73] dark:text-[#8A8A8A] border-t border-b border-black/10 dark:border-white/10">
@@ -747,36 +740,25 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.22 }}
-                    className="space-y-8"
+                    className="space-y-4"
                   >
-                    <h2 className="font-agrandir-extrabold text-[24px] sm:text-[30px] tracking-tight text-[#111111] dark:text-white leading-[1.18] max-w-lg">
-                      {isEn
-                        ? 'What if your idea became our next event?'
-                        : 'Et si votre idée devenait notre prochain événement ?'}
-                    </h2>
-
                     <div className="divide-y divide-black/[0.08] dark:divide-white/[0.1] border-t border-b border-black/[0.08] dark:border-white/[0.1]">
                       {proposalOptions.map((opt) => (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() => chooseKind(opt.id)}
-                          className="group w-full py-5 sm:py-6 flex items-center justify-between gap-4 text-left transition-opacity hover:opacity-80 cursor-pointer"
+                          className="group w-full min-h-[68px] py-4 flex items-center justify-between gap-4 text-left transition-opacity hover:opacity-80 cursor-pointer"
                         >
                           <div className="flex items-center gap-4 min-w-0">
                             <img
                               src={opt.image}
                               alt=""
-                              className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg object-cover grayscale contrast-105 shrink-0"
+                              className="w-12 h-12 rounded-lg object-cover grayscale contrast-105 shrink-0"
                             />
-                            <div className="min-w-0">
-                              <p className="font-agrandir-semibold text-[18px] sm:text-[20px] tracking-tight text-[#111111] dark:text-white">
-                                {opt.title}
-                              </p>
-                              <p className="mt-0.5 text-[14px] text-[#6E6E73] dark:text-white/55 leading-snug">
-                                {opt.subtitle}
-                              </p>
-                            </div>
+                            <p className="font-agrandir-semibold text-[16px] sm:text-[18px] tracking-tight text-[#111111] dark:text-white truncate">
+                              {opt.title}
+                            </p>
                           </div>
 
                           <ArrowRight className="w-4 h-4 text-[#86868B] dark:text-white/45 shrink-0 transition-transform duration-300 group-hover:translate-x-1 group-hover:text-[#111111] dark:group-hover:text-white" />
@@ -935,7 +917,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
             >
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h2 className="font-agrandir-extrabold text-[20px] tracking-tight text-[#111111] dark:text-white">
+                  <h2 className="font-agrandir-extrabold text-[18px] tracking-tight text-[#111111] dark:text-white">
                     {hasPersonalIdeas
                       ? isEn
                         ? 'My proposals'
@@ -944,15 +926,13 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                         ? 'Example proposals'
                         : 'Aperçu de vos propositions'}
                   </h2>
-                  <p className="text-[12.5px] text-[#6E6E73] dark:text-[#8A8A8A] mt-0.5">
-                    {hasPersonalIdeas
-                      ? isEn
-                        ? 'Track the review status of every idea you shared with LUMAREEL CO.'
-                        : 'Suivez l’avancement de chaque proposition envoyée à LUMAREEL CO.'
-                      : isEn
+                  {!hasPersonalIdeas && (
+                    <p className="text-[12.5px] text-[#6E6E73] dark:text-[#8A8A8A] mt-0.5">
+                      {isEn
                         ? 'Submit your first artist, venue or event idea to track it here.'
                         : 'Envoyez votre première idée d’artiste, de lieu ou d’événement pour la retrouver ici.'}
-                  </p>
+                    </p>
+                  )}
                 </div>
 
                 <button

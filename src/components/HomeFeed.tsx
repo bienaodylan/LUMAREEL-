@@ -192,44 +192,36 @@ export const HomeFeed: React.FC = () => {
   const quickAccessItems = [
     {
       id: 'black-card',
-      title: 'LUMAREEL BLACK CARD',
-      subtitle: isEn ? 'Your VIP card & perks' : 'Ta carte VIP & tes avantages',
+      title: 'LUMAREEL Black Card',
+      keywords: 'vip carte card avantages black',
       page: 'member_card' as const,
       icon: CreditCard,
     },
     {
       id: 'gift',
-      title: isEn ? 'GIFT POINTS & REFERRALS' : 'GIFT POINTS & PARRAINAGE',
-      subtitle: isEn
-        ? 'Challenges, referrals, surprises & flash sales'
-        : 'Défis, parrainage, surprises & ventes flash',
+      title: isEn ? 'Privileges' : 'Les Privilèges',
+      keywords: 'gift points parrainage defis surprises ventes flash rewards',
       page: 'rewards' as const,
       icon: Gift,
     },
     {
       id: 'backstage',
-      title: 'BACKSTAGE',
-      subtitle: isEn
-        ? 'Ballon, studio sessions & exclusives'
-        : 'Ballon, sessions studio & exclusivités',
+      title: 'Backstage',
+      keywords: 'coulisses videos studio exclusivites',
       page: 'backstage' as const,
       icon: Clapperboard,
     },
     {
       id: 'memories',
-      title: isEn ? 'MEMORIES' : 'SOUVENIRS',
-      subtitle: isEn
-        ? 'Official photos, recaps & event memories'
-        : 'Photos officielles, récaps & souvenirs',
+      title: isEn ? 'Memories' : 'Souvenirs',
+      keywords: 'photos galeries recaps concerts',
       page: 'memories' as const,
       icon: Camera,
     },
     {
       id: 'voice',
-      title: isEn ? 'YOUR VOICE' : 'TA VOIX',
-      subtitle: isEn
-        ? 'Suggest artists, venues & event ideas'
-        : 'Propose tes artistes, lieux & idées',
+      title: isEn ? 'Your Voice' : 'Ta Voix',
+      keywords: 'suggestions artistes lieux idees',
       page: 'suggestions' as const,
       icon: Mic2,
     },
@@ -238,7 +230,7 @@ export const HomeFeed: React.FC = () => {
   const filteredQuickAccess = useMemo(() => {
     if (!normalizedQuery) return quickAccessItems;
     const matches = quickAccessItems.filter((item) =>
-      `${item.title} ${item.subtitle}`.toLowerCase().includes(normalizedQuery)
+      `${item.title} ${item.keywords}`.toLowerCase().includes(normalizedQuery)
     );
     return matches.length > 0 ? matches : quickAccessItems;
   }, [normalizedQuery, isEn]);
@@ -436,7 +428,7 @@ export const HomeFeed: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setCurrentPage(item.page)}
-                  className="group flex min-h-[clamp(44px,6.1dvh,56px)] w-full items-center gap-3 border-b border-black/[0.07] dark:border-white/[0.08] py-1.5 text-left last:border-b-0 cursor-pointer md:border-b-0 md:flex-col md:items-start md:justify-between md:gap-2.5 md:p-4 md:min-h-[112px] md:hover:bg-black/[0.025] dark:md:hover:bg-white/[0.04] transition-colors"
+                  className="group flex min-h-[clamp(46px,6.1dvh,54px)] w-full items-center gap-3 border-b border-black/[0.07] dark:border-white/[0.08] py-1.5 text-left last:border-b-0 cursor-pointer md:border-b-0 md:flex-col md:items-start md:justify-between md:gap-3 md:p-4 md:min-h-[96px] md:hover:bg-black/[0.025] dark:md:hover:bg-white/[0.04] transition-colors"
                 >
                   <span
                     className={
@@ -453,11 +445,8 @@ export const HomeFeed: React.FC = () => {
                     />
                   </span>
                   <span className="min-w-0 flex-1 md:w-full">
-                    <span className="block truncate text-[11px] font-agrandir-extrabold uppercase tracking-[0.07em] text-[#111111] dark:text-white md:text-[12px]">
+                    <span className="block truncate text-[13px] font-agrandir-semibold text-[#111111] dark:text-white md:text-[13.5px]">
                       {item.title}
-                    </span>
-                    <span className="mt-0.5 hidden truncate [@media(min-height:760px)]:block text-[10.5px] leading-snug text-[#6E6E73] dark:text-neutral-400 md:whitespace-normal md:line-clamp-2 md:text-[11px]">
-                      {item.subtitle}
                     </span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-[#86868B] dark:text-neutral-500 transition-transform group-hover:translate-x-0.5 group-hover:text-[#111111] dark:group-hover:text-white md:hidden" />

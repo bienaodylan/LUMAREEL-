@@ -41,7 +41,7 @@ import { AccountAboutView } from './account/AccountAboutView';
 interface AccountMenuItem {
   id: AccountSubPage;
   label: string;
-  description: string;
+  description?: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   badge?: number;
 }
@@ -505,17 +505,14 @@ export const ProfileView: React.FC = () => {
             <UserIcon className="w-6 h-6 opacity-75" strokeWidth={1.6} />
           </div>
 
-          <div className="space-y-2.5">
-            <p className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45">
-              LUMAREEL CO.
-            </p>
-            <h1 className="font-agrandir-extrabold text-3xl tracking-tight">
+          <div className="space-y-2">
+            <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
               {isEn ? 'My Account' : 'Mon compte'}
             </h1>
             <p className="text-sm text-black/55 dark:text-white/55 leading-relaxed">
               {isEn
-                ? 'Sign in to manage your personal profile, favorites, LUMAREEL community access, Gift Points and settings.'
-                : 'Connectez-vous pour gérer votre profil, vos favoris, votre espace communauté, vos Gift Points et vos paramètres.'}
+                ? 'Sign in to access your profile, tickets, favorites and settings.'
+                : 'Connectez-vous pour accéder à votre profil, vos favoris et vos paramètres.'}
             </p>
           </div>
 
@@ -558,33 +555,21 @@ export const ProfileView: React.FC = () => {
     {
       id: 'my_page',
       label: isEn ? 'My Page' : 'Ma page',
-      description: isEn
-        ? 'Manage your profile photo, display name and personal details.'
-        : 'Accéder à votre profil et gérer vos informations personnelles.',
       icon: UserIcon,
     },
     {
       id: 'favorites',
       label: isEn ? 'My Favorites' : 'Mes favoris',
-      description: isEn
-        ? 'Find your saved artists, events and Souvenirs collections.'
-        : 'Retrouver les artistes, événements ou contenus enregistrés.',
       icon: Heart,
     },
     {
       id: 'community',
       label: isEn ? 'My Community' : 'Ma communauté',
-      description: isEn
-        ? 'Access your Club space, LUMAREEL Card, Backstage and benefits.'
-        : 'Accéder à votre espace Club, votre LUMAREEL Card et vos avantages.',
       icon: Users,
     },
     {
       id: 'wallet',
       label: isEn ? 'My Wallet' : 'Mon portefeuille',
-      description: isEn
-        ? 'View your Gift Points balance, referral code and ticketing payments.'
-        : 'Consulter votre solde de Gift Points, votre code de parrainage et vos paiements de billets.',
       icon: Wallet,
     },
   ];
@@ -593,18 +578,12 @@ export const ProfileView: React.FC = () => {
     {
       id: 'notifications',
       label: 'Notifications',
-      description: isEn
-        ? 'Choose which event, club and editorial alerts you wish to receive.'
-        : 'Gérer vos préférences d’alertes et vos notifications récentes.',
       icon: Bell,
       badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
     },
     {
       id: 'settings',
       label: isEn ? 'Settings' : 'Paramètres',
-      description: isEn
-        ? 'Account, privacy, security, language and display appearance.'
-        : 'Compte, confidentialité, sécurité, langue et apparence.',
       icon: Settings,
     },
   ];
@@ -613,32 +592,23 @@ export const ProfileView: React.FC = () => {
     {
       id: 'sales_points',
       label: isEn ? 'Points of Sale' : 'Point de vente',
-      description: isEn
-        ? 'Official LUMAREEL CO. box offices and ticketing verification.'
-        : 'Billetterie officielle et points de retrait agréés LUMAREEL CO.',
       icon: MapPin,
     },
     {
       id: 'support',
       label: isEn ? 'Support & Assistance' : 'Support & assistance',
-      description: isEn
-        ? 'Contact LUMAREEL CO. Support and track your requests.'
-        : 'Contacter l’équipe LUMAREEL CO. et suivre vos demandes.',
       icon: HelpCircle,
     },
     {
       id: 'about',
       label: isEn ? 'About LUMAREEL' : 'À propos de LUMAREEL',
-      description: isEn
-        ? 'Platform details, terms of use, privacy policy and legal notices.'
-        : 'Présentation, conditions d’utilisation, confidentialité et mentions légales.',
       icon: Info,
     },
   ];
 
   const renderMenuGroup = (title: string, items: AccountMenuItem[]) => (
-    <section className="space-y-2.5">
-      <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+    <section className="space-y-2">
+      <h2 className="text-[11px] uppercase tracking-[0.14em] font-agrandir-semibold text-black/45 dark:text-white/45">
         {title}
       </h2>
       <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
@@ -649,20 +619,22 @@ export const ProfileView: React.FC = () => {
               key={item.id}
               type="button"
               onClick={() => openSubPage(item.id)}
-              className="w-full py-4 flex items-center justify-between gap-4 text-left hover:opacity-75 transition-opacity cursor-pointer"
+              className="w-full min-h-[54px] py-3.5 flex items-center justify-between gap-4 text-left hover:opacity-75 transition-opacity cursor-pointer"
             >
-              <div className="flex items-start gap-3.5 min-w-0">
+              <div className="flex items-center gap-3.5 min-w-0">
                 <Icon
-                  className="w-[18px] h-[18px] text-black/65 dark:text-white/65 shrink-0 mt-0.5"
+                  className="w-[18px] h-[18px] text-black/65 dark:text-white/65 shrink-0"
                   strokeWidth={1.6}
                 />
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-sm font-agrandir-semibold text-[#111111] dark:text-white">
+                <div className="min-w-0">
+                  <p className="text-[15px] font-agrandir-semibold text-[#111111] dark:text-white truncate">
                     {item.label}
                   </p>
-                  <p className="text-xs text-black/50 dark:text-white/50 leading-relaxed">
-                    {item.description}
-                  </p>
+                  {item.description && (
+                    <p className="mt-0.5 text-xs text-black/50 dark:text-white/50 leading-relaxed">
+                      {item.description}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -681,18 +653,18 @@ export const ProfileView: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-8 sm:pt-12 pb-28 sm:pb-20 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
+    <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-6 sm:pt-10 pb-28 sm:pb-20 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
       <div className="max-w-2xl mx-auto">
         {subPage === 'menu' && (
-          <div className="space-y-9">
+          <div className="space-y-8">
             {/* EN-TÊTE MON COMPTE */}
-            <header className="pb-6 border-b border-black/10 dark:border-white/10">
-              <div className="flex items-center justify-between gap-4">
-                <button
-                  type="button"
-                  onClick={() => openSubPage('my_page')}
-                  className="flex items-center gap-4 min-w-0 text-left group cursor-pointer"
-                >
+            <header className="pb-5 border-b border-black/10 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => openSubPage('my_page')}
+                className="w-full flex items-center justify-between gap-4 text-left group cursor-pointer"
+              >
+                <div className="flex items-center gap-4 min-w-0">
                   <UserAvatar
                     src={resolvedProfile.avatarUrl}
                     name={resolvedProfile.displayName || resolvedProfile.name}
@@ -707,17 +679,9 @@ export const ProfileView: React.FC = () => {
                       {resolvedProfile.email}
                     </p>
                   </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => openSubPage('my_page')}
-                  className="min-h-[38px] px-3.5 rounded-md border border-black/15 dark:border-white/15 hover:border-black dark:hover:border-white text-xs font-agrandir-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                >
-                  <span>{isEn ? 'My Page' : 'Ma page'}</span>
-                  <ChevronRight className="w-3.5 h-3.5 opacity-60" />
-                </button>
-              </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-black/35 dark:text-white/35 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+              </button>
               {loadingHub && !hub && (
                 <div className="mt-3 flex items-center gap-1.5 text-[11px] text-black/45 dark:text-white/45">
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -737,31 +701,24 @@ export const ProfileView: React.FC = () => {
 
             {/* ACCÈS ADMINISTRATION (SUPER ADMIN UNIQUEMENT) */}
             {currentUser.role === 'super_admin' && (
-              <section className="space-y-2.5">
-                <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+              <section className="space-y-2">
+                <h2 className="text-[11px] uppercase tracking-[0.14em] font-agrandir-semibold text-black/45 dark:text-white/45">
                   Administration
                 </h2>
                 <div className="border-t border-b border-black/10 dark:border-white/10">
                   <button
                     type="button"
                     onClick={() => setCurrentPage('admin')}
-                    className="w-full py-4 flex items-center justify-between gap-4 text-left hover:opacity-75 transition-opacity cursor-pointer"
+                    className="w-full min-h-[54px] py-3.5 flex items-center justify-between gap-4 text-left hover:opacity-75 transition-opacity cursor-pointer"
                   >
-                    <div className="flex items-start gap-3.5 min-w-0">
+                    <div className="flex items-center gap-3.5 min-w-0">
                       <Shield
-                        className="w-[18px] h-[18px] text-black/65 dark:text-white/65 shrink-0 mt-0.5"
+                        className="w-[18px] h-[18px] text-black/65 dark:text-white/65 shrink-0"
                         strokeWidth={1.6}
                       />
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-sm font-agrandir-semibold">
-                          {isEn ? 'Administration portal' : 'Espace administration'}
-                        </p>
-                        <p className="text-xs text-black/50 dark:text-white/50">
-                          {isEn
-                            ? 'Events, ticketing, Club, Backstage and communications.'
-                            : 'Gestion des événements, billetterie, Club, Backstage et communications.'}
-                        </p>
-                      </div>
+                      <p className="text-[15px] font-agrandir-semibold truncate">
+                        {isEn ? 'Administration portal' : 'Espace administration'}
+                      </p>
                     </div>
                     <ChevronRight className="w-4 h-4 text-black/35 dark:text-white/35 shrink-0" />
                   </button>

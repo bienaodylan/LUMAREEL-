@@ -130,28 +130,39 @@ export const FloatingAppNavbar: React.FC = () => {
       {clubOpen && (
         <div className="fixed inset-0 z-[40] flex items-end justify-center overscroll-none md:items-center" role="dialog" aria-modal="true" aria-label="LUMAREEL Club">
           <button type="button" className="absolute inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-md" onClick={() => setClubOpen(false)} aria-label="Fermer le Club" />
-          <motion.section initial={{ y: 36, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 36, opacity: 0 }} className="relative z-[45] mb-[calc(5.4rem+env(safe-area-inset-bottom,0px))] max-h-[calc(100svh-7.5rem-env(safe-area-inset-bottom,0px))] w-[calc(100%-1.25rem)] max-w-[520px] overflow-y-auto overscroll-contain rounded-[24px] border border-black/[0.08] dark:border-white/15 bg-white dark:bg-[#101010] px-4 pb-3 pt-4 shadow-2xl md:mb-0">
-            <div className="mb-2 flex items-center justify-between border-b border-black/[0.08] dark:border-white/10 pb-3">
-              <h2 className="text-[12px] font-agrandir-extrabold uppercase tracking-[0.14em] text-[#111111] dark:text-white">LUMAREEL CLUB</h2>
-              <button type="button" onClick={() => setClubOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.06] dark:bg-[#242424] text-[#111111] dark:text-white" aria-label="Fermer"><X className="h-4 w-4" /></button>
+          <motion.section initial={{ y: 36, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 36, opacity: 0 }} className="relative z-[45] mb-[calc(5.4rem+env(safe-area-inset-bottom,0px))] max-h-[calc(100svh-7.5rem-env(safe-area-inset-bottom,0px))] w-[calc(100%-1.25rem)] max-w-[520px] overflow-y-auto overscroll-contain rounded-[24px] border border-black/[0.08] dark:border-white/15 bg-white dark:bg-[#101010] px-5 pb-4 pt-4 shadow-2xl md:mb-0">
+            <div className="mb-1 flex items-center justify-between border-b border-black/[0.08] dark:border-white/10 pb-3">
+              <h2 className="text-[13px] font-agrandir-extrabold uppercase tracking-[0.12em] text-[#111111] dark:text-white">Club LUMAREEL</h2>
+              <button type="button" onClick={() => setClubOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/[0.06] dark:bg-[#242424] text-[#111111] dark:text-white cursor-pointer" aria-label="Fermer"><X className="h-4 w-4" /></button>
             </div>
             {[
-              { title: isEn ? "Privileges" : "Les Privilèges", subtitle: isEn ? "Challenges · referrals · surprises · flash sales" : "Défis · parrainage · surprises · ventes flash", icon: Award, page: "rewards" as PageView, badgeCount: rewardsNoveltyCount },
-              { title: "Backstage", subtitle: isEn ? "Videos & exclusive photo galleries" : "Vidéos & galeries photo associées", icon: Film, page: "backstage" as PageView, badgeCount: noveltyBadges.backstage },
-              { title: isEn ? "Memories" : "Souvenirs", subtitle: isEn ? "Artists · concerts · venues" : "Artistes · concerts · lieux", icon: Camera, page: "memories" as PageView, badgeCount: noveltyBadges.souvenirs },
-              { title: isEn ? "Your Voice" : "Ta Voix", subtitle: isEn ? "Artists · venues · event ideas" : "Proposez vos artistes, lieux & idées", icon: Lightbulb, page: "suggestions" as PageView, badgeCount: 0 },
+              { title: isEn ? 'Privileges' : 'Les Privilèges', icon: Award, page: 'rewards' as PageView, badgeCount: rewardsNoveltyCount },
+              { title: 'Backstage', icon: Film, page: 'backstage' as PageView, badgeCount: noveltyBadges.backstage },
+              { title: isEn ? 'Memories' : 'Souvenirs', icon: Camera, page: 'memories' as PageView, badgeCount: noveltyBadges.souvenirs },
+              { title: isEn ? 'Your Voice' : 'Ta Voix', icon: Lightbulb, page: 'suggestions' as PageView, badgeCount: 0 },
             ].map((item) => {
               const Icon = item.icon;
-              return <button key={item.title} type="button" onClick={() => { setClubOpen(false); setCurrentPage(item.page); }} className="flex min-h-[68px] w-full items-center gap-3 border-b border-black/[0.07] dark:border-white/[0.07] py-2.5 text-left last:border-0">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/[0.05] dark:bg-[#202020]"><Icon className="h-[19px] w-[19px] text-[#111111] dark:text-neutral-200" strokeWidth={1.8} /></span>
-                <span className="min-w-0 flex-1"><span className="block break-words text-[12px] font-agrandir-extrabold leading-tight text-[#111111] dark:text-white">{item.title}</span><span className="mt-1 block text-[10px] leading-tight text-[#6E6E73] dark:text-neutral-400">{item.subtitle}</span></span>
-                {item.badgeCount > 0 && (
-                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums shrink-0">
-                    {item.badgeCount > 99 ? '99+' : item.badgeCount}
+              return (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={() => { setClubOpen(false); setCurrentPage(item.page); }}
+                  className="flex min-h-[58px] w-full items-center gap-3.5 border-b border-black/[0.07] dark:border-white/[0.07] py-2.5 text-left last:border-0 cursor-pointer"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/[0.05] dark:bg-[#202020]">
+                    <Icon className="h-[18px] w-[18px] text-[#111111] dark:text-neutral-200" strokeWidth={1.7} />
                   </span>
-                )}
-                <ChevronRight className="h-[17px] w-[17px] shrink-0 text-[#86868B] dark:text-neutral-500" />
-              </button>;
+                  <span className="min-w-0 flex-1 text-[15px] font-agrandir-semibold leading-tight text-[#111111] dark:text-white truncate">
+                    {item.title}
+                  </span>
+                  {item.badgeCount > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums shrink-0">
+                      {item.badgeCount > 99 ? '99+' : item.badgeCount}
+                    </span>
+                  )}
+                  <ChevronRight className="h-[17px] w-[17px] shrink-0 text-[#86868B] dark:text-neutral-500" />
+                </button>
+              );
             })}
             {isSuperAdmin && (
               <button
@@ -160,18 +171,13 @@ export const FloatingAppNavbar: React.FC = () => {
                   setClubOpen(false);
                   openAdminSection('overview');
                 }}
-                className="mt-2 flex min-h-[60px] w-full items-center gap-3 rounded-2xl bg-[#111111] text-white dark:bg-white dark:text-black px-3.5 py-2.5 text-left"
+                className="mt-3 flex min-h-[54px] w-full items-center gap-3.5 rounded-2xl bg-[#111111] text-white dark:bg-white dark:text-black px-3.5 py-2.5 text-left cursor-pointer"
               >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 dark:bg-black/10">
-                  <Shield className="h-[18px] w-[18px]" strokeWidth={2} />
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 dark:bg-black/10">
+                  <Shield className="h-[17px] w-[17px]" strokeWidth={1.9} />
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[12px] font-agrandir-extrabold uppercase tracking-wider leading-tight">
-                    {isEn ? 'Administration Console' : 'Console Administration'}
-                  </span>
-                  <span className="mt-0.5 block text-[10px] opacity-75 leading-tight">
-                    {isEn ? 'Manage Store, events, CMS & members' : 'Gérer le Store, concerts, CMS & membres'}
-                  </span>
+                <span className="min-w-0 flex-1 text-[14px] font-agrandir-semibold leading-tight truncate">
+                  {isEn ? 'Administration' : 'Administration'}
                 </span>
                 <ChevronRight className="h-[17px] w-[17px] shrink-0 opacity-75" />
               </button>

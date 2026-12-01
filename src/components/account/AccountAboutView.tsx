@@ -72,11 +72,6 @@ export const AccountAboutView: React.FC<AccountAboutViewProps> = ({ isEn, onBack
     <div className="space-y-9">
       <AccountSubPageHeader
         title={isEn ? 'About LUMAREEL' : 'À propos de LUMAREEL'}
-        subtitle={
-          isEn
-            ? 'Platform information, terms and legal documentation.'
-            : 'Présentation de la plateforme, engagements et informations légales.'
-        }
         backLabel={isEn ? 'My Account' : 'Mon compte'}
         onBack={onBack}
       />
@@ -86,16 +81,11 @@ export const AccountAboutView: React.FC<AccountAboutViewProps> = ({ isEn, onBack
         <h2 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
           LUMAREEL CO.
         </h2>
-        <div className="border-t border-b border-black/10 dark:border-white/10 py-5 space-y-3">
+        <div className="border-t border-b border-black/10 dark:border-white/10 py-5">
           <p className="text-sm text-[#111111] dark:text-white leading-relaxed">
             {isEn
               ? 'LUMAREEL CO. brings together live music productions, secured official ticketing, exclusive Backstage media, curated Souvenirs and the LUMAREEL Card community.'
               : 'LUMAREEL CO. réunit des productions musicales live, une billetterie officielle sécurisée, des contenus exclusifs Backstage, des archives Souvenirs et la communauté LUMAREEL Card.'}
-          </p>
-          <p className="text-xs text-black/55 dark:text-white/55 leading-relaxed">
-            {isEn
-              ? 'Every concert, ticket and member space is designed to provide a direct, reliable and refined experience.'
-              : 'Chaque événement, billet et espace membre est conçu pour vous offrir une expérience directe, fiable et soignée.'}
           </p>
         </div>
       </section>

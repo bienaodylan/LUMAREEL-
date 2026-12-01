@@ -940,7 +940,7 @@ export const ConcertMemoriesView: React.FC = () => {
           <button
             type="button"
             onClick={() => handleSelectTab('venues')}
-            className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+            className="inline-flex min-h-[40px] -ml-1 px-1 items-center gap-1.5 text-[13px] font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
             <span>{isEn ? 'Venues' : 'Lieux'}</span>
@@ -1068,10 +1068,9 @@ export const ConcertMemoriesView: React.FC = () => {
     <div className="min-h-screen w-full bg-white text-black dark:bg-black dark:text-white pt-5 sm:pt-7 pb-24 px-4 sm:px-6 lg:px-10 font-agrandir-regular transition-colors duration-200">
       <div className="max-w-6xl mx-auto space-y-5">
         <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-black/10 dark:border-white/15 pb-4">
-          <div>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-black/45 dark:text-white/45 mb-1">LUMAREEL</p>
-            <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">Souvenirs</h1>
-          </div>
+          <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
+            {isEn ? 'Memories' : 'Souvenirs'}
+          </h1>
           <label className="relative flex items-center w-full sm:w-72">
             <Search className="pointer-events-none absolute left-3 w-4 h-4 text-black/40 dark:text-white/40" />
             <input
@@ -1079,10 +1078,10 @@ export const ConcertMemoriesView: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={isEn ? 'Search memories…' : 'Rechercher un souvenir…'}
-              className="w-full h-10 rounded-none border border-black/15 dark:border-white/20 bg-white dark:bg-[#0B0B0B] pl-9 pr-8 text-xs sm:text-sm outline-none focus:border-black dark:focus:border-white transition-colors"
+              className="w-full h-11 rounded-none border border-black/15 dark:border-white/20 bg-white dark:bg-[#0B0B0B] pl-9 pr-8 text-sm outline-none focus:border-black dark:focus:border-white transition-colors"
             />
             {searchQuery && (
-              <button type="button" onClick={() => setSearchQuery('')} aria-label={isEn ? 'Clear search' : 'Effacer la recherche'} className="absolute right-2.5 w-6 h-6 flex items-center justify-center text-black/45 dark:text-white/45 hover:text-black dark:hover:text-white cursor-pointer">
+              <button type="button" onClick={() => setSearchQuery('')} aria-label={isEn ? 'Clear search' : 'Effacer la recherche'} className="absolute right-2 w-8 h-8 flex items-center justify-center text-black/45 dark:text-white/45 hover:text-black dark:hover:text-white cursor-pointer">
                 <X className="w-3.5 h-3.5" />
               </button>
             )}

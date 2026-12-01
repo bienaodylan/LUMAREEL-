@@ -391,15 +391,13 @@ export const Navbar: React.FC = () => {
                   <h2 className="font-agrandir-extrabold text-base tracking-tight">
                     {isEn ? 'Favorites' : 'Vos favoris'}
                   </h2>
-                  <p className="text-[12px] text-[#6E6E73] dark:text-neutral-400">
-                    {favoriteEvents.length > 0
-                      ? isEn
+                  {favoriteEvents.length > 0 && (
+                    <p className="text-[12px] text-[#6E6E73] dark:text-neutral-400">
+                      {isEn
                         ? `${favoriteEvents.length} saved concert${favoriteEvents.length > 1 ? 's' : ''}`
-                        : `${favoriteEvents.length} concert${favoriteEvents.length > 1 ? 's' : ''} enregistré${favoriteEvents.length > 1 ? 's' : ''}`
-                      : isEn
-                        ? 'Keep the concerts you love close by'
-                        : 'Gardez vos concerts préférés sous la main'}
-                  </p>
+                        : `${favoriteEvents.length} concert${favoriteEvents.length > 1 ? 's' : ''} enregistré${favoriteEvents.length > 1 ? 's' : ''}`}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

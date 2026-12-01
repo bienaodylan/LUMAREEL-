@@ -78,48 +78,36 @@ export const AccountNotificationsView: React.FC<AccountNotificationsViewProps> =
     }
   };
 
-  const rows: Array<{ key: OptionalNotifKey; title: string; description: string }> = [
+  const rows: Array<{ key: OptionalNotifKey; title: string; description?: string }> = [
     {
       key: 'newEvents',
       title: isEn ? 'New events' : 'Nouveaux événements',
-      description: isEn
-        ? 'Be informed when new LUMAREEL concerts and productions open.'
-        : 'Recevez une alerte lors de l’annonce de nouveaux concerts LUMAREEL.',
     },
     {
       key: 'favoriteArtistsAndEvents',
       title: isEn ? 'Favorite artists & events' : 'Artistes et événements favoris',
-      description: isEn
-        ? 'Updates related to concerts and artists you have saved.'
-        : 'Mises à jour liées aux concerts et artistes que vous suivez.',
     },
     {
       key: 'flashSales',
       title: isEn ? 'Flash sales & early access' : 'Ventes flash',
-      description: isEn
-        ? 'Priority notifications for limited-time ticket openings.'
-        : 'Alertes prioritaires lors des ouvertures de billetterie limitées.',
     },
     {
       key: 'promotionsAndOffers',
       title: isEn ? 'Promotions & offers' : 'Promotions et offres',
-      description: isEn
-        ? 'Occasional partner privileges and seasonal offers.'
-        : 'Offres ponctuelles et privilèges partenaires.',
     },
     {
       key: 'lumareelNews',
       title: isEn ? 'LUMAREEL news' : 'Actualités LUMAREEL',
       description: isEn
-        ? 'Announcements, editorial releases and new Souvenirs albums.'
-        : 'Annonces officielles, nouveautés Backstage et nouveaux albums Souvenirs.',
+        ? 'Backstage releases and new Souvenirs albums.'
+        : 'Nouveautés Backstage et albums Souvenirs.',
     },
     {
       key: 'clubAndBenefits',
       title: isEn ? 'Club & benefits' : 'Club et avantages',
       description: isEn
-        ? 'Gift Points updates, LUMAREEL Card benefits and member invitations.'
-        : 'Suivi de vos Gift Points, avantages LUMAREEL Card et invitations membres.',
+        ? 'Gift Points, LUMAREEL Card and member invitations.'
+        : 'Gift Points, LUMAREEL Card et invitations membres.',
     },
   ];
 
@@ -127,11 +115,6 @@ export const AccountNotificationsView: React.FC<AccountNotificationsViewProps> =
     <div className="space-y-8">
       <AccountSubPageHeader
         title={isEn ? 'Notifications' : 'Notifications'}
-        subtitle={
-          isEn
-            ? 'Choose the communications you wish to receive from LUMAREEL.'
-            : 'Gérez vos préférences de communication et consultez vos alertes récentes.'
-        }
         backLabel={isEn ? 'My Account' : 'Mon compte'}
         onBack={onBack}
       />
@@ -184,12 +167,14 @@ export const AccountNotificationsView: React.FC<AccountNotificationsViewProps> =
             const enabled = prefs[row.key];
             const isSaving = savingKey === row.key;
             return (
-              <div key={row.key} className="py-4 flex items-center justify-between gap-4">
-                <div className="min-w-0 space-y-0.5">
+              <div key={row.key} className="min-h-[54px] py-3.5 flex items-center justify-between gap-4">
+                <div className="min-w-0">
                   <p className="text-sm font-agrandir-semibold">{row.title}</p>
-                  <p className="text-xs text-black/50 dark:text-white/50 leading-relaxed">
-                    {row.description}
-                  </p>
+                  {row.description && (
+                    <p className="mt-0.5 text-xs text-black/50 dark:text-white/50 leading-relaxed">
+                      {row.description}
+                    </p>
+                  )}
                 </div>
 
                 <button

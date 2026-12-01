@@ -29,11 +29,6 @@ export const AccountFavoritesView: React.FC<AccountFavoritesViewProps> = ({
     <div className="space-y-8">
       <AccountSubPageHeader
         title={isEn ? 'My Favorites' : 'Mes favoris'}
-        subtitle={
-          isEn
-            ? 'Your saved events, artists and Souvenirs collections.'
-            : 'Retrouvez les événements, artistes et collections Souvenirs que vous avez enregistrés.'
-        }
         backLabel={isEn ? 'My Account' : 'Mon compte'}
         onBack={onBack}
       />

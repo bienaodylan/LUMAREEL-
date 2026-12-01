@@ -137,11 +137,6 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
     <div className="space-y-8">
       <AccountSubPageHeader
         title={isEn ? 'My Page' : 'Ma page'}
-        subtitle={
-          isEn
-            ? 'Manage your LUMAREEL identity, profile photo and personal information.'
-            : 'Consultez et personnalisez votre identité sur LUMAREEL ainsi que vos informations personnelles.'
-        }
         backLabel={isEn ? 'My Account' : 'Mon compte'}
         onBack={onBack}
       />
@@ -226,11 +221,6 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
               placeholder={isEn ? 'Your name on LUMAREEL' : 'Votre nom sur LUMAREEL'}
               className="w-full min-h-[44px] rounded-md border border-black/15 dark:border-white/15 bg-white dark:bg-[#0B0B0B] px-3.5 text-sm outline-none focus:border-black dark:focus:border-white transition-colors"
             />
-            <p className="text-[11px] text-black/50 dark:text-white/50">
-              {isEn
-                ? 'Used across your LUMAREEL experience. Changing it never affects your login email or past orders and tickets.'
-                : 'Utilisé dans votre espace LUMAREEL. Sa modification ne modifie ni votre adresse e-mail, ni vos commandes et billets historiques.'}
-            </p>
           </div>
 
           <div className="space-y-1.5">

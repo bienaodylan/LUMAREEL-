@@ -308,7 +308,7 @@ export const CustomerSpace: React.FC = () => {
     >
       {/* En-tête : Billets */}
       <header className="mb-5">
-        <h1 className="text-[2.25rem] sm:text-5xl font-agrandir-extrabold tracking-tight leading-none text-[#111111] dark:text-white">
+        <h1 className="text-2xl sm:text-3xl font-agrandir-extrabold tracking-tight leading-tight text-[#111111] dark:text-white">
           {isEn ? 'Tickets' : 'Billets'}
         </h1>
       </header>
@@ -379,14 +379,6 @@ export const CustomerSpace: React.FC = () => {
                 />
               ) : (
                 <section className="space-y-3">
-                  <div className="flex items-center justify-between gap-3 pb-2">
-                    <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.2em] text-black/50 dark:text-[#9A9A9A]">
-                      {isEn ? 'Your upcoming passes' : 'Tes prochains billets'}
-                    </p>
-                    <span className="text-[11px] text-[#111111] dark:text-white font-agrandir-semibold tabular-nums">
-                      {activeTickets.length} {isEn ? 'TICKET(S)' : 'BILLET(S)'}
-                    </span>
-                  </div>
                   <div className="space-y-2.5">
                     {activeTickets.map((ticket) => (
                       <button

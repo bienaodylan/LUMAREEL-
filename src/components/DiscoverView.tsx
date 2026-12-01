@@ -90,20 +90,17 @@ export const DiscoverView: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white pt-10 sm:pt-14 pb-24 transition-colors duration-200">
-      {/* Top Header & Search Pills Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 md:px-12 mb-8 sm:mb-12">
-        {/* Title & Slogan */}
-        <div className="mb-6">
-          <div className="text-[11px] font-agrandir-regular tracking-[0.25em] text-black/45 dark:text-[#888] uppercase mb-2">
-            CALENDRIER DES CONCERTS
-          </div>
-          <h1 className="font-agrandir-extrabold text-3xl sm:text-5xl text-[#111111] dark:text-white tracking-tight uppercase leading-none">
-            DÉCOUVRIR LES ÉVÉNEMENTS
+      {/* Top Header & Search Bar Container */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 md:px-12 mb-7 sm:mb-10">
+        {/* Title */}
+        <div className="mb-5">
+          <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl text-[#111111] dark:text-white tracking-tight leading-tight">
+            Événements
           </h1>
         </div>
 
-        {/* Floating Search & Filter Capsule Bar */}
-        <div className="rounded-3xl sm:rounded-full bg-white/95 dark:bg-[#0d0d0d]/90 backdrop-blur-xl border border-black/10 dark:border-white/15 p-2.5 sm:p-3 shadow-sm dark:shadow-2xl flex flex-col md:flex-row items-center justify-between gap-3">
+        {/* Search & Filter Bar */}
+        <div className="rounded-2xl sm:rounded-full bg-white/95 dark:bg-[#0d0d0d]/90 backdrop-blur-xl border border-black/10 dark:border-white/15 p-2 sm:p-2.5 shadow-sm dark:shadow-2xl flex flex-col md:flex-row items-center justify-between gap-2.5">
           {/* Search Input */}
           <div className="relative w-full md:w-96">
             <Search className="w-4 h-4 text-black/40 dark:text-[#777] absolute left-4 top-1/2 -translate-y-1/2" />
@@ -111,8 +108,8 @@ export const DiscoverView: React.FC = () => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cherche un artiste, une salle, une date..."
-              className="w-full bg-[#F2F2F5] dark:bg-[#181818] border border-black/10 dark:border-white/10 rounded-full pl-11 pr-4 py-2 text-xs text-[#111111] dark:text-white placeholder:text-black/40 dark:placeholder-[#666] focus:outline-none focus:border-black dark:focus:border-white font-agrandir-regular"
+              placeholder="Chercher un artiste, une salle, une date..."
+              className="w-full min-h-[44px] bg-[#F2F2F5] dark:bg-[#181818] border border-black/10 dark:border-white/10 rounded-full pl-11 pr-4 py-2 text-sm text-[#111111] dark:text-white placeholder:text-black/40 dark:placeholder-[#666] focus:outline-none focus:border-black dark:focus:border-white font-agrandir-regular"
             />
           </div>
 
@@ -121,11 +118,11 @@ export const DiscoverView: React.FC = () => {
             <select
               value={selectedCity}
               onChange={(e) => setSelectedCity(e.target.value)}
-              className="bg-[#F2F2F5] dark:bg-[#181818] border border-black/10 dark:border-white/10 rounded-full px-4 py-2 text-xs text-[#111111] dark:text-white font-agrandir-regular uppercase cursor-pointer"
+              className="min-h-[44px] bg-[#F2F2F5] dark:bg-[#181818] border border-black/10 dark:border-white/10 rounded-full px-4 py-2 text-xs text-[#111111] dark:text-white font-agrandir-semibold cursor-pointer"
             >
-              <option value="all">TOUTES LES VILLES</option>
-              <option value="Abidjan">ABIDJAN</option>
-              <option value="Paris">PARIS</option>
+              <option value="all">Toutes les villes</option>
+              <option value="Abidjan">Abidjan</option>
+              <option value="Paris">Paris</option>
             </select>
 
             {(search || selectedCity !== 'all') && (
@@ -134,7 +131,7 @@ export const DiscoverView: React.FC = () => {
                   setSearch('');
                   setSelectedCity('all');
                 }}
-                className="text-[11px] text-black/60 hover:text-black dark:text-[#aaa] dark:hover:text-white uppercase font-agrandir-semibold px-3 py-1 cursor-pointer"
+                className="min-h-[40px] text-xs text-black/60 hover:text-black dark:text-[#aaa] dark:hover:text-white font-agrandir-semibold px-3 py-1 cursor-pointer"
               >
                 Réinitialiser
               </button>

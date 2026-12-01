@@ -17,12 +17,12 @@ export const AccountSubPageHeader: React.FC<AccountSubPageHeaderProps> = ({
   rightSlot,
 }) => {
   return (
-    <header className="pb-6 border-b border-black/10 dark:border-white/10 space-y-4">
+    <header className="pb-5 border-b border-black/10 dark:border-white/10 space-y-2.5">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+          className="inline-flex min-h-[40px] -ml-1 px-1 items-center gap-1.5 text-[13px] font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" strokeWidth={1.7} />
           <span>{backLabel}</span>
@@ -30,7 +30,7 @@ export const AccountSubPageHeader: React.FC<AccountSubPageHeaderProps> = ({
         {rightSlot}
       </div>
       <div className="space-y-1">
-        <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight text-[#111111] dark:text-white">
+        <h1 className="font-agrandir-extrabold text-2xl sm:text-[28px] tracking-tight text-[#111111] dark:text-white leading-tight">
           {title}
         </h1>
         {subtitle && (
