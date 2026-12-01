@@ -260,7 +260,7 @@ export const AdminMembershipView: React.FC = () => {
       <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
         {[
           { id: 'overview' as AdminMembershipSubTab, label: 'Vue d’ensemble', icon: TrendingUp },
-          { id: 'members' as AdminMembershipSubTab, label: 'Membres & Cartes', count: cards.length, icon: Users },
+          { id: 'members' as AdminMembershipSubTab, label: 'Membres & Cartes', count: recentOrders.length, icon: Users },
           { id: 'editions' as AdminMembershipSubTab, label: 'Éditions & Formules', icon: Layers },
           { id: 'benefits' as AdminMembershipSubTab, label: 'Avantages', icon: Crown },
         ].map((tab) => {
@@ -413,28 +413,35 @@ export const AdminMembershipView: React.FC = () => {
                 </button>
               </div>
 
-              {cards.length === 0 ? (
-                <p className="text-xs text-neutral-500 py-6 text-center">Aucun membre enregistré pour le moment.</p>
+              {recentOrders.length === 0 ? (
+                <p className="text-xs text-neutral-500 py-6 text-center">Aucune souscription enregistrée pour le moment.</p>
               ) : (
                 <div className="space-y-2.5">
-                  {cards.slice(0, 5).map((card) => (
-                    <div key={card.id} className="p-3 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between text-xs">
-                      <div>
-                        <div className="font-mono font-bold text-white">{card.cardNumber}</div>
-                        <div className="text-[10px] text-neutral-400">{card.cardholderName} · {card.cardholderEmail}</div>
-                      </div>
-                      <div className="text-right">
-                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
-                          card.cardStatus === 'active' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-300'
-                        }`}>
-                          {card.cardStatus === 'active' ? 'Active' : 'En attente'}
-                        </span>
-                        <div className="text-[9px] text-white font-mono mt-0.5">
-                          {card.chipUid || 'Sans puce'}
+                  {recentOrders.slice(0, 5).map((order) => {
+                    const issuedCard = cards.find((card) =>
+                      card.cardholderEmail?.toLowerCase() === String(order.customerEmail || '').toLowerCase()
+                    );
+                    return (
+                      <div key={order.id} className="p-3 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-agrandir-bold text-white truncate">{order.customerName || 'Membre'}</div>
+                          <div className="text-[10px] text-neutral-400 truncate">{order.customerEmail || order.orderReference}</div>
+                          <div className="text-[9px] text-neutral-500 font-mono mt-1">{order.orderReference}</div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
+                            order.paymentStatus === 'completed' ? 'bg-emerald-500/20 text-emerald-400' :
+                            order.paymentStatus === 'pending' ? 'bg-amber-500/20 text-amber-300' : 'bg-white/10 text-neutral-300'
+                          }`}>
+                            {order.paymentStatus === 'completed' ? 'Paiement confirmé' : order.paymentStatus === 'pending' ? 'Paiement en attente' : order.paymentStatus}
+                          </span>
+                          <div className="text-[9px] text-white font-mono mt-1">
+                            {issuedCard?.cardNumber || 'Carte non émise'}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -509,6 +516,74 @@ export const AdminMembershipView: React.FC = () => {
               ))}
             </div>
           </div>
+
+          {/* Toutes les souscriptions, même lorsque la carte n'a pas encore été émise */}
+          <section className="rounded-2xl border border-white/10 bg-[#0c0c0c] overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
+              <div>
+                <h3 className="text-xs font-agrandir-bold uppercase tracking-wider text-white">Souscriptions enregistrées</h3>
+                <p className="mt-1 text-[10px] text-neutral-500">Toutes les demandes issues de la landing page, y compris les paiements en attente de confirmation.</p>
+              </div>
+              <span className="font-mono text-xs text-neutral-400">{recentOrders.length}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-[10px] uppercase font-mono tracking-wider text-neutral-400">
+                    <th className="py-3 px-4">Membre</th>
+                    <th className="py-3 px-4">Référence</th>
+                    <th className="py-3 px-4">Souscription</th>
+                    <th className="py-3 px-4">Montant</th>
+                    <th className="py-3 px-4">Paiement</th>
+                    <th className="py-3 px-4">Carte</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {recentOrders
+                    .filter((order) => {
+                      const q = searchQuery.toLowerCase().trim();
+                      return !q || [order.customerName, order.customerEmail, order.orderReference]
+                        .some((value) => String(value || '').toLowerCase().includes(q));
+                    })
+                    .map((order) => {
+                      const issuedCard = cards.find((card) =>
+                        card.cardholderEmail?.toLowerCase() === String(order.customerEmail || '').toLowerCase()
+                      );
+                      return (
+                        <tr key={order.id} className="hover:bg-white/5">
+                          <td className="py-3 px-4">
+                            <div className="font-agrandir-bold text-white">{order.customerName || 'Membre'}</div>
+                            <div className="mt-1 text-[10px] text-neutral-400">{order.customerEmail || 'E-mail non renseigné'}</div>
+                            <div className="mt-1 text-[10px] text-neutral-500">{order.customerPhone || ''}</div>
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[10px] text-neutral-300">{order.orderReference}</td>
+                          <td className="py-3 px-4 text-neutral-400">{new Date(order.createdAt).toLocaleDateString('fr-FR')}</td>
+                          <td className="py-3 px-4 font-mono text-white">{Number(order.amount || 0).toLocaleString('fr-FR')} FCFA</td>
+                          <td className="py-3 px-4">
+                            <span className={`text-[9px] uppercase font-bold ${
+                              order.paymentStatus === 'completed' ? 'text-emerald-400' :
+                              order.paymentStatus === 'pending' ? 'text-amber-300' : 'text-neutral-400'
+                            }`}>
+                              {order.paymentStatus === 'completed' ? 'Confirmé' : order.paymentStatus === 'pending' ? 'En attente' : order.paymentStatus}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            {issuedCard ? (
+                              <span className="text-[10px] text-emerald-400">{issuedCard.cardNumber} · {issuedCard.cardStatus}</span>
+                            ) : (
+                              <span className="text-[10px] text-neutral-500">Non émise</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  {recentOrders.length === 0 && (
+                    <tr><td colSpan={6} className="py-8 text-center text-neutral-500">Aucune souscription enregistrée.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           {/* Tableau des Membres */}
           <div className="rounded-2xl border border-white/10 bg-[#0c0c0c] overflow-hidden">
