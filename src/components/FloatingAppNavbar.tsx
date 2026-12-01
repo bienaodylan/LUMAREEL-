@@ -61,10 +61,11 @@ export const FloatingAppNavbar: React.FC = () => {
   }, [isStandalone]);
 
   // Sur navigateur mobile web, le tiroir en haut à gauche gère la navigation.
-  if (!isStandalone) return null;
-  if (currentPage === 'splash' || currentPage === 'gate_scanner' || currentPage === 'admin') {
-    return null;
-  }
+  const hidden =
+    !isStandalone ||
+    currentPage === 'splash' ||
+    currentPage === 'gate_scanner' ||
+    currentPage === 'admin';
 
   const isEn = language === 'en';
   const clubPages = [
@@ -275,6 +276,9 @@ export const FloatingAppNavbar: React.FC = () => {
               return (
                 <motion.button
                   key={item.id}
+                  ref={(el) => {
+                    itemRefs.current[i] = el;
+                  }}
                   type="button"
                   onClick={() => {
                     if (suppressClickRef.current) {
@@ -295,9 +299,9 @@ export const FloatingAppNavbar: React.FC = () => {
                   >
                     <Icon
                       aria-hidden="true"
-                      fill={item.isActive && item.fillWhenActive ? 'currentColor' : 'none'}
+                      fill={shown && item.fillWhenActive ? 'currentColor' : 'none'}
                       className={`h-[24px] w-[24px] shrink-0 transition-colors duration-200 ${
-                        item.isActive
+                        shown
                           ? 'text-[#111111] dark:text-white stroke-[2.2]'
                           : 'text-[#68686D] dark:text-neutral-300 stroke-[1.75]'
                       }`}
