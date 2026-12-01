@@ -335,6 +335,10 @@ export const CheckoutModal: React.FC = () => {
         { headers: authHeaders, cache: 'no-store' }
       );
       const data = await res.json().catch(() => null);
+      const retryAfterError = Number(data?.retryAfterSeconds || 0);
+      if (retryAfterError > 0 && Number.isFinite(retryAfterError)) {
+        setPaymentPollDelayMs(Math.min(300000, Math.max(10000, retryAfterError * 1000)));
+      }
       if (!res.ok || !data?.success) {
         if (!silent) {
           throw new Error(
