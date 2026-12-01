@@ -1227,6 +1227,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       confirmedByApi = lookup.status;
     }
 
+    const jekoEvent = String(req.headers['jeko-event'] || '').trim().toUpperCase();
+    if (!jekoEvent) {
+      return res.status(400).json({ success: false, error: 'En-tête Jeko-Event manquant.' });
+    }
+    if (jekoEvent !== 'TRANSACTION_COMPLETED') {
+      return res.status(200).json({ success: true, ignored: true, reason: 'Événement Jèko non destiné à la billetterie.' });
+    }
+    const transactionType = String(payload?.transactionType || payload?.transaction?.transactionType || '').trim().toLowerCase();
+    if (transactionType && !['payment', 'paymentrequest'].includes(transactionType)) {
+      return res.status(200).json({ success: true, ignored: true, reason: 'Notification non liée à un encaissement de commande.' });
+    }
+
     const reference = String(
       payload?.transactionDetails?.reference ||
       payload?.reference ||
