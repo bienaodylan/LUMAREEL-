@@ -25,6 +25,9 @@ export const FloatingAppNavbar: React.FC = () => {
   const { currentPage, setCurrentPage, openAdminSection, currentUser, language, noveltyBadges, t } = useApp();
   const [clubOpen, setClubOpen] = useState(false);
   const navRowRef = useRef<HTMLDivElement | null>(null);
+  const indicatorRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{ startX: number; startIndex: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
   const [navRowWidth, setNavRowWidth] = useState(0);
   const reduceMotion = useReducedMotion();
   const { isStandalone } = usePWAInstall();
@@ -214,32 +217,55 @@ export const FloatingAppNavbar: React.FC = () => {
           className="pointer-events-auto relative isolate mx-auto max-w-[440px] overflow-hidden rounded-full border border-white/65 dark:border-white/15 bg-white/55 dark:bg-[#171717]/58 px-1.5 py-1.5 shadow-[0_10px_34px_rgba(0,0,0,0.16),inset_0_1px_0_rgba(255,255,255,0.72)] dark:shadow-[0_12px_38px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.10)] backdrop-blur-[28px] backdrop-saturate-[180%]"
           style={{ WebkitBackdropFilter: 'blur(28px) saturate(180%)' }}
         >
-          <div ref={navRowRef} className="relative grid h-[58px] grid-cols-5 items-center">
+          <div
+            ref={navRowRef}
+            className="relative grid h-[58px] grid-cols-5 items-center"
+            style={{ touchAction: 'pan-y' }}
+            onPointerDownCapture={(event) => {
+              if (event.button !== 0 || !navRowWidth) return;
+              dragStateRef.current = { startX: event.clientX, startIndex: activeNavIndex, moved: false };
+            }}
+            onPointerMoveCapture={(event) => {
+              const drag = dragStateRef.current;
+              if (!drag || !navRowWidth) return;
+              const delta = event.clientX - drag.startX;
+              if (Math.abs(delta) < 7 && !drag.moved) return;
+              drag.moved = true;
+              const cellWidth = navRowWidth / navItems.length;
+              const indicatorWidth = cellWidth - 8;
+              const x = Math.max(4, Math.min(navRowWidth - indicatorWidth - 4, drag.startIndex * cellWidth + 4 + delta));
+              if (indicatorRef.current) {
+                indicatorRef.current.style.transform = `translate3d(${x}px, 0, 0) scaleX(1.07) scaleY(0.95)`;
+                indicatorRef.current.style.transition = 'none';
+              }
+            }}
+            onPointerUpCapture={(event) => {
+              const drag = dragStateRef.current;
+              dragStateRef.current = null;
+              if (!drag?.moved || !navRowWidth) return;
+              const cellWidth = navRowWidth / navItems.length;
+              const delta = event.clientX - drag.startX;
+              const nextIndex = Math.max(0, Math.min(navItems.length - 1,
+                Math.round((drag.startIndex * cellWidth + delta) / cellWidth)
+              ));
+              suppressClickRef.current = true;
+              if (indicatorRef.current) {
+                indicatorRef.current.style.transform = '';
+                indicatorRef.current.style.transition = '';
+              }
+              navItems[nextIndex].onClick();
+            }}
+            onPointerCancelCapture={() => { dragStateRef.current = null; }}
+          >
             {navRowWidth > 0 && (
               <motion.div
+                ref={indicatorRef}
                 aria-hidden="true"
-                drag={reduceMotion ? false : 'x'}
-                dragConstraints={navRowRef}
-                dragElastic={0.035}
-                dragMomentum={false}
-                onDragEnd={(_, info) => {
-                  if (!navRowWidth) return;
-                  const cellWidth = navRowWidth / navItems.length;
-                  const nextIndex = Math.max(0, Math.min(navItems.length - 1,
-                    Math.round((activeNavIndex * cellWidth + info.offset.x) / cellWidth)
-                  ));
-                  if (nextIndex !== activeNavIndex) navItems[nextIndex].onClick();
-                }}
-                animate={{
-                  x: activeNavIndex * (navRowWidth / navItems.length) + 4,
-                  scaleX: 1,
-                  scaleY: 1,
-                }}
+                animate={{ x: activeNavIndex * (navRowWidth / navItems.length) + 4, scaleX: 1, scaleY: 1 }}
                 transition={reduceMotion
                   ? { duration: 0.01 }
-                  : { x: { type: 'spring', stiffness: 520, damping: 36, mass: 0.58 }, scaleX: { type: 'spring', stiffness: 600, damping: 24 }, scaleY: { type: 'spring', stiffness: 600, damping: 26 } }}
-                whileDrag={{ scaleX: 1.09, scaleY: 0.94 }}
-                className="absolute left-0 top-[3px] bottom-[3px] z-10 cursor-grab touch-none rounded-full border border-white/80 dark:border-white/15 bg-white/70 dark:bg-white/[0.14] shadow-[0_2px_12px_rgba(0,0,0,0.07),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_14px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-xl active:cursor-grabbing"
+                  : { type: 'spring', stiffness: 520, damping: 36, mass: 0.58 }}
+                className="pointer-events-none absolute left-0 top-[3px] bottom-[3px] z-10 rounded-full border border-white/80 dark:border-white/15 bg-white/70 dark:bg-white/[0.14] shadow-[0_2px_12px_rgba(0,0,0,0.07),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_14px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-xl"
                 style={{ width: Math.max(0, navRowWidth / navItems.length - 8) }}
               />
             )}
@@ -249,7 +275,13 @@ export const FloatingAppNavbar: React.FC = () => {
                 <motion.button
                   key={item.id}
                   type="button"
-                  onClick={item.onClick}
+                  onClick={() => {
+                    if (suppressClickRef.current) {
+                      suppressClickRef.current = false;
+                      return;
+                    }
+                    item.onClick();
+                  }}
                   whileTap={reduceMotion ? undefined : { scale: 0.94 }}
                   aria-label={item.ariaLabel}
                   aria-current={item.isActive ? 'page' : undefined}
