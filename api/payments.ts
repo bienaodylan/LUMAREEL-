@@ -999,7 +999,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         const { data: found, error: orderLookupError } = await db
           .from('orders')
-          .select('id, reference, total_amount, payment_status, payment_ref, customer_id')
+          .select('id, reference, total_amount, payment_status, payment_ref, customer_id, event_id')
           .eq('id', String(orderId))
           .maybeSingle();
         if (orderLookupError) {
