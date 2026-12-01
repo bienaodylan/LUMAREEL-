@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp, PageView } from '../context/AppContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
@@ -15,7 +15,7 @@ import {
   ChevronRight,
   Shield,
 } from 'lucide-react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { animate, motion, useMotionValue, useReducedMotion } from 'framer-motion';
 import { lockBodyScroll } from '../utils/scrollLock';
 
 /**
@@ -25,10 +25,19 @@ export const FloatingAppNavbar: React.FC = () => {
   const { currentPage, setCurrentPage, openAdminSection, currentUser, language, noveltyBadges, t } = useApp();
   const [clubOpen, setClubOpen] = useState(false);
   const navRowRef = useRef<HTMLDivElement | null>(null);
-  const indicatorRef = useRef<HTMLDivElement | null>(null);
-  const dragStateRef = useRef<{ startX: number; startIndex: number; moved: boolean } | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const centersRef = useRef<number[]>([]);
+  const capWRef = useRef(0);
+  // Source de vérité unique de la capsule active (px) : tap, drag et navigation l'écrivent tous.
+  const capX = useMotionValue(0);
+  const anim = useRef<ReturnType<typeof animate> | null>(null);
+  const gesture = useRef({ armed: false, dragging: false, grab: 0, startX: 0, pointerId: -1 });
   const suppressClickRef = useRef(false);
-  const [navRowWidth, setNavRowWidth] = useState(0);
+  const prevActiveRef = useRef(-1);
+  const [pressed, setPressed] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [capW, setCapW] = useState(0);
+  const [measured, setMeasured] = useState(false);
   const reduceMotion = useReducedMotion();
   const { isStandalone } = usePWAInstall();
   const isSuperAdmin =
@@ -44,21 +53,6 @@ export const FloatingAppNavbar: React.FC = () => {
     if (!clubOpen) return;
     return lockBodyScroll();
   }, [clubOpen]);
-
-  // Mesure la rangée pour aligner précisément l'indicateur tactile sur chaque destination.
-  useEffect(() => {
-    const row = navRowRef.current;
-    if (!row) return;
-    const measure = () => setNavRowWidth(row.getBoundingClientRect().width);
-    measure();
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    observer?.observe(row);
-    window.addEventListener('resize', measure, { passive: true });
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [isStandalone]);
 
   // Sur navigateur mobile web, le tiroir en haut à gauche gère la navigation.
   const hidden =
@@ -143,7 +137,164 @@ export const FloatingAppNavbar: React.FC = () => {
       },
     },
   ];
-  const activeNavIndex = Math.max(0, navItems.findIndex((item) => item.isActive));
+  const clubIndex = navItems.findIndex((item) => item.id === 'club');
+  const activeIndex = clubOpen ? clubIndex : navItems.findIndex((item) => item.isActive);
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
+
+  /* Les centres des 5 destinations sont mesurés (jamais « largeur / 5 » supposé) ;
+   * le drag écrit capX directement et toute animation est stoppée au toucher :
+   * la capsule repart de sa position exacte, sans recul ni saut. */
+  const measure = useCallback(() => {
+    const row = navRowRef.current;
+    if (!row) return false;
+    const g = row.getBoundingClientRect();
+    const rects = itemRefs.current.slice(0, 5).map((el) => el?.getBoundingClientRect());
+    if (rects.length < 5 || rects.some((r) => !r || r.width === 0)) return false;
+    centersRef.current = rects.map((r) => r!.left - g.left + r!.width / 2);
+    const w = Math.max(0, rects[0]!.width - 8);
+    capWRef.current = w;
+    setCapW(w);
+    return true;
+  }, []);
+
+  const moveTo = useCallback(
+    (index: number, instant = false) => {
+      const center = centersRef.current[index];
+      if (center === undefined) return;
+      const target = center - capWRef.current / 2;
+      anim.current?.stop();
+      if (instant || reduceMotion) {
+        capX.set(target);
+        return;
+      }
+      // Ressort quasi critique : stabilisation courte, sans rebond.
+      anim.current = animate(capX, target, { type: 'spring', stiffness: 520, damping: 38, mass: 0.7 });
+    },
+    [capX, reduceMotion],
+  );
+
+  const nearestIndex = (capsuleCenter: number) => {
+    let best = 0;
+    let bestDist = Infinity;
+    centersRef.current.forEach((c, i) => {
+      const d = Math.abs(c - capsuleCenter);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    });
+    return best;
+  };
+
+  const toLocalX = (clientX: number) =>
+    clientX - (navRowRef.current?.getBoundingClientRect().left ?? 0);
+
+  useLayoutEffect(() => {
+    if (hidden) {
+      setMeasured(false);
+      prevActiveRef.current = -1;
+      return;
+    }
+    const row = navRowRef.current;
+    if (!row) return;
+    const apply = () => {
+      if (!measure()) return;
+      setMeasured(true);
+      const g = gesture.current;
+      if (!g.armed && !g.dragging && activeIndexRef.current >= 0) {
+        moveTo(activeIndexRef.current, true);
+        prevActiveRef.current = activeIndexRef.current;
+      }
+    };
+    apply();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null;
+    observer?.observe(row);
+    window.addEventListener('resize', apply, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', apply);
+    };
+  }, [hidden, measure, moveTo]);
+
+  // Navigation (tap, retour, changement de page) : glisse depuis la position courante.
+  useEffect(() => {
+    if (hidden || !measured || activeIndex < 0) return;
+    const g = gesture.current;
+    if (g.armed || g.dragging) return;
+    moveTo(activeIndex, prevActiveRef.current < 0);
+    prevActiveRef.current = activeIndex;
+  }, [activeIndex, hidden, measured, moveTo]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    setPressed(true);
+    const g = gesture.current;
+    g.dragging = false;
+    g.armed = false;
+    if (!measured || activeIndex < 0) return;
+    const lx = toLocalX(e.clientX);
+    const left = capX.get();
+    if (lx >= left - 4 && lx <= left + capWRef.current + 4) {
+      anim.current?.stop();
+      capX.stop();
+      g.armed = true;
+      g.grab = lx - capX.get();
+      g.startX = e.clientX;
+      g.pointerId = e.pointerId;
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    if (!g.armed || e.pointerId !== g.pointerId) return;
+    if (!g.dragging) {
+      if (Math.abs(e.clientX - g.startX) < 4) return;
+      g.dragging = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* capture indisponible : le suivi continue via les événements du conteneur */
+      }
+    }
+    const cs = centersRef.current;
+    const w = capWRef.current;
+    const nx = Math.min(Math.max(toLocalX(e.clientX) - g.grab, cs[0] - w / 2), cs[cs.length - 1] - w / 2);
+    capX.set(nx);
+    const idx = nearestIndex(nx + w / 2);
+    setDragIndex((prev) => (prev === idx ? prev : idx));
+  };
+
+  const endGesture = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const g = gesture.current;
+    setPressed(false);
+    if (!g.dragging) {
+      g.armed = false;
+      return; // simple tap : le onClick du bouton gère la navigation
+    }
+    g.dragging = false;
+    g.armed = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* déjà relâché */
+    }
+    suppressClickRef.current = true;
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 80);
+    const idx = nearestIndex(capX.get() + capWRef.current / 2);
+    setDragIndex(null);
+    if (cancelled) {
+      moveTo(activeIndex >= 0 ? activeIndex : idx);
+      return;
+    }
+    moveTo(idx); // depuis la position courante, jamais vers l'ancien onglet
+    const item = navItems[idx];
+    if (item.id === 'club' ? !clubOpen : idx !== activeIndex) item.onClick();
+  };
+
+  if (hidden) return null;
 
   return (
     <>
@@ -215,63 +366,39 @@ export const FloatingAppNavbar: React.FC = () => {
         style={{ bottom: 'max(0.85rem, env(safe-area-inset-bottom, 0px))' }}
       >
         <div
-          className="pointer-events-auto relative isolate mx-auto max-w-[440px] overflow-hidden rounded-full border border-white/65 dark:border-white/15 bg-white/55 dark:bg-[#171717]/58 px-1.5 py-1.5 shadow-[0_10px_34px_rgba(0,0,0,0.16),inset_0_1px_0_rgba(255,255,255,0.72)] dark:shadow-[0_12px_38px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.10)] backdrop-blur-[28px] backdrop-saturate-[180%]"
-          style={{ WebkitBackdropFilter: 'blur(28px) saturate(180%)' }}
+          className="pointer-events-auto relative isolate mx-auto max-w-[440px] px-1.5 py-1.5 touch-none"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={(e) => endGesture(e, false)}
+          onPointerCancel={(e) => endGesture(e, true)}
+          onPointerLeave={() => {
+            if (!gesture.current.dragging) setPressed(false);
+          }}
         >
-          <div
-            ref={navRowRef}
-            className="relative grid h-[58px] grid-cols-5 items-center"
-            style={{ touchAction: 'pan-y' }}
-            onPointerDownCapture={(event) => {
-              if (event.button !== 0 || !navRowWidth) return;
-              event.currentTarget.setPointerCapture(event.pointerId);
-              dragStateRef.current = { startX: event.clientX, startIndex: activeNavIndex, moved: false };
-            }}
-            onPointerMoveCapture={(event) => {
-              const drag = dragStateRef.current;
-              if (!drag || !navRowWidth) return;
-              const delta = event.clientX - drag.startX;
-              if (Math.abs(delta) < 7 && !drag.moved) return;
-              drag.moved = true;
-              const cellWidth = navRowWidth / navItems.length;
-              const indicatorWidth = cellWidth - 8;
-              const x = Math.max(4, Math.min(navRowWidth - indicatorWidth - 4, drag.startIndex * cellWidth + 4 + delta));
-              if (indicatorRef.current) {
-                indicatorRef.current.style.transform = `translate3d(${x}px, 0, 0) scaleX(1.07) scaleY(0.95)`;
-                indicatorRef.current.style.transition = 'none';
-              }
-            }}
-            onPointerUpCapture={(event) => {
-              const drag = dragStateRef.current;
-              dragStateRef.current = null;
-              if (!drag?.moved || !navRowWidth) return;
-              const cellWidth = navRowWidth / navItems.length;
-              const delta = event.clientX - drag.startX;
-              const nextIndex = Math.max(0, Math.min(navItems.length - 1,
-                Math.round((drag.startIndex * cellWidth + delta) / cellWidth)
-              ));
-              suppressClickRef.current = true;
-              if (indicatorRef.current) {
-                indicatorRef.current.style.transform = '';
-                indicatorRef.current.style.transition = '';
-              }
-              navItems[nextIndex].onClick();
-            }}
-            onPointerCancelCapture={() => { dragStateRef.current = null; }}
+          {/* Surface de verre : seule elle s'étend au toucher, les icônes ne sont jamais déformées */}
+          <motion.div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-full border border-white/65 dark:border-white/15 bg-white/55 dark:bg-[#171717]/58 shadow-[0_10px_34px_rgba(0,0,0,0.16),inset_0_1px_0_rgba(255,255,255,0.72)] dark:shadow-[0_12px_38px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,255,255,0.10)] backdrop-blur-[28px] backdrop-saturate-[180%]"
+            style={{ WebkitBackdropFilter: 'blur(28px) saturate(180%)', originX: 0.5, originY: 0.5 }}
+            animate={{ scaleX: pressed && !reduceMotion ? 1.03 : 1, scaleY: pressed && !reduceMotion ? 1.045 : 1 }}
+            transition={reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 380, damping: 32 }}
           >
-            {navRowWidth > 0 && (
-              <motion.div
-                ref={indicatorRef}
-                aria-hidden="true"
-                animate={{ x: activeNavIndex * (navRowWidth / navItems.length) + 4, scaleX: 1, scaleY: 1 }}
-                transition={reduceMotion
-                  ? { duration: 0.01 }
-                  : { type: 'spring', stiffness: 520, damping: 36, mass: 0.58 }}
-                className="pointer-events-none absolute left-0 top-[3px] bottom-[3px] z-10 rounded-full border border-white/80 dark:border-white/15 bg-white/70 dark:bg-white/[0.14] shadow-[0_2px_12px_rgba(0,0,0,0.07),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_14px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-xl"
-                style={{ width: Math.max(0, navRowWidth / navItems.length - 8) }}
-              />
-            )}
-            {navItems.map((item) => {
+            <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/90 to-transparent dark:via-white/20" />
+          </motion.div>
+          <div ref={navRowRef} className="relative grid h-[58px] grid-cols-5 items-center">
+            <motion.div
+              aria-hidden="true"
+              initial={false}
+              animate={{
+                scale: pressed && !reduceMotion ? 1.06 : 1,
+                opacity: measured && (activeIndex >= 0 || dragIndex !== null) ? 1 : 0,
+              }}
+              transition={reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 420, damping: 30 }}
+              className="pointer-events-none absolute left-0 top-[3px] bottom-[3px] z-10 rounded-full border border-white/80 dark:border-white/15 bg-white/70 dark:bg-white/[0.14] shadow-[0_2px_12px_rgba(0,0,0,0.07),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_14px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-xl"
+              style={{ x: capX, width: capW }}
+            />
+            {navItems.map((item, i) => {
+              const shown = dragIndex !== null ? i === dragIndex : i === activeIndex;
               const Icon = item.icon;
               return (
                 <motion.button
@@ -281,10 +408,8 @@ export const FloatingAppNavbar: React.FC = () => {
                   }}
                   type="button"
                   onClick={() => {
-                    if (suppressClickRef.current) {
-                      suppressClickRef.current = false;
-                      return;
-                    }
+                    if (suppressClickRef.current) return;
+                    moveTo(i); // depuis la position courante, anime vers la cible
                     item.onClick();
                   }}
                   whileTap={reduceMotion ? undefined : { scale: 0.94 }}
@@ -293,7 +418,7 @@ export const FloatingAppNavbar: React.FC = () => {
                   className="relative z-20 flex h-[58px] w-full items-center justify-center rounded-full outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-black/50 dark:focus-visible:ring-white/60"
                 >
                   <motion.div
-                    animate={{ scale: item.isActive ? 1.075 : 1 }}
+                    animate={{ scale: shown ? 1.075 : 1 }}
                     transition={reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 500, damping: 30 }}
                     className="relative flex items-center justify-center"
                   >
@@ -315,7 +440,6 @@ export const FloatingAppNavbar: React.FC = () => {
               );
             })}
           </div>
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/90 to-transparent dark:via-white/20" />
         </div>
       </motion.nav>
     </>
