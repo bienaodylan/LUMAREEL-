@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireRole, methodNotAllowed } from '../../../_lib/supabase.js';
+import { requireRole, methodNotAllowed } from '../../_lib/supabase.js';
 
 const jsonBody = (req: VercelRequest) => {
   if (typeof req.body === 'string') {
