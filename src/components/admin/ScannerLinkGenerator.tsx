@@ -9,7 +9,8 @@ import {
   Loader2, 
   ExternalLink,
   QrCode,
-  Sparkles
+  Sparkles,
+  ShieldOff
 } from 'lucide-react';
 import { ScannerToken } from '../../types';
 import { supabase, isSupabaseConfigured } from '../../lib/supabaseClient';
@@ -32,6 +33,7 @@ export const ScannerLinkGenerator: React.FC<ScannerLinkGeneratorProps> = ({
   const [copied, setCopied] = useState(false);
   const [activeToken, setActiveToken] = useState<ScannerToken | null>(null);
   const [existingTokens, setExistingTokens] = useState<ScannerToken[]>([]);
+  const [revokingToken, setRevokingToken] = useState<string>('');
 
   // Fetch existing tokens on mount or event change
   useEffect(() => {
@@ -75,7 +77,7 @@ export const ScannerLinkGenerator: React.FC<ScannerLinkGeneratorProps> = ({
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
       if (!isSupabaseConfigured || !accessToken) throw new Error('Connectez-vous avec un compte administrateur vérifié.');
-      const res = await fetch(`/api/events/${eventId}/scanner-token`, {
+      const res = await fetch(`/api/events/${eventId}/scanner-tokens`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({
@@ -106,6 +108,33 @@ export const ScannerLinkGenerator: React.FC<ScannerLinkGeneratorProps> = ({
       }
     } finally {
       setIsGenerating(false);
+    }
+  };
+
+  const handleRevokeToken = async (token: string) => {
+    if (!token || revokingToken) return;
+    try {
+      setRevokingToken(token);
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!isSupabaseConfigured || !accessToken) throw new Error('Session administrateur requise.');
+      const res = await fetch(`/api/events/${eventId}/scanner-tokens`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ token }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Révocation impossible.');
+      setExistingTokens((prev) => prev.map((item) => item.token === token ? { ...item, revoked: true } : item));
+      if (activeToken?.token === token) {
+        setActiveToken(null);
+        setGeneratedUrl('');
+      }
+      showToast?.('Lien vigile révoqué. Il ne peut plus valider de billets.', 'success');
+    } catch (err: any) {
+      showToast?.(err.message || 'Impossible de révoquer ce lien.', 'error');
+    } finally {
+      setRevokingToken('');
     }
   };
 
@@ -268,6 +297,15 @@ export const ScannerLinkGenerator: React.FC<ScannerLinkGeneratorProps> = ({
                 <span>Tester le scanner</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
+              <button
+                type="button"
+                onClick={() => handleRevokeToken(activeToken.token)}
+                disabled={revokingToken === activeToken.token}
+                className="px-3.5 py-1.5 border border-red-400/30 text-red-300 hover:bg-red-400/10 text-[11px] font-agrandir-semibold flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <ShieldOff className="w-3.5 h-3.5" />
+                {revokingToken === activeToken.token ? 'Révocation…' : 'Révoquer le lien'}
+              </button>
             </div>
           )}
         </div>

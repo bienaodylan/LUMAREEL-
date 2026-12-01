@@ -428,6 +428,13 @@ async function issueOrGetSupabaseBlackCard(
 async function isAdminAuthorized(req: VercelRequest): Promise<boolean> {
   const adminKey = (process.env.ADMIN_API_KEY || '').trim();
   const providedKey = String(req.headers['x-admin-api-key'] || '').trim();
+
+  // If no master key is configured, rely on the verified Supabase super_admin role
+  // instead of making every admin-only diagnostic endpoint inaccessible.
+  if (!adminKey) {
+    const roleCheck = await requireRole(req, ['super_admin']);
+    return roleCheck.ok;
+  }
   if (!providedKey) {
     return false;
   }
@@ -490,23 +497,14 @@ async function fetchJekoPaymentStatus(
  * Idempotent : un webhook rejoué ou une vérification au retour n'envoient pas de doublon.
  */
 async function completeTicketOrder(db: SupabaseClient, orderRow: any, providerTxId: string): Promise<void> {
-  // Les billets restent non valides tant que le paiement n'est pas confirmé.
-  // En cas de webhook rejoué, cette mise à jour reste sans effet sur les billets déjà actifs.
-  const { error: ticketActivationError } = await db
-    .from('tickets')
-    .update({ status: 'valid' })
-    .eq('order_id', orderRow.id)
-    .eq('status', 'cancelled');
-  if (ticketActivationError) throw ticketActivationError;
-
-  const { data: updated, error: orderUpdateError } = await db
-    .from('orders')
-    .update({ payment_status: 'completed', payment_ref: providerTxId, paid_at: new Date().toISOString() })
-    .eq('id', orderRow.id)
-    .neq('payment_status', 'completed')
-    .select('id');
-  if (orderUpdateError) throw orderUpdateError;
-  if (!updated || updated.length === 0) return;
+  // La commande, les billets et les compteurs vendus sont mis à jour dans
+  // une seule transaction PostgreSQL. Le verrou sur la commande rend le webhook idempotent.
+  const { data: completedNow, error: completionError } = await db.rpc('complete_lumareel_ticket_order', {
+    p_order_id: String(orderRow.id),
+    p_provider_tx_id: String(providerTxId),
+  });
+  if (completionError) throw completionError;
+  if (!completedNow) return;
 
   const [{ data: tickets }, { data: eventRow }] = await Promise.all([
     db.from('tickets')
@@ -613,7 +611,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const route = String(Array.isArray(req.query.route) ? req.query.route[0] : req.query.route || '').trim();
-  const envName = (process.env.JEKOPAY_ENV || 'production').toLowerCase() === 'sandbox' ? 'sandbox' : 'production';
+  // Jèko currently exposes a single production API; it does not provide a separate sandbox host.
+  const envName = 'production';
   const apiKeyId = (process.env.JEKOPAY_API_KEY_ID || '').trim();
   const apiKeySecret = (process.env.JEKOPAY_API_KEY_SECRET || '').trim();
   const apiBase = (process.env.JEKOPAY_BASE_URL || 'https://api.jeko.africa').trim().replace(/\/+$/, '');
@@ -1220,6 +1219,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       confirmedByApi = lookup.status;
     }
 
+    const jekoEvent = String(req.headers['jeko-event'] || '').trim().toUpperCase();
+    if (!jekoEvent) {
+      return res.status(400).json({ success: false, error: 'En-tête Jeko-Event manquant.' });
+    }
+    if (jekoEvent !== 'TRANSACTION_COMPLETED') {
+      return res.status(200).json({ success: true, ignored: true, reason: 'Événement Jèko non destiné à la billetterie.' });
+    }
+    const transactionType = String(payload?.transactionType || payload?.transaction?.transactionType || '').trim().toLowerCase();
+    if (transactionType && !['payment', 'paymentrequest'].includes(transactionType)) {
+      return res.status(200).json({ success: true, ignored: true, reason: 'Notification non liée à un encaissement de commande.' });
+    }
+
     const reference = String(
       payload?.transactionDetails?.reference ||
       payload?.reference ||
@@ -1241,12 +1252,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     );
 
     if (!db) {
-      return res.status(200).json({
-        success: true,
-        received: true,
+      console.error('[webhook] Payment notification cannot be fulfilled: Supabase server key is not configured.');
+      return res.status(503).json({
+        success: false,
+        received: false,
         reference,
-        status,
-        note: 'SUPABASE_SERVICE_ROLE_KEY non configurée.',
+        error: 'Service de billetterie indisponible. La notification doit être réconciliée après rétablissement de la base.',
       });
     }
 
@@ -1425,6 +1436,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             },
           }
         );
+        const retryAfterHeader = Number(statusRes.headers.get('Retry-After') || 0);
+        const retryAfterSeconds = Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+          ? Math.min(300, Math.max(10, Math.round(retryAfterHeader)))
+          : 60;
+        if (!statusRes.ok) {
+          console.warn('[verify] JekoPay status lookup returned HTTP', statusRes.status);
+          if (statusRes.status === 429) {
+            res.setHeader('Retry-After', String(retryAfterSeconds));
+            return res.status(429).json({ success: false, error: 'Trop de vérifications. Réessaie dans quelques instants.', retryAfterSeconds });
+          }
+          return res.status(statusRes.status >= 500 ? 503 : statusRes.status).json({
+            success: false,
+            error: statusRes.status === 404
+              ? 'Demande de paiement introuvable chez Jèko.'
+              : 'Impossible de vérifier le paiement auprès de Jèko.',
+          });
+        }
         const statusData = await statusRes.json().catch(() => ({}));
         const normalized = normalizeJekoPayStatus(
           statusData?.status ?? statusData?.transaction?.status ?? statusData?.data?.status
@@ -1500,9 +1528,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
         }
 
+        if (normalized === 'PENDING') {
+          res.setHeader('Retry-After', String(retryAfterSeconds));
+        }
         return res.status(200).json({
           success: true,
-          transaction: { reference: refParam, status: normalized },
+          transaction: {
+            reference: refParam,
+            status: normalized,
+            ...(normalized === 'PENDING' ? { retryAfterSeconds } : {}),
+          },
         });
       } catch (err) {
         console.warn('[verify] JekoPay lookup failed:', err);
@@ -1535,78 +1570,166 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method !== 'POST') {
       return res.status(405).json({ success: false, error: 'Méthode non autorisée.' });
     }
+    if (!db) {
+      return res.status(503).json({ success: false, error: 'Enregistrement sécurisé indisponible. La commande n’a pas été créée.' });
+    }
+
     try {
       const { parsed: order } = parseJsonBody(req);
-      if (!order?.id || !order?.reference || !EMAIL_REGEX.test(String(order.customerEmail || ''))) {
+      if (!order?.eventId || !EMAIL_REGEX.test(String(order.customerEmail || ''))) {
         return res.status(400).json({ success: false, error: 'Données de commande invalides.' });
       }
 
       const auth = await getAuthenticatedUser(req);
-      if (db && (!auth?.user?.email || !(auth?.user?.id || ''))) {
+      if (!auth?.user?.email || !auth.user.id) {
         return res.status(401).json({ success: false, error: 'Session utilisateur requise.' });
       }
 
-      const verifiedEmail = (auth?.user?.email || String(order.customerEmail)).trim().toLowerCase();
-      // En mode réel strict, seul le webhook ou la vérification JekoPay confirmée peut passer une commande à 'completed'
-      const safePaymentStatus = 'pending';
-
-      if (db) {
-        await db.from('orders').upsert(
-          {
-            id: order.id,
-            reference: order.reference,
-            customer_id: (auth?.user?.id || ''),
-            customer_name: order.customerName || 'Client',
-            customer_email: verifiedEmail,
-            contact_email: String(order.customerEmail).trim().toLowerCase(),
-            customer_phone: order.customerPhone || null,
-            event_id: order.eventId,
-            event_title: order.eventTitle || 'Concert LUMAREEL',
-            event_date: order.eventDate || '',
-            event_venue: order.eventVenue || '',
-            category_id: order.categoryId || 'standard',
-            category_name: order.categoryName || 'Standard',
-            quantity: Math.max(1, Number(order.quantity || 1)),
-            unit_price: Number(order.unitPrice || 0),
-            total_amount: Number(order.totalAmount || 0),
-            currency: order.currency || 'FCFA',
-            payment_status: safePaymentStatus,
-            payment_provider: order.paymentProvider || 'jekopay',
-            payment_ref: order.paymentRef || order.reference,
-            created_at: order.createdAt || new Date().toISOString(),
-            paid_at: null,
-          },
-          { onConflict: 'id' }
-        );
-
-        if (Array.isArray(order.tickets) && order.tickets.length > 0) {
-          const ticketRows = order.tickets.map((t: any) => ({
-            id: t.id,
-            order_id: order.id,
-            order_ref: order.reference,
-            event_id: t.eventId || order.eventId,
-            event_title: t.eventTitle || order.eventTitle,
-            event_date: t.eventDate || order.eventDate,
-            event_time: t.eventTime || '',
-            event_venue: t.eventVenue || order.eventVenue,
-            category_id: t.categoryId || order.categoryId,
-            category_name: t.categoryName || order.categoryName,
-            serial_number: t.serialNumber,
-            token: `LMR-TKT-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
-            holder_name: t.holderName || order.customerName,
-            holder_email: verifiedEmail,
-            // La commande est encore en attente : le billet n'est activé qu'après confirmation JekoPay réelle.
-            status: 'cancelled',
-            issued_at: t.issuedAt || new Date().toISOString(),
-          }));
-          await db.from('tickets').upsert(ticketRows, { onConflict: 'id' });
-        }
+      // Les promotions doivent être validées côté serveur. Ne jamais accepter une remise
+      // fournie uniquement par le navigateur dans le tunnel serverless.
+      if (order.flashSaleId) {
+        return res.status(409).json({
+          success: false,
+          error: 'Cette offre promotionnelle doit être vérifiée par le service de réservation. Réessaie sans cette offre ou contacte l’assistance.',
+        });
       }
 
-      const emailResult = { sent: false, provider: 'none' as const };
-      return res.status(200).json({ success: true, orderId: order.id, email: emailResult });
+      const tickets = Array.isArray(order.tickets) ? order.tickets : [];
+      const quantity = Number(order.quantity);
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100 || tickets.length !== quantity) {
+        return res.status(400).json({ success: false, error: 'Le nombre de billets demandé est invalide.' });
+      }
+
+      // Prix, nom, date et lieu sont lus depuis la fiche événement Supabase,
+      // jamais depuis les valeurs envoyées par le navigateur.
+      const { data: event, error: eventError } = await db
+        .from('events')
+        .select('*')
+        .eq('id', String(order.eventId))
+        .maybeSingle();
+      if (eventError) {
+        console.error('[orders] Event lookup failed:', eventError.message);
+        return res.status(503).json({ success: false, error: 'Impossible de vérifier les tarifs de cet événement.' });
+      }
+      if (!event) return res.status(404).json({ success: false, error: 'Événement introuvable ou indisponible.' });
+
+      const categories = Array.isArray(event.categories) ? event.categories : [];
+      const categoryById = new Map(categories.map((category: any) => [String(category.id), category]));
+      const counts = new Map<string, number>();
+      for (const ticket of tickets) {
+        const categoryId = String(ticket?.categoryId || '').trim();
+        if (!categoryId || !categoryById.has(categoryId)) {
+          return res.status(400).json({ success: false, error: 'Une catégorie de billet ne correspond pas à cet événement.' });
+        }
+        if (ticket?.eventId && String(ticket.eventId) !== String(event.id)) {
+          return res.status(400).json({ success: false, error: 'Un billet de la commande cible un autre événement.' });
+        }
+        counts.set(categoryId, (counts.get(categoryId) || 0) + 1);
+      }
+
+      let authoritativeTotal = 0;
+      let primaryCategory: any = null;
+      const categoryNames: string[] = [];
+      for (const [categoryId, count] of counts.entries()) {
+        const category: any = categoryById.get(categoryId);
+        const price = Number(category?.price);
+        const quota = Number(category?.quota);
+        const sold = Number(category?.sold || 0);
+        if (!Number.isFinite(price) || price <= 0) {
+          return res.status(409).json({ success: false, error: 'Le tarif de cette catégorie n’est pas configuré correctement.' });
+        }
+        if (!Number.isFinite(quota) || quota <= 0 || !Number.isFinite(sold) || sold + count > quota) {
+          return res.status(409).json({ success: false, error: `La catégorie ${String(category.name || 'sélectionnée')} n’a plus assez de billets disponibles.` });
+        }
+        authoritativeTotal += price * count;
+        if (!primaryCategory) primaryCategory = category;
+        categoryNames.push(String(category.name || 'Billet'));
+      }
+      if (!Number.isFinite(authoritativeTotal) || authoritativeTotal <= 0) {
+        return res.status(400).json({ success: false, error: 'Montant de commande invalide.' });
+      }
+
+      const verifiedEmail = auth.user.email.trim().toLowerCase();
+      const contactEmail = String(order.customerEmail).trim().toLowerCase();
+      const cleanName = String(order.customerName || 'Client').trim().slice(0, 120) || 'Client';
+      const orderId = crypto.randomUUID();
+      const reference = `LMR-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+      const now = new Date().toISOString();
+      const eventTitle = String(event.title || 'Concert LUMAREEL');
+      const eventDate = String(event.date || '');
+      const eventVenue = String(event.venue || event.address || '');
+      const weightedUnitPrice = Math.round(authoritativeTotal / quantity);
+
+      const { error: orderError } = await db.from('orders').insert({
+        id: orderId,
+        reference,
+        customer_id: auth.user.id,
+        customer_name: cleanName,
+        customer_email: verifiedEmail,
+        contact_email: contactEmail,
+        customer_phone: String(order.customerPhone || '').slice(0, 40) || null,
+        event_id: String(event.id),
+        event_title: eventTitle,
+        event_date: eventDate,
+        event_venue: eventVenue,
+        category_id: String(primaryCategory.id),
+        category_name: categoryNames.length > 1 ? categoryNames.join(' + ') : String(primaryCategory.name || 'Standard'),
+        quantity,
+        unit_price: weightedUnitPrice,
+        total_amount: authoritativeTotal,
+        currency: 'FCFA',
+        payment_status: 'pending',
+        payment_provider: 'jekopay',
+        payment_ref: reference,
+        created_at: now,
+        paid_at: null,
+      });
+      if (orderError) {
+        console.error('[orders] Pending order insert failed:', orderError.message);
+        return res.status(503).json({ success: false, error: 'La commande n’a pas pu être enregistrée. Aucun paiement n’a été lancé.' });
+      }
+
+      const artistCode = String(event.artist || eventTitle).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'LMR';
+      const ticketRows = tickets.map((ticket: any) => {
+        const category: any = categoryById.get(String(ticket.categoryId));
+        return {
+          id: crypto.randomUUID(),
+          order_id: orderId,
+          order_ref: reference,
+          event_id: String(event.id),
+          event_title: eventTitle,
+          event_date: eventDate,
+          event_time: String(event.time || ''),
+          event_venue: eventVenue,
+          category_id: String(category.id),
+          category_name: String(category.name || 'Standard'),
+          serial_number: `LMR-${new Date().getFullYear()}-${artistCode}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+          token: `LMR-TKT-${crypto.randomBytes(32).toString('hex').toUpperCase()}`,
+          holder_name: String(ticket.holderName || cleanName).trim().slice(0, 120),
+          holder_email: verifiedEmail,
+          status: 'cancelled',
+          issued_at: now,
+        };
+      });
+      const { error: ticketsError } = await db.from('tickets').insert(ticketRows);
+      if (ticketsError) {
+        console.error('[orders] Pending ticket insert failed:', ticketsError.message);
+        await db.from('orders').delete().eq('id', orderId).eq('customer_id', auth.user.id);
+        return res.status(503).json({ success: false, error: 'Les billets n’ont pas pu être préparés. Aucun paiement ne doit être effectué.' });
+      }
+
+      return res.status(201).json({
+        success: true,
+        orderId,
+        reference,
+        totalAmount: authoritativeTotal,
+        quantity,
+        currency: 'FCFA',
+        email: { sent: false, provider: 'none' },
+      });
     } catch (error: any) {
-      return res.status(500).json({ success: false, error: error?.message || 'Erreur commande.' });
+      console.error('[orders] Failed to create pending order:', error?.message || error);
+      return res.status(500).json({ success: false, error: 'Erreur lors de la création de la commande.' });
     }
   }
 
@@ -1618,17 +1741,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!auth?.user?.email) {
       return res.status(401).json({ success: false, error: 'Authentification requise.', orders: [] });
     }
-    if (!db) return res.status(200).json({ success: true, orders: [] });
+    if (!db) return res.status(503).json({ success: false, error: 'Service de commandes indisponible. Réessaie plus tard.', orders: [] });
     try {
       const normalizedAuthEmail = auth.user.email.trim().toLowerCase();
-      const { data: ordersData } = await db.from('orders').select('*')
-        .eq('customer_id', auth.user.id || '').eq('payment_status', 'completed')
+      const { data: ordersData, error: ordersError } = await db.from('orders').select('*')
+        .eq('customer_id', auth.user.id).eq('payment_status', 'completed')
         .order('created_at', { ascending: false });
+      if (ordersError) {
+        console.error('[customer-orders] order lookup failed:', ordersError.message);
+        return res.status(503).json({ success: false, error: 'Impossible de charger les commandes.', orders: [] });
+      }
       const safeOrders = ordersData || [];
       const orderIds = safeOrders.map((order: any) => order.id);
-      const { data: ticketsData } = orderIds.length
+      const { data: ticketsData, error: ticketsError } = orderIds.length
         ? await db.from('tickets').select('*').in('order_id', orderIds)
-        : { data: [] as any[] };
+        : { data: [] as any[], error: null };
+      if (ticketsError) {
+        console.error('[customer-orders] ticket lookup failed:', ticketsError.message);
+        return res.status(503).json({ success: false, error: 'Impossible de charger les billets.', orders: [] });
+      }
       // Filtrer strictement les billets rattachés aux commandes d'origine par titulaire :
       // un billet transféré et réémis au nom d'un autre destinataire ne doit plus jamais
       // apparaître dans les billets actifs de l'expéditeur (seul son ancien billet 'cancelled' reste en historique transféré).
@@ -1637,8 +1768,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return !holderEmail || holderEmail === normalizedAuthEmail;
       });
       // Les billets transférés reçus sont récupérés par titulaire pour apparaître chez le destinataire.
-      const { data: heldTicketsData } = await db.from('tickets').select('*')
+      const { data: heldTicketsData, error: heldTicketsError } = await db.from('tickets').select('*')
         .eq('holder_email', normalizedAuthEmail).in('status', ['valid', 'used']);
+      if (heldTicketsError) {
+        console.error('[customer-orders] transferred ticket lookup failed:', heldTicketsError.message);
+        return res.status(503).json({ success: false, error: 'Impossible de charger les billets transférés.', orders: [] });
+      }
 
       const orders = safeOrders.map((row: any) => ({
         id: row.id, reference: row.reference, customerId: row.customer_id,

@@ -235,6 +235,7 @@ export const CheckoutModal: React.FC = () => {
   } | null>(null);
   const [pendingOrderRef, setPendingOrderRef] = useState<string>('');
   const [gatewayProcessing, setGatewayProcessing] = useState<boolean>(false);
+  const [paymentPollDelayMs, setPaymentPollDelayMs] = useState<number>(15000);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
   const [issuedTickets, setIssuedTickets] = useState<Ticket[]>([]);
@@ -334,6 +335,10 @@ export const CheckoutModal: React.FC = () => {
         { headers: authHeaders, cache: 'no-store' }
       );
       const data = await res.json().catch(() => null);
+      const retryAfterError = Number(data?.retryAfterSeconds || 0);
+      if (retryAfterError > 0 && Number.isFinite(retryAfterError)) {
+        setPaymentPollDelayMs(Math.min(300000, Math.max(10000, retryAfterError * 1000)));
+      }
       if (!res.ok || !data?.success) {
         if (!silent) {
           throw new Error(
@@ -345,6 +350,12 @@ export const CheckoutModal: React.FC = () => {
       }
 
       const txStatus = String(data.transaction?.status || '').toUpperCase();
+      if (txStatus === 'PENDING') {
+        const retrySeconds = Number(data.transaction?.retryAfterSeconds || 60);
+        if (Number.isFinite(retrySeconds) && retrySeconds > 0) {
+          setPaymentPollDelayMs(Math.min(300000, Math.max(10000, retrySeconds * 1000)));
+        }
+      }
       if (txStatus === 'SUCCESS' && data.fulfillment?.order) {
         applyConfirmedOrder(
           data.fulfillment.order,
@@ -393,11 +404,11 @@ export const CheckoutModal: React.FC = () => {
 
   useEffect(() => {
     if (!checkoutEvent || step !== 4 || !jekopayTx || createdOrder) return;
-    const poll = setInterval(() => {
+    const poll = window.setTimeout(() => {
       void verifyLiveJekoPayPayment(true);
-    }, 4000);
-    return () => clearInterval(poll);
-  }, [checkoutEvent, step, jekopayTx?.reference, createdOrder]);
+    }, paymentPollDelayMs);
+    return () => window.clearTimeout(poll);
+  }, [checkoutEvent, step, jekopayTx?.reference, createdOrder, paymentPollDelayMs]);
 
   if (!checkoutEvent) return null;
 
@@ -640,6 +651,7 @@ export const CheckoutModal: React.FC = () => {
         paymentRef: `JEKO-${reference}`,
         createdAt: nowIso,
         tickets: issued,
+        flashSaleId: activeFlashOffer?.flashSaleId || undefined,
       };
     };
 
@@ -702,9 +714,12 @@ export const CheckoutModal: React.FC = () => {
               (isEn ? 'Unable to save booking.' : 'Impossible d’enregistrer la réservation.')
           );
         }
-        pendingOrderId = clientPending.id;
-        pendingRef = clientPending.reference;
-        pendingAmount = clientPending.totalAmount;
+        pendingOrderId = String(vercelOrderData.orderId || '');
+        pendingRef = String(vercelOrderData.reference || '');
+        pendingAmount = Number(vercelOrderData.totalAmount);
+        if (!pendingOrderId || !pendingRef || !Number.isFinite(pendingAmount) || pendingAmount <= 0) {
+          throw new Error(isEn ? 'The server returned an invalid booking confirmation.' : 'Le serveur a renvoyé une confirmation de commande invalide.');
+        }
       } else {
         const errData = await checkoutRes.json().catch(() => null);
         throw new Error(
@@ -739,6 +754,7 @@ export const CheckoutModal: React.FC = () => {
 
       const tx = initData.transaction;
       setPendingOrderRef(pendingRef || tx.reference);
+      setPaymentPollDelayMs(15000);
       setJekopayTx(tx);
       setStep(4);
 
