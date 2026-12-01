@@ -205,10 +205,10 @@ const MainApp: React.FC = () => {
         className={`flex-1 w-full max-w-full min-w-0 relative ${
           !isAdminOrScanner
             ? `${
-                isHomeFeed || currentPage === 'member_card' || currentPage === 'card'
-                  ? ''
-                  : isStandalone
-                    ? 'pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))]'
+                isStandalone
+                  ? 'pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))]'
+                  : isHomeFeed || currentPage === 'member_card' || currentPage === 'card'
+                    ? ''
                     : 'pb-10'
               } ${
                 hasVisibleMobileHeader && !isHomeFeed
