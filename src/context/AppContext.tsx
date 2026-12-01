@@ -1001,7 +1001,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!authUser || authUser.id !== userId) return;
 
         const email = (authUser.email || '').toLowerCase();
-        const isSuperAdmin = email === 'bienaodylan428@gmail.com';
+        const isSuperAdmin = ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(email);
         const { data: profile } = await supabase
           .from('users')
           .select('*')
