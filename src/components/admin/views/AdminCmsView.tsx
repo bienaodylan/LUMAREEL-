@@ -340,8 +340,8 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
                 </label>
                 <input
                   type="number"
-                  min={1000}
-                  step={500}
+                  min={1}
+                  step={1}
                   value={blackCard.priceAmount}
                   onChange={(e) => setBlackCard({ ...blackCard, priceAmount: Number(e.target.value) })}
                   className="w-full bg-[#161616] border border-white/10 rounded-xl px-4 py-2.5 text-xs font-agrandir-bold text-white"

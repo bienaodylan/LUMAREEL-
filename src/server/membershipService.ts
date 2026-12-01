@@ -210,7 +210,7 @@ export class MembershipService {
       name: 'LUMAREEL Black Card 3 Ans',
       description:
         'Accès complet 3 ans : carte noire officielle LUMAREEL, accès prioritaire, parking réservé, placement VIP aux premiers rangs, rafraîchissement offert, préventes, Meet & Greet et réductions partenaires.',
-      price: 50000,
+      price: 50,
       currency: 'FCFA',
       durationMonths: 36,
       physicalCardIncluded: true,

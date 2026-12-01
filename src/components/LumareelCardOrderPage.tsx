@@ -108,7 +108,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
 
   const frontImageUrl = orderContext?.frontImageUrl || CARD_FRONT_IMG;
   const backImageUrl = orderContext?.backImageUrl || CARD_BACK_IMG;
-  const priceAmount = orderContext?.priceAmount ?? orderContext?.plan?.price ?? 50000;
+  const priceAmount = orderContext?.priceAmount ?? orderContext?.plan?.price ?? 50;
   const currency = orderContext?.currency || orderContext?.plan?.currency || 'FCFA';
   const formattedPrice = `${Number(priceAmount).toLocaleString(isEn ? 'en-US' : 'fr-FR')} ${currency}`;
   const benefits =

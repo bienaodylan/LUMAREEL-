@@ -1062,7 +1062,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
       editionId: 'edition_founders_2026',
       name: 'LUMAREEL Black Card — Annuel',
       description: 'Tes 7 avantages LUMAREEL pendant 12 mois.',
-      price: 50000,
+      price: 50,
       currency: 'FCFA',
       durationMonths: 12,
       physicalCardIncluded: true,
@@ -1078,7 +1078,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
   }, []);
 
   const activePlan = selectedPlan || plans[0] || null;
-  const planPrice = cmsConfig?.priceAmount ?? activePlan?.price ?? 50000;
+  const planPrice = cmsConfig?.priceAmount ?? activePlan?.price ?? 50;
   const planCurrency = cmsConfig?.currency || activePlan?.currency || 'FCFA';
   const formattedPrice = `${Number(planPrice).toLocaleString(
     language === 'en' ? 'en-US' : 'fr-FR'

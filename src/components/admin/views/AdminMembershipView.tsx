@@ -64,6 +64,8 @@ export const AdminMembershipView: React.FC = () => {
   const [selectedCard, setSelectedCard] = useState<MembershipCard | null>(null);
   const [actionReason, setActionReason] = useState('');
   const [physicalTrackingInput, setPhysicalTrackingInput] = useState('');
+  const [planDrafts, setPlanDrafts] = useState<Record<string, { price: string; currency: string }>>({});
+  const [savingPlanId, setSavingPlanId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchDashboardData();
@@ -93,12 +95,51 @@ export const AdminMembershipView: React.FC = () => {
         setRedemptions(ovData.recentRedemptions || []);
       }
       if (cardsData.success) setCards(cardsData.cards || []);
-      if (plansData.success) setPlans(plansData.plans || []);
+      if (plansData.success) {
+        const fetchedPlans: MembershipPlan[] = plansData.plans || [];
+        setPlans(fetchedPlans);
+        setPlanDrafts(
+          fetchedPlans.reduce<Record<string, { price: string; currency: string }>>((acc, p) => {
+            acc[p.id] = { price: String(p.price), currency: p.currency || 'FCFA' };
+            return acc;
+          }, {})
+        );
+      }
       if (benefitsData.success) setBenefits(benefitsData.benefits || []);
     } catch (err) {
       console.error('Error fetching admin membership data:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSavePlanPrice = async (plan: MembershipPlan) => {
+    const draft = planDrafts[plan.id];
+    const parsedPrice = Number(draft?.price);
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      showToast('Veuillez saisir un prix valide supérieur à 0.', 'error');
+      return;
+    }
+    const nextCurrency = (draft?.currency || plan.currency || 'FCFA').trim() || 'FCFA';
+    try {
+      setSavingPlanId(plan.id);
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
+      const res = await fetch(`/api/membership/plans/${encodeURIComponent(plan.id)}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ price: Math.round(parsedPrice), currency: nextCurrency }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Erreur lors de la mise à jour du tarif.');
+      emitStoreSync('membership');
+      emitStoreSync('cms_black_card');
+      showToast(`Tarif Black Card mis à jour : ${Math.round(parsedPrice).toLocaleString('fr-FR')} ${nextCurrency}`, 'success');
+      await fetchDashboardData();
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de mettre à jour le tarif.', 'error');
+    } finally {
+      setSavingPlanId(null);
     }
   };
 
@@ -545,21 +586,72 @@ export const AdminMembershipView: React.FC = () => {
               Formules Tarifaires Associées
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {plans.map((p) => (
-                <div key={p.id} className="p-5 rounded-2xl bg-[#0e0e0e] border border-white/10 space-y-3">
-                  <div className="flex justify-between items-center">
-                    <h4 className="font-agrandir-bold text-white uppercase">{p.name}</h4>
-                    <span className="font-mono text-sm font-bold text-white">
-                      {p.price.toLocaleString('fr-FR')} {p.currency}
-                    </span>
+              {plans.map((p) => {
+                const draft = planDrafts[p.id] || { price: String(p.price), currency: p.currency || 'FCFA' };
+                const isSaving = savingPlanId === p.id;
+                return (
+                  <div key={p.id} className="p-5 rounded-2xl bg-[#0e0e0e] border border-white/10 space-y-4">
+                    <div className="flex justify-between items-center gap-3">
+                      <h4 className="font-agrandir-bold text-white uppercase">{p.name}</h4>
+                      <span className="font-mono text-sm font-bold text-white shrink-0">
+                        {p.price.toLocaleString('fr-FR')} {p.currency}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-400 font-light">{p.description}</p>
+
+                    <div className="p-3.5 rounded-xl bg-black/70 border border-white/10 space-y-3">
+                      <span className="block text-[10px] uppercase tracking-widest text-neutral-400">
+                        Administrer le tarif Black Card
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="sm:col-span-2">
+                          <label className="block text-[10px] text-neutral-500 mb-1">Prix</label>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={draft.price}
+                            onChange={(e) =>
+                              setPlanDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: { ...draft, price: e.target.value },
+                              }))
+                            }
+                            className="w-full bg-[#161616] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-white/40"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-neutral-500 mb-1">Devise</label>
+                          <input
+                            type="text"
+                            value={draft.currency}
+                            onChange={(e) =>
+                              setPlanDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: { ...draft, currency: e.target.value },
+                              }))
+                            }
+                            className="w-full bg-[#161616] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-white/40"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleSavePlanPrice(p)}
+                        className="w-full py-2.5 px-4 rounded-lg bg-white text-black text-xs font-agrandir-bold uppercase tracking-wider hover:bg-neutral-200 transition-colors disabled:opacity-50"
+                      >
+                        {isSaving ? 'Enregistrement...' : 'Enregistrer le tarif'}
+                      </button>
+                    </div>
+
+                    <div className="border-t border-white/10 pt-2 flex justify-between text-[11px] text-neutral-500 font-mono">
+                      <span>Durée : {p.durationMonths} mois</span>
+                      <span>Carte physique PVC incluse</span>
+                    </div>
                   </div>
-                  <p className="text-xs text-neutral-400 font-light">{p.description}</p>
-                  <div className="border-t border-white/10 pt-2 flex justify-between text-[11px] text-neutral-500 font-mono">
-                    <span>Durée : {p.durationMonths} mois</span>
-                    <span>Carte physique PVC incluse</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

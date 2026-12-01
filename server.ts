@@ -2297,7 +2297,11 @@ async function startServer() {
         if (!plan) {
           return res.status(404).json({ success: false, error: 'Formule LUMAREEL Black Card introuvable.' });
         }
-        amount = plan.price;
+        const liveCmsBlackCard = ecosystemService.getPublicCms().blackCard;
+        amount =
+          Number.isFinite(Number(liveCmsBlackCard?.priceAmount)) && Number(liveCmsBlackCard.priceAmount) > 0
+            ? Number(liveCmsBlackCard.priceAmount)
+            : plan.price;
         resolvedOrderId = `mb_${crypto.randomBytes(6).toString('hex')}`;
         reference = `JEKO-CARD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
         description = `LUMAREEL Black Card — ${plan.name}`;
@@ -3606,9 +3610,24 @@ async function startServer() {
   });
 
   app.put('/api/membership/plans/:id', async (req: Request, res: Response) => {
-    if(!await requireMemberAdmin(req,res,['super_admin']))return;
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
     try {
-      const plan = membershipService.updatePlan(req.params.id, req.body);
+      const updates: Record<string, any> = { ...(req.body || {}) };
+      if (updates.price !== undefined) {
+        const parsedPrice = Number(updates.price);
+        if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+          return res.status(400).json({ success: false, error: 'Le prix doit être un nombre supérieur à 0.' });
+        }
+        updates.price = Math.round(parsedPrice);
+      }
+      const plan = membershipService.updatePlan(req.params.id, updates);
+      if (updates.price !== undefined || updates.currency !== undefined) {
+        ecosystemService.updateBlackCardCms(admin.user.email || 'admin@lumareel.com', {
+          ...(updates.price !== undefined ? { priceAmount: plan.price } : {}),
+          ...(updates.currency !== undefined ? { currency: String(updates.currency).trim() || 'FCFA' } : {}),
+        });
+      }
       res.json({ success: true, plan });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
@@ -5095,6 +5114,13 @@ async function startServer() {
     if (!admin) return;
     try {
       const blackCard = ecosystemService.updateBlackCardCms(admin.user.email || 'admin@lumareel.com', req.body || {});
+      const activePlans = membershipService.getPlans();
+      for (const p of activePlans) {
+        membershipService.updatePlan(p.id, {
+          price: blackCard.priceAmount,
+          currency: blackCard.currency || 'FCFA',
+        });
+      }
       return res.json({ success: true, blackCard });
     } catch (error: any) {
       return res.status(400).json({ success: false, error: error.message });

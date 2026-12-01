@@ -863,7 +863,7 @@ function createDefaultStore(): EcosystemStore {
       available: true,
       frontImageUrl: '/assets/aistudio/IMG_6112_896cf3ce.png',
       backImageUrl: '/assets/aistudio/IMG_6111_952dcd49.png',
-      priceAmount: 50000,
+      priceAmount: 50,
       currency: 'FCFA',
       validityLabelFr: '12 mois',
       validityLabelEn: '12 months',
