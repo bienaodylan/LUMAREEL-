@@ -620,7 +620,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const route = String(Array.isArray(req.query.route) ? req.query.route[0] : req.query.route || '').trim();
-  const envName = (process.env.JEKOPAY_ENV || 'production').toLowerCase() === 'sandbox' ? 'sandbox' : 'production';
+  // Jèko currently exposes a single production API; it does not provide a separate sandbox host.
+  const envName = 'production';
   const apiKeyId = (process.env.JEKOPAY_API_KEY_ID || '').trim();
   const apiKeySecret = (process.env.JEKOPAY_API_KEY_SECRET || '').trim();
   const apiBase = (process.env.JEKOPAY_BASE_URL || 'https://api.jeko.africa').trim().replace(/\/+$/, '');
