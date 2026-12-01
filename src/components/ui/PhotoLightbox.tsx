@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 
 export interface LightboxPhoto {
@@ -49,7 +50,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     };
   }, [isOpen, currentIndex, photos.length, onClose, onNavigate]);
 
-  if (!isOpen || !activePhoto || currentIndex === null) return null;
+  if (!isOpen || !activePhoto || currentIndex === null || typeof document === 'undefined') return null;
 
   const hasMultiple = photos.length > 1;
   const goPrev = () => onNavigate((currentIndex - 1 + photos.length) % photos.length);
@@ -76,9 +77,9 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[120] bg-black/95 backdrop-blur-md flex flex-col select-none"
+      className="fixed inset-0 z-[170] bg-black/95 backdrop-blur-md flex flex-col select-none"
       role="dialog"
       aria-modal="true"
       aria-label={activePhoto.title || 'Aperçu photo LUMAREEL'}
@@ -99,7 +100,8 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
     >
       {/* Top Bar */}
       <div
-        className="flex items-center justify-between px-4 sm:px-6 h-16 border-b border-white/10 shrink-0"
+        className="flex items-center justify-between px-4 sm:px-6 min-h-16 py-2 border-b border-white/10 shrink-0"
+        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-w-0 flex items-center gap-3">
@@ -176,6 +178,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
       {/* Bottom Caption + Mobile Navigation */}
       <div
         className="px-4 sm:px-6 py-4 border-t border-white/10 shrink-0 flex flex-col sm:flex-row items-center justify-between gap-3"
+        style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-w-0 text-center sm:text-left">
@@ -208,6 +211,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   Camera,
@@ -29,7 +30,7 @@ type ModalStep = 'menu' | 'camera' | 'crop' | 'confirm_delete';
 
 const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_INPUT_BYTES = 10 * 1024 * 1024; // 10 Mo avant redimensionnement/compression
-const VIEWPORT_SIZE = 280;
+const VIEWPORT_SIZE = 240;
 const OUTPUT_SIZE = 512;
 
 export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
@@ -110,8 +111,19 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
       setCameraSupported(hasMediaDevices);
     }
 
-    return lockBodyScroll();
-  }, [isOpen, stopCamera]);
+    const unlock = lockBodyScroll();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        stopCamera();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      unlock();
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, stopCamera, onClose]);
 
   useEffect(() => {
     return () => {
@@ -339,18 +351,26 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const baseScale = computeBaseScale(naturalSize.w, naturalSize.h);
   const renderedWidth = naturalSize.w * baseScale * zoom;
   const renderedHeight = naturalSize.h * baseScale * zoom;
 
-  return (
+  const handleRequestClose = () => {
+    if (busy) return;
+    stopCamera();
+    cleanupSource();
+    onClose();
+  };
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Profile photo' : 'Photo de profil'}
+      onClick={handleRequestClose}
     >
       <input
         ref={fileInputRef}
@@ -360,9 +380,12 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
         onChange={handleFileChange}
       />
 
-      <div className="w-full sm:max-w-md bg-[#FBFBFD] text-[#111111] dark:bg-[#0B0B0B] dark:text-white border-t sm:border border-black/10 dark:border-white/12 sm:rounded-lg overflow-hidden">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-md max-h-[92dvh] flex flex-col bg-[#FBFBFD] text-[#111111] dark:bg-[#0B0B0B] dark:text-white border-t sm:border border-black/10 dark:border-white/12 rounded-t-2xl sm:rounded-xl overflow-hidden shadow-2xl"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-black/10 dark:border-white/10">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-black/10 dark:border-white/10">
           <h2 className="text-sm font-agrandir-extrabold tracking-tight">
             {step === 'crop'
               ? isEn
@@ -383,20 +406,22 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
           <button
             type="button"
             disabled={busy}
-            onClick={() => {
-              stopCamera();
-              cleanupSource();
-              onClose();
-            }}
+            onClick={handleRequestClose}
             aria-label={isEn ? 'Close' : 'Fermer'}
-            className="p-1.5 rounded-md text-black/55 dark:text-white/55 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
+            className="w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center text-black/55 dark:text-white/55 hover:text-black dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4">
+        <div
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-4"
+          style={{
+            paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom, 0px))',
+            WebkitOverflowScrolling: 'touch',
+          }}
+        >
           {error && (
             <div className="flex items-start gap-2.5 border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-600 dark:text-red-300 rounded-md">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -458,7 +483,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
 
           {step === 'camera' && (
             <div className="space-y-4">
-              <div className="relative mx-auto w-[280px] h-[280px] rounded-full overflow-hidden bg-black border border-black/15 dark:border-white/15">
+              <div className="relative mx-auto w-[240px] h-[240px] rounded-full overflow-hidden bg-black border border-black/15 dark:border-white/15">
                 <video
                   ref={videoRef}
                   playsInline
@@ -629,6 +654,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

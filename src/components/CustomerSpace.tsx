@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../context/AppContext';
 import { Ticket } from '../types';
 import QRCode from 'qrcode';
@@ -738,118 +739,136 @@ export const CustomerSpace: React.FC = () => {
         )}
       </BottomSheet>
 
-      {/* VUE DÉTAILLÉE DU BILLET */}
-      {selectedTicketForQr && (
-        <div className="ticket-detail-overlay fixed inset-0 z-[110] h-[100dvh] w-full bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex flex-col overflow-hidden">
+      {/* VUE DÉTAILLÉE DU BILLET (Portaled au-dessus des barres de navigation) */}
+      {selectedTicketForQr &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="shrink-0 z-20 bg-[#FBFBFD]/92 dark:bg-black/90 backdrop-blur-xl border-b border-black/[0.08] dark:border-white/[0.08] px-4 sm:px-6 py-3 flex items-center justify-between"
-            style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}
+            className="ticket-detail-overlay fixed inset-0 z-[160] h-[100dvh] w-full bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex flex-col overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedTicketForQr.eventTitle}
           >
-            <button
-              type="button"
-              onClick={() => setSelectedTicketForQr(null)}
-              className="min-h-[42px] inline-flex items-center gap-2 text-[#111111] dark:text-white hover:opacity-70 transition-opacity cursor-pointer"
-            >
-              <ChevronRight className="w-5 h-5 rotate-180" strokeWidth={1.7} />
-              <span className="text-xs font-agrandir-semibold">
-                {isEn ? 'Back to tickets' : 'Retour aux billets'}
-              </span>
-            </button>
-            <span className="text-[9px] uppercase tracking-[0.2em] text-black/55 dark:text-white/60 font-agrandir-extrabold">
-              LUMAREEL · {isEn ? 'YOUR PASS' : 'TON BILLET'}
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedTicketForQr(null)}
-              aria-label={t('nav.close')}
-              className="w-9 h-9 rounded-full border border-black/15 dark:border-white/[0.12] flex items-center justify-center text-black/65 hover:text-black dark:text-[#BDBDBD] dark:hover:text-white cursor-pointer"
-            >
-              <X className="w-4 h-4" strokeWidth={1.6} />
-            </button>
-          </div>
-          <div
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y"
-            style={{ WebkitOverflowScrolling: 'touch' }}
-          >
-          <div className="w-full max-w-[520px] mx-auto px-4 pt-5 pb-12">
-            <QRTicket
-              eventTitle={selectedTicketForQr.eventTitle}
-              dateTimeLine={`${formatShortDate(selectedTicketForQr.eventDate)} · ${selectedTicketForQr.eventTime || '20:00'}`}
-              status={selectedTicketForQr.status}
-              qrDataUrl={qrCodeDataUrls[selectedTicketForQr.id]}
-              serialNumber={selectedTicketForQr.serialNumber}
-              categoryName={selectedTicketForQr.categoryName}
-              holderName={selectedTicketForQr.holderName}
-              venue={selectedTicketForQr.eventVenue || 'Abidjan'}
-              doorsLine={`${selectedTicketForQr.eventTime || '19:00'} · ${isEn ? 'Gate A' : 'Entrée A'}`}
-              isEn={isEn}
-              onOpenQrFullscreen={() => setIsQrExpanded(true)}
-              onTransfer={() => openTransferModal(selectedTicketForQr)}
-            />
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              {qrCodeDataUrls[selectedTicketForQr.id] && (
-                <a
-                  href={qrCodeDataUrls[selectedTicketForQr.id]}
-                  download={`QR_${selectedTicketForQr.serialNumber}.png`}
-                  className="min-h-[46px] rounded-full border border-black/15 dark:border-white/[0.16] bg-white dark:bg-[#101010] text-[#111111] dark:text-white text-[11px] font-agrandir-extrabold inline-flex items-center justify-center gap-2"
-                >
-                  <Download className="w-4 h-4" strokeWidth={1.6} />
-                  <span>{t('orders.saveQr')}</span>
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="min-h-[46px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[11px] font-agrandir-extrabold inline-flex items-center justify-center gap-2"
-              >
-                <Printer className="w-4 h-4" strokeWidth={1.6} />
-                <span>{t('orders.print')}</span>
-              </button>
-            </div>
-          </div>
-          </div>
-          {isQrExpanded && (
             <div
-              className="fixed inset-0 z-[110] bg-black flex flex-col items-center justify-center p-6"
-              onClick={() => setIsQrExpanded(false)}
+              className="shrink-0 z-20 bg-[#FBFBFD]/92 dark:bg-black/90 backdrop-blur-xl border-b border-black/[0.08] dark:border-white/[0.08] px-4 sm:px-6 py-3 flex items-center justify-between"
+              style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}
             >
               <button
                 type="button"
-                onClick={() => setIsQrExpanded(false)}
-                className="absolute top-6 right-5 w-10 h-10 rounded-full border border-white/20 text-white flex items-center justify-center cursor-pointer"
-                aria-label={t('nav.close')}
+                onClick={() => setSelectedTicketForQr(null)}
+                className="min-h-[42px] inline-flex items-center gap-2 text-[#111111] dark:text-white hover:opacity-70 transition-opacity cursor-pointer"
               >
-                <X className="w-5 h-5" strokeWidth={1.6} />
+                <ChevronRight className="w-5 h-5 rotate-180" strokeWidth={1.7} />
+                <span className="text-xs font-agrandir-semibold">
+                  {isEn ? 'Back to tickets' : 'Retour aux billets'}
+                </span>
               </button>
-              <p className="text-[10px] uppercase tracking-[0.22em] text-white/70 font-agrandir-extrabold mb-5">
-                {isEn ? 'SHOW AT THE ENTRANCE' : 'À MONTRER À L’ENTRÉE'}
-              </p>
-              {qrCodeDataUrls[selectedTicketForQr.id] ? (
-                <div
-                  className="w-[min(82vw,420px)] aspect-square bg-white rounded-[22px] p-4"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <img
-                    src={qrCodeDataUrls[selectedTicketForQr.id]}
-                    alt={`QR ${selectedTicketForQr.serialNumber}`}
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-              ) : (
-                <div className="w-72 aspect-square rounded-2xl bg-white/10 animate-pulse" />
-              )}
-              <p className="mt-5 text-xs font-mono tracking-[0.16em] text-white">
-                N° {selectedTicketForQr.serialNumber}
-              </p>
-              <p className="mt-2 text-[11px] text-[#999] text-center">
-                {isEn
-                  ? 'Turn up your screen brightness for scanning.'
-                  : 'Augmente la luminosité de ton écran pour le scan.'}
-              </p>
+              <span className="text-[9px] uppercase tracking-[0.2em] text-black/55 dark:text-white/60 font-agrandir-extrabold">
+                LUMAREEL · {isEn ? 'YOUR PASS' : 'TON BILLET'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedTicketForQr(null)}
+                aria-label={t('nav.close')}
+                className="w-9 h-9 rounded-full border border-black/15 dark:border-white/[0.12] flex items-center justify-center text-black/65 hover:text-black dark:text-[#BDBDBD] dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" strokeWidth={1.6} />
+              </button>
             </div>
-          )}
-        </div>
-      )}
+            <div
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y"
+              style={{ WebkitOverflowScrolling: 'touch' }}
+            >
+              <div
+                className="w-full max-w-[520px] mx-auto px-4 pt-5"
+                style={{ paddingBottom: 'calc(2.5rem + env(safe-area-inset-bottom, 0px))' }}
+              >
+                <QRTicket
+                  eventTitle={selectedTicketForQr.eventTitle}
+                  dateTimeLine={`${formatShortDate(selectedTicketForQr.eventDate)} · ${selectedTicketForQr.eventTime || '20:00'}`}
+                  status={selectedTicketForQr.status}
+                  qrDataUrl={qrCodeDataUrls[selectedTicketForQr.id]}
+                  serialNumber={selectedTicketForQr.serialNumber}
+                  categoryName={selectedTicketForQr.categoryName}
+                  holderName={selectedTicketForQr.holderName}
+                  venue={selectedTicketForQr.eventVenue || 'Abidjan'}
+                  doorsLine={`${selectedTicketForQr.eventTime || '19:00'} · ${isEn ? 'Gate A' : 'Entrée A'}`}
+                  isEn={isEn}
+                  onOpenQrFullscreen={() => setIsQrExpanded(true)}
+                  onTransfer={() => openTransferModal(selectedTicketForQr)}
+                />
+                <div className="ticket-detail-actions mt-3.5 grid grid-cols-2 gap-2.5">
+                  {qrCodeDataUrls[selectedTicketForQr.id] && (
+                    <a
+                      href={qrCodeDataUrls[selectedTicketForQr.id]}
+                      download={`QR_${selectedTicketForQr.serialNumber}.png`}
+                      className="min-h-[48px] rounded-full border border-black/15 dark:border-white/[0.16] bg-white dark:bg-[#101010] text-[#111111] dark:text-white text-xs font-agrandir-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" strokeWidth={1.6} />
+                      <span>{t('orders.saveQr')}</span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className={`min-h-[48px] rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center justify-center gap-2 cursor-pointer ${
+                      qrCodeDataUrls[selectedTicketForQr.id] ? '' : 'col-span-2'
+                    }`}
+                  >
+                    <Printer className="w-4 h-4" strokeWidth={1.6} />
+                    <span>{t('orders.print')}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            {isQrExpanded && (
+              <div
+                className="fixed inset-0 z-[170] bg-black flex flex-col items-center justify-center p-6"
+                style={{
+                  paddingTop: 'max(1.5rem, env(safe-area-inset-top, 0px))',
+                  paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom, 0px))',
+                }}
+                onClick={() => setIsQrExpanded(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsQrExpanded(false)}
+                  style={{ top: 'max(1.25rem, env(safe-area-inset-top, 0px))' }}
+                  className="absolute right-5 w-10 h-10 rounded-full border border-white/20 text-white flex items-center justify-center cursor-pointer"
+                  aria-label={t('nav.close')}
+                >
+                  <X className="w-5 h-5" strokeWidth={1.6} />
+                </button>
+                <p className="text-[10px] uppercase tracking-[0.22em] text-white/70 font-agrandir-extrabold mb-5">
+                  {isEn ? 'SHOW AT THE ENTRANCE' : 'À MONTRER À L’ENTRÉE'}
+                </p>
+                {qrCodeDataUrls[selectedTicketForQr.id] ? (
+                  <div
+                    className="w-[min(82vw,420px)] aspect-square bg-white rounded-[22px] p-4"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <img
+                      src={qrCodeDataUrls[selectedTicketForQr.id]}
+                      alt={`QR ${selectedTicketForQr.serialNumber}`}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="w-72 aspect-square rounded-2xl bg-white/10 animate-pulse" />
+                )}
+                <p className="mt-5 text-xs font-mono tracking-[0.16em] text-white">
+                  N° {selectedTicketForQr.serialNumber}
+                </p>
+                <p className="mt-2 text-[11px] text-[#999] text-center">
+                  {isEn
+                    ? 'Turn up your screen brightness for scanning.'
+                    : 'Augmente la luminosité de ton écran pour le scan.'}
+                </p>
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

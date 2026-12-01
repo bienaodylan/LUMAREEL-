@@ -14,6 +14,7 @@ import {
   Ticket,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { MembershipCard, MembershipPlan } from '../types';
 import { saveStoredMemberCard } from '../utils/memberCardStorage';
 import { getAuthHeaders } from '../lib/apiClient';
@@ -68,6 +69,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
   onCardIssued,
 }) => {
   const { currentUser, language, showToast, setIsAuthModalOpen } = useApp();
+  const { isStandalone } = usePWAInstall();
   const isEn = language === 'en';
   const prefersReducedMotion = useReducedMotion();
 
@@ -462,9 +464,15 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
   // PAGE COMPLÈTE D'ACQUISITION — CORRÉLÉE À LA LANDING PAGE (#efebe4 + #000)
   // =========================================================================
   return (
-    <div className="min-h-[100dvh] w-full bg-[#efebe4] text-[#111111] font-agrandir-regular">
+    <div className="min-h-[100dvh] w-full bg-[#efebe4] text-[#111111] font-agrandir-regular pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-16">
       {/* Barre éditoriale supérieure de la page */}
-      <div className="w-full border-b border-black/10 bg-[#efebe4]/90 backdrop-blur-md sticky top-0 z-30">
+      <div
+        className={`w-full border-b border-black/10 bg-[#efebe4]/90 backdrop-blur-md sticky z-30 ${
+          isStandalone
+            ? 'top-0'
+            : 'top-[calc(3.75rem+env(safe-area-inset-top,0px))] md:top-0'
+        }`}
+      >
         <div className="w-full max-w-[1160px] mx-auto px-5 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-4">
           <button
             type="button"

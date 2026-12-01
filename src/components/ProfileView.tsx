@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bell,
   ChevronRight,
@@ -863,46 +864,53 @@ export const ProfileView: React.FC = () => {
       </div>
 
       {/* MODALE DE CONFIRMATION DE DÉCONNEXION */}
-      {logoutModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="logout-confirm-title"
-        >
-          <div className="w-full max-w-sm rounded-lg border border-black/15 dark:border-white/15 bg-white dark:bg-[#0B0B0B] p-6 space-y-5">
-            <div className="space-y-1.5">
-              <h2 id="logout-confirm-title" className="font-agrandir-extrabold text-base">
-                {isEn ? 'Sign out of LUMAREEL?' : 'Se déconnecter de LUMAREEL ?'}
-              </h2>
-              <p className="text-xs text-black/60 dark:text-white/60 leading-relaxed">
-                {isEn
-                  ? 'You will need to sign in again to access your tickets, LUMAREEL Card and personal settings.'
-                  : 'Vous devrez vous reconnecter pour accéder à vos billets, votre LUMAREEL Card et vos paramètres personnels.'}
-              </p>
+      {logoutModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[160] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
+            onClick={() => !loggingOut && setLogoutModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#0B0B0B] p-6 space-y-5 shadow-2xl"
+            >
+              <div className="space-y-1.5">
+                <h2 id="logout-confirm-title" className="font-agrandir-extrabold text-base">
+                  {isEn ? 'Sign out of LUMAREEL?' : 'Se déconnecter de LUMAREEL ?'}
+                </h2>
+                <p className="text-xs text-black/60 dark:text-white/60 leading-relaxed">
+                  {isEn
+                    ? 'You will need to sign in again to access your tickets, LUMAREEL Card and personal settings.'
+                    : 'Vous devrez vous reconnecter pour accéder à vos billets, votre LUMAREEL Card et vos paramètres personnels.'}
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => setLogoutModalOpen(false)}
+                  className="min-h-[42px] px-4 rounded-md border border-black/15 dark:border-white/15 text-xs font-agrandir-semibold hover:border-black dark:hover:border-white transition-colors cursor-pointer disabled:opacity-45"
+                >
+                  {isEn ? 'Cancel' : 'Annuler'}
+                </button>
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => void handleConfirmLogout()}
+                  className="min-h-[42px] px-4 rounded-md bg-red-600 text-white text-xs font-agrandir-extrabold inline-flex items-center gap-2 hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-45"
+                >
+                  {loggingOut && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isEn ? 'Sign out' : 'Se déconnecter'}</span>
+                </button>
+              </div>
             </div>
-            <div className="flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                disabled={loggingOut}
-                onClick={() => setLogoutModalOpen(false)}
-                className="min-h-[40px] px-4 rounded-md border border-black/15 dark:border-white/15 text-xs font-agrandir-semibold hover:border-black dark:hover:border-white transition-colors cursor-pointer disabled:opacity-45"
-              >
-                {isEn ? 'Cancel' : 'Annuler'}
-              </button>
-              <button
-                type="button"
-                disabled={loggingOut}
-                onClick={() => void handleConfirmLogout()}
-                className="min-h-[40px] px-4 rounded-md bg-red-600 text-white text-xs font-agrandir-extrabold inline-flex items-center gap-2 hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-45"
-              >
-                {loggingOut && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isEn ? 'Sign out' : 'Se déconnecter'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

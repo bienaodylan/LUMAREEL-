@@ -384,7 +384,7 @@ export const BottomSheet: React.FC<{
           transition={{ duration: 0.18 }}
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[95] bg-black/82 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-[165] bg-black/82 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
           onClick={onClose}
         >
           <motion.div
@@ -575,7 +575,7 @@ export const QRTicket: React.FC<QRTicketProps> = ({
           type="button"
           disabled={!isValid}
           onClick={onTransfer}
-          className="min-h-[52px] px-4 flex items-center justify-center gap-2 text-xs sm:text-sm font-agrandir-extrabold text-[#111111] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed lum-press"
+          className="w-full min-h-[52px] px-4 flex items-center justify-center gap-2 text-xs sm:text-sm font-agrandir-extrabold text-[#111111] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed lum-press"
         >
           <ArrowRight className="w-4 h-4 text-black/60 dark:text-[#C8C8C8]" strokeWidth={1.6} />
           <span>{isEn ? 'Transfer' : 'Transférer'}</span>

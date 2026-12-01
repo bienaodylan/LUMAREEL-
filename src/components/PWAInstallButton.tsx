@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Share, PlusSquare, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useApp } from '../context/AppContext';
@@ -73,11 +74,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         )}
       </button>
 
-      {showGuide && (
-        <div
-          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-md p-0 sm:p-4"
-          onClick={() => setShowGuide(false)}
-        >
+      {showGuide &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-md p-0 sm:p-4"
+            onClick={() => setShowGuide(false)}
+          >
           <div
             className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-[#0c0c0c] border-t sm:border border-white/15 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-left shadow-2xl space-y-5"
             onClick={(e) => e.stopPropagation()}
@@ -181,8 +184,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               {isEn ? 'Got it' : 'Compris'}
             </button>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </>
   );
 };

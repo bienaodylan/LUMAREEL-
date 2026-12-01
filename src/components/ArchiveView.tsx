@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../context/AppContext';
 import { ArchiveProduction } from '../types';
 import {
@@ -1251,11 +1252,18 @@ export const ArchiveView: React.FC<{ embedded?: boolean }> = ({ embedded = false
         </BottomSheet>
 
         {/* LIGHTBOX MÉDIA PLEIN ÉCRAN */}
-        {activeLightboxItem && lightboxIdx !== null && (
-          <div
-            className="fixed inset-0 z-[95] bg-black/95 backdrop-blur-xl flex items-center justify-center p-4"
-            onClick={() => setLightboxIdx(null)}
-          >
+        {activeLightboxItem &&
+          lightboxIdx !== null &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[170] bg-black/95 backdrop-blur-xl flex items-center justify-center p-4"
+              style={{
+                paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))',
+                paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))',
+              }}
+              onClick={() => setLightboxIdx(null)}
+            >
             <div className="max-w-4xl w-full space-y-3" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -1357,8 +1365,9 @@ export const ArchiveView: React.FC<{ embedded?: boolean }> = ({ embedded = false
                 )}
               </div>
             </div>
-          </div>
-        )}
+          </div>,
+            document.body
+          )}
       </div>
     );
   }

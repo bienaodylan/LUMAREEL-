@@ -202,7 +202,7 @@ const MainApp: React.FC = () => {
 
       {/* Dynamic View Router avec transition de page fluide et espacement adapté au mobile web & app */}
       <main
-        className={`flex-1 w-full max-w-full min-w-0 relative z-10 ${
+        className={`flex-1 w-full max-w-full min-w-0 relative ${
           !isAdminOrScanner
             ? `${
                 isHomeFeed || currentPage === 'member_card' || currentPage === 'card'
@@ -211,7 +211,7 @@ const MainApp: React.FC = () => {
                     ? 'pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))]'
                     : 'pb-10'
               } ${
-                hasVisibleMobileHeader && !isHomePage && currentPage !== 'splash'
+                hasVisibleMobileHeader && !isHomeFeed
                   ? 'pt-[calc(4.1rem+env(safe-area-inset-top,0px))] md:pt-0'
                   : ''
               } ${isHomeFeed || currentPage === 'member_card' || currentPage === 'card' ? '' : 'md:pb-12'} md:pl-[244px]`
@@ -299,7 +299,7 @@ const MainApp: React.FC = () => {
       <AnimatePresence>
         {toast && (
           <div
-            className={`fixed inset-x-0 z-[150] flex justify-center px-4 pointer-events-none ${
+            className={`fixed inset-x-0 z-[180] flex justify-center px-4 pointer-events-none ${
               isStandalone
                 ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:bottom-8'
                 : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-8'
