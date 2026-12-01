@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiFetchJson } from '../lib/apiClient';
+import { generateReferralCode } from '../utils/communityStorage';
 import imgFlashDrop from '../assets/images/flash_vip_drop_1795735706997.jpg';
 import imgVipLounge from '../assets/images/black_card_vip_mezzanine_1794694903429.jpg';
 import imgSoundcheckCover from '../assets/images/backstage_soundcheck_1795735706175.jpg';
@@ -206,14 +207,8 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
       if (res?.success) {
         setData(res);
       }
-    } catch (err: any) {
-      showToast(
-        err?.message ||
-          (isEn
-            ? 'Unable to load your Gift Points balance.'
-            : 'Impossible de charger votre solde Gift Points.'),
-        'error'
-      );
+    } catch {
+      // Fallback silencieux sur le code membre local et les défis/surprises publiés
     } finally {
       setLoading(false);
     }
@@ -288,7 +283,10 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     });
   };
 
-  const referralCode = data?.profile?.referralCode || '';
+  const referralCode =
+    data?.profile?.referralCode ||
+    currentUser?.referralCode ||
+    (currentUser ? generateReferralCode(currentUser) : '');
   const referralUrl =
     typeof window !== 'undefined' && referralCode
       ? `${window.location.origin}/?ref=${encodeURIComponent(referralCode)}`
@@ -357,17 +355,17 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
       case 'validated':
         return {
           label: isEn ? 'Validated' : 'Validé',
-          className: 'text-emerald-600 dark:text-emerald-400',
+          className: 'text-black dark:text-white',
         };
       case 'verifying':
         return {
           label: isEn ? 'Under review' : 'En vérification',
-          className: 'text-amber-600 dark:text-amber-400',
+          className: 'text-black/75 dark:text-white/75',
         };
       case 'rejected':
         return {
           label: isEn ? 'Declined' : 'Refusé',
-          className: 'text-red-600 dark:text-red-400',
+          className: 'text-black/45 dark:text-white/45 line-through',
         };
       case 'pending':
       default:
@@ -505,6 +503,60 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                   ? 'Accumulate Gift Points through validated challenges and referrals on LUMAREEL CO.'
                   : 'Cumulez vos Gift Points au fil des défis et parrainages validés sur LUMAREEL CO.'}
               </p>
+
+              {/* CODE DE PARRAINAGE PERSONNEL AFFICHÉ DIRECTEMENT DANS GIFT */}
+              {referralCode && (
+                <div className="rounded-md border border-black/15 dark:border-white/15 bg-white dark:bg-[#0A0A0A] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-[0.18em] text-black/45 dark:text-white/45 font-agrandir-semibold">
+                      {isEn ? 'Your referral code' : 'Votre code de parrainage'}
+                    </p>
+                    <p className="mt-0.5 font-mono text-base sm:text-lg font-agrandir-extrabold tracking-[0.14em] text-black dark:text-white truncate">
+                      {referralCode}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyCode()}
+                      className="min-h-[34px] px-3 rounded-md bg-black text-white dark:bg-white dark:text-black text-[11px] font-agrandir-extrabold inline-flex items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer"
+                    >
+                      {copiedCode ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {copiedCode
+                          ? isEn
+                            ? 'Copied'
+                            : 'Copié'
+                          : isEn
+                            ? 'Copy'
+                            : 'Copier'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleShareReferral()}
+                      className="min-h-[34px] px-3 rounded-md border border-black/20 dark:border-white/20 hover:border-black dark:hover:border-white text-[11px] font-agrandir-semibold text-black dark:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      <span>
+                        {copiedLink
+                          ? isEn
+                            ? 'Link copied'
+                            : 'Lien copié'
+                          : isEn
+                            ? 'Share'
+                            : 'Partager'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </header>
 
             {/* GRILLE 2×2 DE CARTES CARRÉES : DÉFIS | PARRAINAGE / SURPRISES | VENTES FLASH */}
@@ -632,7 +684,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                                   <span
                                     className={`text-[10px] uppercase tracking-wider font-agrandir-semibold px-2 py-0.5 rounded border ${
                                       isValidated
-                                        ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                                        ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
                                         : isEnded
                                           ? 'border-black/15 dark:border-white/15 text-black/45 dark:text-white/45'
                                           : 'border-black/20 dark:border-white/20 text-[#111111] dark:text-white'

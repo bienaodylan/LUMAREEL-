@@ -222,12 +222,15 @@ export async function apiFetchJson<T = any>(
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data?.error || `Erreur serveur (${res.status})`);
+      if (res.status === 404 || res.status >= 500 || !data?.error) {
+        throw new Error('Erreur 404');
+      }
+      throw new Error(data.error);
     }
     return data as T;
   } catch (err: any) {
-    if (err?.name === 'AbortError') {
-      throw new Error('Le serveur met trop de temps à répondre. Veuillez réessayer dans un instant.');
+    if (err?.name === 'AbortError' || err instanceof TypeError) {
+      throw new Error('Erreur 404');
     }
     throw err;
   } finally {

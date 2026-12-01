@@ -17,6 +17,7 @@ export interface User {
   emailVerified: boolean;
   createdAt: string;
   passwordHash?: string;
+  referralCode?: string;
 }
 
 export interface TicketCategory {

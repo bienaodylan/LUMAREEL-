@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express, { Request, Response } from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
@@ -422,6 +422,34 @@ async function startServer() {
     })
   );
   app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
+  // Normaliser toutes les erreurs serveur (5xx) sur /api en "Erreur 404" propre
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    const originalStatus = res.status.bind(res);
+    const originalJson = res.json.bind(res);
+    let force404 = false;
+
+    res.status = ((code: number) => {
+      if (code >= 500) {
+        force404 = true;
+        return originalStatus(404);
+      }
+      return originalStatus(code);
+    }) as typeof res.status;
+
+    res.json = ((body: any) => {
+      if (force404 || res.statusCode >= 500) {
+        originalStatus(404);
+        return originalJson({ success: false, error: 'Erreur 404' });
+      }
+      if (res.statusCode === 404 && body && typeof body === 'object' && !body.error) {
+        return originalJson({ ...body, success: false, error: 'Erreur 404' });
+      }
+      return originalJson(body);
+    }) as typeof res.json;
+
+    next();
+  });
 
   // Explicit CORS allowlist + safe response headers (iframe-compatible: no X-Frame-Options)
   app.use((req, res, next) => {
@@ -1035,6 +1063,16 @@ async function startServer() {
           }
         }
 
+        const memberProfile = ecosystemService.ensureMemberProfile({
+          email: localResult.user.email,
+          userId: localResult.user.id,
+          name: localResult.user.name,
+        });
+        const userWithReferral = {
+          ...localResult.user,
+          referralCode: memberProfile.referralCode,
+        };
+
         setSessionCookie(res, localToken);
         const adminApiKey = issueAdminSessionApiKey({
           id: localResult.user.id,
@@ -1043,7 +1081,7 @@ async function startServer() {
         });
         return res.json({
           success: true,
-          user: localResult.user,
+          user: userWithReferral,
           localToken,
           ...(adminApiKey ? { adminApiKey } : {}),
           session: supaSession,
@@ -1082,6 +1120,27 @@ async function startServer() {
                 await adminClient.from('users').update({ role: 'super_admin' }).eq('id', data.user.id);
               }
 
+              const memberProfile = ecosystemService.ensureMemberProfile({
+                email: cleanEmail,
+                userId: data.user.id,
+                name: profile?.name || username,
+              });
+              if (adminClient) {
+                try {
+                  await adminClient
+                    .from('club_member_profiles')
+                    .upsert(
+                      {
+                        user_id: data.user.id,
+                        referral_code: memberProfile.referralCode,
+                      },
+                      { onConflict: 'user_id', ignoreDuplicates: true }
+                    );
+                } catch {
+                  // non-blocking
+                }
+              }
+
               const safeUser = {
                 id: data.user.id,
                 email: cleanEmail,
@@ -1090,6 +1149,7 @@ async function startServer() {
                 role,
                 emailVerified: true,
                 createdAt: data.user.created_at,
+                referralCode: memberProfile.referralCode,
               };
               const localToken = createLocalAuthToken(safeUser);
               setSessionCookie(res, localToken);
@@ -1261,16 +1321,58 @@ async function startServer() {
       const safeUser = db.sanitizeUser(user);
       const localToken = createLocalAuthToken(safeUser);
 
-      // Register in unified member hub / ecosystem
+      // Register in unified member hub / ecosystem and generate personal referral code
+      let generatedReferralCode = '';
       try {
-        ecosystemService.ensureMemberProfile({
+        const memberProfile = ecosystemService.ensureMemberProfile({
           email: safeUser.email,
           userId: safeUser.id,
           name: safeUser.name,
         });
+        generatedReferralCode = memberProfile.referralCode;
+        if (referral.length >= 5) {
+          try {
+            ecosystemService.applyReferralCode({
+              refereeEmail: safeUser.email,
+              refereeName: safeUser.name,
+              refereeUserId: safeUser.id,
+              referralCode: referral,
+            });
+          } catch {
+            // non-blocking if code invalid or self-referral
+          }
+        }
+        const { url: supaUrl, serviceKey: supaServiceKey } = getSupabaseServerConfig();
+        if (supaUrl && supaServiceKey && generatedReferralCode) {
+          try {
+            const adminClient = createClient(supaUrl, supaServiceKey, {
+              auth: { persistSession: false, autoRefreshToken: false },
+            });
+            const { data: uRow } = await adminClient
+              .from('users')
+              .select('id')
+              .eq('email', safeUser.email.toLowerCase())
+              .maybeSingle();
+            if (uRow?.id) {
+              await adminClient
+                .from('club_member_profiles')
+                .upsert(
+                  { user_id: uRow.id, referral_code: generatedReferralCode },
+                  { onConflict: 'user_id', ignoreDuplicates: true }
+                );
+            }
+          } catch {
+            // non-blocking
+          }
+        }
       } catch {
         // non-blocking
       }
+
+      const safeUserWithReferral = {
+        ...safeUser,
+        ...(generatedReferralCode ? { referralCode: generatedReferralCode } : {}),
+      };
 
       // Journal d'audit en lecture seule : nouvelle inscription
       db.recordActivityLog({
@@ -1296,7 +1398,7 @@ async function startServer() {
       });
       return res.status(201).json({
         success: true,
-        user: safeUser,
+        user: safeUserWithReferral,
         localToken,
         ...(adminApiKey ? { adminApiKey } : {}),
         session: supaSession,
@@ -1455,6 +1557,7 @@ async function startServer() {
           memberProfile.avatarUrl ??
           ('avatarUrl' in baseUser ? baseUser.avatarUrl : null) ??
           null,
+        referralCode: memberProfile.referralCode,
       };
       const adminApiKey = issueAdminSessionApiKey({
         id: effectiveUser.id,
@@ -8005,6 +8108,21 @@ async function startServer() {
   </script>
 </body>
 </html>`);
+  });
+
+  // Catch-all pour toutes les routes /api inconnues -> Erreur 404 JSON
+  app.use('/api', (_req: Request, res: Response) => {
+    return res.status(404).json({ success: false, error: 'Erreur 404' });
+  });
+
+  // Gestionnaire d'erreurs global Express -> Erreur 404
+  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+    if (res.headersSent) return;
+    console.error('[LUMAREEL Server Error -> 404]', err?.message || err);
+    if (req.path.startsWith('/api')) {
+      return res.status(404).json({ success: false, error: 'Erreur 404' });
+    }
+    return res.status(404).send('Erreur 404');
   });
 
   // Mount Vite or static build

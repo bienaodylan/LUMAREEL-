@@ -16,6 +16,7 @@ import {
   setLocalAuthToken,
 } from '../lib/apiClient';
 import { SupportedLanguage, getTranslation } from '../i18n/translations';
+import { generateReferralCode } from '../utils/communityStorage';
 
 export type AppTheme = 'light' | 'dark';
 
@@ -1026,7 +1027,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         }
 
-        const user: User = {
+        const baseUser: User = {
           id: authUser.id,
           email,
           name: displayName,
@@ -1043,11 +1044,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           emailVerified: Boolean(authUser.email_confirmed_at) || isSuperAdmin,
           createdAt: authUser.created_at,
         };
+        const user: User = {
+          ...baseUser,
+          referralCode:
+            (profile?.referral_code as string) ||
+            (meta.referral_code as string) ||
+            generateReferralCode(baseUser),
+        };
 
         setCurrentUserState(user);
         writeLocal(STORAGE_KEYS.CURRENT_USER, user);
 
-        // Sync member profile & hydrate any server-persisted display name / avatar
+        // Sync member profile & hydrate any server-persisted display name / avatar / referralCode
         void apiFetchJson<{ success?: boolean; profile?: Record<string, any> }>('/api/member/profile')
           .then((res) => {
             if (!active || !res?.success || !res.profile) return;
@@ -1066,6 +1074,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               city: typeof res.profile.city === 'string' ? res.profile.city : user.city,
               birthDate: res.profile.birthDate !== undefined ? res.profile.birthDate : user.birthDate,
               avatarUrl: syncedAvatar,
+              referralCode:
+                typeof res.profile.referralCode === 'string' && res.profile.referralCode.trim()
+                  ? res.profile.referralCode.trim()
+                  : user.referralCode,
             };
             setCurrentUserState(nextUser);
             writeLocal(STORAGE_KEYS.CURRENT_USER, nextUser);
@@ -1169,7 +1181,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (data?.success && data.user?.email) {
             const effectiveDisplayName =
               data.user.displayName || data.user.name || data.user.username || String(data.user.email).split('@')[0];
-            const hydrated: User = {
+            const baseHydrated: User = {
               id: data.user.id,
               email: String(data.user.email).toLowerCase(),
               name: effectiveDisplayName,
@@ -1188,6 +1200,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   : data.user.role || 'customer',
               emailVerified: Boolean(data.user.emailVerified ?? true),
               createdAt: data.user.createdAt || new Date().toISOString(),
+            };
+            const hydrated: User = {
+              ...baseHydrated,
+              referralCode:
+                typeof data.user.referralCode === 'string' && data.user.referralCode.trim()
+                  ? data.user.referralCode.trim()
+                  : generateReferralCode(baseHydrated),
             };
             if (typeof data.adminApiKey === 'string' && data.adminApiKey.trim()) {
               setAdminApiKey(data.adminApiKey);
@@ -1222,9 +1241,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         localStorage.removeItem(STORAGE_KEYS.ORDERS);
       } catch {}
     }
-    setCurrentUserState(user);
-    if (user) {
-      writeLocal(STORAGE_KEYS.CURRENT_USER, user);
+    const normalizedUser: User | null = user
+      ? {
+          ...user,
+          referralCode:
+            user.referralCode && user.referralCode.trim()
+              ? user.referralCode.trim()
+              : generateReferralCode(user),
+        }
+      : null;
+    setCurrentUserState(normalizedUser);
+    if (normalizedUser) {
+      writeLocal(STORAGE_KEYS.CURRENT_USER, normalizedUser);
     } else {
       setLocalAuthToken(null);
       setAdminApiKey(null);
