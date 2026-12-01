@@ -55,6 +55,7 @@ export const AdminMembershipView: React.FC = () => {
   const [cards, setCards] = useState<MembershipCard[]>([]);
   const [benefits, setBenefits] = useState<MembershipBenefit[]>([]);
   const [redemptions, setRedemptions] = useState<MembershipRedemption[]>([]);
+  const [recentOrders, setRecentOrders] = useState<any[]>([]);
 
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
@@ -93,6 +94,7 @@ export const AdminMembershipView: React.FC = () => {
         setStats(ovData.stats);
         setEdition(ovData.activeEdition);
         setRedemptions(ovData.recentRedemptions || []);
+        setRecentOrders(ovData.recentOrders || []);
       }
       if (cardsData.success) setCards(cardsData.cards || []);
       if (plansData.success) {
@@ -357,6 +359,40 @@ export const AdminMembershipView: React.FC = () => {
             </div>
 
           </div>
+
+          {/* Commandes Black Card : paiement et livraison */}
+          <section className="rounded-2xl border border-white/10 bg-[#0d0d0d] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <h3 className="font-agrandir-bold text-sm uppercase text-white">Commandes Black Card</h3>
+                <p className="mt-1 text-[11px] text-neutral-500">Paiements confirmés, coordonnées et préparation des cartes physiques.</p>
+              </div>
+              <span className="font-mono text-xs text-neutral-400">{recentOrders.length} récentes</span>
+            </div>
+            {recentOrders.length === 0 ? (
+              <p className="py-5 text-center text-xs text-neutral-500">Aucune commande enregistrée.</p>
+            ) : (
+              <div className="divide-y divide-white/5">
+                {recentOrders.map((order) => (
+                  <div key={order.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs text-white">{order.orderReference}</p>
+                      <p className="mt-1 text-xs text-neutral-300">{order.customerName || 'Membre'} · {order.customerEmail || 'E-mail non renseigné'}</p>
+                      <p className="mt-1 text-[10px] text-neutral-500">
+                        {[order.shippingAddress?.street, order.shippingAddress?.city, order.shippingAddress?.country].filter(Boolean).join(', ') || 'Adresse de livraison non renseignée'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 sm:justify-end shrink-0">
+                      <span className="font-mono text-xs text-white">{Number(order.amount || 0).toLocaleString('fr-FR')} {order.currency === 'XOF' ? 'FCFA' : order.currency}</span>
+                      <span className={`text-[9px] uppercase tracking-wider font-bold px-2 py-1 border ${order.paymentStatus === 'completed' ? 'border-emerald-500/30 text-emerald-400' : order.paymentStatus === 'pending' ? 'border-amber-500/30 text-amber-300' : 'border-white/10 text-neutral-400'}`}>
+                        {order.paymentStatus === 'completed' ? 'Payée' : order.paymentStatus === 'pending' ? 'En attente' : order.paymentStatus}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
 
           {/* Deux colonnes : Dernières Adhésions Membres & Dernières consommations de privilèges */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
