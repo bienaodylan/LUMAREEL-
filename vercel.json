@@ -18,6 +18,26 @@
       "destination": "/api/auth?route=register"
     },
     {
+      "source": "/api/member/loyalty",
+      "destination": "/api/club?route=member-loyalty"
+    },
+    {
+      "source": "/api/member/loyalty/quiz",
+      "destination": "/api/club?route=submit-quiz"
+    },
+    {
+      "source": "/api/admin/loyalty/overview",
+      "destination": "/api/club?route=admin-overview"
+    },
+    {
+      "source": "/api/admin/loyalty/challenges",
+      "destination": "/api/club?route=admin-challenges"
+    },
+    {
+      "source": "/api/admin/loyalty/challenges/:id",
+      "destination": "/api/club?route=admin-challenge&id=:id"
+    },
+    {
       "source": "/api/payments/jekopay/initiate",
       "destination": "/api/payments?route=initiate"
     },
