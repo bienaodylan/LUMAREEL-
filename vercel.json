@@ -38,6 +38,14 @@
       "destination": "/api/club?route=admin-challenge&id=:id"
     },
     {
+      "source": "/api/admin/loyalty/challenges/:id/validate",
+      "destination": "/api/club?route=admin-validate-challenge&id=:id"
+    },
+    {
+      "source": "/api/admin/loyalty/referrals/:id/status",
+      "destination": "/api/club?route=admin-referral-status&id=:id"
+    },
+    {
       "source": "/api/payments/jekopay/initiate",
       "destination": "/api/payments?route=initiate"
     },
