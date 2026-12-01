@@ -999,7 +999,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         const { data: found, error: orderLookupError } = await db
           .from('orders')
-          .select('id, reference, total_amount, payment_status, customer_id')
+          .select('id, reference, total_amount, payment_status, payment_ref, customer_id')
           .eq('id', String(orderId))
           .maybeSingle();
         if (orderLookupError) {
@@ -1014,6 +1014,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         if (found.payment_status === 'completed') {
           return res.status(409).json({ success: false, error: 'Cette commande est déjà payée.' });
+        }
+        if (found.payment_status !== 'pending') {
+          return res.status(409).json({ success: false, error: 'Cette commande n’est plus en attente. Recommence une nouvelle commande.' });
+        }
+        if (found.payment_ref && found.payment_ref !== found.reference) {
+          return res.status(409).json({ success: false, error: 'Un paiement a déjà été initialisé pour cette commande. Vérifie son statut avant toute nouvelle tentative.' });
         }
         ticketOrderRow = found;
       }
@@ -1169,6 +1175,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
+      if (ticketOrderRow) {
+        // Aucun paiement n'a été lancé : libérer immédiatement les places afin
+        // qu'une configuration manquante ne bloque pas le quota pendant 30 min.
+        await db.rpc('release_lumareel_ticket_inventory', { p_order_id: String(ticketOrderRow.id) });
+        await db.from('tickets').update({ status: 'cancelled' })
+          .eq('order_id', ticketOrderRow.id).neq('status', 'used');
+        await db.from('orders').update({ payment_status: 'failed' })
+          .eq('id', ticketOrderRow.id).eq('payment_status', 'pending');
+      }
       return res.status(503).json({
         success: false,
         error: 'Mode réel actif : configurez JEKOPAY_API_KEY_ID, JEKOPAY_API_KEY_SECRET et JEKOPAY_STORE_ID côté serveur pour lancer un paiement réel.',
