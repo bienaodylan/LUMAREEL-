@@ -795,31 +795,63 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
 
   // =====================================================================
   // MOTEUR DISCRET : 1 SCROLL / SWIPE = STRICTEMENT 1 ACTION
-  // Empêche l'inertie trackpad/mobile de sauter plusieurs étapes d'un coup.
+  // Détecte une nouvelle impulsion (sans double saut dû à l’inertie trackpad).
   // =====================================================================
   useEffect(() => {
     if (prefersReducedMotion || typeof window === 'undefined') return;
 
+    let lastWheelEventAt = 0;
+    let lastWheelAbsDelta = 0;
+    let gestureConsumed = false;
+    let wasScrolledBelowStage = window.scrollY > 14;
+
     const isStageLocked = () => window.scrollY <= 14;
+
+    const handleScroll = () => {
+      const below = window.scrollY > 14;
+      if (wasScrolledBelowStage && !below) {
+        // Re-entering stage from Offer section: brief cooldown so upward inertia doesn't skip step 10
+        lockUntilRef.current = Date.now() + 450;
+        gestureConsumed = true;
+      }
+      wasScrolledBelowStage = below;
+    };
 
     const handleWheel = (e: WheelEvent) => {
       if (!isStageLocked()) return;
 
-      // Si on est déjà à la dernière étape (étui cuir) et qu’on scrolle vers le bas,
-      // on laisse la page descendre naturellement vers l’offre & les conditions.
+      const absDelta = Math.abs(e.deltaY);
+      const now = Date.now();
+      const gap = now - lastWheelEventAt;
+
+      // Reset consumed state once the previous trackpad inertia stream has stopped
+      if (gap > 160) {
+        gestureConsumed = false;
+      } else if (gestureConsumed && absDelta > lastWheelAbsDelta * 2.2 && absDelta > 28 && now >= lockUntilRef.current) {
+        // Explicit second impulse started by user
+        gestureConsumed = false;
+      }
+
+      lastWheelEventAt = now;
+      lastWheelAbsDelta = absDelta;
+
+      // À la dernière étape (étui cuir), laisser le scroll naturel descendre vers l’offre
       if (e.deltaY > 0 && stepRef.current >= LAST_STEP) {
+        if (now < lockUntilRef.current || gestureConsumed) {
+          e.preventDefault();
+          return;
+        }
         return;
       }
-      // Si on est à l’étape 0 et qu’on scrolle vers le haut, rien à bloquer.
+      // À l’étape 0, ne rien bloquer en remontant
       if (e.deltaY < 0 && stepRef.current <= STEP_HERO) {
         return;
       }
 
       e.preventDefault();
-      const now = Date.now();
-      if (now < lockUntilRef.current) return;
-      if (Math.abs(e.deltaY) < 12) return;
+      if (gestureConsumed || now < lockUntilRef.current || absDelta < 10) return;
 
+      gestureConsumed = true;
       if (e.deltaY > 0) {
         goToStep(stepRef.current + 1);
       } else {
@@ -870,10 +902,10 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
       const now = Date.now();
       if (now < lockUntilRef.current) return;
 
-      if (dy > 34) {
+      if (dy > 32) {
         touchStartRef.current = null;
         goToStep(stepRef.current + 1);
-      } else if (dy < -34) {
+      } else if (dy < -32) {
         touchStartRef.current = null;
         goToStep(stepRef.current - 1);
       }
@@ -883,6 +915,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
       touchStartRef.current = null;
     };
 
+    window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('wheel', handleWheel, { passive: false });
     window.addEventListener('keydown', handleKeyDown);
     const stageEl = stageRef.current;
@@ -891,6 +924,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     stageEl?.addEventListener('touchend', handleTouchEnd, { passive: true });
 
     return () => {
+      window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('wheel', handleWheel);
       window.removeEventListener('keydown', handleKeyDown);
       stageEl?.removeEventListener('touchstart', handleTouchStart);
