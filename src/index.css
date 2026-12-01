@@ -378,3 +378,25 @@
 [class*="shadow-[0_0_15px_rgba(37,211,102"] {
   box-shadow: none !important;
 }
+
+
+/* Remove residual saturated utility palettes without affecting photography. */
+[class*="text-blue-"], [class*="text-indigo-"], [class*="text-violet-"],
+[class*="text-purple-"], [class*="text-pink-"], [class*="text-cyan-"],
+[class*="text-sky-"], [class*="text-teal-"], [class*="text-lime-"],
+[class*="text-orange-"] {
+  color: var(--text-muted, #777) !important;
+}
+[class*="bg-blue-"], [class*="bg-indigo-"], [class*="bg-violet-"],
+[class*="bg-purple-"], [class*="bg-pink-"], [class*="bg-cyan-"],
+[class*="bg-sky-"], [class*="bg-teal-"], [class*="bg-lime-"],
+[class*="bg-orange-"] {
+  background-color: var(--surface, #111) !important;
+  color: var(--text, #fff) !important;
+}
+[class*="border-blue-"], [class*="border-indigo-"], [class*="border-violet-"],
+[class*="border-purple-"], [class*="border-pink-"], [class*="border-cyan-"],
+[class*="border-sky-"], [class*="border-teal-"], [class*="border-lime-"],
+[class*="border-orange-"] {
+  border-color: var(--border, #333) !important;
+}
