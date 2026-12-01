@@ -316,6 +316,18 @@ function parseUrlToRoute(pathname: string, search: string): ParsedUrlRoute {
   }
 
   const head = segments[0]?.toLowerCase() || '';
+  // Canonical aliases used by the Club Explorer links and shared links.
+  if (head === 'explorer-club' || head === 'club' || head === 'explorer') {
+    const sub = segments[1]?.toLowerCase();
+    if (sub === 'defis' || sub === 'challenges') {
+      return { page: 'rewards', rewardsSubSection: 'challenges' };
+    }
+    if (sub === 'parrainage' || sub === 'referral') {
+      return { page: 'rewards', rewardsSubSection: 'referral' };
+    }
+    return { page: 'rewards', rewardsSubSection: 'hub' };
+  }
+
   if (head === 'backstage') {
     if (segments[1]) {
       const vid = decodeURIComponent(segments[1]);
