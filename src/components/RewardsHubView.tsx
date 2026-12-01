@@ -50,6 +50,10 @@ interface LoyaltyChallengeItem {
   description: string;
   conditions: string;
   points: number;
+  challengeType?: 'task' | 'quiz' | 'poll' | 'prediction' | 'community';
+  quizQuestions?: Array<{ id: string; question: string; options: Array<{ id: string; text: string }> }>;
+  passingScore?: number;
+  userScore?: number | null;
   ruleKey?: string | null;
   validationMode: 'automatic' | 'admin';
   status: 'draft' | 'active' | 'paused' | 'ended';
@@ -167,6 +171,9 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
   );
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, Record<string, string>>>({});
+  const [quizSubmitting, setQuizSubmitting] = useState<string | null>(null);
+  const [quizResults, setQuizResults] = useState<Record<string, { score: number; points_awarded: number; status: string; already_attempted?: boolean }>>({});
 
   // Keep activeSection in sync with URL/notification deep links
   useEffect(() => {
@@ -240,6 +247,33 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     setRewardsSubSection(next);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const submitQuiz = async (challenge: LoyaltyChallengeItem) => {
+    const answers = quizAnswers[challenge.id] || {};
+    if (!challenge.quizQuestions?.length || challenge.quizQuestions.some((q) => !answers[q.id])) {
+      showToast(isEn ? 'Answer every question before submitting.' : 'Répondez à toutes les questions avant de valider.', 'error');
+      return;
+    }
+    setQuizSubmitting(challenge.id);
+    try {
+      const result = await apiFetchJson<{ success: boolean; score: number; points_awarded: number; status: string; already_attempted?: boolean }>(
+        '/api/member/loyalty/quiz',
+        { method: 'POST', body: JSON.stringify({ challengeId: challenge.id, answers }) }
+      );
+      setQuizResults((prev) => ({ ...prev, [challenge.id]: result }));
+      await loadDashboard();
+      showToast(
+        result.points_awarded > 0
+          ? (isEn ? `Quiz passed — +${result.points_awarded} Gift Points.` : `Quiz réussi — +${result.points_awarded} Gift Points.`)
+          : (isEn ? `Your score: ${result.score}%. No points awarded this time.` : `Votre score : ${result.score}%. Aucun point attribué cette fois.`),
+        result.points_awarded > 0 ? 'success' : 'info'
+      );
+    } catch (err: any) {
+      showToast(err?.message || (isEn ? 'Unable to submit this quiz.' : 'Impossible de valider ce quiz.'), 'error');
+    } finally {
+      setQuizSubmitting(null);
     }
   };
 
@@ -584,6 +618,8 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                         const isEnded = challenge.status === 'ended';
                         const isValidated = challenge.userValidationStatus === 'validated';
                         const isPendingValidation = challenge.userValidationStatus === 'pending';
+                        const isQuiz = challenge.challengeType === 'quiz';
+                        const hasAttempted = Boolean(challenge.userValidationStatus) || Boolean(quizResults[challenge.id]);
 
                         return (
                           <article key={challenge.id} className="py-5 space-y-3">
@@ -630,6 +666,51 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                                 +{challenge.points.toLocaleString('fr-FR')} GP
                               </span>
                             </div>
+
+                            {isQuiz && challenge.quizQuestions && challenge.quizQuestions.length > 0 && (
+                              <div className="space-y-4 border border-black/10 dark:border-white/15 p-3 sm:p-4">
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="text-[10px] uppercase tracking-[0.16em] text-black/50 dark:text-white/50">Quiz</span>
+                                  <span className="text-[10px] text-black/45 dark:text-white/45">Réussite : {challenge.passingScore || 70}%</span>
+                                </div>
+                                {challenge.quizQuestions.map((question, questionIndex) => (
+                                  <fieldset key={question.id} className="space-y-2">
+                                    <legend className="text-xs sm:text-sm font-agrandir-semibold">{questionIndex + 1}. {question.question}</legend>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                      {question.options.map((option) => (
+                                        <label key={option.id} className={`flex items-center gap-2 border px-3 py-2 text-xs cursor-pointer transition-colors ${quizAnswers[challenge.id]?.[question.id] === option.id ? 'border-black bg-black/[0.04] dark:border-white dark:bg-white/[0.08]' : 'border-black/10 dark:border-white/15'}`}>
+                                          <input
+                                            type="radio"
+                                            name={`quiz-${challenge.id}-${question.id}`}
+                                            value={option.id}
+                                            disabled={hasAttempted || isEnded}
+                                            checked={quizAnswers[challenge.id]?.[question.id] === option.id}
+                                            onChange={() => setQuizAnswers((prev) => ({ ...prev, [challenge.id]: { ...(prev[challenge.id] || {}), [question.id]: option.id } }))}
+                                          />
+                                          <span>{option.text}</span>
+                                        </label>
+                                      ))}
+                                    </div>
+                                  </fieldset>
+                                ))}
+                                {hasAttempted ? (
+                                  <p className="text-xs text-black/60 dark:text-white/60">
+                                    {isEn ? 'Attempt recorded.' : 'Tentative déjà enregistrée.'}
+                                    {typeof challenge.userScore === 'number' ? ` Score : ${challenge.userScore}%.` : ''}
+                                    {challenge.userValidationStatus === 'validated' ? (isEn ? ' Points awarded.' : ' Points attribués.') : ''}
+                                  </p>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={quizSubmitting === challenge.id || isEnded}
+                                    onClick={() => void submitQuiz(challenge)}
+                                    className="w-full bg-black text-white dark:bg-white dark:text-black px-4 py-3 text-xs font-agrandir-extrabold uppercase tracking-wider disabled:opacity-40"
+                                  >
+                                    {quizSubmitting === challenge.id ? (isEn ? 'Submitting…' : 'Validation…') : (isEn ? 'Submit my answers' : 'Valider mes réponses')}
+                                  </button>
+                                )}
+                              </div>
+                            )}
 
                             {challenge.conditions && (
                               <div className="text-xs text-black/65 dark:text-white/65 border-l-2 border-black/15 dark:border-white/15 pl-3">
