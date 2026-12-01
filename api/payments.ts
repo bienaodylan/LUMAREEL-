@@ -274,7 +274,22 @@ async function issueOrGetSupabaseBlackCard(
   const cleanEmail = params.email.trim().toLowerCase();
   const cleanName = (params.name || 'MEMBRE LUMAREEL').trim().toUpperCase();
 
-  // 1. Idempotence : si une carte active existe déjà pour cet e-mail, la retourner
+  // Une carte ne peut être émise qu'à partir d'une commande existante dans notre base.
+  const { data: sourceOrder, error: sourceOrderError } = await db
+    .from('membership_orders')
+    .select('id,payment_status')
+    .eq('order_reference', params.orderReference)
+    .maybeSingle();
+  if (sourceOrderError || !sourceOrder) {
+    console.error('[membership] Missing source order; refusing card issuance:', sourceOrderError?.message);
+    return null;
+  }
+  if (!['pending', 'completed'].includes(String(sourceOrder.payment_status))) {
+    console.warn('[membership] Source order is not payable; refusing card issuance.');
+    return null;
+  }
+
+  // 1. Idempotence : ne jamais émettre une deuxième carte pour un membre actif.
   const { data: existingCard } = await db
     .from('membership_cards')
     .select('*')
@@ -285,6 +300,12 @@ async function issueOrGetSupabaseBlackCard(
     .maybeSingle();
 
   if (existingCard) {
+    const nowIso = new Date().toISOString();
+    await db.from('membership_orders').update({
+      payment_status: 'completed',
+      paid_at: nowIso,
+      provider_transaction_id: params.providerTxId || params.orderReference,
+    }).eq('order_reference', params.orderReference).eq('payment_status', 'pending');
     return mapCardRowToFrontend(existingCard);
   }
 
@@ -1343,7 +1364,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .maybeSingle();
 
         if (status === 'SUCCESS') {
-          const meta = (orderRow?.metadata || {}) as Record<string, any>;
+          if (!orderRow) {
+            console.error('[webhook] Black Card payment reference has no matching membership order:', reference);
+            return res.status(404).json({ success: false, error: 'Commande Black Card introuvable. Aucune carte n’a été émise.' });
+          }
+          const meta = (orderRow.metadata || {}) as Record<string, any>;
           const email = String(meta.customerEmail || payload?.customer?.email || '').trim().toLowerCase();
           const name = String(meta.customerName || payload?.customer?.name || 'MEMBRE LUMAREEL').trim();
 
@@ -1571,7 +1596,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .select('*')
             .eq('order_reference', refParam)
             .maybeSingle();
-          const meta = (orderRow?.metadata || {}) as Record<string, any>;
+          if (!orderRow) {
+            return res.status(404).json({ success: false, error: 'Commande Black Card introuvable. Aucune carte n’a été émise.' });
+          }
+          const meta = (orderRow.metadata || {}) as Record<string, any>;
           const card = meta.customerEmail
             ? await issueOrGetSupabaseBlackCard(db, {
                 email: meta.customerEmail,
