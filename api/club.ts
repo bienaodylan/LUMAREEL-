@@ -268,6 +268,21 @@ async function adminSaveChallenge(req: VercelRequest, res: VercelResponse) {
   const admin = serviceDb();
   if (!admin) return res.status(503).json({ success: false, error: 'Service de fidélité indisponible.' });
   const body = bodyOf(req);
+  const requestedId = String(body.id || '');
+  if (requestedId && /^[0-9a-f-]{36}$/i.test(requestedId) && !String(body.title || '').trim()) {
+    const status = String(body.status || '');
+    if (!['draft', 'active', 'paused', 'ended'].includes(status)) {
+      return res.status(400).json({ success: false, error: 'Statut de défi invalide.' });
+    }
+    const { data: updated, error: updateError } = await admin
+      .from('loyalty_challenges')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', requestedId)
+      .select('*')
+      .single();
+    if (updateError || !updated) return res.status(404).json({ success: false, error: 'Défi introuvable.' });
+    return res.status(200).json({ success: true, challenge: challengeOut(updated, true) });
+  }
   const title = String(body.title || '').trim().slice(0, 120);
   const points = Math.round(Number(body.points || 0));
   if (!title || !Number.isFinite(points) || points <= 0) {
