@@ -307,9 +307,6 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [surpNotifyMembers, setSurpNotifyMembers] = useState(false);
   const [surpNotifyTitle, setSurpNotifyTitle] = useState('');
   const [surpNotifyMessage, setSurpNotifyMessage] = useState('');
-  const [surpAiPrompt, setSurpAiPrompt] = useState('');
-  const [surpAiGenerating, setSurpAiGenerating] = useState(false);
-  const [surpAiCandidateUrl, setSurpAiCandidateUrl] = useState('');
   const [surpUploadingSlot, setSurpUploadingSlot] = useState<'cover' | 'teaser' | null>(null);
   const [previewSurpriseData, setPreviewSurpriseData] = useState<{
     rewardType: SurpriseRewardType;
@@ -816,8 +813,6 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setSurpNotifyMembers(false);
     setSurpNotifyTitle('');
     setSurpNotifyMessage('');
-    setSurpAiPrompt('');
-    setSurpAiCandidateUrl('');
   };
 
   const startEditSurprise = (s: ClubSurpriseItem) => {
@@ -847,7 +842,6 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setSurpNotifyMembers(false);
     setSurpNotifyTitle('');
     setSurpNotifyMessage('');
-    setSurpAiCandidateUrl('');
   };
 
   const handleUploadSurpriseFile = async (
@@ -882,39 +876,6 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     }
   };
 
-  const handleGenerateAiSurpriseVisual = async () => {
-    const promptText = surpAiPrompt.trim();
-    if (!promptText || surpAiGenerating) {
-      showToast('Décrivez la scène ou le cadeau à générer.', 'error');
-      return;
-    }
-    setSurpAiGenerating(true);
-    try {
-      const res = await apiFetchJson<{ success: boolean; url: string }>(
-        '/api/admin/loyalty/surprises/generate-visual',
-        {
-          method: 'POST',
-          requireAdminKey: true,
-          body: JSON.stringify({
-            prompt: promptText,
-            rewardType: surpRewardType,
-          }),
-        }
-      );
-      if (res?.url) {
-        setSurpAiCandidateUrl(res.url);
-        if (!surpCover.trim()) setSurpCover(res.url);
-        showToast('Visuel IA généré et enregistré.', 'success');
-      }
-    } catch (err: any) {
-      showToast(
-        err?.message || 'Génération IA indisponible pour le moment.',
-        'error'
-      );
-    } finally {
-      setSurpAiGenerating(false);
-    }
-  };
 
   const openCurrentSurprisePreview = () => {
     setPreviewSurpriseData({
@@ -2240,7 +2201,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                     [
                       { id: 'general', label: '1. Général' },
                       { id: 'reward', label: '2. Code & Lot' },
-                      { id: 'studio', label: '3. Visuel & IA' },
+                      { id: 'studio', label: '3. Visuel & Aperçu' },
                     ] as const
                   ).map((step) => (
                     <button
@@ -2638,79 +2599,47 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                       </div>
                     </div>
 
-                    {/* Générateur de visuel par IA */}
+                    {/* Préréglages Studio LUMAREEL */}
                     <div className="rounded-md border border-white/15 bg-[#141414] p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
-                          <Sparkles className="w-3.5 h-3.5" />
-                          <span>Générer un visuel studio par IA</span>
-                        </span>
-                      </div>
-                      <textarea
-                        rows={2}
-                        value={surpAiPrompt}
-                        onChange={(e) => setSurpAiPrompt(e.target.value)}
-                        placeholder="Ex : Coupé noir mat sous un faisceau de lumière blanche dans un studio sombre minimaliste, noir et blanc…"
-                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none resize-none"
-                      />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={surpAiGenerating}
-                          onClick={() => void handleGenerateAiSurpriseVisual()}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-white text-black px-3 py-1.5 text-[11px] font-semibold hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
-                        >
-                          {surpAiGenerating ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : surpAiCandidateUrl ? (
-                            <RefreshCw className="w-3.5 h-3.5" />
-                          ) : (
-                            <Sparkles className="w-3.5 h-3.5" />
-                          )}
-                          <span>
-                            {surpAiGenerating
-                              ? 'Génération…'
-                              : surpAiCandidateUrl
-                                ? 'Régénérer'
-                                : 'Générer avec l’IA'}
-                          </span>
-                        </button>
-
-                        {surpAiCandidateUrl && (
-                          <>
+                      <span className="block text-xs font-semibold text-white">
+                        Visuels Studio LUMAREEL
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          {
+                            label: 'Studio Voiture',
+                            url: '/assets/surprise-car-reveal.jpg',
+                          },
+                          {
+                            label: 'Scène auto',
+                            url: '',
+                          },
+                        ].map((preset) => {
+                          const isSelected = surpCover.trim() === preset.url;
+                          return (
                             <button
+                              key={preset.label}
                               type="button"
                               onClick={() => {
-                                setSurpCover(surpAiCandidateUrl);
-                                showToast('Appliqué comme visuel révélé.', 'success');
+                                setSurpCover(preset.url);
+                                showToast(
+                                  preset.url
+                                    ? 'Visuel studio appliqué.'
+                                    : 'Scène studio automatique activée.',
+                                  'success'
+                                );
                               }}
-                              className="rounded-md border border-white/20 px-2.5 py-1.5 text-[11px] text-white hover:bg-white/10 cursor-pointer"
+                              className={`rounded-md border px-3 py-2 text-left text-[11px] font-medium transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'border-white bg-white text-black'
+                                  : 'border-white/15 bg-black text-white hover:border-white/35'
+                              }`}
                             >
-                              Visuel révélé
+                              {preset.label}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSurpTeaserCover(surpAiCandidateUrl);
-                                showToast('Appliqué comme visuel initial.', 'success');
-                              }}
-                              className="rounded-md border border-white/20 px-2.5 py-1.5 text-[11px] text-white hover:bg-white/10 cursor-pointer"
-                            >
-                              Visuel initial
-                            </button>
-                          </>
-                        )}
+                          );
+                        })}
                       </div>
-
-                      {surpAiCandidateUrl && (
-                        <div className="aspect-[16/9] w-full rounded overflow-hidden border border-white/15 bg-black">
-                          <img
-                            src={surpAiCandidateUrl}
-                            alt="Résultat IA"
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                      )}
                     </div>
 
                     <button
