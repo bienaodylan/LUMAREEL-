@@ -67,6 +67,7 @@ export const AdminMembershipView: React.FC = () => {
   const [physicalTrackingInput, setPhysicalTrackingInput] = useState('');
   const [planDrafts, setPlanDrafts] = useState<Record<string, { price: string; currency: string }>>({});
   const [savingPlanId, setSavingPlanId] = useState<string | null>(null);
+  const [verifyingOrderRef, setVerifyingOrderRef] = useState<string | null>(null);
 
   useEffect(() => {
     fetchDashboardData();
@@ -142,6 +143,32 @@ export const AdminMembershipView: React.FC = () => {
       showToast(err.message || 'Impossible de mettre à jour le tarif.', 'error');
     } finally {
       setSavingPlanId(null);
+    }
+  };
+
+  const handleVerifySubscriptionPayment = async (orderReference: string) => {
+    try {
+      setVerifyingOrderRef(orderReference);
+      const response = await fetch(`/api/payments/jekopay/verify/${encodeURIComponent(orderReference)}`, {
+        method: 'GET',
+        credentials: 'include',
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || 'Impossible de vérifier ce paiement auprès de JèkoPay.');
+      }
+      if (data?.transaction?.status === 'SUCCESS' && data?.fulfillment?.card) {
+        showToast('Paiement confirmé : la Black Card est activée.', 'success');
+      } else if (data?.transaction?.status === 'SUCCESS') {
+        showToast('Paiement confirmé. La finalisation de la carte est en cours.', 'info');
+      } else {
+        showToast('JèkoPay indique que le paiement est toujours en attente. Aucune carte n’a été activée.', 'info');
+      }
+      await fetchDashboardData();
+    } catch (err: any) {
+      showToast(err?.message || 'Vérification du paiement impossible.', 'error');
+    } finally {
+      setVerifyingOrderRef(null);
     }
   };
 
@@ -536,6 +563,7 @@ export const AdminMembershipView: React.FC = () => {
                     <th className="py-3 px-4">Montant</th>
                     <th className="py-3 px-4">Paiement</th>
                     <th className="py-3 px-4">Carte</th>
+                    <th className="py-3 px-4 text-right">Vérification</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -574,11 +602,25 @@ export const AdminMembershipView: React.FC = () => {
                               <span className="text-[10px] text-neutral-500">Non émise</span>
                             )}
                           </td>
+                          <td className="py-3 px-4 text-right">
+                            {order.paymentStatus === 'pending' ? (
+                              <button
+                                type="button"
+                                disabled={verifyingOrderRef === order.orderReference}
+                                onClick={() => handleVerifySubscriptionPayment(order.orderReference)}
+                                className="rounded-md border border-white/15 px-3 py-1.5 text-[10px] font-semibold text-white hover:bg-white hover:text-black disabled:opacity-50"
+                              >
+                                {verifyingOrderRef === order.orderReference ? 'Vérification…' : 'Vérifier le paiement'}
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-neutral-600">—</span>
+                            )}
+                          </td>
                         </tr>
                       );
                     })}
                   {recentOrders.length === 0 && (
-                    <tr><td colSpan={6} className="py-8 text-center text-neutral-500">Aucune souscription enregistrée.</td></tr>
+                    <tr><td colSpan={7} className="py-8 text-center text-neutral-500">Aucune souscription enregistrée.</td></tr>
                   )}
                 </tbody>
               </table>
