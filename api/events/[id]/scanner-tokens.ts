@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireRole, methodNotAllowed } from '../../_lib/supabase.js';
+import { requireRole, methodNotAllowed, serviceDb } from '../../_lib/supabase.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -37,7 +37,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const fullUrl = `https://${host}/?page=gate_scanner&eventId=${encodeURIComponent(eventId)}&token=${encodeURIComponent(data.token)}`;
       return res.status(201).json({ success: true, ...data, fullUrl, scannerToken: { ...data, id: data.token, eventId, revoked: false } });
     }
-    return methodNotAllowed(res, ['GET', 'POST']);
+    if (req.method === 'DELETE') {
+      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      const token = String(body.token || '').trim();
+      if (!eventId || !token) return res.status(400).json({ success: false, error: 'Événement et lien vigile requis.' });
+      const adminDb = serviceDb();
+      if (!adminDb) return res.status(503).json({ success: false, error: 'Service serveur Supabase indisponible.' });
+      const { data, error } = await adminDb
+        .from('scanner_tokens')
+        .update({ is_revoked: true })
+        .eq('token', token)
+        .eq('event_id', eventId)
+        .eq('is_revoked', false)
+        .select('token')
+        .maybeSingle();
+      if (error) {
+        console.error('[scanner-tokens] revoke failed:', error.message);
+        return res.status(500).json({ success: false, error: 'Impossible de révoquer ce lien vigile.' });
+      }
+      if (!data) return res.status(404).json({ success: false, error: 'Lien vigile introuvable, déjà révoqué ou expiré.' });
+      return res.status(200).json({ success: true, revoked: true });
+    }
+
+    return methodNotAllowed(res, ['GET', 'POST', 'DELETE']);
   } catch (error) {
     console.error('[scanner-tokens] Unexpected error:', error);
     return res.status(500).json({ success: false, error: 'Erreur serveur sur les liens vigiles.' });
