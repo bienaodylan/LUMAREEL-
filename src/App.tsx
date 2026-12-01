@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { FloatingAppNavbar } from './components/FloatingAppNavbar';
@@ -9,8 +9,8 @@ import { ConcertDetailView } from './components/ConcertDetailView';
 import { OrganizersView } from './components/OrganizersView';
 import { CustomerSpace } from './components/CustomerSpace';
 import { ProfileView } from './components/ProfileView';
-import { ScannerView } from './components/ScannerView';
-import { AdminDashboard } from './components/AdminDashboard';
+const ScannerView = lazy(() => import('./components/ScannerView').then((module) => ({ default: module.ScannerView })));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
 import { TicketBatchPrintModal } from './components/TicketBatchPrintModal';
 import { CheckoutModal } from './components/CheckoutModal';
 import { AuthModal } from './components/AuthModal';
@@ -254,8 +254,16 @@ const MainApp: React.FC = () => {
             {currentPage === 'partners' && <PartnersView />}
             {currentPage === 'news' && <div className="mx-auto flex min-h-[65vh] max-w-4xl flex-col justify-center px-6 py-16"><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">LUMAREEL · ACTUALITÉS</p><h1 className="mt-3 text-3xl font-agrandir-extrabold text-[var(--lumareel-text)]">Actualités</h1><p className="mt-3 max-w-xl text-sm leading-6 text-[var(--lumareel-text-muted)]">Les communiqués et annonces officielles seront publiés ici.</p></div>}
             {currentPage === 'suggestions' && <SuggestionsView />}
-            {currentPage === 'gate_scanner' && <ScannerView />}
-            {currentPage === 'admin' && <AdminDashboard />}
+            {currentPage === 'gate_scanner' && (
+              <Suspense fallback={<div className="flex min-h-[45vh] items-center justify-center text-xs text-[var(--lumareel-text-muted)]">Chargement du scanner…</div>}>
+                <ScannerView />
+              </Suspense>
+            )}
+            {currentPage === 'admin' && (
+              <Suspense fallback={<div className="flex min-h-[45vh] items-center justify-center text-xs text-[var(--lumareel-text-muted)]">Chargement de l’administration…</div>}>
+                <AdminDashboard />
+              </Suspense>
+            )}
             {currentPage === 'not_found' && <NotFoundView />}
           </motion.div>
         </AnimatePresence>
