@@ -1132,9 +1132,6 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
                 backAlt={backAlt}
               />
             </div>
-            <h1 className="mt-12 font-agrandir-extrabold text-4xl sm:text-6xl tracking-[-0.03em] text-balance">
-              {heroTitleText}
-            </h1>
             <p className="mt-4 text-base sm:text-lg text-white/60 max-w-xl">{heroSubText}</p>
             <div className="mt-16 w-full divide-y divide-white/10 border-y border-white/10 text-left">
               {perkBeats.map((item) => (
