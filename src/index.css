@@ -335,3 +335,46 @@
   .ticket-detail-overlay .ticket-detail-actions { display: none !important; }
   @page { margin: 12mm; }
 }
+
+
+/* Global brand lock: all interactive states stay strictly monochrome. */
+[class*="text-[#D4AF"],
+[class*="text-[#d4af"],
+[class*="text-[#b89528"],
+[class*="text-amber-"],
+[class*="text-yellow-"],
+[class*="text-emerald-"],
+[class*="text-green-"],
+[class*="text-rose-"],
+[class*="text-red-"] {
+  color: var(--text-muted, #777) !important;
+}
+[class*="bg-[#D4AF"],
+[class*="bg-[#d4af"],
+[class*="bg-[#b89528"],
+[class*="bg-[#25D366"],
+[class*="bg-[#20ba59"],
+[class*="bg-amber-"],
+[class*="bg-yellow-"],
+[class*="bg-emerald-"],
+[class*="bg-green-"],
+[class*="bg-rose-"],
+[class*="bg-red-"] {
+  background-color: var(--surface, #111) !important;
+  color: var(--text, #fff) !important;
+}
+[class*="border-[#D4AF"],
+[class*="border-[#d4af"],
+[class*="border-[#b89528"],
+[class*="border-amber-"],
+[class*="border-yellow-"],
+[class*="border-emerald-"],
+[class*="border-green-"],
+[class*="border-rose-"],
+[class*="border-red-"] {
+  border-color: var(--border, #333) !important;
+}
+[class*="shadow-[0_0_20px_rgba(212,175,55"],
+[class*="shadow-[0_0_15px_rgba(37,211,102"] {
+  box-shadow: none !important;
+}
