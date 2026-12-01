@@ -115,15 +115,15 @@ export const QuizFlowView: React.FC<QuizFlowViewProps> = ({
       if (result.points_awarded > 0) {
         showToast(
           isEn
-            ? `Quiz passed — +${result.points_awarded} Gift Points.`
-            : `Quiz réussi — +${result.points_awarded} Gift Points.`,
+            ? `+${result.points_awarded} Gift Points.`
+            : `+${result.points_awarded} Gift Points.`,
           'success'
         );
       } else {
         showToast(
           isEn
-            ? `Score: ${result.score}%. Minimum not reached.`
-            : `Score : ${result.score} %. Seuil non atteint.`,
+            ? `Challenge completed (${result.score}%).`
+            : `Défi terminé (${result.score} %).`,
           'info'
         );
       }
@@ -161,7 +161,7 @@ export const QuizFlowView: React.FC<QuizFlowViewProps> = ({
               className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" strokeWidth={1.6} />
-              <span>{isEn ? 'Quizzes' : 'Quiz'}</span>
+              <span>{isEn ? 'Challenges' : 'Défis'}</span>
             </button>
             <span className="text-xs font-mono tabular-nums text-black/55 dark:text-white/55">
               {safeIndex + 1} / {totalSteps}
@@ -292,14 +292,14 @@ export const QuizFlowView: React.FC<QuizFlowViewProps> = ({
             className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" strokeWidth={1.6} />
-            <span>Gift & Parrainage</span>
+            <span>{isEn ? 'Privileges' : 'Les Privilèges'}</span>
           </button>
           <span className="text-xs font-agrandir-semibold tabular-nums text-black/65 dark:text-white/65">
-            {balance.toLocaleString('fr-FR')} GP
+            {balance.toLocaleString('fr-FR')} Gift Points
           </span>
         </div>
         <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
-          {isEn ? 'Quizzes & Challenges' : 'Quiz & Défis'}
+          {isEn ? 'Challenges' : 'Défis'}
         </h1>
       </header>
 

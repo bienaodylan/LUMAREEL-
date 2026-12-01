@@ -23,7 +23,6 @@ import {
   Ticket,
   User,
   X,
-  Zap,
 } from 'lucide-react';
 
 /**
@@ -111,7 +110,7 @@ export const Navbar: React.FC = () => {
     member_card: 'LUMAREEL Black Card',
     card: 'LUMAREEL Black Card',
     profile: t('nav.account'),
-    rewards: isEn ? 'Gift & Referrals' : 'Gift & Parrainage',
+    rewards: isEn ? 'Privileges' : 'Les Privilèges',
     flash_drops: isEn ? 'Flash Sales' : 'Ventes Flash',
     backstage: 'Backstage',
     memories: isEn ? 'Memories' : 'Souvenirs',
@@ -121,11 +120,10 @@ export const Navbar: React.FC = () => {
   };
 
   const rewardsNoveltyCount =
-    noveltyBadges.challenges + noveltyBadges.surprises;
+    noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;
   const totalDrawerBadgeCount =
     noveltyBadges.unreadNotifications +
     rewardsNoveltyCount +
-    noveltyBadges.flash_sales +
     noveltyBadges.backstage +
     noveltyBadges.souvenirs;
 
@@ -153,16 +151,10 @@ export const Navbar: React.FC = () => {
     badgeCount?: number;
   }> = [
     {
-      label: isEn ? 'Gift & Referrals' : 'Gift & Parrainage',
+      label: isEn ? 'Privileges' : 'Les Privilèges',
       page: 'rewards',
       icon: Gift,
       badgeCount: rewardsNoveltyCount,
-    },
-    {
-      label: isEn ? 'Flash Sales' : 'Ventes Flash',
-      page: 'flash_drops',
-      icon: Zap,
-      badgeCount: noveltyBadges.flash_sales,
     },
     {
       label: 'Backstage',

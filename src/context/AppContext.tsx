@@ -360,9 +360,10 @@ function parseUrlToRoute(pathname: string, search: string): ParsedUrlRoute {
     return { page: 'not_found' };
   }
 
-  if (head === 'gift-points' || head === 'rewards' || head === 'parrainage') {
+  if (head === 'privileges' || head === 'gift-points' || head === 'rewards' || head === 'parrainage') {
     const sub = segments[1]?.toLowerCase();
     if (!sub) return { page: 'rewards', rewardsSubSection: head === 'parrainage' ? 'referral' : 'hub' };
+    if (sub === 'gift-points' || sub === 'solde' || sub === 'points') return { page: 'rewards', rewardsSubSection: 'points' };
     if (sub === 'defis' || sub === 'challenges') return { page: 'rewards', rewardsSubSection: 'challenges' };
     if (sub === 'parrainage' || sub === 'referral') return { page: 'rewards', rewardsSubSection: 'referral' };
     if (sub === 'surprises') return { page: 'rewards', rewardsSubSection: 'surprises' };
@@ -424,9 +425,9 @@ function buildPathForPage(page: PageView): string | null {
     case 'memories':
       return '/souvenirs';
     case 'rewards':
-      return '/gift-points';
+      return '/privileges';
     case 'flash_drops':
-      return '/gift-points/ventes-flash';
+      return '/privileges/ventes-flash';
     case 'client_space':
       return '/billets';
     case 'member_card':
@@ -505,12 +506,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (section: RewardsSubSection) => {
       setRewardsSubSectionState(section);
       const pathMap: Record<RewardsSubSection, string> = {
-        hub: '/gift-points',
-        points: '/gift-points/solde',
-        challenges: '/gift-points/defis',
-        referral: '/gift-points/parrainage',
-        surprises: '/gift-points/surprises',
-        flash_sales: '/gift-points/ventes-flash',
+        hub: '/privileges',
+        points: '/privileges/gift-points',
+        challenges: '/privileges/defis',
+        referral: '/privileges/parrainage',
+        surprises: '/privileges/surprises',
+        flash_sales: '/privileges/ventes-flash',
       };
       pushSafeHistory({ lumareelPage: 'rewards', rewardsSubSection: section }, pathMap[section]);
     },

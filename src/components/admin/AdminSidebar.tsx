@@ -91,7 +91,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           count: unreadClubCount,
           highlightCount: true,
         },
-        { id: 'loyalty', label: 'Gift Points & Parrainage', icon: Gift },
+        { id: 'loyalty', label: 'Les Privilèges', icon: Gift },
         { id: 'membership', label: 'Adhésions & Black Card', icon: Crown },
       ],
     },

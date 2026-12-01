@@ -13,7 +13,6 @@ import {
   Sun,
   Ticket,
   UserRound,
-  Zap,
 } from 'lucide-react';
 
 /** Navigation desktop LUMAREEL: sidebar fixe organisée en Principal + Club LUMAREEL + Mode & Langue en bas. */
@@ -39,7 +38,7 @@ export const DesktopSidebar: React.FC = () => {
     currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
 
   const rewardsNoveltyCount =
-    noveltyBadges.challenges + noveltyBadges.surprises;
+    noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;
 
   const mainItems: Array<{
     label: string;
@@ -65,16 +64,10 @@ export const DesktopSidebar: React.FC = () => {
     badgeCount?: number;
   }> = [
     {
-      label: isEn ? 'Gift & Referrals' : 'Gift & Parrainage',
+      label: isEn ? 'Privileges' : 'Les Privilèges',
       page: 'rewards',
       icon: Gift,
       badgeCount: rewardsNoveltyCount,
-    },
-    {
-      label: isEn ? 'Flash Sales' : 'Ventes Flash',
-      page: 'flash_drops',
-      icon: Zap,
-      badgeCount: noveltyBadges.flash_sales,
     },
     {
       label: 'Backstage',

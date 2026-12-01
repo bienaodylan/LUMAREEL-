@@ -320,7 +320,7 @@ export const FlashSalesView: React.FC<FlashSalesViewProps> = ({
   return (
     <div className="space-y-8">
       {/* EN-TÊTE SOBRE */}
-      <header className="pb-5 border-b border-black/10 dark:border-white/10 space-y-2.5">
+      <header className="pb-5 border-b border-black/10 dark:border-white/10 space-y-3">
         {onBack && (
           <button
             type="button"
@@ -328,18 +328,13 @@ export const FlashSalesView: React.FC<FlashSalesViewProps> = ({
             className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" strokeWidth={1.6} />
-            <span>{isEn ? 'Back' : 'Retour'}</span>
+            <span>{isEn ? 'Privileges' : 'Les Privilèges'}</span>
           </button>
         )}
         <div className="flex items-end justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-              LUMAREEL
-            </p>
-            <h1 className="font-agrandir-extrabold text-2xl sm:text-4xl tracking-tight">
-              {isEn ? 'Flash Sales' : 'Ventes Flash'}
-            </h1>
-          </div>
+          <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
+            {isEn ? 'Flash Sales' : 'Ventes Flash'}
+          </h1>
           {flashSales.length > 0 && (
             <span className="text-xs text-black/50 dark:text-white/50 tabular-nums">
               {flashSales.length}{' '}

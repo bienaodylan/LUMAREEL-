@@ -31,7 +31,7 @@ export const ReferralView: React.FC<ReferralViewProps> = ({
   copiedCode,
   copiedLink,
 }) => {
-  const [showList, setShowList] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   const stats = useMemo(() => {
     const invitedCount = referrals.length;
@@ -45,7 +45,7 @@ export const ReferralView: React.FC<ReferralViewProps> = ({
   const statusMeta = (status: LoyaltyReferral['status']) => {
     switch (status) {
       case 'validated':
-        return isEn ? 'Confirmed' : 'Inscription confirmée';
+        return isEn ? 'Confirmed' : 'Invitation confirmée';
       case 'verifying':
         return isEn ? 'In review' : 'En vérification';
       case 'rejected':
@@ -66,23 +66,23 @@ export const ReferralView: React.FC<ReferralViewProps> = ({
             className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" strokeWidth={1.6} />
-            <span>Gift & Parrainage</span>
+            <span>{isEn ? 'Privileges' : 'Les Privilèges'}</span>
           </button>
-          <span className="text-xs font-agrandir-semibold tabular-nums text-black/65 dark:text-white/65">
-            {balance.toLocaleString('fr-FR')} GP
+          <span className="text-xs font-agrandir-semibold tabular-nums text-black/60 dark:text-white/60">
+            {balance.toLocaleString('fr-FR')} Gift Points
           </span>
         </div>
         <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl tracking-tight">
-          {isEn ? 'My Invitations' : 'Mes invitations'}
+          {isEn ? 'Referrals' : 'Parrainage'}
         </h1>
       </header>
 
-      {/* Carte code personnel & partage */}
-      <section className="rounded-[24px] border border-black/12 dark:border-white/12 bg-white dark:bg-[#0D0D0D] p-5 sm:p-7 space-y-5">
+      {/* Code personnel & partage — sobre et direct */}
+      <section className="rounded-[22px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0B0B0B] p-5 sm:p-7 space-y-6">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1 min-w-0">
             <p className="text-[11px] uppercase tracking-[0.18em] text-black/45 dark:text-white/45">
-              {isEn ? 'Personal code' : 'Code personnel'}
+              {isEn ? 'Personal code' : 'Votre code'}
             </p>
             <p className="font-mono text-2xl sm:text-3xl font-agrandir-extrabold tracking-[0.12em] text-[#111111] dark:text-white truncate">
               {referralCode || '—'}
@@ -102,7 +102,7 @@ export const ReferralView: React.FC<ReferralViewProps> = ({
             className="flex-1 sm:flex-initial min-h-[46px] px-5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-xs font-agrandir-extrabold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" strokeWidth={1.8} />
-            <span>{isEn ? 'Invite someone' : 'Inviter un proche'}</span>
+            <span>{isEn ? 'Invite' : 'Inviter'}</span>
           </button>
 
           <button
@@ -124,65 +124,68 @@ export const ReferralView: React.FC<ReferralViewProps> = ({
             >
               {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>
-                {copiedLink ? (isEn ? 'Link copied' : 'Lien copié') : isEn ? 'Copy link' : 'Lien'}
+                {copiedLink ? (isEn ? 'Copied' : 'Copié') : isEn ? 'Copy link' : 'Copier le lien'}
               </span>
             </button>
           )}
         </div>
       </section>
 
-      {/* Compteurs réels compacts */}
-      <section className="grid grid-cols-3 gap-2.5 sm:gap-4">
-        <div className="rounded-[18px] border border-black/10 dark:border-white/10 bg-white dark:bg-[#0D0D0D] px-4 py-4">
-          <p className="text-[11px] text-black/50 dark:text-white/50 truncate">
-            {isEn ? 'Invited' : 'Personnes invitées'}
-          </p>
-          <p className="mt-1.5 font-agrandir-extrabold text-2xl tabular-nums">
-            {stats.invitedCount}
-          </p>
-        </div>
-
-        <div className="rounded-[18px] border border-black/10 dark:border-white/10 bg-white dark:bg-[#0D0D0D] px-4 py-4">
-          <p className="text-[11px] text-black/50 dark:text-white/50 truncate">
-            {isEn ? 'Confirmed' : 'Confirmées'}
-          </p>
-          <p className="mt-1.5 font-agrandir-extrabold text-2xl tabular-nums">
-            {stats.confirmedCount}
-          </p>
-        </div>
-
-        <div className="rounded-[18px] border border-black/10 dark:border-white/10 bg-white dark:bg-[#0D0D0D] px-4 py-4">
-          <p className="text-[11px] text-black/50 dark:text-white/50 truncate">
-            {isEn ? 'Rewards' : 'Récompenses'}
-          </p>
-          <p className="mt-1.5 font-agrandir-extrabold text-2xl tabular-nums">
-            {stats.earnedPoints.toLocaleString('fr-FR')}
-          </p>
-        </div>
-      </section>
-
-      {/* Liste dépliable des personnes invitées */}
+      {/* Vue secondaire pliable : Mes invitations, confirmées & récompenses */}
       <section className="border-t border-black/10 dark:border-white/10 pt-4">
         <button
           type="button"
-          onClick={() => setShowList((prev) => !prev)}
+          onClick={() => setShowDetails((prev) => !prev)}
+          aria-expanded={showDetails}
           className="w-full flex items-center justify-between py-2 text-left cursor-pointer"
         >
-          <span className="text-xs font-agrandir-semibold text-[#111111] dark:text-white">
-            {isEn ? 'Invited people' : 'Personnes invitées'} ({referrals.length})
+          <span className="text-sm font-agrandir-semibold text-[#111111] dark:text-white">
+            {isEn ? 'My invitations' : 'Mes invitations'}
           </span>
-          {showList ? (
-            <ChevronUp className="w-4 h-4 text-black/50 dark:text-white/50" />
-          ) : (
-            <ChevronDown className="w-4 h-4 text-black/50 dark:text-white/50" />
-          )}
+          <span className="inline-flex items-center gap-2 text-xs text-black/50 dark:text-white/50 tabular-nums">
+            <span>
+              {stats.confirmedCount}/{stats.invitedCount}
+            </span>
+            {showDetails ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </span>
         </button>
 
-        {showList && (
-          <div className="mt-2">
+        {showDetails && (
+          <div className="mt-4 space-y-5">
+            <div className="grid grid-cols-3 gap-3 py-3 border-y border-black/8 dark:border-white/8 text-xs">
+              <div>
+                <p className="text-[11px] text-black/45 dark:text-white/45">
+                  {isEn ? 'Invited' : 'Personnes invitées'}
+                </p>
+                <p className="mt-1 font-agrandir-extrabold text-lg tabular-nums">
+                  {stats.invitedCount}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-black/45 dark:text-white/45">
+                  {isEn ? 'Confirmed' : 'Invitations confirmées'}
+                </p>
+                <p className="mt-1 font-agrandir-extrabold text-lg tabular-nums">
+                  {stats.confirmedCount}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-black/45 dark:text-white/45">
+                  {isEn ? 'Rewards' : 'Récompenses'}
+                </p>
+                <p className="mt-1 font-agrandir-extrabold text-lg tabular-nums">
+                  {stats.earnedPoints.toLocaleString('fr-FR')} GP
+                </p>
+              </div>
+            </div>
+
             {referrals.length === 0 ? (
-              <p className="py-6 text-xs text-black/50 dark:text-white/50">
-                {isEn ? 'No invitations confirmed yet.' : 'Aucune invitation enregistrée.'}
+              <p className="py-4 text-xs text-black/50 dark:text-white/50">
+                {isEn ? 'No invitations yet.' : 'Aucune invitation enregistrée.'}
               </p>
             ) : (
               <div className="divide-y divide-black/10 dark:divide-white/10">

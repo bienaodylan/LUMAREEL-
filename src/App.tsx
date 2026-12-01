@@ -246,7 +246,7 @@ const MainApp: React.FC = () => {
             {currentPage === 'rewards' && <RewardsHubView />}
             {(currentPage === 'backstage' || currentPage === 'lumareel_tv') && <BackstageView />}
             {currentPage === 'media_detail' && <MediaDetailView />}
-            {currentPage === 'flash_drops' && <RewardsHubView initialSection="flash_sales" standaloneFlashMode />}
+            {currentPage === 'flash_drops' && <RewardsHubView initialSection="flash_sales" />}
             {currentPage === 'memories' && <ConcertMemoriesView />}
             {(currentPage === 'archives' || currentPage === 'archive') && <ArchiveView />}
             {currentPage === 'contact' && <ContactView />}
@@ -320,7 +320,7 @@ const MainApp: React.FC = () => {
                   toast.type === 'success'
                     ? 'bg-white text-black'
                     : toast.type === 'error'
-                      ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                      ? 'bg-white/15 text-white border border-white/30'
                       : 'bg-white/12 text-white'
                 }`}
               >

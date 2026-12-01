@@ -9,7 +9,6 @@ import {
   User,
   X,
   Award,
-  Zap,
   Camera,
   Lightbulb,
   Film,
@@ -31,9 +30,9 @@ export const FloatingAppNavbar: React.FC = () => {
     currentUser?.role === 'super_admin' ||
     currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
   const rewardsNoveltyCount =
-    noveltyBadges.challenges + noveltyBadges.surprises;
+    noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;
   const clubNoveltyTotal =
-    rewardsNoveltyCount + noveltyBadges.flash_sales + noveltyBadges.backstage + noveltyBadges.souvenirs;
+    rewardsNoveltyCount + noveltyBadges.backstage + noveltyBadges.souvenirs;
 
   // Lock the page behind the Club sheet while preserving scrolling inside the sheet.
   useEffect(() => {
@@ -137,8 +136,7 @@ export const FloatingAppNavbar: React.FC = () => {
               <button type="button" onClick={() => setClubOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.06] dark:bg-[#242424] text-[#111111] dark:text-white" aria-label="Fermer"><X className="h-4 w-4" /></button>
             </div>
             {[
-              { title: isEn ? "Gift & Referrals" : "Gift & Parrainage", subtitle: isEn ? "Gift Points · referrals · quizzes · surprises" : "Gift Points · parrainage · quiz · surprises", icon: Award, page: "rewards" as PageView, badgeCount: rewardsNoveltyCount },
-              { title: isEn ? "Flash Sales" : "Ventes Flash", subtitle: isEn ? "Limited-time ticket drops" : "Offres billetterie à durée limitée", icon: Zap, page: "flash_drops" as PageView, badgeCount: noveltyBadges.flash_sales },
+              { title: isEn ? "Privileges" : "Les Privilèges", subtitle: isEn ? "Challenges · referrals · surprises · flash sales" : "Défis · parrainage · surprises · ventes flash", icon: Award, page: "rewards" as PageView, badgeCount: rewardsNoveltyCount },
               { title: "Backstage", subtitle: isEn ? "Videos & exclusive photo galleries" : "Vidéos & galeries photo associées", icon: Film, page: "backstage" as PageView, badgeCount: noveltyBadges.backstage },
               { title: isEn ? "Memories" : "Souvenirs", subtitle: isEn ? "Artists · concerts · venues" : "Artistes · concerts · lieux", icon: Camera, page: "memories" as PageView, badgeCount: noveltyBadges.souvenirs },
               { title: isEn ? "Your Voice" : "Ta Voix", subtitle: isEn ? "Artists · venues · event ideas" : "Proposez vos artistes, lieux & idées", icon: Lightbulb, page: "suggestions" as PageView, badgeCount: 0 },

@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Car,
   Check,
   Gift,
   RotateCcw,
-  Sparkles,
   Ticket,
   X,
 } from 'lucide-react';
@@ -25,7 +24,7 @@ export interface SurpriseRevealStageProps {
   teaserCoverUrl?: string;
   natureLabel?: string;
   isEn?: boolean;
-  /** Démarre directement en mode interactif voilé (mini-jeu) ou déjà révélé */
+  /** Déjà révélé sans rejouer la transition */
   initialRevealed?: boolean;
   /** Mode aperçu dans l'admin */
   previewMode?: boolean;
@@ -67,15 +66,45 @@ export const SurpriseRevealStage: React.FC<SurpriseRevealStageProps> = ({
   onRevealComplete,
   onClose,
 }) => {
-  const [phase, setPhase] = useState<'veiled' | 'revealing' | 'revealed'>(
-    initialRevealed ? 'revealed' : 'veiled'
+  const prefersReducedMotion = useReducedMotion();
+  const [phase, setPhase] = useState<'silhouette' | 'revealing' | 'revealed'>(
+    initialRevealed || prefersReducedMotion ? 'revealed' : 'silhouette'
   );
-  const [holdProgress, setHoldProgress] = useState(0);
+  const [replaySeed, setReplaySeed] = useState(0);
+  const hasNotifiedRef = useRef(false);
+  const onRevealCompleteRef = useRef(onRevealComplete);
+  onRevealCompleteRef.current = onRevealComplete;
 
+  // Dévoilement AUTOMATIQUE immédiat dès l'ouverture (aucune fenêtre intermédiaire)
   useEffect(() => {
-    setPhase(initialRevealed ? 'revealed' : 'veiled');
-    setHoldProgress(0);
-  }, [initialRevealed, rewardTitle, coverUrl, revealStyle, rewardType]);
+    hasNotifiedRef.current = false;
+
+    if (initialRevealed || prefersReducedMotion) {
+      setPhase('revealed');
+      if (!initialRevealed && !hasNotifiedRef.current) {
+        hasNotifiedRef.current = true;
+        onRevealCompleteRef.current?.();
+      }
+      return;
+    }
+
+    setPhase('silhouette');
+    const t1 = window.setTimeout(() => {
+      setPhase('revealing');
+    }, 160);
+    const t2 = window.setTimeout(() => {
+      setPhase('revealed');
+      if (!hasNotifiedRef.current) {
+        hasNotifiedRef.current = true;
+        onRevealCompleteRef.current?.();
+      }
+    }, 1300);
+
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [initialRevealed, prefersReducedMotion, rewardTitle, coverUrl, revealStyle, rewardType, replaySeed]);
 
   const effectiveRevealUrl = isSafeMediaUrl(coverUrl)
     ? coverUrl!
@@ -88,19 +117,8 @@ export const SurpriseRevealStage: React.FC<SurpriseRevealStageProps> = ({
       isEn ? 'en' : 'fr'
     ];
 
-  const triggerReveal = () => {
-    if (phase !== 'veiled') return;
-    setPhase('revealing');
-    setHoldProgress(100);
-    window.setTimeout(() => {
-      setPhase('revealed');
-      onRevealComplete?.();
-    }, 1150);
-  };
-
   const handleReplay = () => {
-    setPhase('veiled');
-    setHoldProgress(0);
+    setReplaySeed((n) => n + 1);
   };
 
   const renderFallbackGraphic = () => {
@@ -189,8 +207,8 @@ export const SurpriseRevealStage: React.FC<SurpriseRevealStageProps> = ({
   };
 
   return (
-    <div className="w-full rounded-[22px] border border-black/12 dark:border-white/14 bg-[#070707] text-white overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.35)]">
-      {/* BARRE SUPÉRIEURE STUDIO */}
+    <div className="w-full rounded-[22px] border border-black/12 dark:border-white/14 bg-[#070707] text-white overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.32)]">
+      {/* BARRE SUPÉRIEURE SOBRE */}
       <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-3 bg-[#0a0a0a]">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="w-1.5 h-1.5 rounded-full bg-white/80 shrink-0" />
@@ -204,7 +222,7 @@ export const SurpriseRevealStage: React.FC<SurpriseRevealStageProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {phase === 'revealed' && (
+          {phase === 'revealed' && !prefersReducedMotion && (
             <button
               type="button"
               onClick={handleReplay}
@@ -227,9 +245,9 @@ export const SurpriseRevealStage: React.FC<SurpriseRevealStageProps> = ({
         </div>
       </div>
 
-      {/* SCÈNE VISUELLE DE RÉVÉLATION (STUDIO SOMBRE MONOCHROME) */}
+      {/* SCÈNE VISUELLE DE RÉVÉLATION AUTOMATIQUE */}
       <div className="relative w-full aspect-[16/10] sm:aspect-[16/9] bg-[#040404] overflow-hidden select-none">
-        {/* Visuel final (en arrière-plan, révélé avec zoom studio ou flip) */}
+        {/* Visuel final : émerge de la silhouette sombre vers la pleine clarté */}
         <motion.div
           className="absolute inset-0"
           initial={false}
@@ -239,17 +257,17 @@ export const SurpriseRevealStage: React.FC<SurpriseRevealStageProps> = ({
                 ? 1
                 : revealStyle === 'studio_zoom'
                   ? 1.14
-                  : 1.06,
+                  : 1.07,
             filter:
               phase === 'revealed'
                 ? 'blur(0px) brightness(1)'
                 : phase === 'revealing'
-                  ? 'blur(6px) brightness(0.65)'
-                  : 'blur(22px) brightness(0.18)',
+                  ? 'blur(5px) brightness(0.72)'
+                  : 'blur(20px) brightness(0.14)',
             rotateY:
-              revealStyle === 'card_reveal' && phase === 'veiled' ? 18 : 0,
+              revealStyle === 'card_reveal' && phase === 'silhouette' ? 16 : 0,
           }}
-          transition={{ duration: 1.05, ease: EASE_STUDIO }}
+          transition={{ duration: 1.1, ease: EASE_STUDIO }}
         >
           {effectiveRevealUrl ? (
             <img
@@ -262,146 +280,94 @@ export const SurpriseRevealStage: React.FC<SurpriseRevealStageProps> = ({
           )}
         </motion.div>
 
-        {/* Projecteur studio zénithal */}
+        {/* Projecteur zénithal studio */}
         <motion.div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           animate={{
-            opacity: phase === 'revealing' ? 1 : phase === 'revealed' ? 0.32 : 0.55,
+            opacity: phase === 'revealing' ? 0.95 : phase === 'revealed' ? 0.28 : 0.6,
           }}
-          transition={{ duration: 0.85, ease: EASE_STUDIO }}
+          transition={{ duration: 0.9, ease: EASE_STUDIO }}
           style={{
             background:
               'conic-gradient(from 180deg at 50% -18%, transparent 154deg, rgba(255,255,255,0.22) 172deg, rgba(255,255,255,0.42) 180deg, rgba(255,255,255,0.22) 188deg, transparent 206deg)',
           }}
         />
 
-        {/* Balayage lumineux horizontal au moment du dévoilement */}
+        {/* Balayage lumineux automatique pendant la révélation */}
         <AnimatePresence>
           {phase === 'revealing' && (
             <motion.div
-              key="light-sweep"
+              key={`light-sweep-${replaySeed}`}
               aria-hidden="true"
-              initial={{ x: '-110%', opacity: 0 }}
-              animate={{ x: '130%', opacity: [0, 0.9, 0] }}
+              initial={{ x: '-115%', opacity: 0 }}
+              animate={{ x: '135%', opacity: [0, 0.92, 0] }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 1.05, ease: EASE_STUDIO }}
-              className="pointer-events-none absolute inset-y-0 w-[55%] -skew-x-12"
+              transition={{ duration: 1.08, ease: EASE_STUDIO }}
+              className="pointer-events-none absolute inset-y-0 w-[56%] -skew-x-12"
               style={{
                 background:
-                  'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.45) 50%, transparent 100%)',
+                  'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.46) 50%, transparent 100%)',
               }}
             />
           )}
         </AnimatePresence>
 
-        {/* Voile / Rideau interactif avant révélation */}
+        {/* Voile studio sombre qui se lève automatiquement sans aucune fenêtre ni bouton */}
         <AnimatePresence>
           {phase !== 'revealed' && (
             <motion.div
-              key="studio-veil"
-              initial={{ y: '0%', opacity: 1 }}
+              key={`studio-veil-${replaySeed}`}
+              aria-hidden="true"
+              initial={{ y: '0%', opacity: 0.94 }}
               animate={
                 phase === 'revealing'
                   ? revealStyle === 'curtain_lift'
-                    ? { y: '-105%', opacity: 0.4 }
+                    ? { y: '-105%', opacity: 0.2 }
                     : { opacity: 0, scale: 1.06 }
-                  : { y: '0%', opacity: 1 }
+                  : { y: '0%', opacity: 0.94 }
               }
               exit={{ opacity: 0 }}
-              transition={{ duration: 1.0, ease: EASE_STUDIO }}
-              className="absolute inset-0 z-10 flex flex-col items-center justify-center px-6 text-center bg-black/72 backdrop-blur-[2px]"
+              transition={{ duration: 1.08, ease: EASE_STUDIO }}
+              className="pointer-events-none absolute inset-0 z-10 bg-[#050505]"
             >
               {effectiveTeaserUrl && (
                 <img
                   src={effectiveTeaserUrl}
                   alt=""
-                  aria-hidden="true"
                   className="absolute inset-0 w-full h-full object-cover opacity-28 mix-blend-luminosity"
                 />
               )}
-
-              {/* Plis subtils du voile noir studio */}
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 opacity-45"
+                className="absolute inset-0 opacity-45"
                 style={{
                   background:
                     'repeating-linear-gradient(105deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 28px)',
                 }}
               />
-
-              <div className="relative z-10 flex flex-col items-center max-w-sm">
-                <span className="text-[10px] uppercase tracking-[0.32em] text-white/55 font-agrandir-semibold">
-                  {isEn ? 'Code verified' : 'Code vérifié'}
-                </span>
-
-                <h3 className="mt-2.5 font-agrandir-extrabold text-xl sm:text-2xl tracking-tight text-white">
-                  {rewardType === 'car'
-                    ? isEn
-                      ? 'Your grand prize is under the veil'
-                      : 'Votre surprise est sous le voile'
-                    : isEn
-                      ? 'Ready to unveil your reward'
-                      : 'Prêt à dévoiler votre récompense'}
-                </h3>
-
-                <button
-                  type="button"
-                  disabled={phase === 'revealing'}
-                  onClick={triggerReveal}
-                  className="mt-6 min-h-[48px] px-7 rounded-full bg-white text-black hover:bg-neutral-200 font-agrandir-extrabold text-xs uppercase tracking-[0.16em] inline-flex items-center gap-2.5 transition-transform active:scale-[0.97] cursor-pointer shadow-[0_12px_36px_rgba(255,255,255,0.18)]"
-                >
-                  <Sparkles className="w-3.5 h-3.5" strokeWidth={2} />
-                  <span>
-                    {phase === 'revealing'
-                      ? isEn
-                        ? 'Unveiling…'
-                        : 'Dévoilement…'
-                      : rewardType === 'car' || revealStyle === 'curtain_lift'
-                        ? isEn
-                          ? 'Lift the veil'
-                          : 'Lever le voile'
-                        : isEn
-                          ? 'Reveal now'
-                          : 'Dévoiler la surprise'}
-                  </span>
-                </button>
-
-                {holdProgress > 0 && phase === 'revealing' && (
-                  <div className="mt-4 w-28 h-[2px] bg-white/15 rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ width: '0%' }}
-                      animate={{ width: '100%' }}
-                      transition={{ duration: 1.0, ease: EASE_STUDIO }}
-                      className="h-full bg-white"
-                    />
-                  </div>
-                )}
-              </div>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Vignette sombre douce en bas une fois révélé */}
+        {/* Vignette douce en bas une fois révélé */}
         {phase === 'revealed' && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#070707] via-[#070707]/55 to-transparent"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#070707] via-[#070707]/50 to-transparent"
           />
         )}
       </div>
 
-      {/* CARTEL ÉDITORIAL DE CONFIRMATION */}
+      {/* CARTEL ÉDITORIAL DU LOT RÉVÉLÉ */}
       <AnimatePresence mode="wait">
-        {phase === 'revealed' ? (
+        {phase === 'revealed' && (
           <motion.div
             key="revealed-caption"
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.45, ease: EASE_STUDIO }}
-            className="px-5 sm:px-7 py-6 space-y-3 bg-[#070707]"
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.42, ease: EASE_STUDIO }}
+            className="px-5 sm:px-7 py-5 sm:py-6 space-y-2.5 bg-[#070707]"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.24em] text-white/55 font-agrandir-semibold">
@@ -424,23 +390,6 @@ export const SurpriseRevealStage: React.FC<SurpriseRevealStageProps> = ({
                 {rewardSubtitle}
               </p>
             )}
-          </motion.div>
-        ) : (
-          <motion.div
-            key="veiled-caption"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="px-5 sm:px-7 py-4 flex items-center justify-between gap-3 bg-[#070707] border-t border-white/8"
-          >
-            <span className="text-xs text-white/50">
-              {isEn
-                ? 'Tap above to unveil the visual reveal.'
-                : 'Appuyez ci-dessus pour déclencher la révélation.'}
-            </span>
-            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/35">
-              STUDIO
-            </span>
           </motion.div>
         )}
       </AnimatePresence>

@@ -2,15 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
-  ArrowUpRight,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
-  Gift,
   History,
-  KeyRound,
   Shield,
-  Target,
-  Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiFetchJson } from '../lib/apiClient';
@@ -89,7 +85,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
       setActiveSection('flash_sales');
       return;
     }
-    setActiveSection(rewardsSubSection === 'flash_sales' ? 'hub' : rewardsSubSection);
+    setActiveSection(rewardsSubSection);
   }, [rewardsSubSection, standaloneFlashMode]);
 
   useEffect(() => {
@@ -118,7 +114,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
         setData(res);
       }
     } catch {
-      // Silent fallback on local member code & existing state
+      // Fallback silencieux sur l'état existant
     } finally {
       setLoading(false);
     }
@@ -185,7 +181,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
             ? `Offer reserved (${code}).`
             : `Offre réservée (${code}).`
           : isEn
-            ? 'Flash offer reserved.'
+            ? 'Offer reserved.'
             : 'Offre réservée.',
         'success'
       );
@@ -215,7 +211,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     try {
       await navigator.clipboard.writeText(referralCode);
       setCopiedCode(true);
-      showToast(isEn ? 'Invitation code copied.' : 'Code copié.', 'success');
+      showToast(isEn ? 'Code copied.' : 'Code copié.', 'success');
       window.setTimeout(() => setCopiedCode(false), 2000);
     } catch {
       showToast(referralCode, 'info');
@@ -245,6 +241,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
             : `Rejoignez LUMAREEL CO. avec mon code ${referralCode}.`,
           url: referralUrl,
         });
+        showToast(isEn ? 'Invitation sent.' : 'Invitation envoyée.', 'success');
       } else {
         await handleCopyLink();
       }
@@ -260,11 +257,6 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
       (item) => !item.endsAt || new Date(item.endsAt).getTime() >= nowMs
     );
   }, [data?.flashSales]);
-
-  const activeQuizzesCount = useMemo(
-    () => effectiveChallenges.filter((c) => c.status === 'active').length,
-    [effectiveChallenges]
-  );
 
   const surprises = data?.surprises ?? [];
   const referrals = data?.referrals ?? [];
@@ -284,37 +276,46 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     });
   };
 
+  // Les 4 carrés exacts de la section Explore (2 × 2, ratio 1:1, emoji centré au milieu)
+  const exploreSquares: Array<{
+    id: LoyaltySection;
+    title: string;
+    emoji: string;
+    badge?: number;
+  }> = [
+    {
+      id: 'challenges',
+      title: isEn ? 'Challenges' : 'Défis',
+      emoji: '🎯',
+      badge: noveltyBadges.challenges,
+    },
+    {
+      id: 'referral',
+      title: isEn ? 'Referrals' : 'Parrainage',
+      emoji: '🤝',
+    },
+    {
+      id: 'surprises',
+      title: 'Surprises',
+      emoji: '🎁',
+      badge: noveltyBadges.surprises,
+    },
+    {
+      id: 'flash_sales',
+      title: isEn ? 'Flash Sales' : 'Ventes Flash',
+      emoji: '⚡',
+      badge: noveltyBadges.flash_sales,
+    },
+  ];
+
   // État non connecté
   if (!currentUser) {
     return (
       <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-[calc(100dvh-5rem)] w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white flex items-center justify-center px-5 py-16 font-agrandir-regular">
         <div className="max-w-sm w-full text-center space-y-6">
-          <div className="w-11 h-11 rounded-full border border-black/15 dark:border-white/15 flex items-center justify-center mx-auto">
-            <Gift className="w-4 h-4 opacity-80" strokeWidth={1.6} />
-          </div>
-          <div className="space-y-2">
-            <p className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-              LUMAREEL CO.
-            </p>
-            <h1 className="font-agrandir-extrabold text-3xl tracking-tight">
-              {standaloneFlashMode
-                ? isEn
-                  ? 'Flash Sales'
-                  : 'Ventes Flash'
-                : isEn
-                  ? 'Gift & Referrals'
-                  : 'Gift & Parrainage'}
-            </h1>
-            <p className="text-sm text-black/55 dark:text-white/55 leading-relaxed">
-              {standaloneFlashMode
-                ? isEn
-                  ? 'Sign in to access limited-time ticket drops.'
-                  : 'Connectez-vous pour accéder aux offres à durée limitée.'
-                : isEn
-                  ? 'Sign in to access your Gift Points, invitations, quizzes, and secret surprises.'
-                  : 'Connectez-vous pour accéder à vos Gift Points, invitations, quiz et surprises.'}
-            </p>
-          </div>
+          <h1 className="font-agrandir-extrabold text-3xl tracking-tight">
+            {isEn ? 'Privileges' : 'Les Privilèges'}
+          </h1>
           <button
             type="button"
             onClick={() => setIsAuthModalOpen(true)}
@@ -328,12 +329,12 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
   }
 
   return (
-    <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-7 sm:pt-12 pb-28 sm:pb-24 px-5 sm:px-8 font-agrandir-regular transition-colors duration-200">
-      <div className="max-w-[1120px] mx-auto">
+    <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-[#050505] dark:text-white pt-8 sm:pt-14 pb-28 sm:pb-24 px-5 sm:px-8 font-agrandir-regular transition-colors duration-200">
+      <div className="max-w-[960px] mx-auto">
         <AnimatePresence mode="wait">
           {/* ================================================================= */}
-          {/* HUB PRINCIPAL GIFT & PARRAINAGE — GRILLE STRICTE 2 × 2            */}
-          {/* Haut : Gift Points | Parrainage — Bas : Quiz | Surprises          */}
+          {/* PAGE PRINCIPALE : LES PRIVILÈGES — 3 PARTIES UNIQUEMENT           */}
+          {/* A. En-tête | B. Solde Gift Points (compact) | C. Explore (2 × 2)  */}
           {/* ================================================================= */}
           {activeSection === 'hub' && !standaloneFlashMode && (
             <motion.div
@@ -342,173 +343,96 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-7 sm:space-y-10"
+              className="max-w-[540px] mx-auto space-y-9 sm:space-y-11"
             >
-              {/* En-tête éditorial sobre */}
-              <header className="flex items-end justify-between gap-4 pb-5 border-b border-black/10 dark:border-white/10">
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-                    LUMAREEL CLUB
-                  </p>
-                  <h1 className="font-agrandir-extrabold text-2xl sm:text-4xl tracking-tight leading-none">
-                    {isEn ? 'Gift & Referrals' : 'Gift & Parrainage'}
+              {/* A. EN-TÊTE + B. GIFT POINTS (INFORMATION DE COMPTE COMPACTE) */}
+              <header className="space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <h1 className="font-agrandir-extrabold text-3xl sm:text-4xl tracking-tight leading-none text-[#111111] dark:text-white">
+                    {isEn ? 'Privileges' : 'Les Privilèges'}
                   </h1>
+
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => openAdminSection('loyalty')}
+                      className="min-h-[34px] px-3 rounded-full border border-black/15 dark:border-white/15 hover:border-black dark:hover:border-white text-[11px] font-agrandir-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Shield className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      <span>{isEn ? 'Manage' : 'Gérer'}</span>
+                    </button>
+                  )}
                 </div>
 
-                {isSuperAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => openAdminSection('loyalty')}
-                    className="min-h-[36px] px-3.5 rounded-full border border-black/15 dark:border-white/15 hover:border-black dark:hover:border-white text-xs font-agrandir-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                  >
-                    <Shield className="w-3.5 h-3.5" strokeWidth={1.6} />
-                    <span>{isEn ? 'Manage' : 'Gérer'}</span>
-                  </button>
-                )}
-              </header>
-
-              {/* GRILLE EXACTE 2 × 2 — CONSERVÉE SUR MOBILE ET DESKTOP */}
-              <section
-                aria-label={isEn ? 'Gift & Referrals sections' : 'Rubriques Gift et Parrainage'}
-                className="grid grid-cols-2 gap-3.5 sm:gap-5"
-              >
-                {/* 1. HAUT GAUCHE — GIFT POINTS (SURFACE CONTRASTÉE SIGNATURE) */}
+                {/* B. GIFT POINTS — INFORMATION DE COMPTE DISCRÈTE (PAS UNE CARD) */}
                 <button
                   type="button"
                   onClick={() => openSection('points')}
-                  className="group relative rounded-[22px] sm:rounded-[26px] bg-[#111111] text-white dark:bg-white dark:text-[#0A0A0A] p-4 sm:p-7 min-h-[168px] sm:min-h-[228px] flex flex-col justify-between text-left transition-transform duration-200 active:scale-[0.985] cursor-pointer overflow-hidden"
+                  className="group inline-flex items-center gap-1.5 text-sm text-black/65 dark:text-white/65 hover:text-[#111111] dark:hover:text-white transition-colors cursor-pointer"
                 >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="text-[10px] font-mono uppercase tracking-[0.22em] opacity-55">
-                      01
-                    </span>
-                    <ArrowUpRight
-                      className="w-4 h-4 opacity-55 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0"
-                      strokeWidth={1.8}
-                    />
-                  </div>
+                  <span className="font-agrandir-extrabold text-[#111111] dark:text-white tabular-nums">
+                    {loading && !data ? '—' : balance.toLocaleString('fr-FR')}
+                  </span>
+                  <span>Gift Points</span>
+                  <ChevronRight
+                    className="w-3.5 h-3.5 opacity-45 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
+                    strokeWidth={1.8}
+                  />
+                </button>
+              </header>
 
-                  <div className="space-y-1.5 sm:space-y-2 pt-4">
-                    <p className="font-agrandir-extrabold text-3xl sm:text-5xl tracking-tight tabular-nums leading-none">
-                      {loading && !data ? '—' : balance.toLocaleString('fr-FR')}
-                      <span className="ml-1.5 text-xs sm:text-base font-agrandir-semibold opacity-60">
-                        GP
+              {/* C. EXPLORE — EXACTEMENT 4 CARRÉS (2 × 2, RATIO 1:1, EMOJI AU MILIEU) */}
+              <section aria-label="Explore" className="space-y-4">
+                <h2 className="font-agrandir-semibold text-sm tracking-wide text-black/55 dark:text-white/55">
+                  Explore
+                </h2>
+
+                <div className="grid grid-cols-2 gap-3.5 sm:gap-5">
+                  {exploreSquares.map((item, idx) => (
+                    <motion.button
+                      key={item.id}
+                      type="button"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.24,
+                        delay: idx * 0.04,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => openSection(item.id)}
+                      className="group relative aspect-square w-full rounded-[22px] sm:rounded-[26px] bg-[#111111] dark:bg-[#111111] border border-black/12 dark:border-white/12 hover:border-black/40 dark:hover:border-white/30 text-white p-4 sm:p-6 flex flex-col items-center justify-between transition-colors duration-200 cursor-pointer overflow-hidden select-none"
+                    >
+                      {/* Espace haut minimal + badge discret si nouveauté */}
+                      <div className="w-full h-5 flex items-center justify-end">
+                        {item.badge && item.badge > 0 ? (
+                          <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-white text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums">
+                            {item.badge > 99 ? '99+' : item.badge}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {/* Emoji illustratif placé exactement au milieu du carré */}
+                      <span
+                        aria-hidden="true"
+                        className="text-[2.65rem] sm:text-[3.25rem] leading-none transition-transform duration-200 group-hover:scale-110"
+                      >
+                        {item.emoji}
                       </span>
-                    </p>
-                    <h2 className="font-agrandir-extrabold text-sm sm:text-lg tracking-tight">
-                      Gift Points
-                    </h2>
-                  </div>
-                </button>
 
-                {/* 2. HAUT DROITE — PARRAINAGE */}
-                <button
-                  type="button"
-                  onClick={() => openSection('referral')}
-                  className="group relative rounded-[22px] sm:rounded-[26px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0B0B0B] hover:border-black/35 dark:hover:border-white/35 p-4 sm:p-7 min-h-[168px] sm:min-h-[228px] flex flex-col justify-between text-left transition-all duration-200 active:scale-[0.985] cursor-pointer"
-                >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-black/10 dark:border-white/12 flex items-center justify-center text-[#111111] dark:text-white group-hover:bg-[#111111] group-hover:text-white dark:group-hover:bg-white dark:group-hover:text-black transition-colors shrink-0">
-                      <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.6} />
-                    </span>
-                    <ArrowUpRight
-                      className="w-4 h-4 text-black/35 dark:text-white/35 group-hover:text-[#111111] dark:group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0"
-                      strokeWidth={1.8}
-                    />
-                  </div>
-
-                  <div className="space-y-1.5 pt-4 min-w-0">
-                    <p className="font-mono text-[11px] sm:text-xs tracking-[0.14em] text-black/50 dark:text-white/50 truncate">
-                      {referralCode ||
-                        (referrals.length > 0
-                          ? `${referrals.length} ${isEn ? 'invited' : referrals.length > 1 ? 'invités' : 'invité'}`
-                          : isEn
-                            ? 'Invite'
-                            : 'Inviter')}
-                    </p>
-                    <h2 className="font-agrandir-extrabold text-base sm:text-2xl tracking-tight leading-tight">
-                      {isEn ? 'Referrals' : 'Parrainage'}
-                    </h2>
-                  </div>
-                </button>
-
-                {/* 3. BAS GAUCHE — QUIZ */}
-                <button
-                  type="button"
-                  onClick={() => openSection('challenges')}
-                  className="group relative rounded-[22px] sm:rounded-[26px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0B0B0B] hover:border-black/35 dark:hover:border-white/35 p-4 sm:p-7 min-h-[168px] sm:min-h-[228px] flex flex-col justify-between text-left transition-all duration-200 active:scale-[0.985] cursor-pointer"
-                >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-black/10 dark:border-white/12 flex items-center justify-center text-[#111111] dark:text-white group-hover:bg-[#111111] group-hover:text-white dark:group-hover:bg-white dark:group-hover:text-black transition-colors shrink-0">
-                      <Target className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.6} />
-                    </span>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {noveltyBadges.challenges > 0 && (
-                        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums">
-                          {noveltyBadges.challenges}
-                        </span>
-                      )}
-                      <ArrowUpRight
-                        className="w-4 h-4 text-black/35 dark:text-white/35 group-hover:text-[#111111] dark:group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
-                        strokeWidth={1.8}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5 pt-4 min-w-0">
-                    <p className="text-[11px] sm:text-xs text-black/50 dark:text-white/50 tabular-nums">
-                      {activeQuizzesCount > 0
-                        ? `${activeQuizzesCount} ${isEn ? 'active' : activeQuizzesCount > 1 ? 'actifs' : 'actif'}`
-                        : isEn
-                          ? 'Play & earn'
-                          : 'Jouer & gagner'}
-                    </p>
-                    <h2 className="font-agrandir-extrabold text-base sm:text-2xl tracking-tight leading-tight">
-                      Quiz
-                    </h2>
-                  </div>
-                </button>
-
-                {/* 4. BAS DROITE — SURPRISES */}
-                <button
-                  type="button"
-                  onClick={() => openSection('surprises')}
-                  className="group relative rounded-[22px] sm:rounded-[26px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0B0B0B] hover:border-black/35 dark:hover:border-white/35 p-4 sm:p-7 min-h-[168px] sm:min-h-[228px] flex flex-col justify-between text-left transition-all duration-200 active:scale-[0.985] cursor-pointer"
-                >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-black/10 dark:border-white/12 flex items-center justify-center text-[#111111] dark:text-white group-hover:bg-[#111111] group-hover:text-white dark:group-hover:bg-white dark:group-hover:text-black transition-colors shrink-0">
-                      <KeyRound className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={1.6} />
-                    </span>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {noveltyBadges.surprises > 0 && (
-                        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums">
-                          {noveltyBadges.surprises}
-                        </span>
-                      )}
-                      <ArrowUpRight
-                        className="w-4 h-4 text-black/35 dark:text-white/35 group-hover:text-[#111111] dark:group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
-                        strokeWidth={1.8}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5 pt-4 min-w-0">
-                    <p className="text-[11px] sm:text-xs text-black/50 dark:text-white/50">
-                      {isEn ? 'Secret code' : 'Code secret'}
-                    </p>
-                    <h2 className="font-agrandir-extrabold text-base sm:text-2xl tracking-tight leading-tight">
-                      Surprises
-                    </h2>
-                  </div>
-                </button>
+                      {/* Titre centré sobrement en bas */}
+                      <span className="w-full text-center font-agrandir-extrabold text-[15px] sm:text-lg tracking-tight leading-tight text-white">
+                        {item.title}
+                      </span>
+                    </motion.button>
+                  ))}
+                </div>
               </section>
             </motion.div>
           )}
 
           {/* ================================================================= */}
-          {/* VUE DÉDIÉE — GIFT POINTS (OUVERTE DEPUIS LA TUILE #1)              */}
+          {/* VUE DÉTAIL GIFT POINTS (OUVERTE EN CLIQUANT SUR LE SOLDE)         */}
           {/* ================================================================= */}
           {activeSection === 'points' && !standaloneFlashMode && (
             <motion.div
@@ -517,7 +441,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-3xl mx-auto space-y-8"
+              className="max-w-2xl mx-auto space-y-8"
             >
               <header className="pb-6 border-b border-black/10 dark:border-white/10 space-y-4">
                 <button
@@ -526,13 +450,13 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                   className="inline-flex items-center gap-2 text-xs font-agrandir-semibold text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" strokeWidth={1.6} />
-                  <span>{isEn ? 'Gift & Referrals' : 'Gift & Parrainage'}</span>
+                  <span>{isEn ? 'Privileges' : 'Les Privilèges'}</span>
                 </button>
 
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] uppercase tracking-[0.24em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-                      {isEn ? 'Current balance' : 'Solde actuel'}
+                    <p className="text-[11px] uppercase tracking-[0.2em] text-black/45 dark:text-white/45 font-agrandir-semibold">
+                      Gift Points
                     </p>
                     <div className="flex items-baseline gap-2.5">
                       <span className="font-agrandir-extrabold text-5xl sm:text-6xl tracking-tight tabular-nums leading-none">
@@ -565,11 +489,10 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                 </div>
               </header>
 
-              {/* Règles d'obtention */}
               {rules.length > 0 && (
                 <section className="space-y-3">
                   <h2 className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-                    {isEn ? 'How to earn Gift Points' : 'Comment cumuler des Gift Points'}
+                    {isEn ? 'How to earn Gift Points' : 'Barème'}
                   </h2>
                   <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
                     {rules.map((rule) => (
@@ -593,7 +516,6 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                 </section>
               )}
 
-              {/* Historique discret à la demande (uniquement dans la vue Gift Points) */}
               <section className="space-y-3">
                 <button
                   type="button"
@@ -604,7 +526,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                   <span className="inline-flex items-center gap-2">
                     <History className="w-4 h-4 opacity-70" strokeWidth={1.6} />
                     <span>
-                      {isEn ? 'Activity history' : 'Historique des mouvements'}
+                      {isEn ? 'Activity history' : 'Historique'}
                     </span>
                   </span>
                   {historyOpen ? (
@@ -626,9 +548,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                       <div className="rounded-[16px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0B0B0B] px-5 py-3">
                         {transactions.length === 0 ? (
                           <p className="text-xs text-black/50 dark:text-white/50 py-4 text-center">
-                            {isEn
-                              ? 'No Gift Points activity yet.'
-                              : 'Aucun mouvement enregistré pour le moment.'}
+                            {isEn ? 'No activity yet.' : 'Aucun mouvement enregistré.'}
                           </p>
                         ) : (
                           <div className="divide-y divide-black/8 dark:divide-white/8">
@@ -673,7 +593,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* VUE QUIZ                                                          */}
+          {/* 1. DÉFIS                                                          */}
           {/* ================================================================= */}
           {activeSection === 'challenges' && !standaloneFlashMode && (
             <motion.div
@@ -682,7 +602,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-3xl mx-auto"
+              className="max-w-2xl mx-auto"
             >
               <QuizFlowView
                 challenges={effectiveChallenges}
@@ -699,32 +619,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* VUE SURPRISES (CODE SECRET + MINI-JEU RÉVÉLATION VISUELLE)        */}
-          {/* ================================================================= */}
-          {activeSection === 'surprises' && !standaloneFlashMode && (
-            <motion.div
-              key="surprises"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-3xl mx-auto"
-            >
-              <SecretSurpriseView
-                surprises={surprises}
-                balance={balance}
-                loading={loading}
-                isEn={isEn}
-                onBack={() => openSection('hub')}
-                onRefresh={loadDashboard}
-                onBalanceUpdate={handleBalanceUpdate}
-                showToast={showToast}
-              />
-            </motion.div>
-          )}
-
-          {/* ================================================================= */}
-          {/* VUE PARRAINAGE                                                    */}
+          {/* 2. PARRAINAGE                                                     */}
           {/* ================================================================= */}
           {activeSection === 'referral' && !standaloneFlashMode && (
             <motion.div
@@ -733,7 +628,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-3xl mx-auto"
+              className="max-w-2xl mx-auto"
             >
               <ReferralView
                 referralCode={referralCode}
@@ -753,7 +648,32 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* ESPACE DISTINCT — VENTES FLASH                                    */}
+          {/* 3. SURPRISES                                                      */}
+          {/* ================================================================= */}
+          {activeSection === 'surprises' && !standaloneFlashMode && (
+            <motion.div
+              key="surprises"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="max-w-2xl mx-auto"
+            >
+              <SecretSurpriseView
+                surprises={surprises}
+                balance={balance}
+                loading={loading}
+                isEn={isEn}
+                onBack={() => openSection('hub')}
+                onRefresh={loadDashboard}
+                onBalanceUpdate={handleBalanceUpdate}
+                showToast={showToast}
+              />
+            </motion.div>
+          )}
+
+          {/* ================================================================= */}
+          {/* 4. VENTES FLASH                                                   */}
           {/* ================================================================= */}
           {(activeSection === 'flash_sales' || standaloneFlashMode) && (
             <motion.div
@@ -770,7 +690,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                 loading={loading}
                 isEn={isEn}
                 claimingFlashId={claimingFlashId}
-                onBack={standaloneFlashMode ? undefined : () => openSection('hub')}
+                onBack={() => openSection('hub')}
                 onLaunchConcertCheckout={handleLaunchConcertCheckout}
                 onClaimStandalone={handleClaimStandaloneFlash}
               />
