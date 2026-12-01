@@ -235,6 +235,7 @@ export const CheckoutModal: React.FC = () => {
   } | null>(null);
   const [pendingOrderRef, setPendingOrderRef] = useState<string>('');
   const [gatewayProcessing, setGatewayProcessing] = useState<boolean>(false);
+  const [paymentPollDelayMs, setPaymentPollDelayMs] = useState<number>(15000);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
   const [issuedTickets, setIssuedTickets] = useState<Ticket[]>([]);
@@ -345,6 +346,12 @@ export const CheckoutModal: React.FC = () => {
       }
 
       const txStatus = String(data.transaction?.status || '').toUpperCase();
+      if (txStatus === 'PENDING') {
+        const retrySeconds = Number(data.transaction?.retryAfterSeconds || 60);
+        if (Number.isFinite(retrySeconds) && retrySeconds > 0) {
+          setPaymentPollDelayMs(Math.min(300000, Math.max(10000, retrySeconds * 1000)));
+        }
+      }
       if (txStatus === 'SUCCESS' && data.fulfillment?.order) {
         applyConfirmedOrder(
           data.fulfillment.order,
@@ -393,11 +400,11 @@ export const CheckoutModal: React.FC = () => {
 
   useEffect(() => {
     if (!checkoutEvent || step !== 4 || !jekopayTx || createdOrder) return;
-    const poll = setInterval(() => {
+    const poll = window.setTimeout(() => {
       void verifyLiveJekoPayPayment(true);
-    }, 4000);
-    return () => clearInterval(poll);
-  }, [checkoutEvent, step, jekopayTx?.reference, createdOrder]);
+    }, paymentPollDelayMs);
+    return () => window.clearTimeout(poll);
+  }, [checkoutEvent, step, jekopayTx?.reference, createdOrder, paymentPollDelayMs]);
 
   if (!checkoutEvent) return null;
 
@@ -743,6 +750,7 @@ export const CheckoutModal: React.FC = () => {
 
       const tx = initData.transaction;
       setPendingOrderRef(pendingRef || tx.reference);
+      setPaymentPollDelayMs(15000);
       setJekopayTx(tx);
       setStep(4);
 
