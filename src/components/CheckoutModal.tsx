@@ -640,6 +640,7 @@ export const CheckoutModal: React.FC = () => {
         paymentRef: `JEKO-${reference}`,
         createdAt: nowIso,
         tickets: issued,
+        flashSaleId: activeFlashOffer?.flashSaleId || undefined,
       };
     };
 
@@ -702,9 +703,12 @@ export const CheckoutModal: React.FC = () => {
               (isEn ? 'Unable to save booking.' : 'Impossible d’enregistrer la réservation.')
           );
         }
-        pendingOrderId = clientPending.id;
-        pendingRef = clientPending.reference;
-        pendingAmount = clientPending.totalAmount;
+        pendingOrderId = String(vercelOrderData.orderId || '');
+        pendingRef = String(vercelOrderData.reference || '');
+        pendingAmount = Number(vercelOrderData.totalAmount);
+        if (!pendingOrderId || !pendingRef || !Number.isFinite(pendingAmount) || pendingAmount <= 0) {
+          throw new Error(isEn ? 'The server returned an invalid booking confirmation.' : 'Le serveur a renvoyé une confirmation de commande invalide.');
+        }
       } else {
         const errData = await checkoutRes.json().catch(() => null);
         throw new Error(
