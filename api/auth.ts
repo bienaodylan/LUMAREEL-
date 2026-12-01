@@ -58,6 +58,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
     const email = emailCheck.normalizedEmail;
+    const submittedReferralCode = String(body.referralCode || '').trim().toUpperCase();
+    let validatedReferralCode: string | null = null;
+    if (submittedReferralCode) {
+      const { data: referrer, error: referralLookupError } = await adminDb
+        .from('club_member_profiles')
+        .select('user_id')
+        .eq('referral_code', submittedReferralCode)
+        .maybeSingle();
+      if (referralLookupError) {
+        console.error('[auth/register] referral lookup:', referralLookupError.message);
+        return jsonError(res, 503, 'Vérification du code de parrainage indisponible.');
+      }
+      if (!referrer?.user_id) {
+        return jsonError(res, 400, 'Ce code de parrainage est invalide.');
+      }
+      validatedReferralCode = submittedReferralCode;
+    }
     if (
       password.length < 8 ||
       !/[a-z]/.test(password) ||
@@ -100,7 +117,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       email,
       password,
       email_confirm: true,
-      user_metadata: { username, name: username, role: assignedRole, account_type: 'lumareel_member' },
+      user_metadata: { username, name: username, role: assignedRole, account_type: 'lumareel_member', referral_code: validatedReferralCode },
     });
     if (createError || !created.user) {
       console.error('[auth/register] Supabase Auth:', createError?.message);
