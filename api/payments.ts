@@ -1432,6 +1432,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             },
           }
         );
+        const retryAfterHeader = Number(statusRes.headers.get('Retry-After') || 0);
+        const retryAfterSeconds = Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+          ? Math.min(300, Math.max(10, Math.round(retryAfterHeader)))
+          : 60;
+        if (!statusRes.ok) {
+          console.warn('[verify] JekoPay status lookup returned HTTP', statusRes.status);
+          if (statusRes.status === 429) {
+            res.setHeader('Retry-After', String(retryAfterSeconds));
+            return res.status(429).json({ success: false, error: 'Trop de vérifications. Réessaie dans quelques instants.', retryAfterSeconds });
+          }
+          return res.status(statusRes.status >= 500 ? 503 : statusRes.status).json({
+            success: false,
+            error: statusRes.status === 404
+              ? 'Demande de paiement introuvable chez Jèko.'
+              : 'Impossible de vérifier le paiement auprès de Jèko.',
+          });
+        }
         const statusData = await statusRes.json().catch(() => ({}));
         const normalized = normalizeJekoPayStatus(
           statusData?.status ?? statusData?.transaction?.status ?? statusData?.data?.status
@@ -1507,9 +1524,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
         }
 
+        if (normalized === 'PENDING') {
+          res.setHeader('Retry-After', String(retryAfterSeconds));
+        }
         return res.status(200).json({
           success: true,
-          transaction: { reference: refParam, status: normalized },
+          transaction: {
+            reference: refParam,
+            status: normalized,
+            ...(normalized === 'PENDING' ? { retryAfterSeconds } : {}),
+          },
         });
       } catch (err) {
         console.warn('[verify] JekoPay lookup failed:', err);
