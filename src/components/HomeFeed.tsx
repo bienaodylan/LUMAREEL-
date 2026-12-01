@@ -428,7 +428,7 @@ export const HomeFeed: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setCurrentPage(item.page)}
-                  className="group flex min-h-[clamp(46px,6.1dvh,54px)] w-full items-center gap-3 border-b border-black/[0.07] dark:border-white/[0.08] py-1.5 text-left last:border-b-0 cursor-pointer md:border-b-0 md:flex-col md:items-start md:justify-between md:gap-3 md:p-4 md:min-h-[96px] md:hover:bg-black/[0.025] dark:md:hover:bg-white/[0.04] transition-colors"
+                  className="group flex min-h-[clamp(46px,6.1dvh,54px)] w-full items-center gap-3 border-b border-black/[0.07] dark:border-white/[0.08] py-1.5 text-left last:border-b-0 cursor-pointer md:border-b-0 md:flex-col md:items-start md:justify-between md:gap-3 md:p-4 md:min-h-[72px] md:py-3 md:hover:bg-black/[0.025] dark:md:hover:bg-white/[0.04] transition-colors"
                 >
                   <span
                     className={
@@ -436,7 +436,7 @@ export const HomeFeed: React.FC = () => {
                       (index === 0
                         ? 'border-black/15 bg-black/[0.06] dark:border-white/25 dark:bg-white/[0.09]'
                         : 'border-black/[0.08] bg-[#F2F2F5] dark:border-white/10 dark:bg-[#171717]') +
-                      ' md:h-9 md:w-9 md:rounded-[11px]'
+                      ' md:h-8 md:w-8 md:rounded-[9px]'
                     }
                   >
                     <Icon
