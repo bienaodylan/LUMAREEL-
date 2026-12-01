@@ -42,67 +42,67 @@ interface CommunityIdea {
 }
 
 const ARTIST_VOTE_CANDIDATES: ArtistVoteCandidate[] = [
-  { id: 'artist-vote-1', name: 'Burna Boy', region: 'international', baseVotes: 418 },
-  { id: 'artist-vote-2', name: 'Didi B', region: 'abidjan', baseVotes: 364 },
-  { id: 'artist-vote-3', name: 'Tems', region: 'international', baseVotes: 279 },
-  { id: 'artist-vote-4', name: 'Himra', region: 'abidjan', baseVotes: 236 },
-  { id: 'artist-vote-5', name: 'Aya Nakamura', region: 'international', baseVotes: 194 },
+  { id: 'artist-vote-1', name: 'Burna Boy', region: 'international', baseVotes: 0 },
+  { id: 'artist-vote-2', name: 'Didi B', region: 'abidjan', baseVotes: 0 },
+  { id: 'artist-vote-3', name: 'Tems', region: 'international', baseVotes: 0 },
+  { id: 'artist-vote-4', name: 'Himra', region: 'abidjan', baseVotes: 0 },
+  { id: 'artist-vote-5', name: 'Aya Nakamura', region: 'international', baseVotes: 0 },
 ];
 
 const COMMUNITY_IDEAS_SEED: CommunityIdea[] = [
   {
     id: 'idea-seed-1',
-    title: 'Faire venir Burna Boy à Abidjan',
-    categoryLabelFr: 'Artistes internationaux',
-    categoryLabelEn: 'International artists',
+    title: 'Un concert international à Abidjan',
+    categoryLabelFr: 'Programmation',
+    categoryLabelEn: 'Programming',
     filterKey: 'international',
     status: 'reviewing',
-    baseVotes: 342,
+    baseVotes: 0,
   },
   {
     id: 'idea-seed-2',
-    title: 'Festival de plage LUMAREEL',
-    categoryLabelFr: 'Festivals',
-    categoryLabelEn: 'Festivals',
+    title: 'Un concert en plein air face à la mer',
+    categoryLabelFr: 'Expériences live',
+    categoryLabelEn: 'Live experiences',
     filterKey: 'festivals',
     status: 'preparing',
-    baseVotes: 298,
+    baseVotes: 0,
   },
   {
     id: 'idea-seed-3',
-    title: 'Concert intimiste de Josey',
+    title: 'Une session live acoustique',
     categoryLabelFr: 'Concerts',
     categoryLabelEn: 'Concerts',
     filterKey: 'abidjan',
     status: 'selected',
-    baseVotes: 254,
+    baseVotes: 0,
   },
   {
     id: 'idea-seed-4',
-    title: 'Soirée rooftop au coucher du soleil',
-    categoryLabelFr: 'Concepts de soirées',
-    categoryLabelEn: 'Nightlife concepts',
+    title: 'Une expérience musicale en rooftop',
+    categoryLabelFr: 'Expériences',
+    categoryLabelEn: 'Experiences',
     filterKey: 'parties',
     status: 'new',
-    baseVotes: 211,
+    baseVotes: 0,
   },
   {
     id: 'idea-seed-5',
     title: 'Transférer un billet en un geste',
-    categoryLabelFr: 'Améliorations',
-    categoryLabelEn: 'Improvements',
+    categoryLabelFr: 'Billetterie',
+    categoryLabelEn: 'Ticketing',
     filterKey: 'improvements',
     status: 'realized',
-    baseVotes: 186,
+    baseVotes: 0,
   },
   {
     id: 'idea-seed-6',
-    title: 'Session live acoustique à Cocody',
-    categoryLabelFr: 'Artistes à Abidjan',
-    categoryLabelEn: 'Artists in Abidjan',
+    title: 'Des concerts dans plusieurs quartiers',
+    categoryLabelFr: 'Programmation',
+    categoryLabelEn: 'Programming',
     filterKey: 'abidjan',
     status: 'reviewing',
-    baseVotes: 149,
+    baseVotes: 0,
   },
 ];
 
@@ -299,8 +299,8 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
 
   const toggleIdeaVote = (ideaId: string) => {
     setVotedIdeaIds((prev) => {
-      const exists = prev.includes(ideaId);
-      const next = exists ? prev.filter((id) => id !== ideaId) : [...prev, ideaId];
+      // One choice per device: selecting another idea replaces the previous vote.
+      const next = prev.includes(ideaId) ? [] : [ideaId];
       try {
         localStorage.setItem(IDEA_VOTES_KEY, JSON.stringify(next));
       } catch {
@@ -464,7 +464,7 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
             ? 'parties'
             : 'festivals',
       status: 'new',
-      baseVotes: 1,
+      baseVotes: 0,
     }));
 
     const combined = [...COMMUNITY_IDEAS_SEED, ...userCommunityIdeas];
@@ -612,68 +612,6 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
               transition={{ duration: 0.2 }}
               className="mt-5 space-y-5"
             >
-              {/* Section : Qui voulez-vous voir ? */}
-              <section className="space-y-3.5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="font-agrandir-extrabold text-[20px] sm:text-[22px] tracking-tight text-[#111111] dark:text-white">
-                    {isEn ? 'Who do you want to see?' : 'Qui voulez-vous voir ?'}
-                  </h2>
-                  <span className="text-[12px] text-[#6E6E73] dark:text-[#8A8A8A] shrink-0">
-                    {isEn ? 'Artist poll' : 'Vote artiste'}
-                  </span>
-                </div>
-
-                <div className="space-y-2.5">
-                  {visibleArtistVotes.map((artist) => {
-                    const widthPct = Math.max(
-                      14,
-                      Math.round((artist.votes / maxArtistVotes) * 76)
-                    );
-                    return (
-                      <button
-                        key={artist.id}
-                        type="button"
-                        onClick={() => toggleArtistVote(artist.id)}
-                        className={`relative w-full overflow-hidden rounded-[6px] border px-4 py-4 text-left transition-colors cursor-pointer ${
-                          artist.voted
-                            ? 'border-black/60 bg-black/[0.03] dark:border-white/60 dark:bg-[#111111]'
-                            : 'border-black/10 bg-black/[0.02] hover:border-black/25 dark:border-white/10 dark:bg-[#0B0B0B] dark:hover:border-white/25'
-                        }`}
-                      >
-                        {/* Barre de progression proportionnelle */}
-                        <motion.div
-                          aria-hidden
-                          initial={false}
-                          animate={{ width: `${widthPct}%` }}
-                          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                          className={`absolute inset-y-0 left-0 pointer-events-none ${
-                            artist.voted
-                              ? 'bg-black/10 dark:bg-white/15'
-                              : 'bg-black/5 dark:bg-white/10'
-                          }`}
-                        />
-
-                        <div className="relative z-10 flex items-center justify-between gap-4">
-                          <span className="font-agrandir-extrabold text-[15px] text-[#111111] dark:text-white truncate">
-                            {artist.name}
-                          </span>
-                          <span
-                            className={`text-[13px] tabular-nums shrink-0 ${
-                              artist.voted
-                                ? 'font-agrandir-bold text-[#111111] dark:text-white'
-                                : 'text-[#6E6E73] dark:text-[#A3A3A3]'
-                            }`}
-                          >
-                            {artist.votes.toLocaleString('fr-FR')}{' '}
-                            {isEn ? 'votes' : 'votes'}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
               {/* Section : Les idées les plus soutenues */}
               <section className="space-y-2">
                 <h2 className="font-agrandir-extrabold text-[20px] sm:text-[22px] tracking-tight text-[#111111] dark:text-white pb-1">
@@ -706,9 +644,6 @@ export const SuggestionsView: React.FC<{ embedded?: boolean }> = () => {
                                 {idea.title}
                               </h3>
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[12.5px] text-[#6E6E73] dark:text-[#8A8A8A]">
-                                  {isEn ? idea.categoryLabelEn : idea.categoryLabelFr}
-                                </span>
                                 <span
                                   className={`inline-flex items-center rounded-[4px] px-2 py-0.5 text-[10px] font-agrandir-extrabold uppercase tracking-[0.08em] ${statusMeta.className}`}
                                 >
