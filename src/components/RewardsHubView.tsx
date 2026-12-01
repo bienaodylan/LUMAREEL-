@@ -136,122 +136,6 @@ const isSafeUrl = (url?: string | null): boolean => {
   );
 };
 
-const FICTIONAL_CHALLENGES: LoyaltyChallengeItem[] = [
-  {
-    id: 'demo-ch-1',
-    title: 'Assister à 2 soirées LUMAREEL cette saison',
-    description:
-      'Présentez votre billet numérique à l’entrée de deux événements officiels LUMAREEL pour valider ce défi.',
-    conditions: 'Billets scannés sur votre compte membre.',
-    points: 150,
-    ruleKey: null,
-    validationMode: 'admin',
-    status: 'active',
-    startsAt: '2026-11-01T00:00:00Z',
-    endsAt: '2027-02-28T23:59:00Z',
-    userValidationStatus: null,
-    validatedAt: null,
-  },
-  {
-    id: 'demo-ch-2',
-    title: 'Inviter 3 proches dans le Club LUMAREEL',
-    description:
-      'Partagez votre lien de parrainage et faites découvrir l’univers LUMAREEL à trois amis.',
-    conditions: '3 parrainages validés.',
-    points: 200,
-    ruleKey: null,
-    validationMode: 'automatic',
-    status: 'active',
-    startsAt: '2026-11-01T00:00:00Z',
-    endsAt: null,
-    userValidationStatus: null,
-    validatedAt: null,
-  },
-  {
-    id: 'demo-ch-3',
-    title: 'Compléter votre profil Ma page',
-    description:
-      'Ajoutez votre photo de profil et votre nom affiché dans votre espace personnel.',
-    conditions: 'Profil complet vérifié.',
-    points: 50,
-    ruleKey: null,
-    validationMode: 'admin',
-    status: 'active',
-    startsAt: null,
-    endsAt: null,
-    userValidationStatus: null,
-    validatedAt: null,
-  },
-];
-
-const FICTIONAL_SURPRISES: ClubSurpriseItem[] = [
-  {
-    id: 'demo-surp-1',
-    title: 'Invitation répétition privée — Balances scène',
-    description:
-      'Accédez aux coulisses et assistez aux balances d’avant-concert avec une sélection de membres du Club.',
-    natureLabel: 'Accès privé',
-    coverUrl: imgSoundcheckCover,
-    availabilityLabel: 'Places limitées · Membres LUMAREEL',
-    conditions: 'Confirmation envoyée 48h avant l’événement.',
-    startsAt: '2026-11-15T10:00:00Z',
-    endsAt: '2027-01-30T23:59:00Z',
-    status: 'published',
-  },
-  {
-    id: 'demo-surp-2',
-    title: 'Accès Coupe-file & Lounge Mezzanine',
-    description:
-      'Profitez d’une entrée dédiée et d’un accueil privilégié sur nos prochaines éditions à Abidjan.',
-    natureLabel: 'Privilège membre',
-    coverUrl: imgVipLounge,
-    availabilityLabel: 'Prochaine soirée officielle',
-    conditions: 'Sur présentation de votre compte LUMAREEL.',
-    startsAt: '2026-11-10T10:00:00Z',
-    endsAt: '2027-02-15T23:59:00Z',
-    status: 'published',
-  },
-];
-
-const FICTIONAL_FLASH_SALES: ClubFlashSaleItem[] = [
-  {
-    id: 'demo-fl-1',
-    title: 'Prévente Membre — Nuit LUMAREEL Abidjan',
-    description:
-      'Accès prioritaire à la première vague de billets à tarif préférentiel avant l’ouverture publique.',
-    coverUrl: imgFlashDrop,
-    priceLabel: '-20 % membres',
-    priceAmount: 15000,
-    currency: 'FCFA',
-    availabilityLabel: 'Quantité limitée · 48h',
-    conditions: 'Jusqu’à 2 billets par compte membre.',
-    actionLabel: 'Voir la billetterie',
-    actionUrl: '',
-    eventId: null,
-    startsAt: '2026-11-25T10:00:00Z',
-    endsAt: '2027-03-01T23:59:00Z',
-    status: 'published',
-  },
-  {
-    id: 'demo-fl-2',
-    title: 'Pass Duo — Session Sunset Rooftop',
-    description:
-      'Tarif exclusif pour deux personnes incluant l’accès terrasse panoramique dès l’ouverture.',
-    coverUrl: imgStageCover,
-    priceLabel: 'Offre Duo',
-    priceAmount: 25000,
-    currency: 'FCFA',
-    availabilityLabel: '30 pass disponibles',
-    conditions: 'Réservé aux membres connectés.',
-    actionLabel: 'Découvrir les événements',
-    actionUrl: '',
-    eventId: null,
-    startsAt: '2026-11-28T10:00:00Z',
-    endsAt: '2027-03-15T23:59:00Z',
-    status: 'published',
-  },
-];
-
 export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
   initialTab,
   initialSection,
@@ -419,16 +303,11 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     }
   };
 
-  const effectiveChallenges = useMemo(
-    () => (data?.challenges && data.challenges.length > 0 ? data.challenges : FICTIONAL_CHALLENGES),
-    [data?.challenges]
-  );
+  const effectiveChallenges = useMemo(() => data?.challenges ?? [], [data?.challenges]);
 
   const activeFlashSales = useMemo(() => {
     const nowMs = Date.now();
-    const source =
-      data?.flashSales && data.flashSales.length > 0 ? data.flashSales : FICTIONAL_FLASH_SALES;
-    return source.filter((item) => !item.endsAt || new Date(item.endsAt).getTime() >= nowMs);
+    return (data?.flashSales ?? []).filter((item) => !item.endsAt || new Date(item.endsAt).getTime() >= nowMs);
   }, [data?.flashSales]);
 
   const activeChallengesCount = useMemo(
@@ -436,8 +315,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     [effectiveChallenges]
   );
 
-  const surprises =
-    data?.surprises && data.surprises.length > 0 ? data.surprises : FICTIONAL_SURPRISES;
+  const surprises = data?.surprises ?? [];
   const referrals = data?.referrals || [];
 
   const getReferralStatusMeta = (status: LoyaltyReferral['status']) => {
