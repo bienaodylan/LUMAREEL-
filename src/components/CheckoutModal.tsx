@@ -1167,7 +1167,7 @@ export const CheckoutModal: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="space-y-3.5">
+                <div className="relative z-20 space-y-3.5">
                   <div className="space-y-1.5">
                     <label className="block text-[10px] font-mono uppercase tracking-wider text-[#C8C8C8]">
                       {t('checkout.fullName')} *
@@ -1193,7 +1193,7 @@ export const CheckoutModal: React.FC = () => {
                         className="w-full min-h-[46px] bg-transparent rounded-[8px] px-3.5 text-sm text-white placeholder-[#555] focus:outline-none"
                       />
                       {fieldErrors.name && (
-                        <p role="alert" className="px-3.5 pb-2 -mt-1 text-[11px] text-red-400">
+                        <p role="alert" className="relative z-30 block bg-black px-3.5 pb-2 -mt-1 text-[11px] text-red-400">
                           {fieldErrors.name}
                         </p>
                       )}
