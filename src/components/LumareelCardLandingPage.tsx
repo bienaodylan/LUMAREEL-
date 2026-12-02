@@ -953,6 +953,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     };
     loadBlackCardCms();
     const onSync = () => loadBlackCardCms();
+    const intervalId = window.setInterval(loadBlackCardCms, 15000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') loadBlackCardCms();
     };
@@ -967,6 +968,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     } catch {}
     return () => {
       active = false;
+      window.clearInterval(intervalId);
       window.removeEventListener('lumareel-store-sync', onSync);
       document.removeEventListener('visibilitychange', onVisible);
       if (bc) bc.close();
