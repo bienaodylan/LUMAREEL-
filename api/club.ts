@@ -1415,6 +1415,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error('[cms-save]', error.message);
         return res.status(500).json({ success: false, error: 'Impossible d’enregistrer la configuration CMS.' });
       }
+      if (key === 'black_card' && Number.isFinite(Number(content.priceAmount)) && Number(content.priceAmount) > 0) {
+        const currency = String(content.currency || 'FCFA').toUpperCase() === 'FCFA' ? 'XOF' : String(content.currency || 'XOF').toUpperCase();
+        const { error: planSyncError } = await db
+          .from('membership_plans')
+          .update({ price: Math.round(Number(content.priceAmount)), currency, updated_at: new Date().toISOString() })
+          .eq('status', 'active');
+        if (planSyncError) console.warn('[cms-save] plan price sync:', planSyncError.message);
+      }
       return res.status(200).json({
         success: true,
         ...(key === 'homepage' ? { homepage: data.content } : { blackCard: data.content }),
@@ -1475,11 +1483,72 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         },
       });
     }
+    if (route === 'admin-membership-plan') {
+      if (req.method !== 'PUT') return methodNotAllowed(res, ['PUT']);
+      const gate = await requireRole(req, ['super_admin']);
+      if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
+      const db = serviceDb();
+      if (!db) return res.status(503).json({ success: false, error: 'Base de données indisponible.' });
+      const planId = String(req.query.id || '').trim();
+      const body = bodyOf(req);
+      const price = Number(body.price);
+      if (!planId || !Number.isFinite(price) || price <= 0) {
+        return res.status(400).json({ success: false, error: 'Formule ou tarif invalide.' });
+      }
+      const currencyInput = String(body.currency || 'FCFA').trim().toUpperCase();
+      const currency = currencyInput === 'FCFA' ? 'XOF' : currencyInput;
+      const { data, error } = await db
+        .from('membership_plans')
+        .update({ price: Math.round(price), currency, updated_at: new Date().toISOString() })
+        .eq('id', planId)
+        .select('*')
+        .single();
+      if (error) return res.status(500).json({ success: false, error: 'Impossible de mettre à jour cette formule.' });
+      const { data: cmsRow } = await db.from('site_cms_content').select('content').eq('content_key', 'black_card').maybeSingle();
+      if (cmsRow?.content) {
+        const nextContent = { ...cmsRow.content, priceAmount: Math.round(price), currency: currency === 'XOF' ? 'FCFA' : currency };
+        await db.from('site_cms_content').update({ content: nextContent, updated_at: new Date().toISOString(), updated_by: gate.user.id }).eq('content_key', 'black_card');
+      }
+      return res.status(200).json({
+        success: true,
+        plan: {
+          id: data.id, editionId: data.edition_id, name: data.name, description: data.description,
+          price: Number(data.price), currency: data.currency === 'XOF' ? 'FCFA' : data.currency,
+          durationMonths: Number(data.duration_months), physicalCardIncluded: data.physical_card_included,
+          renewalEnabled: data.renewal_enabled, status: data.status, createdAt: data.created_at, updatedAt: data.updated_at,
+        },
+      });
+    }
     if (route === 'membership-plans' && req.method === 'GET') {
-      return res.status(200).json({ success: true, plans: [] });
+      const db = serviceDb();
+      if (!db) return res.status(503).json({ success: false, plans: [], error: 'Base de données indisponible.' });
+      const { data, error } = await db.from('membership_plans').select('*').order('created_at', { ascending: true });
+      if (error) return res.status(500).json({ success: false, plans: [], error: 'Formules indisponibles.' });
+      return res.status(200).json({
+        success: true,
+        plans: (data || []).map((p: any) => ({
+          id: p.id, editionId: p.edition_id, name: p.name, description: p.description,
+          price: Number(p.price), currency: p.currency === 'XOF' ? 'FCFA' : p.currency,
+          durationMonths: Number(p.duration_months), physicalCardIncluded: p.physical_card_included,
+          renewalEnabled: p.renewal_enabled, status: p.status, createdAt: p.created_at, updatedAt: p.updated_at,
+        })),
+      });
     }
     if (route === 'membership-benefits' && req.method === 'GET') {
-      return res.status(200).json({ success: true, benefits: [] });
+      const db = serviceDb();
+      if (!db) return res.status(503).json({ success: false, benefits: [], error: 'Base de données indisponible.' });
+      const { data, error } = await db.from('membership_benefits').select('*').order('created_at', { ascending: true });
+      if (error) return res.status(500).json({ success: false, benefits: [], error: 'Avantages indisponibles.' });
+      return res.status(200).json({
+        success: true,
+        benefits: (data || []).map((b: any) => ({
+          id: b.id, name: b.name, description: b.description, benefitType: b.benefit_type,
+          editionId: b.edition_id, eventId: b.event_id, eventTitle: b.event_title,
+          startsAt: b.starts_at, endsAt: b.ends_at, maxRedemptions: b.max_redemptions,
+          currentRedemptions: Number(b.current_redemptions || 0), perMemberLimit: Number(b.per_member_limit || 1),
+          conditions: b.conditions || {}, status: b.status, createdAt: b.created_at, updatedAt: b.updated_at,
+        })),
+      });
     }
 
     return res.status(404).json({ success: false, error: 'Route Club introuvable.' });
