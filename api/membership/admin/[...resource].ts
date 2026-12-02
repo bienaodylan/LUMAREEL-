@@ -43,7 +43,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const [editionRes, cardsRes, ordersRes, redemptionsRes] = await Promise.all([
         db.from('membership_editions').select('*').eq('status', 'active').order('created_at', { ascending: true }).limit(1).maybeSingle(),
         db.from('membership_cards').select('*').order('created_at', { ascending: false }).limit(500),
-        db.from('membership_orders').select('id,order_reference,amount,currency,payment_status,paid_at,created_at,metadata').order('created_at', { ascending: false }).limit(500),
+        db.from('membership_orders').select('id,order_reference,amount,currency,payment_provider,provider_transaction_id,payment_status,paid_at,created_at,metadata').order('created_at', { ascending: false }).limit(500),
         db.from('membership_redemptions').select('*').order('created_at', { ascending: false }).limit(10),
       ]);
       if (editionRes.error) throw editionRes.error;
@@ -67,7 +67,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         })),
         recentOrders: orders.slice(0, 30).map((o: any) => ({
           id: o.id, orderReference: o.order_reference, amount: Number(o.amount || 0),
-          currency: o.currency || 'XOF', paymentStatus: o.payment_status, paidAt: o.paid_at,
+          currency: o.currency || 'XOF', paymentProvider: o.payment_provider || '',
+          providerTransactionId: o.provider_transaction_id || '', paymentStatus: o.payment_status, paidAt: o.paid_at,
           createdAt: o.created_at, customerName: o.metadata?.customerName || '',
           customerEmail: o.metadata?.customerEmail || '', customerPhone: o.metadata?.customerPhone || '',
           shippingAddress: o.metadata?.shippingAddress || null,
