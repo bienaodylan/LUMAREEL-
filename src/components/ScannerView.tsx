@@ -113,9 +113,9 @@ const GATE_PRESETS: GatePreset[] = [
   },
   {
     id: 'porte_vip',
-    label: 'Porte VIP & Black Card',
+    label: 'Porte VIP & LUMARÉEL Black Card',
     shortLabel: 'Porte VIP',
-    description: 'File dédiée VIP, VVIP & membres Black Card',
+    description: 'File dédiée VIP, VVIP & membres LUMARÉEL Black Card',
     accessZone: 'priority_lane',
     defaultMode: 'ticket',
   },
@@ -123,7 +123,7 @@ const GATE_PRESETS: GatePreset[] = [
     id: 'salon_membre',
     label: 'Salon Membre / Lounge',
     shortLabel: 'Salon Membre',
-    description: 'Accueil privatif & vérifications Black Card',
+    description: 'Accueil privatif & vérifications LUMARÉEL Black Card',
     accessZone: 'vip_lounge',
     defaultMode: 'membership',
   },
@@ -1248,7 +1248,7 @@ export const ScannerView: React.FC = () => {
                 }`}
               >
                 <Crown className="w-4 h-4" />
-                <span>Black Card</span>
+                <span>LUMARÉEL Black Card</span>
               </button>
             </div>
           </section>
@@ -1647,7 +1647,7 @@ export const ScannerView: React.FC = () => {
             >
               <label className="text-[10px] uppercase tracking-wider text-[#9A9A9A] font-agrandir-semibold block">
                 {scanMode === 'membership'
-                  ? 'Lecteur USB HID / UID carte / Numéro Black Card'
+                  ? 'Lecteur USB HID / UID carte / Numéro LUMARÉEL Black Card'
                   : 'Saisie manuelle (si QR illisible)'}
               </label>
               <div className="flex gap-2">

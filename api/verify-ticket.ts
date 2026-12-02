@@ -136,6 +136,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(403).json({ valid: false, status: 'ALREADY_USED', error: 'Ce billet vient tout juste d’être scanné.' });
       }
 
+      // Journal centralisé LUMARÉEL ACCESS (non bloquant si table non encore migrée)
+      try {
+        await db.from('access_scan_logs').insert({
+          idempotency_key: `scanner_${updated.id}_${Date.now()}`,
+          event_id: updated.event_id || eventId,
+          gate_name: gateName || 'Entrée principale',
+          agent_user_id: auth.user.id,
+          agent_name: agentName,
+          device_id: 'admin_scanner',
+          ticket_id: updated.id,
+          ticket_serial: updated.serial_number,
+          ticket_category: updated.category_name,
+          result: 'accepted',
+          reason: 'Accès validé (Scanner).',
+          scan_mode: 'online',
+          client_scanned_at: nowIso,
+        });
+      } catch {
+        // Non-blocking audit log
+      }
+
       return res.status(200).json({
         valid: true,
         status: 'SUCCESS',

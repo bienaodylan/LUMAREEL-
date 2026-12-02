@@ -14,6 +14,7 @@ import { ClubAdminDashboard } from './ClubAdminDashboard';
 import { AdminCmsView } from './admin/views/AdminCmsView';
 import { AdminLoyaltyView } from './admin/views/AdminLoyaltyView';
 import { AdminUsersView } from './admin/views/AdminUsersView';
+import { AdminAccessView } from './admin/views/AdminAccessView';
 import { TicketBatchPrintModal } from './TicketBatchPrintModal';
 import { getAuthHeaders } from '../lib/apiClient';
 import { supabase } from '../lib/supabaseClient';
@@ -25,6 +26,7 @@ const VALID_SECTIONS: AdminSection[] = [
   'overview',
   'events',
   'orders',
+  'access',
   'users',
   'cms',
   'media',
@@ -422,6 +424,14 @@ const AdminDashboardContent: React.FC = () => {
                   orders={orders}
                   onOrdersChanged={fetchAdminData}
                   showToast={showToast}
+                />
+              )}
+
+              {currentSection === 'access' && (
+                <AdminAccessView
+                  events={events}
+                  showToast={showToast}
+                  onOpenAgentApp={() => setCurrentPage('access_app')}
                 />
               )}
 

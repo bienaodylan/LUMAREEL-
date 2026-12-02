@@ -674,3 +674,368 @@ export async function sendPasswordResetEmail(params: {
   });
 }
 
+// ============================================================================
+// CENTRALIZED TRANSACTIONAL EMAILS — LUMARÉEL ACCESS & LUMARÉEL BLACK CARD
+// ============================================================================
+
+async function wasTransactionalEmailAlreadySent(
+  db: SupabaseClient | null | undefined,
+  type: string,
+  idempotencyKey?: string
+): Promise<boolean> {
+  if (!db || !idempotencyKey) return false;
+  try {
+    const { data } = await db
+      .from('transactional_emails')
+      .select('id')
+      .eq('type', type)
+      .eq('order_ref', idempotencyKey)
+      .eq('status', 'sent')
+      .limit(1)
+      .maybeSingle();
+    return Boolean(data?.id);
+  } catch {
+    return false;
+  }
+}
+
+function renderMonochromeCardBlock(rows: Array<{ label: string; value: string }>): string {
+  const items = rows
+    .filter((r) => Boolean(r.value))
+    .map(
+      (r) => `
+      <tr>
+        <td style="padding:10px 0;border-bottom:1px solid #e6e6e6;font-size:12px;color:#666666;width:42%;vertical-align:top;">${escapeHtml(r.label)}</td>
+        <td style="padding:10px 0;border-bottom:1px solid #e6e6e6;font-size:13px;color:#111111;font-weight:700;text-align:right;vertical-align:top;">${escapeHtml(r.value)}</td>
+      </tr>`
+    )
+    .join('');
+
+  return `
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #dedede;background:#ffffff;margin:20px 0;padding:8px 18px;">
+    ${items}
+  </table>`;
+}
+
+function renderMonochromeEmailLayout(subtitle: string, title: string, bodyHtml: string): string {
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(title)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f4;color:#141414;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f4f4;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#ffffff;border:1px solid #e2e2e2;">
+          <tr>
+            <td style="padding:0;">
+              ${renderLumareelProfileHeader(subtitle)}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 24px;color:#222222;font-size:14px;line-height:1.65;">
+              ${bodyHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 24px;border-top:1px solid #eaeaea;background:#fafafa;font-size:11px;color:#666666;line-height:1.6;">
+              Message officiel envoyé par LUMAREEL CO. — Support : +225 01 53 508 210.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+export type AccessEmailType =
+  | 'ACCESS_INVITATION'
+  | 'ACCESS_ACCOUNT_ACTIVATED'
+  | 'ACCESS_EVENT_ASSIGNMENT'
+  | 'ACCESS_ASSIGNMENT_UPDATED'
+  | 'ACCESS_ACCESS_REVOKED'
+  | 'ACCESS_MISSION_COMPLETED'
+  | 'ACCESS_ADMIN_NOTIFICATION';
+
+export async function sendAccessEmail(params: {
+  type: AccessEmailType;
+  to: string;
+  agentName?: string;
+  eventTitle?: string;
+  eventDate?: string;
+  eventVenue?: string;
+  gateName?: string;
+  allowedGates?: string[];
+  inviteUrl?: string;
+  accessUrl?: string;
+  expiresAt?: string;
+  reason?: string;
+  summaryText?: string;
+  idempotencyKey?: string;
+  db?: SupabaseClient | null;
+}): Promise<EmailSendResult> {
+  const emailType = params.type.toLowerCase();
+  if (await wasTransactionalEmailAlreadySent(params.db, emailType, params.idempotencyKey)) {
+    return { sent: true, provider: 'resend', reason: 'already_sent' };
+  }
+
+  const name = params.agentName || 'Agent';
+  const gatesDisplay =
+    params.allowedGates && params.allowedGates.length > 0
+      ? params.allowedGates.join(', ')
+      : params.gateName || 'Porte assignée';
+
+  let subject = 'LUMARÉEL ACCESS — Notification';
+  let heading = 'LUMARÉEL ACCESS';
+  let lead = '';
+  let ctaLabel = '';
+  let ctaUrl = '';
+  const details: Array<{ label: string; value: string }> = [];
+
+  switch (params.type) {
+    case 'ACCESS_INVITATION':
+      subject = `Invitation LUMARÉEL ACCESS — ${params.eventTitle || 'Contrôle d’accès'}`;
+      heading = 'Vous êtes invité(e) sur LUMARÉEL ACCESS.';
+      lead =
+        'Un administrateur LUMARÉEL vous a assigné au contrôle d’accès. Activez votre accès personnel via le lien sécurisé à usage unique ci-dessous.';
+      if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
+      if (params.eventDate) details.push({ label: 'Date', value: params.eventDate });
+      if (params.eventVenue) details.push({ label: 'Lieu', value: params.eventVenue });
+      details.push({ label: 'Porte principale', value: params.gateName || 'Porte assignée' });
+      if (params.allowedGates?.length) details.push({ label: 'Portes autorisées', value: gatesDisplay });
+      if (params.expiresAt) details.push({ label: 'Lien valable jusqu’au', value: params.expiresAt });
+      ctaLabel = 'ACTIVER MON ACCÈS AGENT';
+      ctaUrl = params.inviteUrl || '';
+      break;
+
+    case 'ACCESS_ACCOUNT_ACTIVATED':
+      subject = 'Compte LUMARÉEL ACCESS activé';
+      heading = 'Votre accès LUMARÉEL ACCESS est actif.';
+      lead =
+        'Votre compte agent est activé et prêt pour la liaison de votre appareil de contrôle. Connectez-vous uniquement depuis votre espace dédié LUMARÉEL ACCESS.';
+      if (params.eventTitle) details.push({ label: 'Événement assigné', value: params.eventTitle });
+      if (params.gateName) details.push({ label: 'Porte principale', value: params.gateName });
+      ctaLabel = 'OUVRIR LUMARÉEL ACCESS';
+      ctaUrl = params.accessUrl || '';
+      break;
+
+    case 'ACCESS_EVENT_ASSIGNMENT':
+      subject = `Nouvelle affectation — ${params.eventTitle || 'LUMARÉEL ACCESS'}`;
+      heading = 'Vous avez été affecté(e) à un événement.';
+      lead =
+        'Votre compte agent LUMARÉEL ACCESS a été associé à une nouvelle mission de contrôle d’accès.';
+      if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
+      if (params.eventDate) details.push({ label: 'Date', value: params.eventDate });
+      if (params.eventVenue) details.push({ label: 'Lieu', value: params.eventVenue });
+      details.push({ label: 'Porte principale', value: params.gateName || 'Porte assignée' });
+      details.push({ label: 'Portes autorisées', value: gatesDisplay });
+      ctaLabel = 'ACCÉDER À MA MISSION';
+      ctaUrl = params.accessUrl || '';
+      break;
+
+    case 'ACCESS_ASSIGNMENT_UPDATED':
+      subject = `Mise à jour de votre affectation — ${params.eventTitle || 'LUMARÉEL ACCESS'}`;
+      heading = 'Votre affectation de porte a été mise à jour.';
+      lead =
+        'Vos paramètres d’affectation sur LUMARÉEL ACCESS ont été ajustés par l’administration.';
+      if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
+      details.push({ label: 'Porte principale', value: params.gateName || 'Porte assignée' });
+      details.push({ label: 'Portes autorisées', value: gatesDisplay });
+      ctaLabel = 'CONSULTER MON ESPACE';
+      ctaUrl = params.accessUrl || '';
+      break;
+
+    case 'ACCESS_ACCESS_REVOKED':
+      subject = `Accès suspendu ou révoqué — LUMARÉEL ACCESS`;
+      heading = 'Votre accès LUMARÉEL ACCESS a été suspendu ou révoqué.';
+      lead =
+        'Votre accès au contrôle des entrées n’est plus actif. Si vous pensez qu’il s’agit d’une erreur, contactez la direction des opérations LUMARÉEL.';
+      if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
+      if (params.reason) details.push({ label: 'Motif', value: params.reason });
+      break;
+
+    case 'ACCESS_MISSION_COMPLETED':
+      subject = `Mission clôturée — ${params.eventTitle || 'LUMARÉEL ACCESS'}`;
+      heading = 'Votre mission de contrôle est clôturée.';
+      lead =
+        'Merci pour votre travail sur cet événement. Les droits de scan pour cette mission ont été désactivés, tout en conservant votre compte agent pour de futures affectations.';
+      if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
+      if (params.gateName) details.push({ label: 'Porte', value: params.gateName });
+      break;
+
+    case 'ACCESS_ADMIN_NOTIFICATION':
+      subject = `LUMARÉEL ACCESS — ${params.eventTitle || 'Notification opérationnelle'}`;
+      heading = 'Notification opérationnelle LUMARÉEL ACCESS';
+      lead = params.summaryText || 'Un événement opérationnel important a été enregistré sur LUMARÉEL ACCESS.';
+      if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
+      if (params.agentName) details.push({ label: 'Agent', value: params.agentName });
+      if (params.gateName) details.push({ label: 'Porte', value: params.gateName });
+      break;
+  }
+
+  const ctaHtml = ctaUrl
+    ? `<div style="margin:24px 0;"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:13px 22px;background:#111111;color:#ffffff;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.12em;">${escapeHtml(ctaLabel)}</a></div>`
+    : '';
+
+  const bodyHtml = `
+    <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666666;font-weight:700;margin:0 0 8px;">LUMARÉEL ACCESS · CONTRÔLE D’ACCÈS</div>
+    <h1 style="font-size:22px;line-height:1.25;letter-spacing:-0.02em;color:#111111;margin:0 0 16px;font-weight:800;">${escapeHtml(heading)}</h1>
+    <p style="margin:0 0 12px;">Bonjour <strong>${escapeHtml(name)}</strong>,</p>
+    <p style="margin:0 0 16px;color:#333333;">${escapeHtml(lead)}</p>
+    ${details.length > 0 ? renderMonochromeCardBlock(details) : ''}
+    ${ctaHtml}
+    ${ctaUrl ? `<p style="margin:12px 0 0;font-size:11px;color:#777777;word-break:break-all;">Lien direct : ${escapeHtml(ctaUrl)}</p>` : ''}
+  `;
+
+  const textLines = [
+    `LUMARÉEL ACCESS`,
+    ``,
+    `Bonjour ${name},`,
+    lead,
+    ``,
+    ...details.map((d) => `${d.label} : ${d.value}`),
+    ...(ctaUrl ? [``, `${ctaLabel} : ${ctaUrl}`] : []),
+    ``,
+    `L’équipe LUMAREEL CO.`,
+  ];
+
+  return sendResendEmail({
+    to: params.to,
+    subject,
+    html: renderMonochromeEmailLayout('LUMARÉEL ACCESS · Contrôle d’accès', subject, bodyHtml),
+    text: textLines.join('\n'),
+    type: emailType,
+    orderRef: params.idempotencyKey,
+    db: params.db,
+  });
+}
+
+export type BlackCardLifecycleEmailType =
+  | 'BLACKCARD_REQUEST_RECEIVED'
+  | 'BLACKCARD_MEMBERSHIP_CONFIRMED'
+  | 'BLACKCARD_PREPARING'
+  | 'BLACKCARD_READY'
+  | 'BLACKCARD_SHIPPED'
+  | 'BLACKCARD_DELIVERED'
+  | 'BLACKCARD_PAYMENT_FAILED';
+
+export async function sendBlackCardLifecycleEmail(params: {
+  type: BlackCardLifecycleEmailType;
+  to: string;
+  memberName: string;
+  cardNumber?: string;
+  orderReference?: string;
+  amountFormatted?: string;
+  expiresAt?: string;
+  trackingNumber?: string;
+  carrier?: string;
+  shippingAddress?: string;
+  idempotencyKey?: string;
+  db?: SupabaseClient | null;
+}): Promise<EmailSendResult> {
+  const emailType = params.type.toLowerCase();
+  if (await wasTransactionalEmailAlreadySent(params.db, emailType, params.idempotencyKey)) {
+    return { sent: true, provider: 'resend', reason: 'already_sent' };
+  }
+
+  const name = params.memberName || 'Membre';
+  let subject = 'LUMARÉEL Black Card — Mise à jour';
+  let heading = 'LUMARÉEL Black Card';
+  let lead = '';
+  const details: Array<{ label: string; value: string }> = [];
+
+  if (params.cardNumber) details.push({ label: 'Numéro de carte', value: params.cardNumber });
+  if (params.orderReference) details.push({ label: 'Référence', value: params.orderReference });
+  if (params.amountFormatted) details.push({ label: 'Montant', value: params.amountFormatted });
+  if (params.expiresAt) details.push({ label: 'Validité', value: params.expiresAt });
+  if (params.carrier) details.push({ label: 'Transporteur', value: params.carrier });
+  if (params.trackingNumber) details.push({ label: 'Numéro de suivi', value: params.trackingNumber });
+  if (params.shippingAddress) details.push({ label: 'Adresse de livraison', value: params.shippingAddress });
+
+  switch (params.type) {
+    case 'BLACKCARD_REQUEST_RECEIVED':
+      subject = 'Demande LUMARÉEL Black Card enregistrée (en attente de paiement)';
+      heading = 'Votre demande LUMARÉEL Black Card est enregistrée.';
+      lead =
+        'Votre demande a bien été reçue. Votre adhésion deviendra officiellement active dès la confirmation sécurisée de votre paiement.';
+      break;
+
+    case 'BLACKCARD_MEMBERSHIP_CONFIRMED':
+      subject = `Adhésion confirmée — LUMARÉEL Black Card${params.cardNumber ? ` (${params.cardNumber})` : ''}`;
+      heading = 'Vous êtes officiellement membre LUMARÉEL Black Card.';
+      lead =
+        'Votre paiement a été confirmé. Votre adhésion LUMARÉEL Black Card est désormais active sur votre compte, et notre équipe prépare votre carte physique pour son attribution et sa livraison.';
+      break;
+
+    case 'BLACKCARD_PREPARING':
+      subject = 'Votre LUMARÉEL Black Card physique est en préparation';
+      heading = 'Votre carte physique est en cours de préparation.';
+      lead =
+        'Votre LUMARÉEL Black Card physique est en cours de personnalisation et de préparation par notre équipe.';
+      break;
+
+    case 'BLACKCARD_READY':
+      subject = 'Votre LUMARÉEL Black Card physique est prête';
+      heading = 'Votre carte physique est prête pour l’expédition.';
+      lead =
+        'Votre LUMARÉEL Black Card physique a été associée à votre compte membre et est prête à être remise au transporteur.';
+      break;
+
+    case 'BLACKCARD_SHIPPED':
+      subject = 'Votre LUMARÉEL Black Card physique a été expédiée';
+      heading = 'Votre LUMARÉEL Black Card est en route.';
+      lead =
+        'Votre carte physique LUMARÉEL Black Card vient d’être expédiée vers l’adresse de livraison confirmée lors de votre inscription.';
+      break;
+
+    case 'BLACKCARD_DELIVERED':
+      subject = 'Votre LUMARÉEL Black Card physique a été livrée';
+      heading = 'Votre LUMARÉEL Black Card a été livrée.';
+      lead =
+        'La livraison de votre LUMARÉEL Black Card physique a été confirmée. Profitez pleinement de vos privilèges sur l’ensemble des événements LUMARÉEL.';
+      break;
+
+    case 'BLACKCARD_PAYMENT_FAILED':
+      subject = 'Paiement non abouti — LUMARÉEL Black Card';
+      heading = 'Le paiement de votre LUMARÉEL Black Card n’a pas abouti.';
+      lead =
+        'La transaction n’a pas pu être validée. Aucune adhésion n’a été activée pour cette tentative. Vous pouvez relancer votre règlement depuis votre espace LUMARÉEL.';
+      break;
+  }
+
+  const bodyHtml = `
+    <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666666;font-weight:700;margin:0 0 8px;">CLUB LUMARÉEL · LUMARÉEL BLACK CARD</div>
+    <h1 style="font-size:22px;line-height:1.25;letter-spacing:-0.02em;color:#111111;margin:0 0 16px;font-weight:800;">${escapeHtml(heading)}</h1>
+    <p style="margin:0 0 12px;">Bonjour <strong>${escapeHtml(name)}</strong>,</p>
+    <p style="margin:0 0 16px;color:#333333;">${escapeHtml(lead)}</p>
+    ${details.length > 0 ? renderMonochromeCardBlock(details) : ''}
+  `;
+
+  const textLines = [
+    `LUMARÉEL BLACK CARD`,
+    ``,
+    `Bonjour ${name},`,
+    lead,
+    ``,
+    ...details.map((d) => `${d.label} : ${d.value}`),
+    ``,
+    `L’équipe LUMAREEL CO.`,
+  ];
+
+  return sendResendEmail({
+    to: params.to,
+    subject,
+    html: renderMonochromeEmailLayout('CLUB LUMARÉEL · LUMARÉEL Black Card', subject, bodyHtml),
+    text: textLines.join('\n'),
+    type: emailType,
+    orderRef: params.idempotencyKey || params.orderReference,
+    db: params.db,
+  });
+}
+
+

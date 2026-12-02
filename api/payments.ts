@@ -12,7 +12,7 @@ import {
 import {
   getResendFromAddress,
   isResendConfigured,
-  sendBlackCardActivationEmail,
+  sendBlackCardLifecycleEmail,
   sendResendEmail,
   sendTicketConfirmationEmail,
   sendTicketDeliveryEmail,
@@ -20,6 +20,7 @@ import {
   sendTicketTransferSenderNoticeEmail,
   isDeliverableEmailAddress,
 } from './_lib/emailService.js';
+import { validateDeliveryLocation } from './_lib/locations.js';
 
 const VALID_CHANNELS = new Set([
   'wave',
@@ -1108,6 +1109,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ success: false, error: 'Nom complet et e-mail valide requis.' });
       }
 
+      let normalizedShippingAddress: { country: string; city: string; street: string } | null = null;
+      if (kind === 'membership_card') {
+        // Règle stricte : 1 seule LUMARÉEL Black Card autorisée par adresse e-mail
+        const { data: existingMemberCard } = await db
+          .from('membership_cards')
+          .select('id, card_number, card_status')
+          .ilike('cardholder_email', cleanEmail)
+          .in('card_status', ['active', 'pending'])
+          .limit(1)
+          .maybeSingle();
+
+        if (existingMemberCard) {
+          return res.status(409).json({
+            success: false,
+            error: 'Une LUMARÉEL Black Card est déjà associée à cette adresse e-mail. Une seule carte est autorisée par e-mail.',
+          });
+        }
+
+        // Validation stricte de la localisation réelle (pays, ville/commune officielle, quartier/rue)
+        const locCheck = validateDeliveryLocation({
+          country: shippingAddress?.country,
+          city: shippingAddress?.city,
+          street: shippingAddress?.street,
+        });
+        if (!locCheck.valid || !locCheck.normalized) {
+          return res.status(400).json({
+            success: false,
+            error: locCheck.error || 'Localisation de livraison invalide.',
+          });
+        }
+        normalizedShippingAddress = locCheck.normalized;
+      }
+
       // Commande de billets : montant et référence lus en base (jamais depuis le navigateur)
       let ticketOrderRow: any = null;
       if (kind === 'ticket_order') {
@@ -1314,13 +1348,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                   customerName: cleanName,
                   customerEmail: cleanEmail,
                   customerPhone: cleanPhone,
-                  shippingAddress: shippingAddress || null,
+                  shippingAddress: normalizedShippingAddress || shippingAddress || null,
                   jekoPaymentRequestId,
                 },
               },
               { onConflict: 'order_reference' }
             );
           if (pendingOrderError) throw pendingOrderError;
+          // E-mail non bloquant : demande enregistrée (en attente de confirmation paiement)
+          void sendBlackCardLifecycleEmail({
+            type: 'BLACKCARD_REQUEST_RECEIVED',
+            to: cleanEmail,
+            memberName: cleanName,
+            orderReference: reference,
+            amountFormatted: `${Math.round(amount).toLocaleString('fr-FR')} FCFA`,
+            shippingAddress: normalizedShippingAddress
+              ? `${normalizedShippingAddress.street}, ${normalizedShippingAddress.city}, ${normalizedShippingAddress.country}`
+              : undefined,
+            idempotencyKey: `bc_req_${reference}`,
+            db,
+          }).catch(() => undefined);
         } catch (err: any) {
           console.error('[initiate] Pending membership order persistence failed:', err?.message || err);
           return res.status(503).json({ success: false, error: 'La commande de carte n’a pas pu être enregistrée correctement. Ne relance pas le paiement ; contacte le support si tu as déjà vu une confirmation du prestataire.' });
@@ -1481,13 +1528,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               shippingAddress: meta.shippingAddress,
             });
 
-            if (card && orderRow?.payment_status !== 'completed') {
-              await sendBlackCardActivationEmail({
+            if (card) {
+              const addr = meta.shippingAddress || {};
+              const formattedAddr = [addr.street, addr.city, addr.country].filter(Boolean).join(', ');
+              await sendBlackCardLifecycleEmail({
+                type: 'BLACKCARD_MEMBERSHIP_CONFIRMED',
                 to: card.cardholderEmail,
-                cardholderName: card.cardholderName,
+                memberName: card.cardholderName,
                 cardNumber: card.cardNumber,
-                expiresAt: card.expiresAt,
                 orderReference: reference,
+                amountFormatted: `${Number(orderRow?.amount || 50000).toLocaleString('fr-FR')} FCFA`,
+                expiresAt: card.expiresAt ? new Date(card.expiresAt).toLocaleDateString('fr-FR') : undefined,
+                shippingAddress: formattedAddr || undefined,
+                idempotencyKey: `bc_confirmed_${reference}`,
                 db,
               });
             }
@@ -1497,6 +1550,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .from('membership_orders')
             .update({ payment_status: 'failed' })
             .eq('order_reference', reference);
+          const meta = (orderRow.metadata || {}) as Record<string, any>;
+          const failEmail = String(meta.customerEmail || '').trim().toLowerCase();
+          if (failEmail) {
+            await sendBlackCardLifecycleEmail({
+              type: 'BLACKCARD_PAYMENT_FAILED',
+              to: failEmail,
+              memberName: String(meta.customerName || 'Membre'),
+              orderReference: reference,
+              idempotencyKey: `bc_failed_${reference}`,
+              db,
+            });
+          }
         }
 
         return res.status(200).json({ success: true, reference, status });
@@ -1724,13 +1789,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               })
             : null;
 
-          if (card && orderRow?.payment_status !== 'completed') {
-            await sendBlackCardActivationEmail({
+          if (card) {
+            const addr = meta.shippingAddress || {};
+            const formattedAddr = [addr.street, addr.city, addr.country].filter(Boolean).join(', ');
+            await sendBlackCardLifecycleEmail({
+              type: 'BLACKCARD_MEMBERSHIP_CONFIRMED',
               to: card.cardholderEmail,
-              cardholderName: card.cardholderName,
+              memberName: card.cardholderName,
               cardNumber: card.cardNumber,
-              expiresAt: card.expiresAt,
               orderReference: refParam,
+              amountFormatted: `${Number(orderRow?.amount || 50000).toLocaleString('fr-FR')} FCFA`,
+              expiresAt: card.expiresAt ? new Date(card.expiresAt).toLocaleDateString('fr-FR') : undefined,
+              shippingAddress: formattedAddr || undefined,
+              idempotencyKey: `bc_confirmed_${refParam}`,
               db,
             });
           }

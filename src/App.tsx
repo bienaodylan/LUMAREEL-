@@ -10,6 +10,7 @@ const OrganizersView = lazy(() => import('./components/OrganizersView').then((mo
 const CustomerSpace = lazy(() => import('./components/CustomerSpace').then((module) => ({ default: module.CustomerSpace })));
 const ProfileView = lazy(() => import('./components/ProfileView').then((module) => ({ default: module.ProfileView })));
 const ScannerView = lazy(() => import('./components/ScannerView').then((module) => ({ default: module.ScannerView })));
+const LumareelAccessApp = lazy(() => import('./components/LumareelAccessApp').then((module) => ({ default: module.LumareelAccessApp })));
 const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
 import { TicketBatchPrintModal } from './components/TicketBatchPrintModal';
 const CheckoutModal = lazy(() => import('./components/CheckoutModal').then((module) => ({ default: module.CheckoutModal })));
@@ -194,7 +195,8 @@ const MainApp: React.FC = () => {
     return lockBodyScroll();
   }, [checkoutEvent]);
 
-  const isAdminOrScanner = currentPage === 'admin' || currentPage === 'gate_scanner';
+  const isAdminOrScanner =
+    currentPage === 'admin' || currentPage === 'gate_scanner' || currentPage === 'access_app';
   const isHomePage = currentPage === 'home' || currentPage === 'discover';
   const isHomeFeed = currentPage === 'home' || currentPage === 'splash';
   const isStandaloneRootTab =
@@ -285,6 +287,11 @@ const MainApp: React.FC = () => {
             {currentPage === 'gate_scanner' && (
               <Suspense fallback={<div className="flex min-h-[45vh] items-center justify-center text-xs text-[var(--lumareel-text-muted)]">Chargement du scanner…</div>}>
                 <ScannerView />
+              </Suspense>
+            )}
+            {currentPage === 'access_app' && (
+              <Suspense fallback={<div className="flex min-h-[100dvh] items-center justify-center bg-black text-xs text-neutral-400">Chargement de LUMARÉEL ACCESS…</div>}>
+                <LumareelAccessApp />
               </Suspense>
             )}
             {currentPage === 'admin' && (

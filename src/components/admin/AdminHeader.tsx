@@ -34,13 +34,15 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
       case 'users':
         return 'Comptes & Utilisateurs';
       case 'cms':
-        return 'Accueil & Black Card';
+        return 'Accueil & LUMARÉEL Black Card';
       case 'media':
         return 'Club, Communauté & Backstage';
       case 'loyalty':
         return 'Gift Points & Parrainage';
       case 'membership':
-        return 'Adhésions & Black Card';
+        return 'Adhésions & LUMARÉEL Black Card';
+      case 'access':
+        return 'LUMARÉEL ACCESS';
       case 'emails':
         return 'E-mails & Réception';
       default:

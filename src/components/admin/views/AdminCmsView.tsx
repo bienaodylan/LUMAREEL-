@@ -138,10 +138,10 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
             Site public · Publication en direct
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-white">
-            Accueil &amp; LUMAREEL Black Card
+            Accueil &amp; LUMARÉEL Black Card
           </h1>
           <p className="text-sm text-[#a3a3a3]">
-            Modifiez les textes, tarifs et visuels affichés sur la page d’accueil et la page Black Card publiques.
+            Modifiez les textes, tarifs et visuels affichés sur la page d’accueil et la page LUMARÉEL Black Card publiques.
           </p>
         </div>
 
@@ -151,7 +151,7 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
           className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#121212] px-3.5 py-2 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1a1a1a] whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
           <ExternalLink className="h-3.5 w-3.5" />
-          {tab === 'black_card' ? 'Voir Black Card publique' : 'Voir l’accueil public'}
+          {tab === 'black_card' ? 'Voir LUMARÉEL Black Card publique' : 'Voir l’accueil public'}
         </button>
       </div>
 
@@ -166,7 +166,7 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
           }`}
         >
           <CreditCard className="h-4 w-4" />
-          <span>LUMAREEL Black Card</span>
+          <span>LUMARÉEL Black Card</span>
         </button>
         <button
           type="button"

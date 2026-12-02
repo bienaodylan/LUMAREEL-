@@ -124,8 +124,10 @@ export const AdminMembershipView: React.FC = () => {
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [linkingFilter, setLinkingFilter] = useState<'all' | 'pending_link' | 'linked'>('all');
+  const [fullViewMode, setFullViewMode] = useState<null | 'orders' | 'members' | 'cards' | 'stock'>(null);
 
-  // Direct Black Card issuance state
+  // Direct LUMARÉEL Black Card issuance state
   const [showDirectIssueForm, setShowDirectIssueForm] = useState(false);
   const [directIssueUserId, setDirectIssueUserId] = useState('');
   const [directIssueEmail, setDirectIssueEmail] = useState('');
@@ -665,20 +667,229 @@ export const AdminMembershipView: React.FC = () => {
   // Filtered Cards
   const filteredCards = cards.filter((c) => {
     const matchesStatus = statusFilter === 'all' || c.cardStatus === statusFilter;
+    const matchesLinking =
+      linkingFilter === 'all'
+        ? true
+        : linkingFilter === 'pending_link'
+          ? !c.chipUid
+          : Boolean(c.chipUid);
     const q = searchQuery.toLowerCase().trim();
     const matchesQuery =
       !q ||
       c.cardNumber.toLowerCase().includes(q) ||
       c.cardholderName.toLowerCase().includes(q) ||
       c.cardholderEmail.toLowerCase().includes(q);
-    return matchesStatus && matchesQuery;
+    return matchesStatus && matchesLinking && matchesQuery;
   });
 
   const paidOrdersWithoutCard = recentOrders.filter(
     (order) => order.paymentStatus === 'completed' && !resolveOrderCard(order)
   );
+  const pendingPhysicalLinkCount = cards.filter((c) => c.cardStatus === 'active' && !c.chipUid).length;
   const linkedNfcCount = stats?.linkedNfcCards ?? cards.filter((c) => Boolean(c.chipUid)).length;
   const selectedMemberForLink = cards.find((c) => c.id === selectedMemberCardId) || null;
+  const LIST_PREVIEW_LIMIT = 8;
+
+  if (fullViewMode) {
+    return (
+      <div className="space-y-6 animate-fadeIn">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setFullViewMode(null)}
+              className="text-xs text-neutral-400 hover:text-white cursor-pointer"
+            >
+              &larr; Retour à LUMARÉEL Black Card
+            </button>
+            <h1 className="text-xl font-semibold text-white">
+              {fullViewMode === 'orders'
+                ? `Toutes les commandes LUMARÉEL Black Card (${recentOrders.length})`
+                : fullViewMode === 'members'
+                  ? `Tous les membres inscrits (${registeredUsers.length})`
+                  : fullViewMode === 'cards'
+                    ? `Toutes les cartes LUMARÉEL Black Card (${filteredCards.length})`
+                    : `Tout le stock matériel LUMARÉEL Black Card (${physicalStock.length})`}
+            </h1>
+          </div>
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filtrer..."
+              className="w-full bg-[#121212] border border-white/15 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-white"
+            />
+          </div>
+        </div>
+
+        {fullViewMode === 'orders' && (
+          <div className="rounded-2xl border border-white/10 bg-[#0d0d0d] divide-y divide-white/5">
+            {recentOrders.map((order) => {
+              const issuedCard = resolveOrderCard(order);
+              return (
+                <div key={order.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs text-white">{order.orderReference}</p>
+                    <p className="mt-1 text-xs text-neutral-300">
+                      {order.customerName || 'Membre'} · {order.customerEmail || 'E-mail non renseigné'}
+                    </p>
+                    <p className="mt-1 text-[10px] text-neutral-500">
+                      {[order.shippingAddress?.street, order.shippingAddress?.city, order.shippingAddress?.country]
+                        .filter(Boolean)
+                        .join(', ') || 'Adresse de livraison non renseignée'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5 sm:justify-end shrink-0">
+                    <span className="font-mono text-xs text-white">
+                      {Number(order.amount || 0).toLocaleString('fr-FR')} FCFA
+                    </span>
+                    <span className="text-[10px] uppercase font-bold px-2 py-1 border border-white/15 text-neutral-300">
+                      {order.paymentStatus === 'completed' ? 'Payée (auto)' : order.paymentStatus}
+                    </span>
+                    {issuedCard ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFullViewMode(null);
+                          setSelectedCard(issuedCard);
+                        }}
+                        className="font-mono text-[10px] px-2.5 py-1 rounded-md bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                      >
+                        {issuedCard.cardNumber} · {issuedCard.chipUid ? 'Liée' : 'À lier'}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {fullViewMode === 'cards' && (
+          <div className="rounded-2xl border border-white/10 bg-[#0d0d0d] overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-[10px] uppercase font-mono text-neutral-400">
+                  <th className="py-3 px-4">#</th>
+                  <th className="py-3 px-4">Numéro</th>
+                  <th className="py-3 px-4">Titulaire</th>
+                  <th className="py-3 px-4">Liaison physique</th>
+                  <th className="py-3 px-4">Livraison</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {filteredCards.map((c) => (
+                  <tr key={c.id} className="hover:bg-white/5">
+                    <td className="py-3 px-4 font-mono text-neutral-500">#{c.cardSequence}</td>
+                    <td className="py-3 px-4 font-mono font-bold text-white">{c.cardNumber}</td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-white">{c.cardholderName}</div>
+                      <div className="text-[10px] text-neutral-400 font-mono">{c.cardholderEmail}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      {c.chipUid ? (
+                        <span className="text-[10px] font-semibold text-emerald-400">Carte physique liée</span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-amber-300">En attente de liaison physique</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[10px] uppercase text-neutral-300">
+                      {String(c.physicalCardStatus || 'in_production').replace('_', ' ')}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFullViewMode(null);
+                          openReaderForCard(c);
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-white/15 text-[10px] font-semibold text-white hover:bg-white hover:text-black mr-2 cursor-pointer"
+                      >
+                        Lier carte
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFullViewMode(null);
+                          setSelectedCard(c);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white/10 text-[10px] font-bold text-white hover:bg-white hover:text-black cursor-pointer"
+                      >
+                        Gérer
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {fullViewMode === 'members' && (
+          <div className="rounded-2xl border border-white/10 bg-[#0d0d0d] overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-[10px] uppercase font-mono text-neutral-400">
+                  <th className="py-3 px-4">Membre</th>
+                  <th className="py-3 px-4">Contact</th>
+                  <th className="py-3 px-4">LUMARÉEL Black Card</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {registeredUsers.map((u) => (
+                  <tr key={u.id} className="hover:bg-white/5">
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-white">{u.name}</div>
+                      <div className="text-[10px] text-neutral-400 font-mono">{u.email}</div>
+                    </td>
+                    <td className="py-3 px-4 font-mono text-neutral-400">{u.phone || '—'}</td>
+                    <td className="py-3 px-4 font-mono text-white">
+                      {u.hasCard ? u.cardNumber || 'Active' : 'Sans carte'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {fullViewMode === 'stock' && (
+          <div className="rounded-2xl border border-white/10 bg-[#0d0d0d] overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-[10px] uppercase font-mono text-neutral-400">
+                  <th className="py-3 px-4">N° Série</th>
+                  <th className="py-3 px-4">Type</th>
+                  <th className="py-3 px-4">Statut</th>
+                  <th className="py-3 px-4">Membre lié</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {physicalStock.map((item) => {
+                  const assignedCard = item.membershipCardId
+                    ? cards.find((c) => c.id === item.membershipCardId)
+                    : null;
+                  return (
+                    <tr key={item.id} className="hover:bg-white/5">
+                      <td className="py-3 px-4 font-mono font-bold text-white">{item.manufacturerSerial}</td>
+                      <td className="py-3 px-4 font-mono text-neutral-300">{item.chipType}</td>
+                      <td className="py-3 px-4 font-mono text-neutral-300 uppercase">{item.stockStatus}</td>
+                      <td className="py-3 px-4 text-white">
+                        {assignedCard ? `${assignedCard.cardholderName} (${assignedCard.cardNumber})` : 'Disponible'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8 animate-fadeIn">
@@ -689,10 +900,10 @@ export const AdminMembershipView: React.FC = () => {
             Club &amp; Fidélité · Cartes membres &amp; privilèges
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-white">
-            Adhésions &amp; Black Card
+            Adhésions &amp; LUMARÉEL Black Card
           </h1>
           <p className="text-sm text-[#a3a3a3]">
-            Suivi réel des membres, attribution Black Card, lecteur USB matériel, stock physique et formules.
+            Activation automatique après paiement confirmé · Liaison physique au lecteur USB, stock et suivi livraison.
           </p>
         </div>
 
@@ -703,7 +914,7 @@ export const AdminMembershipView: React.FC = () => {
             className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#121212] px-3.5 py-2 text-xs font-medium text-white transition hover:border-white/30 hover:bg-[#1a1a1a] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Eye className="h-3.5 w-3.5" />
-            Voir Black Card publique
+            Voir LUMARÉEL Black Card
           </button>
           <button
             type="button"
@@ -885,22 +1096,61 @@ export const AdminMembershipView: React.FC = () => {
             </button>
           </div>
 
-          {/* Commandes Black Card : paiement et attribution */}
+          {/* Bandeau membres payés en attente de liaison physique */}
+          {pendingPhysicalLinkCount > 0 && (
+            <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-agrandir-bold uppercase tracking-wider text-amber-200">
+                  {pendingPhysicalLinkCount} membre(s) LUMARÉEL Black Card en attente de liaison physique
+                </p>
+                <p className="text-xs text-amber-100/80 mt-0.5">
+                  Leur adhésion est déjà active automatiquement après paiement. Liez leur carte physique au lecteur USB puis mettez à jour l’expédition.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLinkingFilter('pending_link');
+                  setActiveSubTab('members');
+                }}
+                className="rounded-md bg-white px-3.5 py-2 text-xs font-bold text-black hover:bg-neutral-200 shrink-0 cursor-pointer"
+              >
+                Voir les cartes à lier ({pendingPhysicalLinkCount})
+              </button>
+            </div>
+          )}
+
+          {/* Commandes LUMARÉEL Black Card (aperçu plafonné à 8 + Voir plus) */}
           <section className="rounded-2xl border border-white/10 bg-[#0d0d0d] p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
               <div>
-                <h3 className="font-agrandir-bold text-sm uppercase text-white">Commandes Black Card</h3>
+                <h3 className="font-agrandir-bold text-sm uppercase text-white">
+                  Commandes LUMARÉEL Black Card
+                </h3>
                 <p className="mt-1 text-[11px] text-neutral-500">
-                  Paiements confirmés, attribution de carte et coordonnées de livraison.
+                  Paiements confirmés automatiquement après règlement · Statut de liaison physique et adresse vérifiée.
                 </p>
               </div>
-              <span className="font-mono text-xs text-neutral-400">{recentOrders.length} récentes</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <span className="font-mono text-xs text-neutral-400">
+                  {Math.min(recentOrders.length, LIST_PREVIEW_LIMIT)} / {recentOrders.length}
+                </span>
+                {recentOrders.length > LIST_PREVIEW_LIMIT && (
+                  <button
+                    type="button"
+                    onClick={() => setFullViewMode('orders')}
+                    className="rounded-lg border border-white/20 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white hover:text-black transition cursor-pointer"
+                  >
+                    Voir plus ({recentOrders.length}) &rarr;
+                  </button>
+                )}
+              </div>
             </div>
             {recentOrders.length === 0 ? (
               <p className="py-5 text-center text-xs text-neutral-500">Aucune commande enregistrée.</p>
             ) : (
               <div className="divide-y divide-white/5">
-                {recentOrders.map((order) => {
+                {recentOrders.slice(0, LIST_PREVIEW_LIMIT).map((order) => {
                   const issuedCard = resolveOrderCard(order);
                   return (
                     <div
@@ -941,10 +1191,14 @@ export const AdminMembershipView: React.FC = () => {
                         {issuedCard ? (
                           <button
                             type="button"
-                            onClick={() => setSelectedCard(issuedCard)}
-                            className="font-mono text-[10px] px-2.5 py-1 rounded-md bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                            onClick={() => openReaderForCard(issuedCard)}
+                            className={`font-mono text-[10px] px-2.5 py-1 rounded-md cursor-pointer ${
+                              issuedCard.chipUid
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                : 'bg-amber-500/15 text-amber-200 border border-amber-500/35 hover:bg-white hover:text-black'
+                            }`}
                           >
-                            {issuedCard.cardNumber}
+                            {issuedCard.chipUid ? `${issuedCard.cardNumber} · Liée` : `${issuedCard.cardNumber} · Lier physique`}
                           </button>
                         ) : order.paymentStatus === 'completed' ? (
                           <button
@@ -953,7 +1207,7 @@ export const AdminMembershipView: React.FC = () => {
                             onClick={() => handleIssueCardForOrder(order, false)}
                             className="rounded-md bg-white px-3 py-1.5 text-[10px] font-bold uppercase text-black hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
                           >
-                            {issuingOrderId === order.id ? 'Attribution…' : 'Attribuer la carte'}
+                            {issuingOrderId === order.id ? 'Synchronisation…' : 'Activer la carte'}
                           </button>
                         ) : null}
                       </div>
@@ -1501,18 +1755,46 @@ export const AdminMembershipView: React.FC = () => {
             </div>
           </section>
 
-          {/* Tableau des Membres (Cartes attribuées) */}
+          {/* Tableau des Membres LUMARÉEL Black Card (plafonné à 8 + Voir plus) */}
           <div className="rounded-2xl border border-white/10 bg-[#0c0c0c] overflow-hidden">
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
               <div>
                 <h3 className="text-xs font-agrandir-bold uppercase tracking-wider text-white">
-                  Cartes Black Card attribuées
+                  Membres LUMARÉEL Black Card ({filteredCards.length})
                 </h3>
                 <p className="mt-1 text-[10px] text-neutral-500">
-                  Membres disposant d’un numéro de carte actif, avec statut de liaison NFC physique.
+                  Membres activés automatiquement après paiement · Filtrez ceux en attente de liaison physique.
                 </p>
               </div>
-              <span className="font-mono text-xs text-neutral-400">{filteredCards.length}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {([
+                  { id: 'all', label: 'Tous' },
+                  { id: 'pending_link', label: `À lier (${pendingPhysicalLinkCount})` },
+                  { id: 'linked', label: `Liées (${linkedNfcCount})` },
+                ] as const).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setLinkingFilter(f.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer ${
+                      linkingFilter === f.id
+                        ? 'bg-white text-black'
+                        : 'bg-white/5 text-neutral-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+                {filteredCards.length > LIST_PREVIEW_LIMIT && (
+                  <button
+                    type="button"
+                    onClick={() => setFullViewMode('cards')}
+                    className="px-2.5 py-1 rounded-lg border border-white/20 text-[10px] font-semibold text-white hover:bg-white hover:text-black cursor-pointer"
+                  >
+                    Voir plus ({filteredCards.length}) &rarr;
+                  </button>
+                )}
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -1523,7 +1805,7 @@ export const AdminMembershipView: React.FC = () => {
                     <th className="py-3 px-4">Titulaire</th>
                     <th className="py-3 px-4">Validité</th>
                     <th className="py-3 px-4">Statut</th>
-                    <th className="py-3 px-4">Puce NFC</th>
+                    <th className="py-3 px-4">Liaison physique</th>
                     <th className="py-3 px-4">Livraison</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
@@ -1532,11 +1814,11 @@ export const AdminMembershipView: React.FC = () => {
                   {filteredCards.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="py-8 text-center text-neutral-500">
-                        Aucune carte trouvée pour cette recherche.
+                        Aucune carte LUMARÉEL Black Card trouvée pour ce filtre.
                       </td>
                     </tr>
                   ) : (
-                    filteredCards.map((c) => (
+                    filteredCards.slice(0, LIST_PREVIEW_LIMIT).map((c) => (
                       <tr key={c.id} className="hover:bg-white/5 transition-colors">
                         <td className="py-3 px-4 font-mono text-neutral-500">#{c.cardSequence}</td>
                         <td className="py-3 px-4 font-mono font-bold text-white">{c.cardNumber}</td>
@@ -1565,14 +1847,16 @@ export const AdminMembershipView: React.FC = () => {
                             <div className="space-y-0.5">
                               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-400">
                                 <Radio className="w-3 h-3" />
-                                Liée
+                                Carte physique liée
                               </span>
                               <span className="block font-mono text-[9px] text-neutral-500">
                                 {String(c.chipUid).slice(0, 14)}…
                               </span>
                             </div>
                           ) : (
-                            <span className="text-[10px] text-neutral-500">Non liée</span>
+                            <span className="text-[10px] font-semibold text-amber-300">
+                              En attente de liaison physique
+                            </span>
                           )}
                         </td>
                         <td className="py-3 px-4">
@@ -1587,7 +1871,7 @@ export const AdminMembershipView: React.FC = () => {
                               onClick={() => openReaderForCard(c)}
                               className="px-2.5 py-1.5 rounded-lg border border-white/15 hover:bg-white hover:text-black text-[10px] font-semibold uppercase tracking-wider text-white transition-all cursor-pointer"
                             >
-                              NFC
+                              {c.chipUid ? 'Remplacer' : 'Lier carte'}
                             </button>
                             <button
                               type="button"
@@ -1943,7 +2227,7 @@ export const AdminMembershipView: React.FC = () => {
                       </td>
                     </tr>
                   ) : (
-                    physicalStock.map((item) => {
+                    physicalStock.slice(0, LIST_PREVIEW_LIMIT).map((item) => {
                       const assignedCard = item.membershipCardId
                         ? cards.find((c) => c.id === item.membershipCardId)
                         : null;
@@ -2037,6 +2321,17 @@ export const AdminMembershipView: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            {physicalStock.length > LIST_PREVIEW_LIMIT && (
+              <div className="border-t border-white/10 p-3 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setFullViewMode('stock')}
+                  className="rounded-lg border border-white/20 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white hover:text-black cursor-pointer"
+                >
+                  Voir tout le stock ({physicalStock.length}) &rarr;
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Section 3 : Cartes physiques actuellement liées */}

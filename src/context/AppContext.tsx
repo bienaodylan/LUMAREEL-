@@ -34,6 +34,7 @@ export type PageView =
   | 'profile'
   | 'organizers'
   | 'gate_scanner'
+  | 'access_app'
   | 'admin'
   | 'card'
   | 'member_card'
@@ -303,6 +304,9 @@ function parseUrlToRoute(pathname: string, search: string): ParsedUrlRoute {
   const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
   const segments = cleanPath.split('/').filter(Boolean);
 
+  if (segments[0] === 'access' || params.get('page') === 'access_app') {
+    return { page: 'access_app' };
+  }
   if (params.get('token') || params.get('page') === 'gate_scanner' || segments[0] === 'scanner') {
     return { page: 'gate_scanner' };
   }
@@ -458,6 +462,8 @@ function buildPathForPage(page: PageView): string | null {
       return '/admin';
     case 'gate_scanner':
       return '/scanner';
+    case 'access_app':
+      return '/access';
     default:
       return null;
   }

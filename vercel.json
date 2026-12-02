@@ -5,7 +5,13 @@
   "outputDirectory": "dist",
   "functions": {
     "api/payments.ts": {
-      "includeFiles": "public/assets/logo-lumareel.png"
+      "includeFiles": "public/assets/logo-lumareel*.png"
+    },
+    "api/access.ts": {
+      "includeFiles": "public/assets/logo-lumareel*.png"
+    },
+    "api/membership/admin.ts": {
+      "includeFiles": "public/assets/logo-lumareel*.png"
     }
   },
   "rewrites": [
@@ -220,6 +226,10 @@
     {
       "source": "/api/membership/admin/:resource*",
       "destination": "/api/membership/admin?resource=:resource*"
+    },
+    {
+      "source": "/api/access/:resource*",
+      "destination": "/api/access?resource=:resource*"
     },
     {
       "source": "/api/membership/editions",

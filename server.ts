@@ -9175,6 +9175,21 @@ async function startServer() {
 </html>`);
   });
 
+  // Délégation directe vers /api/access.ts (LUMARÉEL ACCESS)
+  app.all(['/api/access', '/api/access/*'], async (req: Request, res: Response) => {
+    try {
+      const { default: accessHandler } = await import('./api/access.js');
+      const subPath = req.path.replace(/^\/api\/access\/?/, '');
+      if (subPath) {
+        (req.query as any).resource = subPath;
+      }
+      return await accessHandler(req as any, res as any);
+    } catch (err: any) {
+      console.error('[server] /api/access handler error:', err?.message || err);
+      return res.status(500).json({ success: false, error: 'Erreur interne LUMARÉEL ACCESS.' });
+    }
+  });
+
   // Catch-all pour toutes les routes /api inconnues -> Erreur 404 JSON
   app.use('/api', (_req: Request, res: Response) => {
     return res.status(404).json({ success: false, error: 'Erreur 404' });

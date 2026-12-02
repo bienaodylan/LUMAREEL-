@@ -25,6 +25,7 @@ import {
   StageBeam,
   VolumetricBlackCard,
 } from './LumareelCardLandingPage';
+import { VERIFIED_LOCATIONS, validateDeliveryLocation } from '../utils/locations';
 
 export interface CardOrderContextData {
   frontImageUrl: string;
@@ -79,21 +80,24 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
 
   const [applicantName, setApplicantName] = useState('');
   const handoverMode = 'delivery' as const;
-  const [applicantEmail, setApplicantEmail] = useState('');
+  const [applicantEmail, setApplicantEmail] = useState(currentUser?.email || '');
   const [applicantPhone, setApplicantPhone] = useState('');
+  const [applicantCountry, setApplicantCountry] = useState("Côte d'Ivoire");
   const [applicantCity, setApplicantCity] = useState('');
   const [applicantAddress, setApplicantAddress] = useState('');
+  const [existingCardFound, setExistingCardFound] = useState<MembershipCard | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{
     name?: string;
     email?: string;
     phone?: string;
+    country?: string;
     city?: string;
     address?: string;
   }>({});
   const nameInputRef = useRef<HTMLInputElement>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
-  const cityInputRef = useRef<HTMLInputElement>(null);
+  const citySelectRef = useRef<HTMLSelectElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
   const [paymentMethod, setPaymentMethod] = useState<'wave' | 'orange_money' | 'mtn_momo' | 'moov_money' | 'djamo' | 'card'>('wave');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -101,6 +105,32 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
     card: MembershipCard;
     qrDataUrl: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (currentUser?.email) {
+      setApplicantEmail(currentUser.email);
+      if (!applicantName && currentUser.name) {
+        setApplicantName(currentUser.name.toUpperCase());
+      }
+      // Vérifie immédiatement si cette adresse e-mail détient déjà une LUMARÉEL Black Card
+      let active = true;
+      (async () => {
+        try {
+          const headers = await getAuthHeaders();
+          const res = await fetch('/api/membership/my-card', { headers });
+          const data = await res.json().catch(() => null);
+          if (active && data?.hasCard && data?.card) {
+            setExistingCardFound(data.card);
+          }
+        } catch {
+          // Non-blocking check (l'API initiate re-vérifie côté serveur)
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }
+  }, [currentUser?.email]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -184,10 +214,21 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
 
     if (handoverMode === 'delivery') {
       if (!applicantCity.trim()) {
-        nextErrors.city = isEn ? 'Enter your city.' : 'Renseigne ta ville.';
+        nextErrors.city = isEn
+          ? 'Select an official city or district.'
+          : 'Sélectionne une ville ou commune officielle.';
       }
-      if (!applicantAddress.trim()) {
-        nextErrors.address = isEn ? 'Enter your neighborhood or address.' : 'Renseigne ton quartier ou adresse.';
+      const locValidation = validateDeliveryLocation({
+        country: applicantCountry,
+        city: applicantCity,
+        street: applicantAddress,
+      });
+      if (!locValidation.valid) {
+        if (!applicantCity.trim()) {
+          nextErrors.city = locValidation.error;
+        } else {
+          nextErrors.address = locValidation.error;
+        }
       }
     }
 
@@ -198,7 +239,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
       } else if (nextErrors.phone) {
         phoneInputRef.current?.focus();
       } else if (nextErrors.city) {
-        cityInputRef.current?.focus();
+        citySelectRef.current?.focus();
       } else if (nextErrors.address) {
         addressInputRef.current?.focus();
       }
@@ -246,12 +287,18 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
     try {
       setIsSubmitting(true);
       setIssuedResult(null);
+      const locCheck = validateDeliveryLocation({
+        country: applicantCountry,
+        city: applicantCity,
+        street: applicantAddress,
+      });
+      if (!locCheck.valid || !locCheck.normalized) {
+        showToast(locCheck.error || 'Localisation de livraison invalide.', 'error');
+        setStep(2);
+        return;
+      }
       const planId = orderContext?.plan?.id || 'plan_founders_annual';
-      const shippingAddress = {
-        street: applicantAddress.trim(),
-        city: applicantCity.trim() || 'Abidjan',
-        country: 'Côte d’Ivoire',
-      };
+      const shippingAddress = locCheck.normalized;
 
       const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const initRes = await fetch('/api/payments/jekopay/initiate', {
@@ -368,6 +415,52 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
             >
               <span>{isEn ? 'Continue' : 'Continuer'}</span>
               <ArrowRight className="w-4 h-4" strokeWidth={2} />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Règle stricte : une seule LUMARÉEL Black Card autorisée par adresse e-mail
+  if (existingCardFound) {
+    return (
+      <div className="min-h-[100dvh] w-full bg-black text-white font-agrandir-regular flex items-center justify-center px-5 py-16">
+        <div className="w-full max-w-lg text-center space-y-6">
+          <div className="w-12 h-12 rounded-full bg-white text-black flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-6 h-6" strokeWidth={1.9} />
+          </div>
+          <span className="block text-[11px] font-agrandir-semibold uppercase tracking-[0.26em] text-white/55">
+            CLUB LUMARÉEL · LUMARÉEL BLACK CARD
+          </span>
+          <h1 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white">
+            {isEn
+              ? 'You already hold a LUMARÉEL Black Card.'
+              : 'Vous détenez déjà une LUMARÉEL Black Card.'}
+          </h1>
+          <p className="text-sm text-white/65 leading-relaxed">
+            {isEn
+              ? `Only one LUMARÉEL Black Card is allowed per email address (${existingCardFound.cardholderEmail}). Your membership is already active.`
+              : `Une seule LUMARÉEL Black Card est autorisée par adresse e-mail (${existingCardFound.cardholderEmail}). Votre adhésion est déjà active.`}
+          </p>
+          <div className="border-y border-white/15 py-4 text-xs flex items-center justify-between">
+            <span className="text-white/50">{isEn ? 'Card number' : 'Numéro de carte'}</span>
+            <span className="font-mono text-white">{existingCardFound.cardNumber}</span>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => onCardIssued(existingCardFound)}
+              className="w-full sm:w-auto min-h-[48px] px-7 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-sm cursor-pointer"
+            >
+              {isEn ? 'Open my member status' : 'Voir mon statut membre'}
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-full sm:w-auto min-h-[48px] px-7 rounded-[4px] border border-white/20 hover:bg-white/10 text-white text-sm cursor-pointer"
+            >
+              {isEn ? 'Back' : 'Retour'}
             </button>
           </div>
         </div>
@@ -741,14 +834,18 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                           type="email"
                           autoComplete="off"
                           value={applicantEmail}
+                          readOnly={Boolean(currentUser?.email)}
                           onChange={(e) => {
+                            if (currentUser?.email) return;
                             setApplicantEmail(e.target.value);
                             clearFieldError('email');
                           }}
                           placeholder="email@domain.com"
                           aria-invalid={Boolean(fieldErrors.email)}
                           required
-                          className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none"
+                          className={`w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none ${
+                            currentUser?.email ? 'opacity-70 cursor-not-allowed' : ''
+                          }`}
                         />
                         {fieldErrors.email && (
                           <p
@@ -760,6 +857,11 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                           </p>
                         )}
                       </div>
+                      <p className="text-[11px] text-black/45">
+                        {isEn
+                          ? 'One LUMARÉEL Black Card per email address.'
+                          : 'Une seule LUMARÉEL Black Card autorisée par adresse e-mail.'}
+                      </p>
                     </div>
 
                     <div className="space-y-2">
@@ -805,44 +907,81 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                   </div>
 
                   {handoverMode === 'delivery' ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <label
-                          htmlFor="lum-card-city"
-                          className="text-xs font-agrandir-extrabold text-[#111111] block"
-                        >
-                          {isEn ? 'Your city *' : 'Ta ville *'}
-                        </label>
-                        <div
-                          className={`rounded-[14px] bg-white border transition-colors ${
-                            fieldErrors.city
-                              ? 'border-red-600 ring-1 ring-red-600/20'
-                              : 'border-black/15 focus-within:border-[#111111]'
-                          }`}
-                        >
-                          <input
-                            ref={cityInputRef}
-                            id="lum-card-city"
-                            type="text"
-                            autoComplete="off"
-                            value={applicantCity}
-                            onChange={(e) => {
-                              setApplicantCity(e.target.value);
-                              clearFieldError('city');
-                            }}
-                            placeholder="Abidjan"
-                            aria-invalid={Boolean(fieldErrors.city)}
-                            className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none"
-                          />
-                          {fieldErrors.city && (
-                            <p
-                              role="alert"
-                              className="px-4 pb-2.5 -mt-1.5 flex items-center gap-1.5 text-[11px] font-agrandir-semibold text-red-600"
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <label
+                            htmlFor="lum-card-country"
+                            className="text-xs font-agrandir-extrabold text-[#111111] block"
+                          >
+                            {isEn ? 'Country *' : 'Pays *'}
+                          </label>
+                          <div className="rounded-[14px] bg-white border border-black/15 focus-within:border-[#111111] transition-colors">
+                            <select
+                              id="lum-card-country"
+                              value={applicantCountry}
+                              onChange={(e) => {
+                                setApplicantCountry(e.target.value);
+                                setApplicantCity('');
+                                clearFieldError('city');
+                              }}
+                              className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none cursor-pointer"
                             >
-                              <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-                              <span>{fieldErrors.city}</span>
-                            </p>
-                          )}
+                              {VERIFIED_LOCATIONS.map((loc) => (
+                                <option key={loc.code} value={loc.name}>
+                                  {loc.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <label
+                            htmlFor="lum-card-city"
+                            className="text-xs font-agrandir-extrabold text-[#111111] block"
+                          >
+                            {isEn ? 'Official city / district *' : 'Ville ou commune officielle *'}
+                          </label>
+                          <div
+                            className={`rounded-[14px] bg-white border transition-colors ${
+                              fieldErrors.city
+                                ? 'border-red-600 ring-1 ring-red-600/20'
+                                : 'border-black/15 focus-within:border-[#111111]'
+                            }`}
+                          >
+                            <select
+                              ref={citySelectRef}
+                              id="lum-card-city"
+                              value={applicantCity}
+                              onChange={(e) => {
+                                setApplicantCity(e.target.value);
+                                clearFieldError('city');
+                              }}
+                              aria-invalid={Boolean(fieldErrors.city)}
+                              className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none cursor-pointer"
+                            >
+                              <option value="">
+                                {isEn ? 'Select your city / district...' : 'Choisis ta ville ou commune...'}
+                              </option>
+                              {(
+                                VERIFIED_LOCATIONS.find((l) => l.name === applicantCountry)?.cities || []
+                              ).map((cityName) => (
+                                <option key={cityName} value={cityName}>
+                                  {cityName}
+                                </option>
+                              ))}
+                            </select>
+                            {fieldErrors.city && (
+                              <p
+                                role="alert"
+                                className="px-4 pb-2.5 -mt-1.5 flex items-center gap-1.5 text-[11px] font-agrandir-semibold text-red-600"
+                              >
+                                <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                                <span>{fieldErrors.city}</span>
+                              </p>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -851,7 +990,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                           htmlFor="lum-card-address"
                           className="text-xs font-agrandir-extrabold text-[#111111] block"
                         >
-                          {isEn ? 'Neighborhood / Address *' : 'Ton quartier / Adresse *'}
+                          {isEn ? 'Precise neighborhood / street / landmark *' : 'Quartier, rue ou repère précis *'}
                         </label>
                         <div
                           className={`rounded-[14px] bg-white border transition-colors ${
@@ -870,7 +1009,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
                               setApplicantAddress(e.target.value);
                               clearFieldError('address');
                             }}
-                            placeholder="Cocody, Zone 4, Marcory..."
+                            placeholder="Ex: Riviera Palmeraie, Rue des Jardins, près de..."
                             aria-invalid={Boolean(fieldErrors.address)}
                             className="w-full min-h-[52px] px-4 py-3 rounded-[14px] bg-transparent text-[#111111] text-sm outline-none"
                           />

@@ -64,14 +64,26 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
 
   // Filter orders for this event
   const eventOrders = orders.filter((o) => o.eventId === event.id || o.eventTitle === event.title);
-
-  // Real KPI calculations for this event
-  const totalRevenue = formData.categories.reduce((acc, c) => acc + c.sold * c.price, 0);
-  const totalSold = formData.categories.reduce((acc, c) => acc + c.sold, 0);
-  const totalQuota = formData.categories.reduce((acc, c) => acc + c.quota, 0);
-  const fillRate = totalQuota > 0 ? Math.round((totalSold / totalQuota) * 100) : 0;
-  const remainingTickets = Math.max(0, totalQuota - totalSold);
   const completedOrders = eventOrders.filter((o) => o.paymentStatus === 'completed');
+
+  // Real KPI calculations for this event reconciled with confirmed DB orders
+  const ordersRevenue = completedOrders.reduce((acc, o) => acc + Number(o.totalAmount || 0), 0);
+  const categoriesRevenue = formData.categories.reduce(
+    (acc, c) => acc + Number(c.sold || 0) * Number(c.price || 0),
+    0
+  );
+  const totalRevenue = Math.max(ordersRevenue, categoriesRevenue);
+
+  const ordersSold = completedOrders.reduce(
+    (acc, o) => acc + Math.max(Number(o.quantity || 0), Array.isArray(o.tickets) ? o.tickets.length : 0),
+    0
+  );
+  const categoriesSold = formData.categories.reduce((acc, c) => acc + Number(c.sold || 0), 0);
+  const totalSold = Math.max(ordersSold, categoriesSold);
+
+  const totalQuota = formData.categories.reduce((acc, c) => acc + Number(c.quota || 0), 0);
+  const fillRate = totalQuota > 0 ? Math.min(100, Math.round((totalSold / totalQuota) * 100)) : 0;
+  const remainingTickets = Math.max(0, totalQuota - totalSold);
   const averageBasket = completedOrders.length > 0 ? Math.round(totalRevenue / completedOrders.length) : 0;
 
   // Handle Form Change
@@ -322,10 +334,56 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
 
             <div className="bg-[#0f0f0f] border border-white/10 rounded-2xl p-5 space-y-1 shadow-lg">
               <div className="text-[10px] font-agrandir-semibold text-[#888] uppercase">COMMANDES VALIDÉES</div>
-              <div className="font-agrandir-extrabold text-2xl text-white">{eventOrders.length}</div>
+              <div className="font-agrandir-extrabold text-2xl text-white">{completedOrders.length}</div>
               <div className="text-[11px] text-[#666]">Panier moyen : {averageBasket.toLocaleString()} FCFA</div>
             </div>
           </div>
+
+          {/* Recettes par catégorie (réconciliées avec les commandes confirmées) */}
+          {formData.categories.length > 0 && (
+            <div className="bg-[#0c0c0c] border border-white/10 rounded-3xl p-6 space-y-3">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <span className="text-[10px] font-agrandir-semibold tracking-wider text-[#888] uppercase">
+                  RECETTES &amp; QUOTAS PAR CATÉGORIE
+                </span>
+                <span className="text-[10px] font-mono text-[#666]">
+                  {totalSold.toLocaleString()} / {totalQuota.toLocaleString()} billets
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {formData.categories.map((cat) => {
+                  const catOrders = completedOrders.filter(
+                    (o) =>
+                      o.categoryId === cat.id ||
+                      String(o.categoryName || '').trim().toLowerCase() === String(cat.name || '').trim().toLowerCase()
+                  );
+                  const catSoldFromOrders = catOrders.reduce((s, o) => s + Math.max(1, Number(o.quantity) || 1), 0);
+                  const catSold = Math.max(Number(cat.sold) || 0, catSoldFromOrders);
+                  const catRevFromOrders = catOrders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+                  const catRev = catRevFromOrders > 0 ? catRevFromOrders : catSold * (Number(cat.price) || 0);
+                  const pct = cat.quota > 0 ? Math.min(100, Math.round((catSold / cat.quota) * 100)) : 0;
+                  return (
+                    <div key={cat.id} className="rounded-2xl bg-[#121212] border border-white/10 p-4 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-agrandir-bold text-xs text-white truncate">{cat.name}</span>
+                        <span className="text-[10px] font-mono text-[#888]">{Number(cat.price).toLocaleString()} F</span>
+                      </div>
+                      <div className="font-agrandir-extrabold text-lg text-white">
+                        {catRev.toLocaleString()} <span className="text-[10px] text-[#888]">FCFA</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-[#888]">
+                        <span>{catSold.toLocaleString()} / {cat.quota.toLocaleString()} vendus</span>
+                        <span>{pct}%</span>
+                      </div>
+                      <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden">
+                        <div className="h-full bg-white rounded-full" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Identity & Visual Preview Card */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -349,17 +407,27 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
             </div>
 
             <div className="lg:col-span-8 bg-[#0c0c0c] border border-white/10 rounded-3xl p-6 space-y-4">
-              <div className="text-[10px] font-agrandir-semibold tracking-wider text-[#888] uppercase border-b border-white/10 pb-2">
-                DERNIÈRES COMMANDES POUR CE CONCERT
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <span className="text-[10px] font-agrandir-semibold tracking-wider text-[#888] uppercase">
+                  DERNIÈRES COMMANDES VALIDÉES POUR CE CONCERT
+                </span>
+                {eventOrders.length > 8 && (
+                  <button
+                    onClick={() => setCurrentTab('orders')}
+                    className="text-[11px] font-agrandir-semibold text-white hover:underline cursor-pointer"
+                  >
+                    Voir plus ({eventOrders.length}) &rarr;
+                  </button>
+                )}
               </div>
 
-              {eventOrders.length === 0 ? (
+              {completedOrders.length === 0 ? (
                 <div className="text-center py-12 text-xs text-[#666]">
-                  Aucune commande enregistrée pour ce concert pour le moment.
+                  Aucune commande confirmée pour ce concert pour le moment.
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {eventOrders.slice(0, 5).map((ord) => (
+                  {completedOrders.slice(0, 8).map((ord) => (
                     <div
                       key={ord.id}
                       className="flex items-center justify-between p-3 rounded-xl bg-[#121212] border border-white/5 text-xs"
@@ -374,6 +442,14 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
                       </div>
                     </div>
                   ))}
+                  {eventOrders.length > 8 && (
+                    <button
+                      onClick={() => setCurrentTab('orders')}
+                      className="w-full py-2.5 mt-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-agrandir-bold text-white transition-colors cursor-pointer"
+                    >
+                      Voir toutes les commandes ({eventOrders.length}) &rarr;
+                    </button>
+                  )}
                 </div>
               )}
             </div>

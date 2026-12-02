@@ -11,6 +11,7 @@ import {
   Mail,
   Printer,
   QrCode,
+  Shield,
   ShoppingBag,
   Sliders,
   Ticket,
@@ -22,6 +23,7 @@ export type AdminSection =
   | 'events'
   | 'orders'
   | 'users'
+  | 'access'
   | 'cms'
   | 'media'
   | 'loyalty'
@@ -77,12 +79,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         { id: 'overview', label: 'Tableau de bord', icon: LayoutDashboard },
         { id: 'events', label: 'Concerts & Billetterie', icon: Ticket, count: eventsCount },
         { id: 'orders', label: 'Commandes & Ventes', icon: ShoppingBag, count: ordersCount },
+        { id: 'access', label: 'LUMARÉEL ACCESS', icon: Shield },
         { id: 'users', label: 'Comptes & Utilisateurs', icon: Users },
       ],
     },
     {
       heading: 'Site public',
-      items: [{ id: 'cms', label: 'Accueil & Black Card', icon: Sliders }],
+      items: [{ id: 'cms', label: 'Accueil & LUMARÉEL Black Card', icon: Sliders }],
     },
     {
       heading: 'Club & Fidélité',
@@ -95,7 +98,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           highlightCount: true,
         },
         { id: 'loyalty', label: 'Les Privilèges', icon: Gift },
-        { id: 'membership', label: 'Adhésions & Black Card', icon: Crown },
+        { id: 'membership', label: 'Adhésions & LUMARÉEL Black Card', icon: Crown },
       ],
     },
     {

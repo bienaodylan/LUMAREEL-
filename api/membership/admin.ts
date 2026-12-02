@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyCors, requireRole, serviceDb, methodNotAllowed } from '../_lib/supabase.js';
-import { sendResendEmail } from '../_lib/emailService.js';
+import { sendBlackCardLifecycleEmail, sendResendEmail } from '../_lib/emailService.js';
 
 const clean = (v: unknown, max = 160) => String(v ?? '').trim().slice(0, max);
 const validRef = (v: string) => /^[A-Za-z0-9_-]{16,160}$/.test(v);
@@ -830,7 +830,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (action === 'physical-status') {
         const physicalStatus = String(body.physicalStatus || '');
-        if (!['in_production', 'shipped', 'delivered'].includes(physicalStatus)) {
+        if (!['in_production', 'ready', 'shipped', 'delivered'].includes(physicalStatus)) {
           return res.status(400).json({ success: false, error: 'Statut de livraison invalide.' });
         }
         const tracking = clean(body.trackingNumber, 160);
@@ -848,28 +848,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           physicalStatus,
           trackingNumber: tracking || null,
         });
-        const labels: Record<string, string> = {
-          in_production: 'en préparation',
-          shipped: 'expédiée',
-          delivered: 'livrée',
-        };
         const orderResult = data.membership_order_id
           ? await db.from('membership_orders').select('metadata').eq('id', data.membership_order_id).maybeSingle()
           : { data: null };
         const memberEmail = String(data.cardholder_email || '').trim();
         if (memberEmail) {
           const address = orderResult.data?.metadata?.shippingAddress || {};
-          const safeName = escapeHtml(String(data.cardholder_name || 'membre'));
-          const safeCardNum = escapeHtml(String(data.card_number || ''));
-          const safeTracking = escapeHtml(tracking);
-          const safeAddress = escapeHtml([address.street, address.city, address.country].filter(Boolean).join(', '));
+          const formattedAddress = [address.street, address.city, address.country].filter(Boolean).join(', ');
+          const emailTypeMap: Record<string, 'BLACKCARD_PREPARING' | 'BLACKCARD_READY' | 'BLACKCARD_SHIPPED' | 'BLACKCARD_DELIVERED'> = {
+            in_production: 'BLACKCARD_PREPARING',
+            ready: 'BLACKCARD_READY',
+            shipped: 'BLACKCARD_SHIPPED',
+            delivered: 'BLACKCARD_DELIVERED',
+          };
           try {
-            await sendResendEmail({
+            await sendBlackCardLifecycleEmail({
+              type: emailTypeMap[physicalStatus],
               to: memberEmail,
-              subject: 'Mise à jour de ta LUMAREEL Black Card',
-              text: `Bonjour ${data.cardholder_name || 'membre'}, ta carte physique LUMAREEL Black Card est maintenant ${labels[physicalStatus]}.${tracking ? `\nNuméro de suivi : ${tracking}` : ''}\n\nLUMAREEL CO.`,
-              html: `<div style="font-family:Arial,sans-serif;color:#111;padding:24px"><h2>LUMAREEL CO.</h2><p>Bonjour ${safeName},</p><p>Le statut de ta carte physique <strong>${safeCardNum}</strong> est maintenant : <strong>${labels[physicalStatus]}</strong>.</p>${tracking ? `<p>Numéro de suivi : <strong>${safeTracking}</strong></p>` : ''}${safeAddress ? `<p>Adresse de livraison : ${safeAddress}</p>` : ''}<p>LUMAREEL CO.</p></div>`,
-              type: 'membership_delivery_update',
+              memberName: String(data.cardholder_name || 'Membre'),
+              cardNumber: String(data.card_number || ''),
+              trackingNumber: tracking || undefined,
+              shippingAddress: formattedAddress || undefined,
+              idempotencyKey: `bc_phys_${cardId}_${physicalStatus}_${tracking || 'none'}`,
               db,
             });
           } catch {
@@ -1269,8 +1269,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ success: true, stock: (data || []).map(mapStockItem) });
       }
       if (req.method === 'PATCH') {
-        const stockId = clean(body.stockId, 80);
-        const status = clean(body.status, 30);
+        const stockId = clean(body.stockId || body.id, 80);
+        const status = clean(body.status || body.stockStatus, 30);
         if (!stockId || !['received', 'verified', 'ready', 'shipped', 'delivered', 'blocked', 'returned'].includes(status)) {
           return res.status(400).json({ success: false, error: 'Carte et statut logistique valides requis.' });
         }
@@ -1297,6 +1297,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           carrier: patch.carrier || null,
           tracking_reference: patch.tracking_reference || null,
         });
+        // Synchroniser le statut de livraison sur la carte membre liée + notification e-mail
+        if (data?.membership_card_id && ['ready', 'shipped', 'delivered'].includes(status)) {
+          const { data: linkedCard } = await db
+            .from('membership_cards')
+            .update({
+              physical_card_status: status === 'ready' ? 'in_production' : status,
+              ...(patch.tracking_reference ? { physical_card_tracking_number: patch.tracking_reference } : {}),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', data.membership_card_id)
+            .select('*')
+            .maybeSingle();
+
+          if (linkedCard?.cardholder_email) {
+            const emailType =
+              status === 'ready'
+                ? 'BLACKCARD_READY'
+                : status === 'shipped'
+                ? 'BLACKCARD_SHIPPED'
+                : 'BLACKCARD_DELIVERED';
+            void sendBlackCardLifecycleEmail({
+              type: emailType,
+              to: linkedCard.cardholder_email,
+              memberName: linkedCard.cardholder_name || 'Membre',
+              cardNumber: linkedCard.card_number,
+              carrier: data.carrier || undefined,
+              trackingNumber: data.tracking_reference || undefined,
+              idempotencyKey: `bc_stock_${stockId}_${status}`,
+              db,
+            }).catch(() => undefined);
+          }
+        }
         return res.status(200).json({ success: true, stock: mapStockItem(data) });
       }
       if (body.action === 'associate') {
