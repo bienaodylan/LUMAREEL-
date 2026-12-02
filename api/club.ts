@@ -1539,16 +1539,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!db) return res.status(503).json({ success: false, benefits: [], error: 'Base de données indisponible.' });
       const { data, error } = await db.from('membership_benefits').select('*').order('created_at', { ascending: true });
       if (error) return res.status(500).json({ success: false, benefits: [], error: 'Avantages indisponibles.' });
-      return res.status(200).json({
-        success: true,
-        benefits: (data || []).map((b: any) => ({
-          id: b.id, name: b.name, description: b.description, benefitType: b.benefit_type,
-          editionId: b.edition_id, eventId: b.event_id, eventTitle: b.event_title,
-          startsAt: b.starts_at, endsAt: b.ends_at, maxRedemptions: b.max_redemptions,
-          currentRedemptions: Number(b.current_redemptions || 0), perMemberLimit: Number(b.per_member_limit || 1),
-          conditions: b.conditions || {}, status: b.status, createdAt: b.created_at, updatedAt: b.updated_at,
-        })),
-      });
+      let benefits = (data || []).map((b: any) => ({
+        id: b.id, name: b.name, description: b.description, benefitType: b.benefit_type,
+        editionId: b.edition_id, eventId: b.event_id, eventTitle: b.event_title,
+        startsAt: b.starts_at, endsAt: b.ends_at, maxRedemptions: b.max_redemptions,
+        currentRedemptions: Number(b.current_redemptions || 0), perMemberLimit: Number(b.per_member_limit || 1),
+        conditions: b.conditions || {}, status: b.status, createdAt: b.created_at, updatedAt: b.updated_at,
+      }));
+      if (benefits.length === 0) {
+        const { data: cmsRow } = await db.from('site_cms_content').select('content').eq('content_key', 'black_card').maybeSingle();
+        const typeById: Record<string, string> = {
+          parking: 'priority_access', priority: 'priority_access', vip: 'vip_lounge',
+          drink: 'gift_surprise', presale: 'private_presale', meet: 'artist_experience', partners: 'partner_offer',
+        };
+        const now = new Date().toISOString();
+        benefits = (cmsRow?.content?.benefits || []).map((b: any, index: number) => ({
+          id: String(b.id || ('cms_benefit_' + index)),
+          name: String(b.titleFr || b.titleEn || 'Avantage LUMAREEL'),
+          description: String(b.descFr || b.descEn || ''),
+          benefitType: typeById[String(b.id || '')] || 'partner_offer',
+          currentRedemptions: 0,
+          perMemberLimit: 1,
+          conditions: {},
+          status: 'active',
+          startsAt: now,
+          createdAt: now,
+          updatedAt: now,
+        }));
+      }
+      return res.status(200).json({ success: true, benefits });
     }
 
     return res.status(404).json({ success: false, error: 'Route Club introuvable.' });
