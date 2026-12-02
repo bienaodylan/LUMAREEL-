@@ -65,7 +65,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           cardNumber: r.card_number || '', cardholderName: r.cardholder_name || '',
           redemptionReference: r.redemption_reference || '', redeemedAt: r.redeemed_at || r.created_at,
         })),
-        recentOrders: orders.slice(0, 30).map((o: any) => ({
+        recentOrders: orders.slice(0, 500).map((o: any) => ({
           id: o.id, orderReference: o.order_reference, amount: Number(o.amount || 0),
           currency: o.currency || 'XOF', paymentProvider: o.payment_provider || '',
           providerTransactionId: o.provider_transaction_id || '', paymentStatus: o.payment_status, paidAt: o.paid_at,
