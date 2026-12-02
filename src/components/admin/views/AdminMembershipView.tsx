@@ -105,6 +105,7 @@ export const AdminMembershipView: React.FC = () => {
         setEdition(ovData.activeEdition);
         setRedemptions(ovData.recentRedemptions || []);
         setRecentOrders(ovData.recentOrders || []);
+        setCards(ovData.cards || []);
       }
       if (cardsData.success) setCards(cardsData.cards || []);
       if (plansData.success) {
@@ -296,7 +297,7 @@ export const AdminMembershipView: React.FC = () => {
       <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
         {[
           { id: 'overview' as AdminMembershipSubTab, label: 'Vue d’ensemble', icon: TrendingUp },
-          { id: 'members' as AdminMembershipSubTab, label: 'Membres & Cartes', count: recentOrders.length, icon: Users },
+          { id: 'members' as AdminMembershipSubTab, label: 'Membres & Cartes', count: cards.length, icon: Users },
           { id: 'editions' as AdminMembershipSubTab, label: 'Éditions & Formules', icon: Layers },
           { id: 'benefits' as AdminMembershipSubTab, label: 'Avantages', icon: Crown },
         ].map((tab) => {
