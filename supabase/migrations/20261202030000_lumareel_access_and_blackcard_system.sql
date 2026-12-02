@@ -1,10 +1,169 @@
 -- ============================================================================
--- LUMARÉEL ACCESS & LUMARÉEL BLACK CARD — CENTRAL INFRASTRUCTURE MIGRATION
--- Single Supabase PostgreSQL database: extends existing events, tickets, users,
--- membership_cards, and transactional_emails without duplicating core tables.
+-- LUMARÉEL — MIGRATION UNIQUE COMPLÈTE (ADMINS + BLACK CARD + LUMARÉEL ACCESS)
+-- Un seul script 100 % idempotent à exécuter dans Supabase → SQL Editor.
+-- Regroupe :
+--   A. Synchronisation des administrateurs + types NFC/RFID/USB HID + nettoyage pending
+--   B. Tables LUMARÉEL ACCESS (portes, invitations, affectations, appareils, logs)
+--   C. Politiques RLS strictes (sans erreur uuid = text)
+--   D. Fonction atomique verify_lumareel_access_ticket (search_path public, extensions)
+--   E. Règle 1 LUMARÉEL Black Card par e-mail (sécurisée contre les doublons de test)
+--   F. Permissions PostgREST + rechargement immédiat du cache schéma
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- ============================================================================
+-- A. SYNCHRONISATION ADMINS, TYPES NFC/RFID & NETTOYAGE COMMANDES PENDING
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.lumareel_current_admin_role()
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $function$
+DECLARE
+  v_user_email TEXT;
+  v_role TEXT;
+BEGIN
+  SELECT LOWER(email) INTO v_user_email
+  FROM auth.users
+  WHERE id = auth.uid();
+
+  IF v_user_email IN (
+    'bienaodylan428@gmail.com',
+    'lumierekacou2@gmail.com',
+    'arielproduction23@gmail.com'
+  ) THEN
+    RETURN 'super_admin';
+  END IF;
+
+  SELECT role INTO v_role
+  FROM public.users
+  WHERE id::text = auth.uid()::text OR LOWER(email) = v_user_email
+  LIMIT 1;
+
+  RETURN COALESCE(v_role, 'customer');
+END;
+$function$;
+
+UPDATE public.users
+SET role = 'super_admin', email_verified = TRUE
+WHERE LOWER(email) IN (
+  'bienaodylan428@gmail.com',
+  'lumierekacou2@gmail.com',
+  'arielproduction23@gmail.com'
+);
+
+DO $$
+DECLARE
+  v_has_username BOOLEAN;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'users'
+      AND column_name = 'username'
+  ) INTO v_has_username;
+
+  IF v_has_username THEN
+    INSERT INTO public.users (id, email, name, role, email_verified, username)
+    SELECT
+      au.id,
+      LOWER(au.email),
+      COALESCE(NULLIF(au.raw_user_meta_data->>'name', ''), SPLIT_PART(au.email, '@', 1)),
+      'super_admin',
+      TRUE,
+      'admin_' || substr(replace(au.id::text, '-', ''), 1, 10)
+    FROM auth.users au
+    WHERE LOWER(au.email) IN (
+      'bienaodylan428@gmail.com',
+      'lumierekacou2@gmail.com',
+      'arielproduction23@gmail.com'
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM public.users u
+      WHERE u.id = au.id OR LOWER(u.email) = LOWER(au.email)
+    );
+  ELSE
+    INSERT INTO public.users (id, email, name, role, email_verified)
+    SELECT
+      au.id,
+      LOWER(au.email),
+      COALESCE(NULLIF(au.raw_user_meta_data->>'name', ''), SPLIT_PART(au.email, '@', 1)),
+      'super_admin',
+      TRUE
+    FROM auth.users au
+    WHERE LOWER(au.email) IN (
+      'bienaodylan428@gmail.com',
+      'lumierekacou2@gmail.com',
+      'arielproduction23@gmail.com'
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM public.users u
+      WHERE u.id = au.id OR LOWER(u.email) = LOWER(au.email)
+    );
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Synchronisation profils admins ignorée : %', SQLERRM;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF to_regclass('public.membership_chip_credentials') IS NOT NULL THEN
+    ALTER TABLE public.membership_chip_credentials
+      DROP CONSTRAINT IF EXISTS membership_chip_credentials_chip_type_check;
+
+    ALTER TABLE public.membership_chip_credentials
+      ADD CONSTRAINT membership_chip_credentials_chip_type_check
+      CHECK (
+        chip_type IN (
+          'MIFARE_DESFIRE_EV2',
+          'MIFARE_DESFIRE_EV3',
+          'NTAG_215',
+          'NTAG_216',
+          'MIFARE_CLASSIC',
+          'NFC_UID',
+          'USB_HID_RFID'
+        )
+      );
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Contrainte membership_chip_credentials ignorée : %', SQLERRM;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF to_regclass('public.ticket_delivery_log') IS NOT NULL AND to_regclass('public.orders') IS NOT NULL THEN
+    DELETE FROM public.ticket_delivery_log
+    WHERE order_id IN (
+      SELECT id FROM public.orders WHERE payment_status = 'pending'
+    );
+  END IF;
+
+  IF to_regclass('public.tickets') IS NOT NULL AND to_regclass('public.orders') IS NOT NULL THEN
+    DELETE FROM public.tickets
+    WHERE order_id IN (
+      SELECT id FROM public.orders WHERE payment_status = 'pending'
+    );
+  END IF;
+
+  IF to_regclass('public.orders') IS NOT NULL THEN
+    DELETE FROM public.orders
+    WHERE payment_status = 'pending';
+  END IF;
+END;
+$$;
+
+-- ============================================================================
+-- B. TABLES LUMARÉEL ACCESS (PORTES, INVITATIONS, AFFECTATIONS, APPAREILS, LOGS)
+-- ============================================================================
 
 -- 1. ACCESS GATES (per real event, linked to real ticket categories)
 CREATE TABLE IF NOT EXISTS public.access_gates (
@@ -25,7 +184,7 @@ CREATE TABLE IF NOT EXISTS public.access_gates (
 CREATE INDEX IF NOT EXISTS idx_access_gates_event ON public.access_gates (event_id);
 CREATE INDEX IF NOT EXISTS idx_access_gates_active ON public.access_gates (event_id, is_active);
 
--- 3. ACCESS AGENT INVITATIONS (single-use, SHA-256 hashed token, expirable, revocable)
+-- 2. ACCESS AGENT INVITATIONS (single-use, SHA-256 hashed token, expirable, revocable)
 CREATE TABLE IF NOT EXISTS public.access_agent_invitations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   token_hash TEXT NOT NULL UNIQUE,
@@ -48,7 +207,7 @@ CREATE TABLE IF NOT EXISTS public.access_agent_invitations (
 CREATE INDEX IF NOT EXISTS idx_access_invitations_email ON public.access_agent_invitations (lower(agent_email));
 CREATE INDEX IF NOT EXISTS idx_access_invitations_event ON public.access_agent_invitations (event_id, status);
 
--- 4. ACCESS AGENT ASSIGNMENTS (reusable personal agent account mapped to event & gates)
+-- 3. ACCESS AGENT ASSIGNMENTS (reusable personal agent account mapped to event & gates)
 CREATE TABLE IF NOT EXISTS public.access_agent_assignments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   agent_user_id TEXT NOT NULL,
@@ -71,7 +230,7 @@ CREATE TABLE IF NOT EXISTS public.access_agent_assignments (
 CREATE INDEX IF NOT EXISTS idx_access_assignments_user ON public.access_agent_assignments (agent_user_id, status);
 CREATE INDEX IF NOT EXISTS idx_access_assignments_event ON public.access_agent_assignments (event_id, status);
 
--- 5. ACCESS AGENT DEVICES (1 active device per agent, WebCrypto ECDSA P-256 public key)
+-- 4. ACCESS AGENT DEVICES (1 active device per agent, WebCrypto ECDSA P-256 public key)
 CREATE TABLE IF NOT EXISTS public.access_agent_devices (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   agent_user_id TEXT NOT NULL,
@@ -93,7 +252,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS access_agent_devices_one_active_idx
   WHERE status = 'active';
 CREATE INDEX IF NOT EXISTS idx_access_devices_user ON public.access_agent_devices (agent_user_id, device_id);
 
--- 6. ACCESS SCAN LOGS (append-only central journal across all gates & devices)
+-- 5. ACCESS SCAN LOGS (append-only central journal across all gates & devices)
 CREATE TABLE IF NOT EXISTS public.access_scan_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   idempotency_key TEXT NOT NULL UNIQUE,
@@ -131,14 +290,16 @@ CREATE INDEX IF NOT EXISTS idx_access_scan_logs_gate_time ON public.access_scan_
 CREATE INDEX IF NOT EXISTS idx_access_scan_logs_agent_time ON public.access_scan_logs (agent_user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_access_scan_logs_result ON public.access_scan_logs (result);
 
--- 7. STRICT ROW LEVEL SECURITY (RLS)
+-- ============================================================================
+-- C. STRICT ROW LEVEL SECURITY (RLS)
+-- ============================================================================
 ALTER TABLE public.access_gates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.access_agent_invitations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.access_agent_assignments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.access_agent_devices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.access_scan_logs ENABLE ROW LEVEL SECURITY;
 
--- Helper check for super_admin role in public.users (never trusts client-editable user_metadata)
+-- Helper check for super_admin role in public.users (casts both sides to TEXT to avoid uuid = text mismatch)
 CREATE OR REPLACE FUNCTION public.is_lumareel_super_admin()
 RETURNS BOOLEAN
 LANGUAGE sql
@@ -146,11 +307,14 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.users u
-    WHERE u.id = auth.uid()::text
-      AND u.role = 'super_admin'
+  SELECT (
+    public.lumareel_current_admin_role() = 'super_admin'
+    OR EXISTS (
+      SELECT 1
+      FROM public.users u
+      WHERE u.id::text = auth.uid()::text
+        AND u.role = 'super_admin'
+    )
   );
 $$;
 
@@ -210,7 +374,9 @@ DROP POLICY IF EXISTS access_scan_logs_agent_read_own ON public.access_scan_logs
 CREATE POLICY access_scan_logs_agent_read_own ON public.access_scan_logs
   FOR SELECT USING (agent_user_id = auth.uid()::text);
 
--- 8. ATOMIC TICKET VERIFICATION & CHECK-IN RPC (prevents concurrent multi-gate double scan)
+-- ============================================================================
+-- D. ATOMIC TICKET VERIFICATION & CHECK-IN RPC (prevents multi-gate double scan)
+-- ============================================================================
 CREATE OR REPLACE FUNCTION public.verify_lumareel_access_ticket(
   p_ticket_code TEXT,
   p_event_id TEXT,
@@ -227,14 +393,14 @@ CREATE OR REPLACE FUNCTION public.verify_lumareel_access_ticket(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_existing_log public.access_scan_logs%ROWTYPE;
   v_ticket public.tickets%ROWTYPE;
   v_order_status TEXT;
   v_code TEXT := btrim(coalesce(p_ticket_code, ''));
-  v_code_hash TEXT := encode(digest(btrim(coalesce(p_ticket_code, '')), 'sha256'), 'hex');
+  v_code_hash TEXT := encode(digest(convert_to(btrim(coalesce(p_ticket_code, '')), 'UTF8'), 'sha256'), 'hex');
   v_now TIMESTAMPTZ := NOW();
   v_checked_label TEXT := coalesce(nullif(btrim(p_agent_name), ''), 'Agent') || ' · ' || coalesce(nullif(btrim(p_gate_name), ''), 'Porte');
   v_allowed BOOLEAN := TRUE;
@@ -263,7 +429,7 @@ BEGIN
   -- 2. Lock ticket row FOR UPDATE so two concurrent gates cannot both accept the same ticket
   SELECT * INTO v_ticket
   FROM public.tickets
-  WHERE token = v_code OR serial_number = v_code OR id = v_code
+  WHERE token = v_code OR serial_number = v_code OR id::text = v_code
   LIMIT 1
   FOR UPDATE;
 
@@ -281,7 +447,7 @@ BEGIN
   END IF;
 
   -- 3. Check event match
-  IF p_event_id IS NOT NULL AND p_event_id <> '' AND v_ticket.event_id IS NOT NULL AND v_ticket.event_id <> p_event_id THEN
+  IF p_event_id IS NOT NULL AND p_event_id <> '' AND v_ticket.event_id IS NOT NULL AND v_ticket.event_id::text <> p_event_id THEN
     v_result := 'wrong_event';
     v_reason := 'Ce billet correspond à un autre événement (' || coalesce(v_ticket.event_title, 'Autre concert') || ').';
     INSERT INTO public.access_scan_logs (
@@ -290,7 +456,7 @@ BEGIN
       result, reason, scan_mode, client_scanned_at
     ) VALUES (
       p_idempotency_key, p_event_id, p_gate_id, p_gate_name, p_agent_user_id, p_agent_name,
-      p_device_id, v_ticket.id, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
+      p_device_id, v_ticket.id::text, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
       v_result, v_reason, p_scan_mode, p_client_scanned_at
     );
     RETURN jsonb_build_object(
@@ -298,7 +464,7 @@ BEGIN
       'status', 'WRONG_EVENT',
       'error', v_reason,
       'ticket', jsonb_build_object(
-        'id', v_ticket.id,
+        'id', v_ticket.id::text,
         'serialNumber', v_ticket.serial_number,
         'categoryName', v_ticket.category_name,
         'eventTitle', v_ticket.event_title,
@@ -312,7 +478,7 @@ BEGIN
     SELECT EXISTS (
       SELECT 1 FROM unnest(p_allowed_categories) AS c
       WHERE lower(btrim(c)) = lower(btrim(coalesce(v_ticket.category_name, '')))
-         OR lower(btrim(c)) = lower(btrim(coalesce(v_ticket.category_id, '')))
+         OR lower(btrim(c)) = lower(btrim(coalesce(v_ticket.category_id::text, '')))
     ) INTO v_allowed;
 
     IF NOT v_allowed THEN
@@ -324,7 +490,7 @@ BEGIN
         result, reason, scan_mode, client_scanned_at
       ) VALUES (
         p_idempotency_key, p_event_id, p_gate_id, p_gate_name, p_agent_user_id, p_agent_name,
-        p_device_id, v_ticket.id, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
+        p_device_id, v_ticket.id::text, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
         v_result, v_reason, p_scan_mode, p_client_scanned_at
       );
       RETURN jsonb_build_object(
@@ -333,7 +499,7 @@ BEGIN
         'error', v_reason,
         'gate', p_gate_name,
         'ticket', jsonb_build_object(
-          'id', v_ticket.id,
+          'id', v_ticket.id::text,
           'serialNumber', v_ticket.serial_number,
           'categoryName', v_ticket.category_name,
           'eventTitle', v_ticket.event_title,
@@ -345,7 +511,7 @@ BEGIN
 
   -- 5. Verify order payment confirmation
   IF v_ticket.order_id IS NOT NULL THEN
-    SELECT payment_status INTO v_order_status FROM public.orders WHERE id = v_ticket.order_id LIMIT 1;
+    SELECT payment_status INTO v_order_status FROM public.orders WHERE id::text = v_ticket.order_id::text LIMIT 1;
     IF v_order_status IS NOT NULL AND v_order_status <> 'completed' THEN
       v_result := 'payment_pending';
       v_reason := 'Paiement non confirmé pour ce billet.';
@@ -355,7 +521,7 @@ BEGIN
         result, reason, scan_mode, client_scanned_at
       ) VALUES (
         p_idempotency_key, p_event_id, p_gate_id, p_gate_name, p_agent_user_id, p_agent_name,
-        p_device_id, v_ticket.id, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
+        p_device_id, v_ticket.id::text, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
         v_result, v_reason, p_scan_mode, p_client_scanned_at
       );
       RETURN jsonb_build_object('valid', FALSE, 'status', 'PAYMENT_PENDING', 'error', v_reason);
@@ -372,7 +538,7 @@ BEGIN
       result, reason, scan_mode, client_scanned_at
     ) VALUES (
       p_idempotency_key, p_event_id, p_gate_id, p_gate_name, p_agent_user_id, p_agent_name,
-      p_device_id, v_ticket.id, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
+      p_device_id, v_ticket.id::text, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
       v_result, v_reason, p_scan_mode, p_client_scanned_at
     );
     RETURN jsonb_build_object(
@@ -382,7 +548,7 @@ BEGIN
       'scannedAt', v_ticket.checked_in_at,
       'scannedBy', v_ticket.checked_in_by,
       'ticket', jsonb_build_object(
-        'id', v_ticket.id,
+        'id', v_ticket.id::text,
         'serialNumber', v_ticket.serial_number,
         'categoryName', v_ticket.category_name,
         'eventTitle', v_ticket.event_title,
@@ -400,7 +566,7 @@ BEGIN
       result, reason, scan_mode, client_scanned_at
     ) VALUES (
       p_idempotency_key, p_event_id, p_gate_id, p_gate_name, p_agent_user_id, p_agent_name,
-      p_device_id, v_ticket.id, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
+      p_device_id, v_ticket.id::text, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
       v_result, v_reason, p_scan_mode, p_client_scanned_at
     );
     RETURN jsonb_build_object('valid', FALSE, 'status', 'CANCELLED', 'error', v_reason);
@@ -415,7 +581,7 @@ BEGIN
       result, reason, scan_mode, client_scanned_at
     ) VALUES (
       p_idempotency_key, p_event_id, p_gate_id, p_gate_name, p_agent_user_id, p_agent_name,
-      p_device_id, v_ticket.id, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
+      p_device_id, v_ticket.id::text, v_ticket.serial_number, v_ticket.category_name, v_code_hash,
       v_result, v_reason, p_scan_mode, p_client_scanned_at
     );
     RETURN jsonb_build_object('valid', FALSE, 'status', 'INVALID', 'error', v_reason);
@@ -435,8 +601,8 @@ BEGIN
     device_id, ticket_id, ticket_serial, ticket_category, scanned_code_hash,
     result, reason, scan_mode, client_scanned_at
   ) VALUES (
-    p_idempotency_key, coalesce(p_event_id, v_ticket.event_id), p_gate_id, p_gate_name,
-    p_agent_user_id, p_agent_name, p_device_id, v_ticket.id, v_ticket.serial_number,
+    p_idempotency_key, coalesce(p_event_id, v_ticket.event_id::text), p_gate_id, p_gate_name,
+    p_agent_user_id, p_agent_name, p_device_id, v_ticket.id::text, v_ticket.serial_number,
     v_ticket.category_name, v_code_hash, v_result, v_reason, p_scan_mode, p_client_scanned_at
   );
 
@@ -446,7 +612,7 @@ BEGIN
     'gate', p_gate_name,
     'scannedAt', v_now,
     'ticket', jsonb_build_object(
-      'id', v_ticket.id,
+      'id', v_ticket.id::text,
       'serialNumber', v_ticket.serial_number,
       'categoryName', v_ticket.category_name,
       'eventTitle', v_ticket.event_title,
@@ -456,22 +622,27 @@ BEGIN
 END;
 $$;
 
--- 9. Enforce strictly ONE active/pending LUMARÉEL Black Card per email address
--- Guarded so legacy duplicate test records cannot block LUMARÉEL ACCESS table creation
+-- ============================================================================
+-- E. RÈGLE STRICTE : 1 LUMARÉEL BLACK CARD PAR E-MAIL (PROTÉGÉE)
+-- ============================================================================
 DO $$
 BEGIN
-  CREATE UNIQUE INDEX IF NOT EXISTS membership_cards_one_active_per_email_idx
-    ON public.membership_cards (lower(cardholder_email))
-    WHERE card_status IN ('active', 'pending');
+  IF to_regclass('public.membership_cards') IS NOT NULL THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS membership_cards_one_active_per_email_idx
+      ON public.membership_cards (lower(cardholder_email))
+      WHERE card_status IN ('active', 'pending');
+  END IF;
 EXCEPTION
   WHEN unique_violation THEN
     RAISE NOTICE 'Index unique membership_cards_one_active_per_email_idx différé : des doublons de test existent déjà dans public.membership_cards (la règle reste appliquée côté serveur).';
-  WHEN undefined_table OR undefined_column THEN
-    RAISE NOTICE 'Table/colonne public.membership_cards non trouvée : index unique ignoré.';
+  WHEN OTHERS THEN
+    RAISE NOTICE 'Index membership_cards ignoré : %', SQLERRM;
 END;
 $$;
 
--- 10. Explicit grants for Supabase PostgREST roles & immediate schema cache reload
+-- ============================================================================
+-- F. PERMISSIONS POSTGREST & RECHARGEMENT IMMÉDIAT DU CACHE SCHÉMA
+-- ============================================================================
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON TABLE
   public.access_gates,
@@ -486,6 +657,7 @@ GRANT SELECT ON TABLE
   public.access_agent_devices,
   public.access_scan_logs
 TO authenticated;
+GRANT EXECUTE ON FUNCTION public.lumareel_current_admin_role() TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.is_lumareel_super_admin() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.verify_lumareel_access_ticket(
   TEXT, TEXT, UUID, TEXT, TEXT[], TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ
