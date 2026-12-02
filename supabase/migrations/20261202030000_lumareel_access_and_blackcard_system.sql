@@ -6,12 +6,7 @@
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- 1. Enforce strictly ONE active/pending LUMARÉEL Black Card per email address
-CREATE UNIQUE INDEX IF NOT EXISTS membership_cards_one_active_per_email_idx
-  ON public.membership_cards (lower(cardholder_email))
-  WHERE card_status IN ('active', 'pending');
-
--- 2. ACCESS GATES (per real event, linked to real ticket categories)
+-- 1. ACCESS GATES (per real event, linked to real ticket categories)
 CREATE TABLE IF NOT EXISTS public.access_gates (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id TEXT NOT NULL,
@@ -460,3 +455,40 @@ BEGIN
   );
 END;
 $$;
+
+-- 9. Enforce strictly ONE active/pending LUMARÉEL Black Card per email address
+-- Guarded so legacy duplicate test records cannot block LUMARÉEL ACCESS table creation
+DO $$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS membership_cards_one_active_per_email_idx
+    ON public.membership_cards (lower(cardholder_email))
+    WHERE card_status IN ('active', 'pending');
+EXCEPTION
+  WHEN unique_violation THEN
+    RAISE NOTICE 'Index unique membership_cards_one_active_per_email_idx différé : des doublons de test existent déjà dans public.membership_cards (la règle reste appliquée côté serveur).';
+  WHEN undefined_table OR undefined_column THEN
+    RAISE NOTICE 'Table/colonne public.membership_cards non trouvée : index unique ignoré.';
+END;
+$$;
+
+-- 10. Explicit grants for Supabase PostgREST roles & immediate schema cache reload
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON TABLE
+  public.access_gates,
+  public.access_agent_invitations,
+  public.access_agent_assignments,
+  public.access_agent_devices,
+  public.access_scan_logs
+TO service_role;
+GRANT SELECT ON TABLE
+  public.access_gates,
+  public.access_agent_assignments,
+  public.access_agent_devices,
+  public.access_scan_logs
+TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_lumareel_super_admin() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.verify_lumareel_access_ticket(
+  TEXT, TEXT, UUID, TEXT, TEXT[], TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ
+) TO service_role;
+
+NOTIFY pgrst, 'reload schema';

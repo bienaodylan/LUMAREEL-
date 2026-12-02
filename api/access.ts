@@ -17,6 +17,23 @@ function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+function isMissingAccessSchemaError(err: any): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  if (['42P01', '42883', 'PGRST205', 'PGRST204', 'PGRST202'].includes(code)) {
+    return true;
+  }
+  const msg = String(err.message || err.details || err.hint || '').toLowerCase();
+  return (
+    msg.includes('schema cache') ||
+    (msg.includes('does not exist') &&
+      (msg.includes('access_gates') ||
+        msg.includes('access_agent_') ||
+        msg.includes('access_scan_logs') ||
+        msg.includes('verify_lumareel_access_ticket')))
+  );
+}
+
 function resolvePublicBaseUrl(req: VercelRequest): string {
   const configured = String(process.env.APP_PUBLIC_URL || process.env.APP_URL || '').trim();
   if (configured) return configured.replace(/\/+$/, '');
@@ -948,7 +965,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ]);
 
       const migrationMissing = [gatesRes, assignmentsRes, invitationsRes, devicesRes, logsRes].some(
-        (r) => r.error?.code === '42P01'
+        (r) => isMissingAccessSchemaError(r.error)
       );
       if (migrationMissing) {
         return res.status(200).json({
@@ -1375,7 +1392,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const { data: logs, error } = await q;
       if (error) {
-        if (error.code === '42P01') return res.status(200).json({ success: true, logs: [], report: null });
+        if (isMissingAccessSchemaError(error)) {
+          return res.status(200).json({ success: true, migrationRequired: true, logs: [], report: null });
+        }
         throw error;
       }
 
@@ -1434,6 +1453,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(404).json({ success: false, error: 'Ressource LUMARÉEL ACCESS introuvable.' });
   } catch (err: any) {
     console.error('[api/access]', err?.message || err);
+    if (isMissingAccessSchemaError(err)) {
+      return res.status(503).json({
+        success: false,
+        migrationRequired: true,
+        error:
+          'Tables LUMARÉEL ACCESS non initialisées dans Supabase. Copiez et exécutez le script SQL dans Supabase → SQL Editor, puis actualisez.',
+      });
+    }
     return res.status(500).json({
       success: false,
       error: err?.message || 'Erreur serveur LUMARÉEL ACCESS.',

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { getAuthHeaders } from '../../../lib/apiClient';
 import { ConcertEvent } from '../../../types';
+import accessMigrationSql from '../../../../supabase/migrations/20261202030000_lumareel_access_and_blackcard_system.sql?raw';
 
 type AccessSubTab = 'overview' | 'events' | 'gates' | 'agents' | 'logs' | 'reports';
 
@@ -162,6 +163,8 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
 
   // Busy actions
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [copiedSql, setCopiedSql] = useState(false);
+  const [showSqlPreview, setShowSqlPreview] = useState(false);
 
   useEffect(() => {
     if (!gateEventId && events[0]?.id) setGateEventId(events[0].id);
@@ -264,6 +267,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
         }),
       });
       const data = await res.json().catch(() => null);
+      if (data?.migrationRequired) setMigrationRequired(true);
       if (!res.ok || !data?.success) throw new Error(data?.error || 'Création de porte impossible.');
       setGateName('');
       setGateCategories([]);
@@ -341,6 +345,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
         }),
       });
       const data = await res.json().catch(() => null);
+      if (data?.migrationRequired) setMigrationRequired(true);
       if (!res.ok || !data?.success) throw new Error(data?.error || 'Invitation impossible.');
 
       if (data.inviteUrl) {
@@ -491,16 +496,61 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
 
       {/* Migration banner if SQL tables aren't applied yet */}
       {migrationRequired && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 flex items-start gap-3">
-          <AlertTriangle className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
-          <div className="text-xs text-amber-100/90 space-y-1">
-            <p className="font-semibold uppercase tracking-wider text-amber-200">
-              Migration SQL Supabase requise
-            </p>
-            <p>
-              Appliquez la migration <code className="font-mono text-white">supabase/migrations/20261202030000_lumareel_access_and_blackcard_system.sql</code> dans votre projet Supabase pour activer les tables portes, invitations, appareils et journaux de scans.
-            </p>
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-100/90 space-y-1">
+                <p className="font-semibold uppercase tracking-wider text-amber-200">
+                  Initialisation SQL Supabase requise (tables LUMARÉEL ACCESS manquantes)
+                </p>
+                <p>
+                  La table <code className="font-mono text-white">public.access_gates</code> n’existe pas encore dans votre base Supabase. Copiez le script SQL ci-dessous, collez-le dans <strong>Supabase → SQL Editor</strong>, cliquez sur <strong>Run</strong>, puis cliquez sur <strong>Vérifier à nouveau</strong>.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(accessMigrationSql);
+                    setCopiedSql(true);
+                    showToast('Script SQL copié. Collez-le dans Supabase → SQL Editor puis cliquez sur Run.', 'success');
+                    window.setTimeout(() => setCopiedSql(false), 3000);
+                  } catch {
+                    setShowSqlPreview(true);
+                    showToast('Copie automatique bloquée : sélectionnez le script affiché ci-dessous.', 'info');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md bg-amber-400 px-3 py-1.5 text-xs font-semibold text-black hover:bg-amber-300 transition cursor-pointer"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {copiedSql ? 'Script SQL copié' : 'Copier le script SQL'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSqlPreview((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/35 bg-black/40 px-3 py-1.5 text-xs font-medium text-amber-100 hover:bg-black/60 transition cursor-pointer"
+              >
+                {showSqlPreview ? 'Masquer le SQL' : 'Afficher le SQL'}
+              </button>
+              <button
+                type="button"
+                onClick={() => fetchOverview(false)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-black/60 px-3 py-1.5 text-xs font-medium text-white hover:bg-black/80 transition cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                Vérifier à nouveau
+              </button>
+            </div>
           </div>
+
+          {showSqlPreview && (
+            <pre className="max-h-64 overflow-auto rounded-lg border border-white/10 bg-black/80 p-3 text-[11px] font-mono text-neutral-200 whitespace-pre select-all">
+              {accessMigrationSql}
+            </pre>
+          )}
         </div>
       )}
 
