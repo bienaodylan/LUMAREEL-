@@ -60,6 +60,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           description: editionRes.data.description || '', quota: Number(editionRes.data.quota || 100),
           allocatedCount: Number(editionRes.data.allocated_count || 0), status: editionRes.data.status,
         } : null,
+        cards: cards.map(mapCard),
         recentRedemptions: (redemptionsRes.data || []).map((r: any) => ({
           id: r.id, benefitName: r.benefit_name || r.benefit_id || 'Avantage',
           cardNumber: r.card_number || '', cardholderName: r.cardholder_name || '',
