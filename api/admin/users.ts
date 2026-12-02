@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   applyCors,
+  isServerAdminEmail,
   methodNotAllowed,
   requireRole,
   serviceDb,
@@ -68,11 +69,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const name = String(
           profile.name || authUser.user_metadata?.name || username || email.split('@')[0] || 'Utilisateur'
         ).trim();
-        const role = profile.role === 'super_admin' ||
-          profile.role === 'box_office' ||
-          profile.role === 'gate_agent'
-          ? profile.role
-          : 'customer';
+        const role = isServerAdminEmail(email)
+          ? 'super_admin'
+          : profile.role === 'super_admin' ||
+              profile.role === 'box_office' ||
+              profile.role === 'gate_agent'
+            ? profile.role
+            : 'customer';
 
         return {
           id: String(authUser.id),

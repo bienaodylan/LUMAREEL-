@@ -76,6 +76,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const targetOrders = (allOrders || []).filter((o: any) => {
         if (orderId) return o.id === orderId || o.reference === orderId;
         if (mode === 'all') return true;
+        if (mode === 'pending') return o.payment_status === 'pending';
         return isTestOrder(o);
       });
       const targetIds = targetOrders.map((o: any) => o.id);

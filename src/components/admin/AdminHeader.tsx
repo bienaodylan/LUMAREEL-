@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, ExternalLink, Menu, Plus, Printer } from 'lucide-react';
+import { ChevronRight, ExternalLink, Menu, Plus, Printer, QrCode } from 'lucide-react';
 import { AdminSection } from './AdminSidebar';
 
 interface AdminHeaderProps {
@@ -10,6 +10,7 @@ interface AdminHeaderProps {
   onCreateEventClick?: () => void;
   onNavigatePublic?: () => void;
   onOpenBatchPrint?: () => void;
+  onOpenScanner?: () => void;
 }
 
 export const AdminHeader: React.FC<AdminHeaderProps> = ({
@@ -20,6 +21,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   onCreateEventClick,
   onNavigatePublic,
   onOpenBatchPrint,
+  onOpenScanner,
 }) => {
   const getSectionTitle = () => {
     switch (currentSection) {
@@ -110,6 +112,17 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
       {/* Right: Clean Single-Line Actions */}
       <div className="flex shrink-0 items-center gap-2">
+        {onOpenScanner && (
+          <button
+            type="button"
+            onClick={onOpenScanner}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#D4AF37]/40 bg-[#151208] px-3 py-1.5 text-xs font-semibold text-[#D4AF37] transition hover:border-[#D4AF37]/70 hover:bg-[#1f1a0a] cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <QrCode className="h-3.5 w-3.5 shrink-0" />
+            <span>Scanner</span>
+          </button>
+        )}
+
         {onNavigatePublic && (
           <button
             type="button"

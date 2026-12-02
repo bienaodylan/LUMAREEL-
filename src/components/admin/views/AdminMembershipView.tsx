@@ -21,15 +21,51 @@ import {
   Eye,
   Layers,
   Usb,
-  Smartphone,
   Link2,
   Unlink,
   UserPlus,
   ShieldCheck,
   Info,
+  Package,
+  Plus,
+  Activity,
 } from 'lucide-react';
 
 type AdminMembershipSubTab = 'overview' | 'members' | 'reader' | 'editions' | 'benefits';
+
+interface RegisteredUserSummary {
+  id: string;
+  email: string;
+  name: string;
+  phone?: string;
+  role?: string;
+  createdAt?: string | null;
+  hasCard: boolean;
+  cardId?: string | null;
+  cardNumber?: string | null;
+}
+
+interface PhysicalStockItem {
+  id: string;
+  manufacturerSerial: string;
+  batchReference?: string;
+  chipType: string;
+  chipReference?: string;
+  stockStatus: 'received' | 'verified' | 'ready' | 'shipped' | 'delivered' | 'blocked';
+  membershipCardId?: string | null;
+  notes?: string;
+  receivedAt?: string;
+  updatedAt?: string;
+}
+
+interface MembershipAuditEvent {
+  id: string;
+  eventType: string;
+  cardId?: string | null;
+  actorId?: string;
+  payload?: Record<string, any>;
+  createdAt: string;
+}
 
 interface NfcLookupResponse {
   success: boolean;
@@ -48,12 +84,21 @@ interface NfcLookupResponse {
 }
 
 const CHIP_TYPE_OPTIONS = [
-  { value: 'NFC_UID', label: 'NFC standard (UID carte 13.56 MHz)' },
+  { value: 'USB_HID_RFID', label: 'Lecteur USB RFID / HID 13.56 MHz' },
+  { value: 'NFC_UID', label: 'Puce 13.56 MHz standard (UID)' },
   { value: 'NTAG_215', label: 'NTAG 215' },
   { value: 'NTAG_216', label: 'NTAG 216' },
   { value: 'MIFARE_CLASSIC', label: 'MIFARE Classic' },
   { value: 'MIFARE_DESFIRE_EV3', label: 'MIFARE DESFire EV3 (UID)' },
-  { value: 'USB_HID_RFID', label: 'Lecteur USB RFID / HID' },
+];
+
+const STOCK_STATUS_OPTIONS: Array<{ value: PhysicalStockItem['stockStatus']; label: string }> = [
+  { value: 'received', label: 'Reçue (Stock)' },
+  { value: 'verified', label: 'Vérifiée' },
+  { value: 'ready', label: 'Prête / Associée' },
+  { value: 'shipped', label: 'Expédiée' },
+  { value: 'delivered', label: 'Livrée' },
+  { value: 'blocked', label: 'Bloquée' },
 ];
 
 export const AdminMembershipView: React.FC = () => {
@@ -72,10 +117,20 @@ export const AdminMembershipView: React.FC = () => {
   const [redemptions, setRedemptions] = useState<MembershipRedemption[]>([]);
   const [recentOrders, setRecentOrders] = useState<any[]>([]);
   const [nfcCredentials, setNfcCredentials] = useState<any[]>([]);
+  const [registeredUsers, setRegisteredUsers] = useState<RegisteredUserSummary[]>([]);
+  const [physicalStock, setPhysicalStock] = useState<PhysicalStockItem[]>([]);
+  const [recentEvents, setRecentEvents] = useState<MembershipAuditEvent[]>([]);
 
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+
+  // Direct Black Card issuance state
+  const [showDirectIssueForm, setShowDirectIssueForm] = useState(false);
+  const [directIssueUserId, setDirectIssueUserId] = useState('');
+  const [directIssueEmail, setDirectIssueEmail] = useState('');
+  const [directIssueName, setDirectIssueName] = useState('');
+  const [issuingDirectKey, setIssuingDirectKey] = useState<string | null>(null);
 
   // Selected card detail modal
   const [selectedCard, setSelectedCard] = useState<MembershipCard | null>(null);
@@ -87,25 +142,27 @@ export const AdminMembershipView: React.FC = () => {
   const [issuingOrderId, setIssuingOrderId] = useState<string | null>(null);
   const [confirmForceIssueOrderId, setConfirmForceIssueOrderId] = useState<string | null>(null);
 
-  // Real Card Reader / NFC state
+  // Real USB HID Card Reader state (Phone Web NFC intentionally removed)
   const [readerInput, setReaderInput] = useState('');
   const [lastScannedRaw, setLastScannedRaw] = useState('');
-  const [lastScanSource, setLastScanSource] = useState<'usb_hid' | 'web_nfc' | 'manual' | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupResult, setLookupResult] = useState<NfcLookupResponse | null>(null);
   const [selectedMemberCardId, setSelectedMemberCardId] = useState('');
-  const [selectedChipType, setSelectedChipType] = useState('NFC_UID');
+  const [selectedChipType, setSelectedChipType] = useState('USB_HID_RFID');
   const [replaceExistingChip, setReplaceExistingChip] = useState(false);
   const [linkingChip, setLinkingChip] = useState(false);
   const [revokingChipKey, setRevokingChipKey] = useState<string | null>(null);
   const [confirmRevokeKey, setConfirmRevokeKey] = useState<string | null>(null);
-
-  // Web NFC native listener (Chrome Android)
-  const webNfcSupported = typeof window !== 'undefined' && 'NDEFReader' in window;
-  const [isWebNfcListening, setIsWebNfcListening] = useState(false);
-  const [webNfcError, setWebNfcError] = useState<string | null>(null);
-  const nfcAbortRef = useRef<AbortController | null>(null);
   const usbInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Physical card stock form & row actions
+  const [stockSerialInput, setStockSerialInput] = useState('');
+  const [stockBatchInput, setStockBatchInput] = useState('');
+  const [stockUidInput, setStockUidInput] = useState('');
+  const [stockChipType, setStockChipType] = useState('USB_HID_RFID');
+  const [addingStock, setAddingStock] = useState(false);
+  const [stockCardSelection, setStockCardSelection] = useState<Record<string, string>>({});
+  const [busyStockId, setBusyStockId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchDashboardData();
@@ -117,7 +174,6 @@ export const AdminMembershipView: React.FC = () => {
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', refreshIfVisible);
-      nfcAbortRef.current?.abort();
     };
   }, []);
 
@@ -157,10 +213,13 @@ export const AdminMembershipView: React.FC = () => {
         setRedemptions(ovData.recentRedemptions || []);
         setRecentOrders(ovData.recentOrders || []);
         setNfcCredentials(ovData.nfcCredentials || []);
+        setRegisteredUsers(ovData.registeredUsers || []);
+        setPhysicalStock(ovData.physicalStock || []);
+        setRecentEvents(ovData.recentEvents || []);
         setCards(ovData.cards || []);
       }
 
-      if (cardsRes.ok && cardsData?.success) {
+      if (cardsRes.ok && cardsData?.success && (!ovData?.cards || ovData.cards.length === 0)) {
         setCards(cardsData.cards || []);
       }
 
@@ -350,17 +409,61 @@ export const AdminMembershipView: React.FC = () => {
     }
   };
 
-  // --- REAL CARD READER & NFC LINKING ---
-  const handleLookupNfc = async (rawValue: string, source: 'usb_hid' | 'web_nfc' | 'manual') => {
+  // --- DIRECT BLACK CARD ATTRIBUTION TO ANY MEMBER ---
+  const handleIssueDirectCard = async (payload: {
+    userId?: string;
+    email?: string;
+    name?: string;
+    phone?: string;
+    key: string;
+  }) => {
+    try {
+      setIssuingDirectKey(payload.key);
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
+      const res = await fetch('/api/membership/admin/cards/issue-direct', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          userId: payload.userId || undefined,
+          email: payload.email || undefined,
+          name: payload.name || undefined,
+          phone: payload.phone || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Impossible d’attribuer la Black Card à ce membre.');
+      }
+      emitStoreSync('membership');
+      showToast(
+        data.alreadyExisted
+          ? `Ce membre possède déjà la Black Card ${data.card?.cardNumber}`
+          : `Black Card ${data.card?.cardNumber} attribuée et activée.`,
+        'success'
+      );
+      setDirectIssueUserId('');
+      setDirectIssueEmail('');
+      setDirectIssueName('');
+      setShowDirectIssueForm(false);
+      await fetchDashboardData(true);
+    } catch (err: any) {
+      showToast(err?.message || 'Attribution directe impossible.', 'error');
+    } finally {
+      setIssuingDirectKey(null);
+    }
+  };
+
+  // --- REAL USB HID CARD READER & LINKING ---
+  const handleLookupCardReader = async (rawValue: string) => {
     const cleaned = rawValue.trim();
     if (!cleaned) {
-      showToast('Aucun identifiant détecté. Posez une carte sur le lecteur ou saisissez un UID.', 'error');
+      showToast('Aucun identifiant détecté. Posez une carte sur le lecteur USB ou saisissez son UID.', 'error');
       return;
     }
     try {
       setLookupLoading(true);
       setLastScannedRaw(cleaned);
-      setLastScanSource(source);
       setConfirmRevokeKey(null);
       const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
       const res = await fetch('/api/membership/admin/nfc/lookup', {
@@ -377,7 +480,7 @@ export const AdminMembershipView: React.FC = () => {
       if (data.found && data.card) {
         showToast(`Carte reconnue : ${data.card.cardholderName} (${data.card.cardNumber})`, 'success');
       } else {
-        showToast('Carte lue et non associée — vous pouvez la lier à un membre ci-dessous.', 'info');
+        showToast('Carte physique lue et vierge — vous pouvez la lier à un membre ci-dessous.', 'info');
       }
     } catch (err: any) {
       showToast(err?.message || 'Erreur lors de la lecture de la carte.', 'error');
@@ -386,71 +489,9 @@ export const AdminMembershipView: React.FC = () => {
     }
   };
 
-  const handleToggleWebNfc = async () => {
-    setWebNfcError(null);
-    if (isWebNfcListening) {
-      nfcAbortRef.current?.abort();
-      nfcAbortRef.current = null;
-      setIsWebNfcListening(false);
-      return;
-    }
-
-    if (!webNfcSupported) {
-      setWebNfcError(
-        'Web NFC n’est pas disponible sur ce navigateur. Utilisez Chrome sur Android (HTTPS) ou un lecteur USB 13.56 MHz sur ordinateur.'
-      );
-      return;
-    }
-
-    try {
-      const controller = new AbortController();
-      nfcAbortRef.current = controller;
-      const ndef = new (window as any).NDEFReader();
-      await ndef.scan({ signal: controller.signal });
-      setIsWebNfcListening(true);
-      showToast('Lecteur NFC actif — approchez la carte au dos du téléphone.', 'info');
-
-      ndef.onreading = (event: any) => {
-        let extracted = String(event?.serialNumber || '').trim();
-        if (!extracted && event?.message?.records?.length) {
-          try {
-            const decoder = new TextDecoder();
-            for (const record of event.message.records) {
-              const decoded = decoder.decode(record.data).trim();
-              if (decoded) {
-                extracted = decoded;
-                break;
-              }
-            }
-          } catch {
-            // ignore decode error
-          }
-        }
-        if (extracted) {
-          setReaderInput(extracted);
-          setSelectedChipType('NFC_UID');
-          handleLookupNfc(extracted, 'web_nfc');
-        } else {
-          setWebNfcError('Carte NFC détectée mais aucun numéro de série lisible n’a été retourné.');
-        }
-      };
-
-      ndef.onreadingerror = () => {
-        setWebNfcError('Impossible de lire cette puce NFC. Maintenez la carte immobile 1 seconde sur le capteur.');
-      };
-    } catch (err: any) {
-      setIsWebNfcListening(false);
-      if (err?.name === 'NotAllowedError') {
-        setWebNfcError('Autorisation NFC refusée. Activez le NFC dans les paramètres du téléphone et autorisez Chrome.');
-      } else {
-        setWebNfcError(err?.message || 'Impossible de démarrer le lecteur NFC du téléphone.');
-      }
-    }
-  };
-
-  const handleAssociateNfc = async () => {
+  const handleAssociateCardChip = async () => {
     if (!lastScannedRaw) {
-      showToast('Scannez d’abord une carte physique avec le lecteur.', 'error');
+      showToast('Scannez d’abord une carte physique avec le lecteur USB.', 'error');
       return;
     }
     if (!selectedMemberCardId) {
@@ -476,18 +517,18 @@ export const AdminMembershipView: React.FC = () => {
         throw new Error(data.error || 'Impossible de lier cette carte physique.');
       }
       emitStoreSync('membership');
-      showToast(`Carte NFC liée avec succès au compte ${data.card?.cardholderName || ''}.`, 'success');
+      showToast(`Carte physique liée avec succès au compte ${data.card?.cardholderName || ''}.`, 'success');
       setReplaceExistingChip(false);
       await fetchDashboardData(true);
-      await handleLookupNfc(lastScannedRaw, lastScanSource || 'manual');
+      await handleLookupCardReader(lastScannedRaw);
     } catch (err: any) {
-      showToast(err?.message || 'Erreur lors de la liaison NFC.', 'error');
+      showToast(err?.message || 'Erreur lors de la liaison de la carte physique.', 'error');
     } finally {
       setLinkingChip(false);
     }
   };
 
-  const handleRevokeNfc = async (params: { credentialId?: string; cardId?: string; key: string }) => {
+  const handleRevokeCardChip = async (params: { credentialId?: string; cardId?: string; key: string }) => {
     try {
       setRevokingChipKey(params.key);
       setConfirmRevokeKey(null);
@@ -503,21 +544,114 @@ export const AdminMembershipView: React.FC = () => {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Impossible de dissocier cette carte NFC.');
+        throw new Error(data.error || 'Impossible de dissocier cette carte physique.');
       }
       emitStoreSync('membership');
-      showToast('Puce NFC dissociée et révoquée.', 'success');
+      showToast('Carte physique dissociée et révoquée.', 'success');
       if (selectedCard && selectedCard.id === params.cardId) {
         setSelectedCard({ ...selectedCard, chipUid: null, chipCredentialId: null, chipType: null });
       }
       await fetchDashboardData(true);
       if (lastScannedRaw) {
-        await handleLookupNfc(lastScannedRaw, lastScanSource || 'manual');
+        await handleLookupCardReader(lastScannedRaw);
       }
     } catch (err: any) {
-      showToast(err?.message || 'Erreur lors de la révocation NFC.', 'error');
+      showToast(err?.message || 'Erreur lors de la dissociation.', 'error');
     } finally {
       setRevokingChipKey(null);
+    }
+  };
+
+  // --- PHYSICAL CARD STOCK (MATÉRIEL) ---
+  const handleAddPhysicalStock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stockSerialInput.trim()) {
+      showToast('Saisissez le numéro de série fabricant de la carte physique.', 'error');
+      return;
+    }
+    try {
+      setAddingStock(true);
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
+      const res = await fetch('/api/membership/admin/physical-card-stock', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          manufacturerSerial: stockSerialInput.trim(),
+          batchReference: stockBatchInput.trim() || undefined,
+          rawUid: stockUidInput.trim() || undefined,
+          chipType: stockChipType,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Impossible d’ajouter cette carte au stock matériel.');
+      }
+      showToast(`Carte physique ${stockSerialInput.trim()} ajoutée au stock.`, 'success');
+      setStockSerialInput('');
+      setStockBatchInput('');
+      setStockUidInput('');
+      await fetchDashboardData(true);
+    } catch (err: any) {
+      showToast(err?.message || 'Erreur lors de l’ajout au stock.', 'error');
+    } finally {
+      setAddingStock(false);
+    }
+  };
+
+  const handleUpdateStockStatus = async (stockId: string, stockStatus: PhysicalStockItem['stockStatus']) => {
+    try {
+      setBusyStockId(stockId);
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
+      const res = await fetch('/api/membership/admin/physical-card-stock', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ id: stockId, stockStatus }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Mise à jour du statut matériel impossible.');
+      }
+      showToast('Statut de la carte matérielle mis à jour.', 'success');
+      await fetchDashboardData(true);
+    } catch (err: any) {
+      showToast(err?.message || 'Erreur de mise à jour du stock.', 'error');
+    } finally {
+      setBusyStockId(null);
+    }
+  };
+
+  const handleAssociateStockToCard = async (stockId: string) => {
+    const targetCardId = stockCardSelection[stockId];
+    if (!targetCardId) {
+      showToast('Sélectionnez d’abord une Black Card membre.', 'error');
+      return;
+    }
+    try {
+      setBusyStockId(stockId);
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
+      const res = await fetch('/api/membership/admin/physical-card-stock', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          action: 'associate',
+          stockId,
+          membershipCardId: targetCardId,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Impossible d’associer cette carte du stock.');
+      }
+      emitStoreSync('membership');
+      showToast('Carte physique du stock associée au membre avec succès.', 'success');
+      await fetchDashboardData(true);
+    } catch (err: any) {
+      showToast(err?.message || 'Association stock impossible.', 'error');
+    } finally {
+      setBusyStockId(null);
     }
   };
 
@@ -558,7 +692,7 @@ export const AdminMembershipView: React.FC = () => {
             Adhésions &amp; Black Card
           </h1>
           <p className="text-sm text-[#a3a3a3]">
-            Suivi réel des adhésions, attribution des cartes, lecteur physique NFC / USB et gestion des formules.
+            Suivi réel des membres, attribution Black Card, lecteur USB matériel, stock physique et formules.
           </p>
         </div>
 
@@ -637,14 +771,14 @@ export const AdminMembershipView: React.FC = () => {
           {
             id: 'members' as AdminMembershipSubTab,
             label: 'Membres & Souscriptions',
-            count: Math.max(cards.length, recentOrders.length),
+            count: Math.max(registeredUsers.length, cards.length, recentOrders.length),
             icon: Users,
           },
           {
             id: 'reader' as AdminMembershipSubTab,
-            label: 'Lecteur NFC & Cartes',
-            count: linkedNfcCount,
-            icon: Radio,
+            label: 'Lecteur USB & Matériel',
+            count: linkedNfcCount + physicalStock.length,
+            icon: Usb,
           },
           { id: 'editions' as AdminMembershipSubTab, label: 'Éditions & Formules', icon: Layers },
           { id: 'benefits' as AdminMembershipSubTab, label: 'Avantages', icon: Crown },
@@ -730,21 +864,22 @@ export const AdminMembershipView: React.FC = () => {
               </div>
             </div>
 
-            {/* KPI 4 : Cartes physiques NFC liées (données réelles) */}
+            {/* KPI 4 : Cartes physiques liées & stock matériel (données réelles) */}
             <button
               type="button"
               onClick={() => setActiveSubTab('reader')}
               className="p-5 rounded-2xl bg-[#0e0e0e] border border-white/10 hover:border-white/30 transition text-left space-y-2 cursor-pointer"
             >
               <div className="flex items-center justify-between text-xs text-neutral-400">
-                <span className="font-agrandir-bold uppercase tracking-wider">Cartes NFC Liées</span>
-                <Radio className="w-4 h-4 text-emerald-400" />
+                <span className="font-agrandir-bold uppercase tracking-wider">Cartes Liées &amp; Stock</span>
+                <Usb className="w-4 h-4 text-emerald-400" />
               </div>
               <div className="font-mono text-2xl sm:text-3xl font-extrabold text-emerald-400">
-                {linkedNfcCount}
+                {linkedNfcCount}{' '}
+                <span className="text-base text-neutral-500 font-normal">/ {physicalStock.length} stock</span>
               </div>
               <div className="text-[11px] text-neutral-400 flex items-center justify-between">
-                <span>Lecteur USB · Web NFC</span>
+                <span>Lecteur USB · Matériel</span>
                 <span className="text-white underline">Ouvrir lecteur</span>
               </div>
             </button>
@@ -938,20 +1073,20 @@ export const AdminMembershipView: React.FC = () => {
       {/* --- ONGLET 2 : MEMBRES & SOUSCRIPTIONS --- */}
       {activeSubTab === 'members' && (
         <div className="space-y-6 animate-fadeIn">
-          {/* Barre de recherche et filtres */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+          {/* Barre de recherche, filtres et attribution directe */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher (LMR-2026-..., nom, email)..."
+                placeholder="Rechercher (LMR-BC-..., nom, email)..."
                 className="w-full bg-[#121212] border border-white/15 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-white"
               />
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2">
               {['all', 'active', 'suspended', 'revoked'].map((st) => (
                 <button
                   key={st}
@@ -966,8 +1101,223 @@ export const AdminMembershipView: React.FC = () => {
                   {st === 'all' ? 'Toutes' : st}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => setShowDirectIssueForm((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Attribuer une Black Card</span>
+              </button>
             </div>
           </div>
+
+          {/* Panneau d'attribution directe d'une Black Card à un compte membre */}
+          {showDirectIssueForm && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const picked = registeredUsers.find((u) => u.id === directIssueUserId);
+                handleIssueDirectCard({
+                  userId: picked?.id,
+                  email: directIssueEmail.trim() || picked?.email,
+                  name: directIssueName.trim() || picked?.name,
+                  phone: picked?.phone,
+                  key: 'direct_form',
+                });
+              }}
+              className="rounded-2xl border border-white/20 bg-[#101010] p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <div>
+                  <h3 className="text-xs font-agrandir-bold uppercase tracking-wider text-white">
+                    Attribuer directement une Black Card
+                  </h3>
+                  <p className="text-[11px] text-neutral-400 mt-0.5">
+                    Sélectionnez un compte membre inscrit ou saisissez son e-mail pour émettre et activer sa carte immédiatement.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDirectIssueForm(false)}
+                  className="text-xs text-neutral-400 hover:text-white cursor-pointer"
+                >
+                  Fermer
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[10px] uppercase tracking-wider text-neutral-400 mb-1">
+                    Compte inscrit
+                  </label>
+                  <select
+                    value={directIssueUserId}
+                    onChange={(e) => {
+                      const uid = e.target.value;
+                      setDirectIssueUserId(uid);
+                      const found = registeredUsers.find((u) => u.id === uid);
+                      if (found) {
+                        setDirectIssueEmail(found.email);
+                        setDirectIssueName(found.name);
+                      }
+                    }}
+                    className="w-full bg-[#161616] border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white"
+                  >
+                    <option value="">— Choisir un membre inscrit —</option>
+                    {registeredUsers
+                      .filter((u) => !u.hasCard)
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.email})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] uppercase tracking-wider text-neutral-400 mb-1">
+                    E-mail du membre
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={directIssueEmail}
+                    onChange={(e) => setDirectIssueEmail(e.target.value)}
+                    placeholder="membre@exemple.com"
+                    className="w-full bg-[#161616] border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] uppercase tracking-wider text-neutral-400 mb-1">
+                    Nom affiché sur la carte
+                  </label>
+                  <input
+                    type="text"
+                    value={directIssueName}
+                    onChange={(e) => setDirectIssueName(e.target.value)}
+                    placeholder="NOM DU MEMBRE"
+                    className="w-full bg-[#161616] border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-white"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={issuingDirectKey === 'direct_form' || !directIssueEmail.trim()}
+                  className="px-4 py-2 rounded-xl bg-white text-black text-xs font-bold uppercase hover:bg-neutral-200 disabled:opacity-40 cursor-pointer"
+                >
+                  {issuingDirectKey === 'direct_form' ? 'Attribution…' : 'Émettre & activer la Black Card'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Répertoire complet de tous les membres inscrits */}
+          <section className="rounded-2xl border border-white/10 bg-[#0c0c0c] overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
+              <div>
+                <h3 className="text-xs font-agrandir-bold uppercase tracking-wider text-white">
+                  Tous les membres inscrits
+                </h3>
+                <p className="mt-1 text-[10px] text-neutral-500">
+                  Liste complète des comptes enregistrés en base avec attribution directe de Black Card.
+                </p>
+              </div>
+              <span className="font-mono text-xs text-neutral-400">{registeredUsers.length}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-[10px] uppercase font-mono tracking-wider text-neutral-400">
+                    <th className="py-3 px-4">Membre</th>
+                    <th className="py-3 px-4">Contact</th>
+                    <th className="py-3 px-4">Statut Black Card</th>
+                    <th className="py-3 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {registeredUsers
+                    .filter((u) => {
+                      const q = searchQuery.toLowerCase().trim();
+                      return (
+                        !q ||
+                        [u.name, u.email, u.cardNumber].some((v) =>
+                          String(v || '').toLowerCase().includes(q)
+                        )
+                      );
+                    })
+                    .map((u) => {
+                      const linkedCard = u.cardId ? cards.find((c) => c.id === u.cardId) : undefined;
+                      const isIssuingRow = issuingDirectKey === u.id;
+                      return (
+                        <tr key={u.id} className="hover:bg-white/5">
+                          <td className="py-3 px-4">
+                            <div className="font-agrandir-bold text-white">{u.name}</div>
+                            <div className="text-[10px] text-neutral-400 font-mono">{u.email}</div>
+                          </td>
+                          <td className="py-3 px-4 text-[11px] text-neutral-400 font-mono">
+                            {u.phone || '—'}
+                          </td>
+                          <td className="py-3 px-4">
+                            {u.hasCard ? (
+                              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-emerald-400">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                {u.cardNumber || 'Black Card active'}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-neutral-500">Aucune Black Card</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            {linkedCard ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openReaderForCard(linkedCard)}
+                                  className="rounded-md border border-white/15 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-white hover:text-black cursor-pointer"
+                                >
+                                  {linkedCard.chipUid ? 'Carte physique' : 'Lier USB'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedCard(linkedCard)}
+                                  className="rounded-md bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-white/20 cursor-pointer"
+                                >
+                                  Gérer
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isIssuingRow}
+                                onClick={() =>
+                                  handleIssueDirectCard({
+                                    userId: u.id,
+                                    email: u.email,
+                                    name: u.name,
+                                    phone: u.phone,
+                                    key: u.id,
+                                  })
+                                }
+                                className="rounded-md bg-white px-3 py-1.5 text-[10px] font-bold uppercase text-black hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
+                              >
+                                {isIssuingRow ? 'Attribution…' : 'Attribuer Black Card'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  {registeredUsers.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-neutral-500">
+                        Aucun compte membre enregistré.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           {/* Toutes les souscriptions, y compris celles sans carte encore attribuée */}
           <section className="rounded-2xl border border-white/10 bg-[#0c0c0c] overflow-hidden">
@@ -1258,146 +1608,76 @@ export const AdminMembershipView: React.FC = () => {
         </div>
       )}
 
-      {/* --- ONGLET 3 : LECTEUR NFC & CARTES PHYSIQUES --- */}
+      {/* --- ONGLET 3 : LECTEUR USB & MATÉRIEL --- */}
       {activeSubTab === 'reader' && (
         <div className="space-y-6 animate-fadeIn">
-          {/* Honesty / Technical Note */}
+          {/* Note technique concise */}
           <div className="rounded-2xl border border-white/15 bg-[#0d0d0d] p-4 sm:p-5 flex items-start gap-3">
             <Info className="w-5 h-5 text-white shrink-0 mt-0.5" />
             <div className="space-y-1 text-xs text-neutral-300 leading-relaxed">
               <p className="font-semibold text-white">
-                Fonctionnement réel du lecteur de cartes NFC / RFID dans le navigateur
+                Lecteur USB (HID) &amp; gestion du stock physique
               </p>
               <p>
-                • <strong>Sur ordinateur (Windows / Mac)</strong> : branchez un lecteur de cartes NFC/RFID USB 13.56 MHz en mode clavier (HID). Cliquez dans le champ ci-dessous puis posez la carte : le lecteur envoie l’identifiant unique (UID) automatiquement.
-              </p>
-              <p>
-                • <strong>Sur smartphone Android (Chrome)</strong> : utilisez le capteur NFC intégré via Web NFC. (Apple iOS/Safari n’autorise pas encore la lecture NFC depuis un site web.)
-              </p>
-              <p className="text-neutral-400">
-                L’UID lu est converti côté serveur en empreinte sécurisée SHA-256 pour reconnaître la carte physique et la lier au compte membre. L’authentification cryptographique propriétaire NXP DESFire SAM AV3 nécessite quant à elle un logiciel natif dédié au matériel.
+                Branchez un lecteur de cartes USB 13.56 MHz en mode clavier (HID) sur votre ordinateur. Cliquez dans le champ ci-dessous puis posez la carte : son identifiant unique (UID) est transmis et converti côté serveur en empreinte sécurisée SHA-256 pour l’associer au compte membre.
               </p>
             </div>
           </div>
 
-          {/* Two Hardware Modes */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Mode 1 : Lecteur USB HID / Saisie UID */}
-            <div className="rounded-2xl border border-white/10 bg-[#0d0d0d] p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white">
-                    <Usb className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-agrandir-bold uppercase text-white">
-                      Lecteur USB (Ordinateur / OTG)
-                    </h3>
-                    <p className="text-[11px] text-neutral-400">
-                      Compatible lecteurs 13.56 MHz HID / RFID USB ou saisie manuelle
-                    </p>
-                  </div>
+          {/* Section 1 : Lecteur USB HID / Saisie UID (Pleine largeur) */}
+          <div className="rounded-2xl border border-white/10 bg-[#0d0d0d] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white">
+                  <Usb className="w-4 h-4" />
                 </div>
+                <div>
+                  <h3 className="text-sm font-agrandir-bold uppercase text-white">
+                    Lecteur de cartes USB (Ordinateur)
+                  </h3>
+                  <p className="text-[11px] text-neutral-400">
+                    Compatible lecteurs USB 13.56 MHz HID / RFID ou saisie manuelle d’UID
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => usbInputRef.current?.focus()}
+                className="text-[10px] uppercase font-semibold px-2.5 py-1 rounded-md border border-white/15 text-neutral-200 hover:bg-white hover:text-black cursor-pointer"
+              >
+                Activer focus
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleLookupCardReader(readerInput);
+              }}
+              className="space-y-3"
+            >
+              <label className="block text-[11px] text-neutral-300">
+                Posez une carte sur le lecteur USB (l’identifiant s’inscrit et se valide automatiquement) :
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  ref={usbInputRef}
+                  type="text"
+                  value={readerInput}
+                  onChange={(e) => setReaderInput(e.target.value)}
+                  placeholder="En attente de lecture USB ou saisir UID (ex: 04:A2:8F...)"
+                  autoComplete="off"
+                  className="flex-1 bg-[#141414] border border-white/20 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-white"
+                />
                 <button
-                  type="button"
-                  onClick={() => usbInputRef.current?.focus()}
-                  className="text-[10px] uppercase font-semibold px-2.5 py-1 rounded-md border border-white/15 text-neutral-200 hover:bg-white hover:text-black cursor-pointer"
+                  type="submit"
+                  disabled={lookupLoading || !readerInput.trim()}
+                  className="px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold uppercase hover:bg-neutral-200 disabled:opacity-40 cursor-pointer shrink-0"
                 >
-                  Activer focus
+                  {lookupLoading ? 'Lecture…' : 'Identifier la carte'}
                 </button>
               </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleLookupNfc(readerInput, 'usb_hid');
-                }}
-                className="space-y-3"
-              >
-                <label className="block text-[11px] text-neutral-300">
-                  Posez une carte sur le lecteur USB (l’identifiant s’inscrit et se valide tout seul) :
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    ref={usbInputRef}
-                    type="text"
-                    value={readerInput}
-                    onChange={(e) => setReaderInput(e.target.value)}
-                    placeholder="En attente de lecture USB ou saisir UID (ex: 04:A2:8F...)"
-                    autoComplete="off"
-                    className="flex-1 bg-[#141414] border border-white/20 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-white"
-                  />
-                  <button
-                    type="submit"
-                    disabled={lookupLoading || !readerInput.trim()}
-                    className="px-4 py-2.5 rounded-xl bg-white text-black text-xs font-bold uppercase hover:bg-neutral-200 disabled:opacity-40 cursor-pointer shrink-0"
-                  >
-                    {lookupLoading ? 'Lecture…' : 'Identifier'}
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            {/* Mode 2 : Capteur Web NFC Natif (Chrome Android) */}
-            <div className="rounded-2xl border border-white/10 bg-[#0d0d0d] p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white">
-                    <Smartphone className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-agrandir-bold uppercase text-white">
-                      Capteur NFC Téléphone (Web NFC)
-                    </h3>
-                    <p className="text-[11px] text-neutral-400">
-                      Lecture directe sans fil sur Chrome Android
-                    </p>
-                  </div>
-                </div>
-                <span
-                  className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-full border ${
-                    webNfcSupported
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                      : 'border-white/15 bg-white/5 text-neutral-400'
-                  }`}
-                >
-                  {webNfcSupported ? 'Disponible' : 'Non supporté ici'}
-                </span>
-              </div>
-
-              {webNfcSupported ? (
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={handleToggleWebNfc}
-                    className={`w-full py-3 px-4 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer ${
-                      isWebNfcListening
-                        ? 'bg-emerald-400 text-black hover:bg-emerald-300'
-                        : 'bg-white text-black hover:bg-neutral-200'
-                    }`}
-                  >
-                    <Radio className={`w-4 h-4 ${isWebNfcListening ? 'animate-pulse' : ''}`} />
-                    <span>
-                      {isWebNfcListening
-                        ? 'Écoute NFC active — approchez la carte (cliquer pour arrêter)'
-                        : 'Démarrer la lecture NFC du téléphone'}
-                    </span>
-                  </button>
-                </div>
-              ) : (
-                <p className="text-xs text-neutral-400 leading-relaxed">
-                  Ce navigateur ne dispose pas de l’API Web NFC (ordinateur ou iPhone/Safari). Utilisez le{' '}
-                  <strong className="text-white">Lecteur USB</strong> ci-contre sur ordinateur, ou ouvrez cet espace dans{' '}
-                  <strong className="text-white">Chrome sur Android</strong>.
-                </p>
-              )}
-
-              {webNfcError && (
-                <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5">
-                  {webNfcError}
-                </p>
-              )}
-            </div>
+            </form>
           </div>
 
           {/* Result Panel & Member Association */}
@@ -1406,7 +1686,7 @@ export const AdminMembershipView: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
-                    Résultat de lecture ({lastScanSource === 'web_nfc' ? 'Web NFC' : 'Lecteur USB / Manuel'})
+                    Résultat de lecture (Lecteur USB / Manuel)
                   </span>
                   <h3 className="text-base font-agrandir-bold text-white mt-1">
                     {lookupResult.found && lookupResult.card
@@ -1448,7 +1728,7 @@ export const AdminMembershipView: React.FC = () => {
                     <div className="p-3 rounded-xl bg-white/5 border border-white/10">
                       <span className="text-[10px] text-neutral-400 block">Type de puce</span>
                       <strong className="font-mono text-white">
-                        {lookupResult.credential?.chipType || lookupResult.card.chipType || 'NFC_UID'}
+                        {lookupResult.credential?.chipType || lookupResult.card.chipType || 'USB_HID_RFID'}
                       </strong>
                       <span className="block text-[10px] text-neutral-400">
                         {lookupResult.credential?.enrolledAt
@@ -1472,7 +1752,7 @@ export const AdminMembershipView: React.FC = () => {
                           type="button"
                           disabled={Boolean(revokingChipKey)}
                           onClick={() =>
-                            handleRevokeNfc({
+                            handleRevokeCardChip({
                               credentialId: lookupResult.credential?.id,
                               cardId: lookupResult.card?.id,
                               key: lookupResult.credential?.id || lookupResult.card!.id,
@@ -1499,7 +1779,7 @@ export const AdminMembershipView: React.FC = () => {
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-500/40 text-rose-300 hover:bg-rose-500/20 text-xs font-semibold cursor-pointer"
                       >
                         <Unlink className="w-3.5 h-3.5" />
-                        Dissocier cette puce NFC
+                        Dissocier cette carte physique
                       </button>
                     )}
                   </div>
@@ -1526,13 +1806,13 @@ export const AdminMembershipView: React.FC = () => {
                           .filter((c) => c.cardStatus === 'active')
                           .map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.cardholderName} ({c.cardNumber}) · {c.chipUid ? 'NFC déjà liée' : 'Sans NFC'}
+                              {c.cardholderName} ({c.cardNumber}) · {c.chipUid ? 'Carte déjà liée' : 'Sans carte liée'}
                             </option>
                           ))}
                       </select>
                       {cards.filter((c) => c.cardStatus === 'active').length === 0 && (
                         <p className="mt-1.5 text-[11px] text-amber-300">
-                          Aucun membre n’a encore de carte active. Attribuez d’abord la carte dans « Membres &amp; Souscriptions ».
+                          Aucun membre n’a encore de carte active. Attribuez d’abord une Black Card dans « Membres &amp; Souscriptions ».
                         </p>
                       )}
                     </div>
@@ -1564,7 +1844,7 @@ export const AdminMembershipView: React.FC = () => {
                         className="rounded border-white/30"
                       />
                       <span>
-                        Ce membre a déjà une carte NFC liée : révoquer l’ancienne puce et la remplacer par celle-ci.
+                        Ce membre a déjà une carte physique liée : révoquer l’ancienne et la remplacer par celle-ci.
                       </span>
                     </label>
                   )}
@@ -1572,7 +1852,7 @@ export const AdminMembershipView: React.FC = () => {
                   <button
                     type="button"
                     disabled={linkingChip || !selectedMemberCardId}
-                    onClick={handleAssociateNfc}
+                    onClick={handleAssociateCardChip}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold uppercase tracking-wider hover:bg-neutral-200 disabled:opacity-40 cursor-pointer"
                   >
                     <Link2 className="w-4 h-4" />
@@ -1583,12 +1863,188 @@ export const AdminMembershipView: React.FC = () => {
             </div>
           )}
 
-          {/* Table des cartes physiques actuellement liées */}
+          {/* Section 2 : Stock de cartes physiques (Matériel reçu) */}
+          <div className="rounded-2xl border border-white/10 bg-[#0c0c0c] overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
+              <div className="flex items-center gap-2.5">
+                <Package className="w-4 h-4 text-white" />
+                <div>
+                  <h3 className="text-xs font-agrandir-bold uppercase tracking-wider text-white">
+                    Stock matériel de cartes physiques
+                  </h3>
+                  <p className="mt-0.5 text-[10px] text-neutral-500">
+                    Enregistrez vos lots de cartes reçus, mettez à jour leur statut logistique et associez-les directement aux comptes membres.
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-xs text-neutral-400">{physicalStock.length} en stock</span>
+            </div>
+
+            <form onSubmit={handleAddPhysicalStock} className="p-4 border-b border-white/10 bg-[#0e0e0e] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <input
+                type="text"
+                required
+                value={stockSerialInput}
+                onChange={(e) => setStockSerialInput(e.target.value)}
+                placeholder="N° série fabricant (ex: PVC-2026-001)"
+                className="bg-[#151515] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-white"
+              />
+              <input
+                type="text"
+                value={stockBatchInput}
+                onChange={(e) => setStockBatchInput(e.target.value)}
+                placeholder="Lot / Batch (optionnel)"
+                className="bg-[#151515] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-white"
+              />
+              <input
+                type="text"
+                value={stockUidInput}
+                onChange={(e) => setStockUidInput(e.target.value)}
+                placeholder="UID lecteur USB (optionnel)"
+                className="bg-[#151515] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-white"
+              />
+              <select
+                value={stockChipType}
+                onChange={(e) => setStockChipType(e.target.value)}
+                className="bg-[#151515] border border-white/15 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-white"
+              >
+                {CHIP_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                disabled={addingStock || !stockSerialInput.trim()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white text-black px-3 py-2 text-xs font-bold uppercase hover:bg-neutral-200 disabled:opacity-40 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{addingStock ? 'Ajout…' : 'Ajouter au stock'}</span>
+              </button>
+            </form>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-[10px] uppercase font-mono tracking-wider text-neutral-400">
+                    <th className="py-3 px-4">N° Série / Lot</th>
+                    <th className="py-3 px-4">Puce / Empreinte</th>
+                    <th className="py-3 px-4">Statut matériel</th>
+                    <th className="py-3 px-4">Membre associé</th>
+                    <th className="py-3 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {physicalStock.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-7 text-center text-neutral-500">
+                        Aucune carte physique enregistrée dans le stock pour le moment.
+                      </td>
+                    </tr>
+                  ) : (
+                    physicalStock.map((item) => {
+                      const assignedCard = item.membershipCardId
+                        ? cards.find((c) => c.id === item.membershipCardId)
+                        : null;
+                      const isBusy = busyStockId === item.id;
+                      return (
+                        <tr key={item.id} className="hover:bg-white/5">
+                          <td className="py-3 px-4">
+                            <div className="font-mono font-bold text-white">{item.manufacturerSerial}</div>
+                            {item.batchReference && (
+                              <div className="text-[10px] text-neutral-500 font-mono">Lot {item.batchReference}</div>
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-mono text-[10px] text-neutral-300">{item.chipType}</div>
+                            <div className="font-mono text-[10px] text-neutral-500">
+                              {item.chipReference ? `${String(item.chipReference).slice(0, 18)}…` : 'Sans UID enregistré'}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <select
+                              disabled={isBusy}
+                              value={item.stockStatus}
+                              onChange={(e) =>
+                                handleUpdateStockStatus(
+                                  item.id,
+                                  e.target.value as PhysicalStockItem['stockStatus']
+                                )
+                              }
+                              className="bg-[#161616] border border-white/15 rounded-lg px-2.5 py-1 text-[11px] text-white focus:outline-none"
+                            >
+                              {STOCK_STATUS_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-3 px-4">
+                            {assignedCard ? (
+                              <div>
+                                <div className="font-semibold text-emerald-400">{assignedCard.cardholderName}</div>
+                                <div className="font-mono text-[10px] text-neutral-400">{assignedCard.cardNumber}</div>
+                              </div>
+                            ) : (
+                              <select
+                                disabled={isBusy}
+                                value={stockCardSelection[item.id] || ''}
+                                onChange={(e) =>
+                                  setStockCardSelection((prev) => ({
+                                    ...prev,
+                                    [item.id]: e.target.value,
+                                  }))
+                                }
+                                className="bg-[#161616] border border-white/15 rounded-lg px-2.5 py-1 text-[11px] text-white max-w-[220px]"
+                              >
+                                <option value="">— Associer à un membre —</option>
+                                {cards
+                                  .filter((c) => c.cardStatus === 'active')
+                                  .map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.cardholderName} ({c.cardNumber})
+                                    </option>
+                                  ))}
+                              </select>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            {assignedCard ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedCard(assignedCard)}
+                                className="rounded-md bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-white/20 cursor-pointer"
+                              >
+                                Voir fiche
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy || !stockCardSelection[item.id]}
+                                onClick={() => handleAssociateStockToCard(item.id)}
+                                className="rounded-md bg-white px-3 py-1 text-[10px] font-bold uppercase text-black hover:bg-neutral-200 disabled:opacity-40 cursor-pointer"
+                              >
+                                {isBusy ? 'Liaison…' : 'Associer'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Section 3 : Cartes physiques actuellement liées */}
           <div className="rounded-2xl border border-white/10 bg-[#0c0c0c] overflow-hidden">
             <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
               <div>
                 <h3 className="text-xs font-agrandir-bold uppercase tracking-wider text-white">
-                  Cartes physiques NFC actuellement liées
+                  Cartes physiques actuellement liées
                 </h3>
                 <p className="mt-1 text-[10px] text-neutral-500">
                   Liste synchronisée en base de données des cartes physiques actives reconnues par les scanners.
@@ -1605,7 +2061,7 @@ export const AdminMembershipView: React.FC = () => {
                     <th className="py-3 px-4">Membre</th>
                     <th className="py-3 px-4">Numéro Black Card</th>
                     <th className="py-3 px-4">Type</th>
-                    <th className="py-3 px-4">Empreinte NFC (SHA-256)</th>
+                    <th className="py-3 px-4">Empreinte sécurisée (SHA-256)</th>
                     <th className="py-3 px-4">Date de liaison</th>
                     <th className="py-3 px-4 text-right">Action</th>
                   </tr>
@@ -1614,7 +2070,7 @@ export const AdminMembershipView: React.FC = () => {
                   {cards.filter((c) => Boolean(c.chipUid)).length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-neutral-500">
-                        Aucune carte physique NFC liée pour le moment. Scannez une carte ci-dessus pour l’associer à un membre.
+                        Aucune carte physique liée pour le moment. Scannez une carte ci-dessus pour l’associer à un membre.
                       </td>
                     </tr>
                   ) : (
@@ -1631,7 +2087,7 @@ export const AdminMembershipView: React.FC = () => {
                             </td>
                             <td className="py-3 px-4 font-mono text-white">{c.cardNumber}</td>
                             <td className="py-3 px-4 font-mono text-[10px] text-neutral-300">
-                              {c.chipType || matchingCred?.chipType || 'NFC_UID'}
+                              {c.chipType || matchingCred?.chipType || 'USB_HID_RFID'}
                             </td>
                             <td className="py-3 px-4 font-mono text-[10px] text-neutral-400">
                               {String(c.chipUid).slice(0, 22)}…
@@ -1648,7 +2104,7 @@ export const AdminMembershipView: React.FC = () => {
                                     type="button"
                                     disabled={revokingChipKey === rowKey}
                                     onClick={() =>
-                                      handleRevokeNfc({
+                                      handleRevokeCardChip({
                                         credentialId: c.chipCredentialId || matchingCred?.id,
                                         cardId: c.id,
                                         key: rowKey,
@@ -1684,6 +2140,36 @@ export const AdminMembershipView: React.FC = () => {
               </table>
             </div>
           </div>
+
+          {/* Section 4 : Journal d'audit matériel & cartes */}
+          {recentEvents.length > 0 && (
+            <div className="rounded-2xl border border-white/10 bg-[#0c0c0c] overflow-hidden">
+              <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-white" />
+                  <h3 className="text-xs font-agrandir-bold uppercase tracking-wider text-white">
+                    Journal récent Black Card &amp; Matériel
+                  </h3>
+                </div>
+                <span className="font-mono text-xs text-neutral-400">{recentEvents.length}</span>
+              </div>
+              <div className="divide-y divide-white/5 max-h-64 overflow-y-auto">
+                {recentEvents.slice(0, 15).map((ev) => (
+                  <div key={ev.id} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[11px] text-white uppercase">{ev.eventType}</span>
+                      {ev.actorId && (
+                        <span className="ml-2 text-[10px] text-neutral-500">par {ev.actorId}</span>
+                      )}
+                    </div>
+                    <span className="font-mono text-[10px] text-neutral-500 shrink-0">
+                      {ev.createdAt ? new Date(ev.createdAt).toLocaleString('fr-FR') : '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1885,10 +2371,10 @@ export const AdminMembershipView: React.FC = () => {
               </div>
             </div>
 
-            {/* Action rapide NFC */}
+            {/* Action rapide carte physique */}
             <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-white/[0.03] border border-white/10">
               <span className="text-[11px] text-neutral-300">
-                {selectedCard.chipUid ? 'Puce physique associée à ce compte' : 'Associer une carte NFC physique'}
+                {selectedCard.chipUid ? 'Carte physique associée à ce compte' : 'Associer une carte physique via lecteur USB'}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -1903,7 +2389,7 @@ export const AdminMembershipView: React.FC = () => {
                     type="button"
                     disabled={Boolean(revokingChipKey)}
                     onClick={() =>
-                      handleRevokeNfc({
+                      handleRevokeCardChip({
                         credentialId: selectedCard.chipCredentialId || undefined,
                         cardId: selectedCard.id,
                         key: selectedCard.id,

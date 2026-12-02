@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Mail,
   Printer,
+  QrCode,
   ShoppingBag,
   Sliders,
   Ticket,
@@ -40,6 +41,7 @@ interface AdminSidebarProps {
   isMobileOpen: boolean;
   onCloseMobile: () => void;
   onOpenBatchPrint?: () => void;
+  onOpenScanner?: () => void;
 }
 
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
@@ -55,6 +57,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   isMobileOpen,
   onCloseMobile,
   onOpenBatchPrint,
+  onOpenScanner,
 }) => {
   const { platformSettings } = useApp();
 
@@ -218,6 +221,23 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
         {/* Footer Actions */}
         <div className="shrink-0 space-y-2 border-t border-white/10 p-3">
+          {onOpenScanner && (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                onOpenScanner();
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-md border border-[#D4AF37]/35 bg-[#151208] px-3 py-2 text-xs font-semibold text-[#D4AF37] transition hover:border-[#D4AF37]/60 hover:bg-[#1e190b] cursor-pointer whitespace-nowrap"
+            >
+              <span className="inline-flex items-center gap-2">
+                <QrCode className="h-3.5 w-3.5" />
+                Ouvrir le Scanner
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 opacity-70" />
+            </button>
+          )}
+
           {onOpenBatchPrint && (
             <button
               type="button"

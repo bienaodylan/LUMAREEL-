@@ -177,7 +177,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (pathParts.length === 1 && resource === 'overview') {
       if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
 
-      const [editionRes, cardsRes, ordersRes, credsRes, redemptionsRes] = await Promise.all([
+      const [editionRes, cardsRes, ordersRes, credsRes, redemptionsRes, usersRes, stockRes, eventsRes] = await Promise.all([
         db.from('membership_editions').select('*').eq('status', 'active').order('created_at', { ascending: true }).limit(1).maybeSingle(),
         db.from('membership_cards').select('*').order('created_at', { ascending: false }).limit(500),
         db
@@ -191,6 +191,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .order('created_at', { ascending: false })
           .limit(500),
         db.from('membership_redemptions').select('*').order('created_at', { ascending: false }).limit(20),
+        db.from('users').select('id,email,name,username,role,created_at').order('created_at', { ascending: false }).limit(500),
+        db
+          .from('membership_physical_card_stock')
+          .select('id,manufacturer_serial,chip_reference,batch_reference,chip_type,stock_status,membership_card_id,received_at,verified_at,shipped_at,delivered_at,carrier,tracking_reference')
+          .order('received_at', { ascending: false })
+          .limit(500),
+        db
+          .from('membership_events')
+          .select('id,actor_id,action_type,entity_type,entity_id,details,created_at')
+          .order('created_at', { ascending: false })
+          .limit(30),
       ]);
 
       if (cardsRes.error) console.warn('[membership-admin] cards query warning:', cardsRes.error.message);
@@ -201,6 +212,48 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const cards = cardsRes.data || [];
       const orders = ordersRes.data || [];
       const credentials = credsRes.data || [];
+      const publicUsers = usersRes.data || [];
+
+      // Fusionner auth.users + public.users pour garantir que tous les comptes inscrits soient visibles
+      const usersById = new Map<string, any>();
+      const usersByEmail = new Map<string, any>();
+      for (const u of publicUsers) {
+        const cleanEmail = String(u.email || '').trim().toLowerCase();
+        const entry = {
+          id: String(u.id),
+          email: cleanEmail,
+          name: String(u.name || u.username || cleanEmail.split('@')[0] || 'Membre'),
+          role: String(u.role || 'customer'),
+          createdAt: u.created_at || null,
+        };
+        usersById.set(entry.id, entry);
+        if (cleanEmail) usersByEmail.set(cleanEmail, entry);
+      }
+
+      try {
+        const svc = serviceDb();
+        if (svc?.auth?.admin?.listUsers) {
+          const { data: authList } = await svc.auth.admin.listUsers({ page: 1, perPage: 1000 });
+          for (const au of authList?.users || []) {
+            const cleanEmail = String(au.email || '').trim().toLowerCase();
+            if (!cleanEmail) continue;
+            const existing = usersById.get(String(au.id)) || usersByEmail.get(cleanEmail);
+            if (!existing) {
+              const entry = {
+                id: String(au.id),
+                email: cleanEmail,
+                name: String(au.user_metadata?.name || au.user_metadata?.username || cleanEmail.split('@')[0]),
+                role: 'customer',
+                createdAt: au.created_at || null,
+              };
+              usersById.set(entry.id, entry);
+              usersByEmail.set(cleanEmail, entry);
+            }
+          }
+        }
+      } catch {
+        // Non-blocking auth list fallback
+      }
 
       const activeCredByCardId = new Map<string, any>();
       for (const cred of credentials) {
@@ -215,11 +268,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const mappedOrders = orders.map((o: any) => {
         const meta = (o.metadata || {}) as Record<string, any>;
-        const orderEmail = String(meta.customerEmail || '').trim().toLowerCase();
+        const userFromDb = o.user_id ? usersById.get(String(o.user_id)) : null;
+        const resolvedEmail = String(meta.customerEmail || meta.email || userFromDb?.email || '').trim().toLowerCase();
+        const resolvedName = String(meta.customerName || meta.name || meta.cardholderName || userFromDb?.name || '').trim();
         const linkedCard =
           mappedCards.find((c: any) => c.membershipOrderId && String(c.membershipOrderId) === String(o.id)) ||
-          (orderEmail
-            ? mappedCards.find((c: any) => String(c.cardholderEmail || '').trim().toLowerCase() === orderEmail)
+          (resolvedEmail
+            ? mappedCards.find((c: any) => String(c.cardholderEmail || '').trim().toLowerCase() === resolvedEmail)
             : null);
 
         return {
@@ -233,9 +288,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           paymentStatus: o.payment_status,
           paidAt: o.paid_at,
           createdAt: o.created_at,
-          customerName: meta.customerName || '',
-          customerEmail: meta.customerEmail || '',
-          customerPhone: meta.customerPhone || '',
+          customerName: resolvedName,
+          customerEmail: resolvedEmail,
+          customerPhone: meta.customerPhone || meta.phone || '',
           shippingAddress: meta.shippingAddress || null,
           linkedCardId: linkedCard?.id || null,
           linkedCardNumber: linkedCard?.cardNumber || null,
@@ -250,6 +305,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const quota = Number(editionRes.data?.quota || 100);
       const linkedNfcCards = mappedCards.filter((c: any) => Boolean(c.chipUid)).length;
+      const registeredUsers = Array.from(usersByEmail.values()).map((u) => {
+        const card = mappedCards.find((c: any) => String(c.cardholderEmail || '').trim().toLowerCase() === u.email);
+        return {
+          ...u,
+          hasCard: Boolean(card),
+          cardNumber: card?.cardNumber || null,
+          cardId: card?.id || null,
+        };
+      });
 
       return res.status(200).json({
         success: true,
@@ -265,6 +329,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             }
           : null,
         cards: mappedCards,
+        registeredUsers,
+        physicalStock: stockRes.data || [],
+        recentEvents: eventsRes.data || [],
         nfcCredentials: credentials.map((c: any) => ({
           id: c.id,
           cardId: c.card_id,
@@ -296,6 +363,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           pendingOrders: pending.length,
           paidWithoutCard,
           linkedNfcCards,
+          physicalStockCount: (stockRes.data || []).length,
         },
       });
     }
@@ -328,10 +396,163 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 3. ATTRIBUER / ÉMETTRE UNE BLACK CARD À UNE COMMANDE MEMBRE
     //    POST /api/membership/admin/orders/:orderId/issue-card
     // -------------------------------------------------------------------------
+    if (pathParts.length === 2 && resource === 'cards' && pathParts[1] === 'issue-direct') {
+      if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+      const customerEmail = clean(body.customerEmail || body.email, 160).toLowerCase();
+      const customerName = clean(body.customerName || body.name || customerEmail.split('@')[0] || 'MEMBRE LUMAREEL', 160).toUpperCase();
+      const providedUserId = clean(body.userId, 80) || null;
+      const amount = Number(body.amount || 0);
+
+      if (!customerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+        return res.status(400).json({ success: false, error: 'Adresse e-mail valide requise.' });
+      }
+
+      const { data: existingCard } = await db
+        .from('membership_cards')
+        .select('*')
+        .ilike('cardholder_email', customerEmail)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (existingCard) {
+        return res.status(200).json({ success: true, alreadyExisted: true, card: mapCard(existingCard) });
+      }
+
+      let { data: edition } = await db
+        .from('membership_editions')
+        .select('*')
+        .eq('status', 'active')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!edition) {
+        const { data: createdEd, error: edErr } = await db
+          .from('membership_editions')
+          .insert({
+            id: crypto.randomUUID(),
+            name: 'LUMAREEL Black Card',
+            edition_code: 'BLACK_2026',
+            description: 'LUMAREEL Black Card officielle.',
+            quota: 100,
+            allocated_count: 0,
+            starts_at: new Date().toISOString(),
+            status: 'active',
+          })
+          .select('*')
+          .single();
+        if (edErr) throw edErr;
+        edition = createdEd;
+      }
+
+      let { data: plan } = await db
+        .from('membership_plans')
+        .select('*')
+        .eq('edition_id', edition.id)
+        .eq('status', 'active')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!plan) {
+        const { data: createdPlan, error: planErr } = await db
+          .from('membership_plans')
+          .insert({
+            id: crypto.randomUUID(),
+            edition_id: edition.id,
+            name: 'LUMAREEL Black Card 3 Ans',
+            description: 'Accès complet 3 ans LUMAREEL Black Card.',
+            price: Number.isFinite(amount) && amount > 0 ? amount : 50000,
+            currency: 'XOF',
+            duration_months: 36,
+            physical_card_included: true,
+            renewal_enabled: true,
+            status: 'active',
+          })
+          .select('*')
+          .single();
+        if (planErr) throw planErr;
+        plan = createdPlan;
+      }
+
+      const resolvedUserId = await ensureUserForCard(db, customerEmail, customerName, providedUserId);
+      const { data: latestCard } = await db
+        .from('membership_cards')
+        .select('card_sequence')
+        .eq('edition_id', edition.id)
+        .order('card_sequence', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const nextSeq = Number(latestCard?.card_sequence || 0) + 1;
+      const cardNumber = `LMR-BC-${String(nextSeq).padStart(4, '0')}`;
+      const now = new Date();
+      const expires = new Date(now);
+      expires.setMonth(expires.getMonth() + Number(plan.duration_months || 36));
+
+      const orderRef = `LMR-ADM-${Date.now().toString().slice(-6)}`;
+      const { data: createdOrder } = await db
+        .from('membership_orders')
+        .insert({
+          user_id: resolvedUserId,
+          plan_id: plan.id,
+          edition_id: edition.id,
+          order_reference: orderRef,
+          amount: Number.isFinite(amount) && amount >= 0 ? amount : Number(plan.price || 0),
+          currency: plan.currency || 'XOF',
+          payment_provider: 'admin_grant',
+          payment_status: 'completed',
+          paid_at: now.toISOString(),
+          metadata: {
+            customerName,
+            customerEmail,
+            issuedByAdmin: auth.user.email,
+          },
+        })
+        .select('id')
+        .maybeSingle();
+
+      const { data: createdCard, error: insertErr } = await db
+        .from('membership_cards')
+        .insert({
+          user_id: resolvedUserId,
+          plan_id: plan.id,
+          edition_id: edition.id,
+          membership_order_id: createdOrder?.id || null,
+          card_number: cardNumber,
+          card_sequence: nextSeq,
+          cardholder_name: customerName,
+          cardholder_email: customerEmail,
+          card_status: 'active',
+          issued_at: now.toISOString(),
+          valid_from: now.toISOString(),
+          expires_at: expires.toISOString(),
+          physical_card_status: 'in_production',
+        })
+        .select('*')
+        .single();
+
+      if (insertErr || !createdCard) throw insertErr || new Error('Création de carte impossible.');
+
+      await db
+        .from('membership_editions')
+        .update({ allocated_count: Math.min(Number(edition.quota || 100), nextSeq), updated_at: now.toISOString() })
+        .eq('id', edition.id);
+
+      await safeLogEvent(db, auth.user.id, 'CARD_ISSUED_DIRECTLY', 'membership_cards', createdCard.id, {
+        cardNumber,
+        customerEmail,
+        orderReference: orderRef,
+      });
+
+      return res.status(201).json({ success: true, card: mapCard(createdCard) });
+    }
+
     if (pathParts.length === 3 && resource === 'orders' && pathParts[2] === 'issue-card') {
       if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
       const orderId = clean(pathParts[1], 80);
-      const confirmPayment = Boolean(body.confirmPayment);
+      const confirmPayment = Boolean(body.confirmPayment || body.forceConfirmPaid);
 
       const { data: orderRow, error: orderErr } = await db
         .from('membership_orders')
@@ -653,7 +874,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const nfcAction = pathParts[1];
 
       if (nfcAction === 'lookup') {
-        const rawCode = clean(body.rawCode || body.chipUid || body.chipReference, 200);
+        const rawCode = clean(body.rawUid || body.rawCode || body.chipUid || body.chipReference, 200);
         if (!rawCode) {
           return res.status(400).json({ success: false, error: 'Identifiant ou lecture de carte requis.' });
         }
@@ -730,8 +951,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (nfcAction === 'associate') {
         const cardId = clean(body.cardId, 80);
-        const rawCode = clean(body.rawCode || body.chipUid || body.chipReference, 200);
-        const requestedChipType = clean(body.chipType || 'NFC_UID', 40).toUpperCase();
+        const rawCode = clean(body.rawUid || body.rawCode || body.chipUid || body.chipReference, 200);
+        const requestedChipType = clean(body.chipType || 'USB_HID_RFID', 40).toUpperCase();
         const readerSource = clean(body.readerSource || 'usb_hid', 40);
 
         if (!cardId || !rawCode) {
@@ -1027,25 +1248,75 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const stockId = clean(body.stockId, 80);
         const membershipCardId = clean(body.membershipCardId, 80);
         if (!stockId || !membershipCardId) {
-          return res.status(400).json({ success: false, error: 'Carte reçue et membre requis.' });
+          return res.status(400).json({ success: false, error: 'Carte en stock et membre requis.' });
         }
-        const { data, error } = await auth.db.rpc('lumareel_assign_received_card', {
-          p_stock_id: stockId,
-          p_membership_card_id: membershipCardId,
+        const { data: stockRow, error: stockErr } = await db
+          .from('membership_physical_card_stock')
+          .select('*')
+          .eq('id', stockId)
+          .maybeSingle();
+        if (stockErr || !stockRow) {
+          return res.status(404).json({ success: false, error: 'Carte physique introuvable dans le stock.' });
+        }
+        const { data: cardRow, error: cardErr } = await db
+          .from('membership_cards')
+          .select('*')
+          .eq('id', membershipCardId)
+          .maybeSingle();
+        if (cardErr || !cardRow) {
+          return res.status(404).json({ success: false, error: 'Carte membre introuvable.' });
+        }
+
+        const nowIso = new Date().toISOString();
+        const { data: updatedStock, error: updErr } = await db
+          .from('membership_physical_card_stock')
+          .update({
+            membership_card_id: membershipCardId,
+            stock_status: 'ready',
+            verified_at: stockRow.verified_at || nowIso,
+            verified_by: stockRow.verified_by || auth.user.id,
+            updated_at: nowIso,
+          })
+          .eq('id', stockId)
+          .select('*')
+          .single();
+        if (updErr) throw updErr;
+
+        if (stockRow.chip_reference) {
+          const { data: existingChip } = await db
+            .from('membership_chip_credentials')
+            .select('id')
+            .eq('chip_reference', stockRow.chip_reference)
+            .maybeSingle();
+          if (!existingChip) {
+            let chipInsert = await db.from('membership_chip_credentials').insert({
+              card_id: membershipCardId,
+              chip_reference: stockRow.chip_reference,
+              chip_type: ALLOWED_CHIP_TYPES.has(String(stockRow.chip_type || '').toUpperCase())
+                ? String(stockRow.chip_type).toUpperCase()
+                : 'USB_HID_RFID',
+              credential_status: 'active',
+              enrolled_at: nowIso,
+            });
+            if (chipInsert.error && chipInsert.error.code === '23514') {
+              await db.from('membership_chip_credentials').insert({
+                card_id: membershipCardId,
+                chip_reference: stockRow.chip_reference,
+                chip_type: 'MIFARE_DESFIRE_EV3',
+                credential_status: 'active',
+                enrolled_at: nowIso,
+              });
+            }
+          }
+        }
+
+        await safeLogEvent(db, auth.user.id, 'STOCK_CARD_ASSOCIATED', 'membership_physical_card_stock', stockId, {
+          membershipCardId,
+          cardNumber: cardRow.card_number,
+          manufacturerSerial: stockRow.manufacturer_serial,
         });
-        if (error) {
-          const status =
-            error.code === '42501'
-              ? 403
-              : ['23505', '23514', '22023'].includes(error.code || '')
-                ? 409
-                : 500;
-          return res.status(status).json({
-            success: false,
-            error: status === 500 ? 'Association physique indisponible.' : error.message,
-          });
-        }
-        return res.status(200).json({ success: true, association: data });
+
+        return res.status(200).json({ success: true, stock: updatedStock });
       }
       const items = Array.isArray(body.items) ? body.items : [body];
       if (!items.length || items.length > 500) {
@@ -1056,9 +1327,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const seenChip = new Set<string>();
       for (const [i, item] of items.entries()) {
         const serial = clean(item.manufacturerSerial || item.manufacturer_serial, 120);
-        const chip = clean(item.chipReference || item.chip_reference, 160);
+        const rawChip = clean(item.chipReference || item.chip_reference || item.rawUid, 160);
+        const chip = rawChip ? normalizeChipReference(rawChip).chipReference : '';
         const batch = clean(item.batchReference || item.batch_reference, 120) || null;
-        const type = clean(item.chipType || item.chip_type, 40) || 'MIFARE_DESFIRE_EV3';
+        const type = clean(item.chipType || item.chip_type, 40) || 'USB_HID_RFID';
         if (!serial) {
           return res.status(400).json({
             success: false,
@@ -1068,13 +1340,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (chip && !validRef(chip)) {
           return res.status(400).json({
             success: false,
-            error: `Ligne ${i + 1}: référence NFC opaque invalide (16–160 caractères alphanumériques, _ ou -).`,
+            error: `Ligne ${i + 1}: identifiant de carte physique invalide.`,
           });
         }
         if (seenSerial.has(serial) || (chip && seenChip.has(chip))) {
           return res.status(400).json({
             success: false,
-            error: `Doublon détecté dans le fichier (ligne ${i + 1}).`,
+            error: `Doublon détecté dans le lot (ligne ${i + 1}).`,
           });
         }
         seenSerial.add(serial);
@@ -1083,14 +1355,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           manufacturer_serial: serial,
           chip_reference: chip || null,
           batch_reference: batch,
-          chip_type: type,
+          chip_type: ALLOWED_CHIP_TYPES.has(type.toUpperCase()) ? type.toUpperCase() : 'MIFARE_DESFIRE_EV3',
           received_by: auth.user.id,
         });
       }
-      const { data, error } = await db
+      let { data, error } = await db
         .from('membership_physical_card_stock')
         .insert(rows)
         .select('id,manufacturer_serial,chip_reference,batch_reference,stock_status,received_at');
+      if (error && error.code === '23514') {
+        const fallbackRows = rows.map((r) => ({ ...r, chip_type: 'MIFARE_DESFIRE_EV3' }));
+        ({ data, error } = await db
+          .from('membership_physical_card_stock')
+          .insert(fallbackRows)
+          .select('id,manufacturer_serial,chip_reference,batch_reference,stock_status,received_at'));
+      }
       if (error) {
         const duplicate = error.code === '23505';
         return res.status(duplicate ? 409 : 500).json({

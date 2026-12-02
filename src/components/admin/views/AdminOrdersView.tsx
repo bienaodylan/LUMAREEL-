@@ -1,16 +1,26 @@
 import React, { useMemo, useState } from 'react';
 import { Order } from '../../../types';
-import { Search, ShoppingBag } from 'lucide-react';
+import { getAuthHeaders, emitStoreSync } from '../../../lib/apiClient';
+import { Search, ShoppingBag, Trash2, Loader2 } from 'lucide-react';
 
 interface AdminOrdersViewProps {
   orders: Order[];
+  onOrdersChanged?: () => Promise<void> | void;
+  showToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({ orders }) => {
+export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
+  orders,
+  onOrdersChanged,
+  showToast,
+}) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending' | 'refunded'>(
     'all'
   );
+  const [confirmPurgePending, setConfirmPurgePending] = useState(false);
+  const [purgingPending, setPurgingPending] = useState(false);
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
 
   const counts = useMemo(
     () => ({
@@ -43,6 +53,58 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({ orders }) => {
     [orders]
   );
 
+  const handlePurgePendingOrders = async () => {
+    try {
+      setPurgingPending(true);
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
+      const res = await fetch('/api/admin/orders', {
+        method: 'DELETE',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ mode: 'pending' }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Impossible de supprimer les commandes en attente.');
+      }
+      setConfirmPurgePending(false);
+      emitStoreSync('orders');
+      showToast?.(
+        data.message || `${data.deletedOrders || 0} commande(s) en attente supprimée(s).`,
+        'success'
+      );
+      await onOrdersChanged?.();
+    } catch (err: any) {
+      showToast?.(err?.message || 'Erreur lors de la suppression.', 'error');
+    } finally {
+      setPurgingPending(false);
+    }
+  };
+
+  const handleDeleteSingleOrder = async (ord: Order) => {
+    try {
+      setDeletingOrderId(ord.id);
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
+      const res = await fetch('/api/admin/orders', {
+        method: 'DELETE',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ orderId: ord.id, mode: 'single' }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Impossible de supprimer cette commande.');
+      }
+      emitStoreSync('orders');
+      showToast?.(`Commande ${ord.reference} supprimée.`, 'success');
+      await onOrdersChanged?.();
+    } catch (err: any) {
+      showToast?.(err?.message || 'Erreur lors de la suppression.', 'error');
+    } finally {
+      setDeletingOrderId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -59,12 +121,49 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({ orders }) => {
           </p>
         </div>
 
-        <div className="rounded-lg border border-white/10 bg-[#0b0b0b] px-4 py-2.5 text-left sm:text-right shrink-0">
-          <p className="text-[11px] text-[#737373]">Volume confirmé</p>
-          <p className="text-lg font-semibold text-white tabular-nums">
-            {totalVolume.toLocaleString('fr-FR')}{' '}
-            <span className="text-xs font-normal text-[#a3a3a3]">FCFA</span>
-          </p>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          {counts.pending > 0 && (
+            confirmPurgePending ? (
+              <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2">
+                <span className="text-xs text-rose-200">
+                  Supprimer les {counts.pending} commandes en attente ?
+                </span>
+                <button
+                  type="button"
+                  disabled={purgingPending}
+                  onClick={handlePurgePendingOrders}
+                  className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
+                >
+                  {purgingPending && <Loader2 className="h-3 w-3 animate-spin" />}
+                  Confirmer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmPurgePending(false)}
+                  className="rounded-md border border-white/15 px-2.5 py-1 text-xs text-neutral-300 hover:text-white cursor-pointer"
+                >
+                  Annuler
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmPurgePending(true)}
+                className="inline-flex items-center gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Supprimer les {counts.pending} en attente</span>
+              </button>
+            )
+          )}
+
+          <div className="rounded-lg border border-white/10 bg-[#0b0b0b] px-4 py-2.5 text-left sm:text-right shrink-0">
+            <p className="text-[11px] text-[#737373]">Volume confirmé</p>
+            <p className="text-lg font-semibold text-white tabular-nums">
+              {totalVolume.toLocaleString('fr-FR')}{' '}
+              <span className="text-xs font-normal text-[#a3a3a3]">FCFA</span>
+            </p>
+          </div>
         </div>
       </div>
 
@@ -84,7 +183,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({ orders }) => {
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-white text-black'
                     : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
@@ -135,6 +234,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({ orders }) => {
                   <th className="px-4 py-3 text-right">Montant</th>
                   <th className="px-4 py-3">Statut</th>
                   <th className="px-4 py-3 text-right">Date</th>
+                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
@@ -185,6 +285,21 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({ orders }) => {
                         month: 'short',
                         year: 'numeric',
                       })}
+                    </td>
+                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                      {ord.paymentStatus === 'pending' ? (
+                        <button
+                          type="button"
+                          disabled={deletingOrderId === ord.id}
+                          onClick={() => handleDeleteSingleOrder(ord)}
+                          className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>{deletingOrderId === ord.id ? '…' : 'Supprimer'}</span>
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-[#525252]">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

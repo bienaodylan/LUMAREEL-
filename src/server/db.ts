@@ -1675,7 +1675,7 @@ class LumareelDatabase {
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
-  public deleteOrders(params: { orderId?: string; mode?: 'test' | 'all' }): {
+  public deleteOrders(params: { orderId?: string; mode?: 'test' | 'all' | 'pending' }): {
     deletedOrders: number;
     deletedTickets: number;
   } {
@@ -1693,6 +1693,7 @@ class LumareelDatabase {
     const toDelete = all.filter((ord) => {
       if (params.orderId) return ord.id === params.orderId || ord.reference === params.orderId;
       if (params.mode === 'all') return true;
+      if (params.mode === 'pending') return ord.paymentStatus === 'pending';
       return isTestOrder(ord);
     });
 

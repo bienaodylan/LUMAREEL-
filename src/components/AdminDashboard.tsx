@@ -344,6 +344,7 @@ const AdminDashboardContent: React.FC = () => {
         isMobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onOpenBatchPrint={() => handleOpenBatchPrint()}
+        onOpenScanner={() => setCurrentPage('gate_scanner')}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -362,6 +363,7 @@ const AdminDashboardContent: React.FC = () => {
           }
           onNavigatePublic={() => setCurrentPage('home')}
           onOpenBatchPrint={() => handleOpenBatchPrint()}
+          onOpenScanner={() => setCurrentPage('gate_scanner')}
         />
 
         <AdminSystemStatusBar />
@@ -415,7 +417,13 @@ const AdminDashboardContent: React.FC = () => {
                 />
               )}
 
-              {currentSection === 'orders' && <AdminOrdersView orders={orders} />}
+              {currentSection === 'orders' && (
+                <AdminOrdersView
+                  orders={orders}
+                  onOrdersChanged={fetchAdminData}
+                  showToast={showToast}
+                />
+              )}
 
               {currentSection === 'users' && <AdminUsersView showToast={showToast} />}
 
