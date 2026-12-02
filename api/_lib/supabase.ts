@@ -151,11 +151,15 @@ export function applyCors(req: VercelRequest, res: VercelResponse, methods = 'GE
     }
     if (allowed) {
       res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
     }
   }
   res.setHeader('Access-Control-Allow-Methods', methods);
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Api-Key');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, X-Admin-Api-Key, X-Access-Token, X-Requested-With'
+  );
 }
 
 export function methodNotAllowed(res: VercelResponse, allowed: string[]) {

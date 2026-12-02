@@ -117,6 +117,41 @@ export async function getOrCreateDeviceIdentity(): Promise<DeviceIdentity> {
   return identity;
 }
 
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+export async function signDeviceChallenge(challenge: string): Promise<{
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  signatureBase64: string;
+}> {
+  const identity = await getOrCreateDeviceIdentity();
+  if (typeof crypto === 'undefined' || !crypto.subtle || !identity.privateKey || !(identity.privateKey instanceof CryptoKey)) {
+    return {
+      deviceId: identity.deviceId,
+      publicKeyJwk: identity.publicKeyJwk,
+      signatureBase64: '',
+    };
+  }
+  const encoded = new TextEncoder().encode(challenge);
+  const sigBuf = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: { name: 'SHA-256' } },
+    identity.privateKey,
+    encoded
+  );
+  return {
+    deviceId: identity.deviceId,
+    publicKeyJwk: identity.publicKeyJwk,
+    signatureBase64: arrayBufferToBase64(sigBuf),
+  };
+}
+
 export function createScanIdempotencyKey(eventId: string, gateId: string): string {
   return generateId(`sc_${eventId.slice(0, 8)}_${gateId.slice(0, 8)}`);
 }

@@ -9,22 +9,24 @@ import {
   Download,
   ExternalLink,
   History,
+  KeyRound,
   Plus,
   RefreshCw,
+  Search,
   Send,
   Shield,
-  ShieldAlert,
   Smartphone,
   Trash2,
   UserCheck,
   UserPlus,
+  UserX,
   Users,
-  WifiOff,
-  XCircle,
+  X,
 } from 'lucide-react';
 import { getAuthHeaders } from '../../../lib/apiClient';
 import { ConcertEvent } from '../../../types';
 import accessMigrationSql from '../../../../supabase/migrations/20261202030000_lumareel_access_and_blackcard_system.sql?raw';
+import isolatedIdentitySql from '../../../../supabase/migrations/20261202050000_lumareel_access_isolated_identity.sql?raw';
 
 type AccessSubTab = 'overview' | 'events' | 'gates' | 'agents' | 'logs' | 'reports';
 
@@ -39,6 +41,26 @@ interface AccessGate {
   offlineEnabled: boolean;
   isActive: boolean;
   createdAt?: string;
+}
+
+interface AccessAccount {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  phone?: string;
+  status: 'pending_verification' | 'active' | 'suspended' | 'disabled';
+  statusReason?: string | null;
+  emailVerified: boolean;
+  emailVerifiedAt?: string | null;
+  pendingEmail?: string | null;
+  activatedAt?: string | null;
+  allowMultiDevice: boolean;
+  lastLoginAt?: string | null;
+  suspendedAt?: string | null;
+  disabledAt?: string | null;
+  createdAt: string;
 }
 
 interface AccessAssignment {
@@ -57,13 +79,20 @@ interface AccessAssignment {
 
 interface AccessInvitation {
   id: string;
+  first_name?: string | null;
+  last_name?: string | null;
   agent_email: string;
   agent_name: string;
   agent_phone?: string | null;
-  event_id: string;
+  event_id?: string | null;
   primary_gate_id?: string | null;
   allowed_gate_ids?: string[];
-  status: 'pending' | 'accepted' | 'expired' | 'revoked';
+  custom_message?: string | null;
+  status: 'created' | 'sent' | 'pending' | 'started' | 'accepted' | 'activated' | 'expired' | 'revoked';
+  sent_at?: string | null;
+  started_at?: string | null;
+  accepted_at?: string | null;
+  activated_at?: string | null;
   expires_at: string;
   created_at: string;
 }
@@ -74,6 +103,7 @@ interface AccessDevice {
   device_id: string;
   device_label?: string | null;
   platform?: string | null;
+  verified_signature?: boolean;
   status: string;
   bound_at: string;
   last_seen_at: string;
@@ -95,6 +125,15 @@ interface AccessScanLog {
   created_at: string;
 }
 
+interface AccessAuditEntry {
+  id: string;
+  actor_type: string;
+  actor_email?: string | null;
+  action: string;
+  details?: Record<string, any>;
+  created_at: string;
+}
+
 interface AdminAccessViewProps {
   events: ConcertEvent[];
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -109,6 +148,51 @@ const GATE_TYPES = [
   { value: 'staff', label: 'Staff / Technique' },
 ];
 
+const INVITATION_STATUS_META: Record<
+  AccessInvitation['status'],
+  { label: string; badgeClass: string }
+> = {
+  created: { label: 'Invitation créée', badgeClass: 'border-white/20 text-neutral-300' },
+  sent: { label: 'Invitation envoyée', badgeClass: 'border-white/30 text-white' },
+  pending: { label: 'En attente d’inscription', badgeClass: 'border-white/30 text-neutral-200' },
+  started: { label: 'Inscription commencée', badgeClass: 'border-amber-400/40 text-amber-300' },
+  accepted: { label: 'Invitation acceptée', badgeClass: 'border-amber-400/40 text-amber-200' },
+  activated: { label: 'Compte activé', badgeClass: 'border-emerald-500/40 text-emerald-400' },
+  expired: { label: 'Invitation expirée', badgeClass: 'border-neutral-600 text-neutral-500' },
+  revoked: { label: 'Invitation révoquée', badgeClass: 'border-rose-500/40 text-rose-400' },
+};
+
+const ACCOUNT_STATUS_META: Record<
+  AccessAccount['status'],
+  { label: string; badgeClass: string }
+> = {
+  pending_verification: { label: 'Email à vérifier', badgeClass: 'border-amber-400/40 text-amber-300' },
+  active: { label: 'Compte actif', badgeClass: 'border-emerald-500/40 text-emerald-400' },
+  suspended: { label: 'Compte suspendu', badgeClass: 'border-amber-500/45 text-amber-300' },
+  disabled: { label: 'Compte désactivé', badgeClass: 'border-rose-500/45 text-rose-400' },
+};
+
+const AUDIT_LABELS: Record<string, string> = {
+  invitation_created: 'Invitation envoyée',
+  invitation_resent: 'Invitation renvoyée',
+  invitation_revoked: 'Invitation révoquée',
+  invitation_started: 'Lien d’invitation ouvert',
+  account_created_pending_verification: 'Compte créé (email à confirmer)',
+  account_activated: 'Email vérifié · Compte activé',
+  email_change_verified: 'Nouvel email confirmé',
+  verification_email_resent: 'Email de confirmation renvoyé',
+  login_success: 'Connexion agent ACCESS',
+  login_failed: 'Échec de connexion ACCESS',
+  logout: 'Déconnexion agent',
+  password_reset_requested: 'Demande réinitialisation mot de passe',
+  password_reset_completed: 'Mot de passe réinitialisé',
+  profile_updated: 'Profil agent modifié',
+  device_bound: 'Appareil associé',
+  device_and_sessions_revoked: 'Appareil & sessions révoqués',
+  account_status_updated: 'Statut compte modifié',
+  mission_assigned: 'Mission attribuée',
+};
+
 export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
   events,
   showToast,
@@ -117,11 +201,17 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
   const [subTab, setSubTab] = useState<AccessSubTab>('overview');
   const [loading, setLoading] = useState(true);
   const [migrationRequired, setMigrationRequired] = useState(false);
+  const [identityMigrationRequired, setIdentityMigrationRequired] = useState(false);
 
   const [stats, setStats] = useState({
     totalGates: 0,
     activeGates: 0,
     activeAgents: 0,
+    totalAccounts: 0,
+    activeAccounts: 0,
+    pendingVerificationAccounts: 0,
+    suspendedAccounts: 0,
+    disabledAccounts: 0,
     pendingInvitations: 0,
     boundDevices: 0,
     totalScans: 0,
@@ -131,16 +221,21 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
     refusedScans: 0,
   });
   const [gates, setGates] = useState<AccessGate[]>([]);
+  const [accounts, setAccounts] = useState<AccessAccount[]>([]);
   const [assignments, setAssignments] = useState<AccessAssignment[]>([]);
   const [invitations, setInvitations] = useState<AccessInvitation[]>([]);
   const [devices, setDevices] = useState<AccessDevice[]>([]);
   const [logs, setLogs] = useState<AccessScanLog[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AccessAuditEntry[]>([]);
   const [report, setReport] = useState<any>(null);
 
   // Filters
   const [eventFilter, setEventFilter] = useState<string>('all');
   const [resultFilter, setResultFilter] = useState<string>('all');
   const [showAllLogs, setShowAllLogs] = useState(false);
+  const [agentSearch, setAgentSearch] = useState('');
+  const [accountStatusFilter, setAccountStatusFilter] = useState<string>('all');
+  const [inviteStatusFilter, setInviteStatusFilter] = useState<string>('all');
 
   // Create Gate form
   const [gateEventId, setGateEventId] = useState<string>(events[0]?.id || '');
@@ -151,24 +246,34 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
   const [creatingGate, setCreatingGate] = useState(false);
   const [confirmDeleteGateId, setConfirmDeleteGateId] = useState<string | null>(null);
 
-  // Invite Agent form
-  const [inviteName, setInviteName] = useState('');
+  // Invite Agent modal/form
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteFirstName, setInviteFirstName] = useState('');
+  const [inviteLastName, setInviteLastName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [invitePhone, setInvitePhone] = useState('');
-  const [inviteEventId, setInviteEventId] = useState<string>(events[0]?.id || '');
+  const [inviteEventId, setInviteEventId] = useState<string>('');
   const [invitePrimaryGateId, setInvitePrimaryGateId] = useState('');
   const [inviteAllowedGateIds, setInviteAllowedGateIds] = useState<string[]>([]);
+  const [inviteCustomMessage, setInviteCustomMessage] = useState('');
   const [invitingAgent, setInvitingAgent] = useState(false);
   const [lastGeneratedInviteUrl, setLastGeneratedInviteUrl] = useState<string | null>(null);
 
-  // Busy actions
+  // Assign existing account modal
+  const [assignAccountTarget, setAssignAccountTarget] = useState<AccessAccount | null>(null);
+  const [assignEventId, setAssignEventId] = useState<string>(events[0]?.id || '');
+  const [assignPrimaryGateId, setAssignPrimaryGateId] = useState('');
+  const [assignAllowedGateIds, setAssignAllowedGateIds] = useState<string[]>([]);
+  const [assignSubmitting, setAssignSubmitting] = useState(false);
+
+  // Busy actions & SQL preview
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedSql, setCopiedSql] = useState(false);
   const [showSqlPreview, setShowSqlPreview] = useState(false);
 
   useEffect(() => {
     if (!gateEventId && events[0]?.id) setGateEventId(events[0].id);
-    if (!inviteEventId && events[0]?.id) setInviteEventId(events[0].id);
+    if (!assignEventId && events[0]?.id) setAssignEventId(events[0].id);
   }, [events]);
 
   const fetchOverview = async (silent = false) => {
@@ -181,12 +286,15 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
         throw new Error(data?.error || 'Impossible de charger LUMARÉEL ACCESS.');
       }
       setMigrationRequired(Boolean(data.migrationRequired));
-      setStats(data.stats);
+      setIdentityMigrationRequired(Boolean(data.identityMigrationRequired));
+      setStats((prev) => ({ ...prev, ...(data.stats || {}) }));
       setGates(data.gates || []);
+      setAccounts(data.accounts || []);
       setAssignments(data.assignments || []);
       setInvitations(data.invitations || []);
       setDevices(data.devices || []);
       setLogs(data.recentLogs || []);
+      setAuditLogs(data.auditLogs || []);
     } catch (err: any) {
       showToast(err?.message || 'Erreur de chargement LUMARÉEL ACCESS.', 'error');
     } finally {
@@ -232,8 +340,12 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
 
   const selectedGateEvent = eventMap.get(gateEventId);
   const gatesForInviteEvent = useMemo(
-    () => gates.filter((g) => g.eventId === inviteEventId && g.isActive),
+    () => (inviteEventId ? gates.filter((g) => g.eventId === inviteEventId && g.isActive) : []),
     [gates, inviteEventId]
+  );
+  const gatesForAssignEvent = useMemo(
+    () => (assignEventId ? gates.filter((g) => g.eventId === assignEventId && g.isActive) : []),
+    [gates, assignEventId]
   );
 
   const filteredLogs = useMemo(() => {
@@ -243,6 +355,38 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
       return true;
     });
   }, [logs, eventFilter, resultFilter]);
+
+  const filteredAccounts = useMemo(() => {
+    const q = agentSearch.trim().toLowerCase();
+    return accounts.filter((a) => {
+      if (accountStatusFilter !== 'all' && a.status !== accountStatusFilter) return false;
+      if (!q) return true;
+      return (
+        a.fullName.toLowerCase().includes(q) ||
+        a.email.toLowerCase().includes(q) ||
+        (a.phone || '').toLowerCase().includes(q)
+      );
+    });
+  }, [accounts, agentSearch, accountStatusFilter]);
+
+  const filteredInvitations = useMemo(() => {
+    const q = agentSearch.trim().toLowerCase();
+    return invitations.filter((inv) => {
+      if (inviteStatusFilter !== 'all' && inv.status !== inviteStatusFilter) return false;
+      if (!q) return true;
+      return (
+        (inv.agent_name || '').toLowerCase().includes(q) ||
+        (inv.agent_email || '').toLowerCase().includes(q)
+      );
+    });
+  }, [invitations, agentSearch, inviteStatusFilter]);
+
+  const activeSqlScript = useMemo(() => {
+    if (migrationRequired && identityMigrationRequired) {
+      return `${accessMigrationSql}\n\n-- =====================================================================\n-- ISOLATED ACCESS IDENTITY\n-- =====================================================================\n\n${isolatedIdentitySql}`;
+    }
+    return identityMigrationRequired ? isolatedIdentitySql : accessMigrationSql;
+  }, [migrationRequired, identityMigrationRequired]);
 
   const handleCreateGate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -323,8 +467,12 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
 
   const handleInviteAgent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteName.trim() || !inviteEmail.trim() || !inviteEventId || !invitePrimaryGateId) {
-      showToast('Renseignez le nom, l’e-mail, le concert et la porte principale.', 'error');
+    if (!inviteFirstName.trim() || !inviteLastName.trim() || !inviteEmail.trim()) {
+      showToast('Renseignez le prénom, le nom et l’adresse email.', 'error');
+      return;
+    }
+    if (inviteEventId && !invitePrimaryGateId) {
+      showToast('Sélectionnez une porte principale pour l’événement choisi, ou laissez sans mission.', 'error');
       return;
     }
     try {
@@ -336,31 +484,42 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
         credentials: 'include',
         headers,
         body: JSON.stringify({
-          name: inviteName.trim(),
+          firstName: inviteFirstName.trim(),
+          lastName: inviteLastName.trim(),
           email: inviteEmail.trim().toLowerCase(),
-          phone: invitePhone.trim(),
-          eventId: inviteEventId,
-          primaryGateId: invitePrimaryGateId,
-          allowedGateIds: Array.from(new Set([invitePrimaryGateId, ...inviteAllowedGateIds])),
+          phone: invitePhone.trim() || undefined,
+          eventId: inviteEventId || undefined,
+          primaryGateId: invitePrimaryGateId || undefined,
+          allowedGateIds: invitePrimaryGateId
+            ? Array.from(new Set([invitePrimaryGateId, ...inviteAllowedGateIds]))
+            : [],
+          customMessage: inviteCustomMessage.trim() || undefined,
         }),
       });
       const data = await res.json().catch(() => null);
       if (data?.migrationRequired) setMigrationRequired(true);
+      if (data?.identityMigrationRequired) setIdentityMigrationRequired(true);
       if (!res.ok || !data?.success) throw new Error(data?.error || 'Invitation impossible.');
 
       if (data.inviteUrl) {
         setLastGeneratedInviteUrl(data.inviteUrl);
       }
-      setInviteName('');
+      setInviteFirstName('');
+      setInviteLastName('');
       setInviteEmail('');
       setInvitePhone('');
+      setInviteEventId('');
+      setInvitePrimaryGateId('');
       setInviteAllowedGateIds([]);
+      setInviteCustomMessage('');
+      setInviteModalOpen(false);
+      setSubTab('agents');
       showToast(
         data.mode === 'assigned_existing'
-          ? 'Agent existant affecté à l’événement.'
+          ? 'Agent ACCESS existant affecté à l’événement.'
           : data.emailSent
-            ? 'Invitation sécurisée envoyée par e-mail.'
-            : 'Invitation créée (copiez le lien ci-dessous si Resend n’est pas encore actif).',
+            ? 'Invitation LUMARÉEL ACCESS envoyée par email.'
+            : 'Invitation créée (copiez le lien sécurisé affiché ci-dessous).',
         'success'
       );
       await fetchOverview(true);
@@ -383,12 +542,81 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) throw new Error(data?.error || 'Action impossible.');
       if (data.inviteUrl) setLastGeneratedInviteUrl(data.inviteUrl);
-      showToast(action === 'resend' ? 'Nouvelle invitation générée.' : 'Invitation révoquée.', 'success');
+      showToast(
+        action === 'resend' ? 'Nouvelle invitation générée (ancien lien invalidé).' : 'Invitation révoquée.',
+        'success'
+      );
       await fetchOverview(true);
     } catch (err: any) {
       showToast(err?.message || 'Erreur sur invitation.', 'error');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleAccountStatusChange = async (
+    account: AccessAccount,
+    patch: { status?: 'active' | 'suspended' | 'disabled'; reason?: string; allowMultiDevice?: boolean }
+  ) => {
+    try {
+      setBusyId(`acc_${account.id}`);
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
+      const res = await fetch(`/api/access/accounts/${encodeURIComponent(account.id)}/status`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) throw new Error(data?.error || 'Mise à jour du compte impossible.');
+      showToast(
+        patch.status === 'suspended'
+          ? 'Compte ACCESS suspendu et sessions révoquées.'
+          : patch.status === 'disabled'
+            ? 'Compte ACCESS désactivé (historique conservé).'
+            : patch.status === 'active'
+              ? 'Compte ACCESS réactivé.'
+              : 'Paramètre du compte mis à jour.',
+        'success'
+      );
+      await fetchOverview(true);
+    } catch (err: any) {
+      showToast(err?.message || 'Erreur sur le compte agent.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAssignAccountSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignAccountTarget || !assignEventId || !assignPrimaryGateId) {
+      showToast('Sélectionnez un événement et une porte principale.', 'error');
+      return;
+    }
+    try {
+      setAssignSubmitting(true);
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' }, { requireAdminKey: true });
+      const res = await fetch(`/api/access/accounts/${encodeURIComponent(assignAccountTarget.id)}/assign`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          eventId: assignEventId,
+          primaryGateId: assignPrimaryGateId,
+          allowedGateIds: Array.from(new Set([assignPrimaryGateId, ...assignAllowedGateIds])),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) throw new Error(data?.error || 'Affectation impossible.');
+      setAssignAccountTarget(null);
+      setAssignPrimaryGateId('');
+      setAssignAllowedGateIds([]);
+      showToast(`Mission attribuée à ${assignAccountTarget.fullName}.`, 'success');
+      await fetchOverview(true);
+    } catch (err: any) {
+      showToast(err?.message || 'Erreur lors de l’affectation.', 'error');
+    } finally {
+      setAssignSubmitting(false);
     }
   };
 
@@ -424,11 +652,11 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
         method: 'POST',
         credentials: 'include',
         headers,
-        body: JSON.stringify({ reason: 'Réinitialisation appareil par administrateur' }),
+        body: JSON.stringify({ reason: 'Réinitialisation appareil & sessions par administrateur' }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) throw new Error(data?.error || 'Révocation appareil impossible.');
-      showToast('Appareil révoqué. L’agent peut désormais lier un nouveau téléphone.', 'success');
+      showToast('Appareil et sessions révoqués. L’agent devra se reconnecter.', 'success');
       await fetchOverview(true);
     } catch (err: any) {
       showToast(err?.message || 'Erreur révocation appareil.', 'error');
@@ -460,33 +688,43 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const needsAnyMigration = migrationRequired || identityMigrationRequired;
+
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
         <div className="space-y-1">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-400">
-            Pilotage · Contrôle d’accès terrain
+            Pilotage · Identité isolée &amp; contrôle terrain
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-white">LUMARÉEL ACCESS</h1>
           <p className="text-sm text-[#a3a3a3]">
-            Portes par événement, agents invités par lien sécurisé, liaison appareil unique et journal centralisé des scans.
+            Comptes agents indépendants, invitations sécurisées, portes par événement et suivi des scans.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => setInviteModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-md bg-white px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            Inviter un agent
+          </button>
+          <button
+            type="button"
             onClick={onOpenAgentApp}
-            className="inline-flex items-center gap-2 rounded-md bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-neutral-200 transition cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-md border border-white/20 bg-[#121212] px-3.5 py-2 text-xs font-medium text-white hover:border-white/40 hover:bg-[#1a1a1a] transition cursor-pointer"
           >
             <ExternalLink className="h-3.5 w-3.5" />
-            Ouvrir l’app Agent (/access)
+            App Agent (/access)
           </button>
           <button
             type="button"
             onClick={() => fetchOverview(false)}
-            className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#121212] px-3.5 py-2 text-xs font-medium text-white hover:border-white/30 hover:bg-[#1a1a1a] transition cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-[#121212] px-3 py-2 text-xs font-medium text-white hover:border-white/30 hover:bg-[#1a1a1a] transition cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
@@ -495,17 +733,20 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
       </div>
 
       {/* Migration banner if SQL tables aren't applied yet */}
-      {migrationRequired && (
+      {needsAnyMigration && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               <AlertTriangle className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
               <div className="text-xs text-amber-100/90 space-y-1">
                 <p className="font-semibold uppercase tracking-wider text-amber-200">
-                  Initialisation SQL Supabase requise (tables LUMARÉEL ACCESS manquantes)
+                  {migrationRequired
+                    ? 'Initialisation SQL Supabase requise (tables LUMARÉEL ACCESS manquantes)'
+                    : 'Migration SQL d’identité isolée LUMARÉEL ACCESS requise (access_accounts / access_sessions)'}
                 </p>
                 <p>
-                  La table <code className="font-mono text-white">public.access_gates</code> n’existe pas encore dans votre base Supabase. Copiez le script SQL ci-dessous, collez-le dans <strong>Supabase → SQL Editor</strong>, cliquez sur <strong>Run</strong>, puis cliquez sur <strong>Vérifier à nouveau</strong>.
+                  Copiez le script SQL ci-dessous, collez-le dans <strong>Supabase → SQL Editor</strong>, cliquez sur{' '}
+                  <strong>Run</strong>, puis cliquez sur <strong>Vérifier à nouveau</strong>.
                 </p>
               </div>
             </div>
@@ -514,7 +755,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                 type="button"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(accessMigrationSql);
+                    await navigator.clipboard.writeText(activeSqlScript);
                     setCopiedSql(true);
                     showToast('Script SQL copié. Collez-le dans Supabase → SQL Editor puis cliquez sur Run.', 'success');
                     window.setTimeout(() => setCopiedSql(false), 3000);
@@ -548,7 +789,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
 
           {showSqlPreview && (
             <pre className="max-h-64 overflow-auto rounded-lg border border-white/10 bg-black/80 p-3 text-[11px] font-mono text-neutral-200 whitespace-pre select-all">
-              {accessMigrationSql}
+              {activeSqlScript}
             </pre>
           )}
         </div>
@@ -558,9 +799,9 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
       <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
         {([
           { id: 'overview', label: 'Vue générale', icon: Activity },
+          { id: 'agents', label: 'Agents & Invitations', count: accounts.length + stats.pendingInvitations, icon: Users },
           { id: 'events', label: 'Événements', count: events.length, icon: Shield },
           { id: 'gates', label: 'Portes', count: gates.length, icon: DoorOpen },
-          { id: 'agents', label: 'Agents', count: assignments.length + invitations.filter((i) => i.status === 'pending').length, icon: Users },
           { id: 'logs', label: 'Historique des scans', count: logs.length, icon: History },
           { id: 'reports', label: 'Rapports', icon: BarChart3 },
         ] as Array<{ id: AccessSubTab; label: string; count?: number; icon: React.ComponentType<{ className?: string }> }>).map((t) => {
@@ -592,31 +833,70 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-xl border border-white/10 bg-[#0c0c0c] p-5 space-y-1">
-              <p className="text-[11px] font-medium text-[#888]">Portes actives</p>
-              <p className="text-2xl font-semibold text-white tabular-nums">
-                {stats.activeGates} <span className="text-xs text-neutral-500">/ {stats.totalGates}</span>
+              <p className="text-[11px] font-medium text-[#888]">Comptes agents ACCESS</p>
+              <p className="text-2xl font-semibold text-white tabular-nums">{stats.activeAccounts}</p>
+              <p className="text-[11px] text-neutral-500">
+                {stats.totalAccounts} total · {stats.pendingVerificationAccounts} à vérifier
               </p>
             </div>
             <div className="rounded-xl border border-white/10 bg-[#0c0c0c] p-5 space-y-1">
-              <p className="text-[11px] font-medium text-[#888]">Agents actifs</p>
-              <p className="text-2xl font-semibold text-white tabular-nums">{stats.activeAgents}</p>
-              <p className="text-[11px] text-neutral-500">{stats.pendingInvitations} invitation(s) en attente</p>
+              <p className="text-[11px] font-medium text-[#888]">Invitations en cours</p>
+              <p className="text-2xl font-semibold text-white tabular-nums">{stats.pendingInvitations}</p>
+              <p className="text-[11px] text-neutral-500">{stats.activeAgents} mission(s) active(s)</p>
             </div>
             <div className="rounded-xl border border-white/10 bg-[#0c0c0c] p-5 space-y-1">
               <p className="text-[11px] font-medium text-[#888]">Appareils liés</p>
               <p className="text-2xl font-semibold text-white tabular-nums">{stats.boundDevices}</p>
-              <p className="text-[11px] text-neutral-500">1 appareil actif max / agent</p>
+              <p className="text-[11px] text-neutral-500">
+                {stats.activeGates}/{stats.totalGates} portes actives
+              </p>
             </div>
             <div className="rounded-xl border border-white/10 bg-[#0c0c0c] p-5 space-y-1">
               <p className="text-[11px] font-medium text-[#888]">Scans enregistrés</p>
               <p className="text-2xl font-semibold text-white tabular-nums">{stats.totalScans}</p>
               <p className="text-[11px] text-neutral-500">
-                {stats.acceptedScans} validés · {stats.duplicateScans + stats.offlineConflicts} doublons/conflits
+                {stats.acceptedScans} validés · {stats.duplicateScans + stats.offlineConflicts} doublons
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <section className="rounded-xl border border-white/10 bg-[#0c0c0c] p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-white">Journal d’audit ACCESS</h2>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('agents')}
+                  className="text-xs text-neutral-300 hover:text-white cursor-pointer"
+                >
+                  Gérer les agents &rarr;
+                </button>
+              </div>
+              {auditLogs.length === 0 ? (
+                <p className="py-8 text-center text-xs text-neutral-500">
+                  Aucun événement d’identité enregistré pour le moment.
+                </p>
+              ) : (
+                <div className="divide-y divide-white/5">
+                  {auditLogs.slice(0, 8).map((entry) => (
+                    <div key={entry.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <p className="text-white font-medium truncate">
+                          {AUDIT_LABELS[entry.action] || entry.action}
+                        </p>
+                        <p className="text-[11px] text-neutral-500 truncate">
+                          {entry.actor_email || entry.actor_type} · {new Date(entry.created_at).toLocaleString('fr-FR')}
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded border border-white/15 text-neutral-400 shrink-0">
+                        {entry.actor_type}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
             <section className="rounded-xl border border-white/10 bg-[#0c0c0c] p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-white">Derniers scans terrain</h2>
@@ -660,37 +940,415 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                 </div>
               )}
             </section>
-
-            <section className="rounded-xl border border-white/10 bg-[#0c0c0c] p-5 space-y-4">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-white">Accès rapides</h2>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSubTab('gates')}
-                  className="rounded-lg border border-white/10 bg-[#121212] p-4 text-left hover:border-white/30 transition cursor-pointer"
-                >
-                  <DoorOpen className="h-4 w-4 text-white mb-2" />
-                  <p className="text-xs font-semibold text-white">Configurer les portes</p>
-                  <p className="text-[11px] text-neutral-500 mt-1">Associez chaque porte aux catégories de billets réelles.</p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSubTab('agents')}
-                  className="rounded-lg border border-white/10 bg-[#121212] p-4 text-left hover:border-white/30 transition cursor-pointer"
-                >
-                  <UserPlus className="h-4 w-4 text-white mb-2" />
-                  <p className="text-xs font-semibold text-white">Inviter un agent</p>
-                  <p className="text-[11px] text-neutral-500 mt-1">Lien sécurisé à usage unique + affectation de porte.</p>
-                </button>
-              </div>
-            </section>
           </div>
         </div>
       )}
 
-      {/* TAB 2: ÉVÉNEMENTS */}
+      {/* TAB 2: AGENTS & INVITATIONS (ISOLATED IDENTITY LIFECYCLE) */}
+      {subTab === 'agents' && (
+        <div className="space-y-6">
+          {/* Last generated secure invitation link banner */}
+          {lastGeneratedInviteUrl && (
+            <div className="rounded-xl border border-white/25 bg-[#101010] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                  Lien personnel d’inscription LUMARÉEL ACCESS (usage unique · valable 72h)
+                </p>
+                <p className="font-mono text-xs text-white truncate mt-1">{lastGeneratedInviteUrl}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(lastGeneratedInviteUrl);
+                    showToast('Lien d’invitation copié.', 'success');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-black cursor-pointer"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copier
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLastGeneratedInviteUrl(null)}
+                  className="p-1.5 rounded border border-white/15 text-neutral-400 hover:text-white cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Toolbar: Search + Invite CTA */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="h-3.5 w-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={agentSearch}
+                onChange={(e) => setAgentSearch(e.target.value)}
+                placeholder="Rechercher un agent ou une invitation (nom, email)..."
+                className="w-full rounded-lg border border-white/15 bg-[#111] pl-9 pr-3 py-2 text-xs text-white placeholder-neutral-500"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setInviteModalOpen(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-white px-4 py-2 text-xs font-bold uppercase tracking-wider text-black hover:bg-neutral-200 transition cursor-pointer"
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              Inviter un agent
+            </button>
+          </div>
+
+          {/* 1. COMPTES AGENTS LUMARÉEL ACCESS (ISOLÉS) */}
+          <div className="rounded-xl border border-white/10 bg-[#0c0c0c] overflow-x-auto">
+            <div className="px-4 py-3 border-b border-white/10 bg-white/5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+                  Comptes agents LUMARÉEL ACCESS ({filteredAccounts.length})
+                </h3>
+                <p className="text-[11px] text-neutral-400">
+                  Identités strictement indépendantes des comptes clients LUMARÉEL.
+                </p>
+              </div>
+              <select
+                value={accountStatusFilter}
+                onChange={(e) => setAccountStatusFilter(e.target.value)}
+                className="rounded-md border border-white/15 bg-[#141414] px-2.5 py-1.5 text-xs text-white"
+              >
+                <option value="all">Tous les statuts</option>
+                <option value="active">Actifs</option>
+                <option value="pending_verification">Email à vérifier</option>
+                <option value="suspended">Suspendus</option>
+                <option value="disabled">Désactivés</option>
+              </select>
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-[10px] uppercase font-mono text-neutral-400">
+                  <th className="py-3 px-4">Agent</th>
+                  <th className="py-3 px-4">Statut &amp; Email</th>
+                  <th className="py-3 px-4">Appareil &amp; Activité</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {filteredAccounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-8 text-center text-neutral-500">
+                      Aucun compte agent ACCESS enregistré. Cliquez sur « Inviter un agent » pour démarrer.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredAccounts.map((acc) => {
+                    const meta = ACCOUNT_STATUS_META[acc.status];
+                    const boundDevice = devices.find((d) => d.agent_user_id === acc.id);
+                    const accAssignmentsCount = assignments.filter(
+                      (a) => a.agent_user_id === acc.id && a.status === 'active'
+                    ).length;
+
+                    return (
+                      <tr key={acc.id} className="hover:bg-white/[0.03]">
+                        <td className="py-3 px-4">
+                          <p className="font-semibold text-white">{acc.fullName}</p>
+                          <p className="text-[11px] font-mono text-neutral-400">{acc.email}</p>
+                          {acc.phone && <p className="text-[11px] text-neutral-500">{acc.phone}</p>}
+                        </td>
+                        <td className="py-3 px-4 space-y-1">
+                          <span className={`inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${meta.badgeClass}`}>
+                            {meta.label}
+                          </span>
+                          <p className="text-[11px] text-neutral-400">
+                            {acc.emailVerified
+                              ? `Email confirmé${acc.emailVerifiedAt ? ` le ${new Date(acc.emailVerifiedAt).toLocaleDateString('fr-FR')}` : ''}`
+                              : 'En attente de confirmation email'}
+                          </p>
+                          <p className="text-[10px] text-neutral-500">
+                            {accAssignmentsCount} mission(s) active(s)
+                          </p>
+                        </td>
+                        <td className="py-3 px-4 space-y-1">
+                          {boundDevice ? (
+                            <div>
+                              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                                <Smartphone className="h-3 w-3" />
+                                {boundDevice.device_label || 'Appareil lié'}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={busyId === `dev_${acc.id}`}
+                                onClick={() => handleRevokeDevice(acc.id)}
+                                className="block text-[10px] text-neutral-400 hover:text-white underline cursor-pointer mt-0.5"
+                              >
+                                Révoquer appareil &amp; sessions
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-neutral-500">Aucun appareil lié</span>
+                          )}
+                          <p className="text-[10px] text-neutral-500">
+                            Dernière connexion :{' '}
+                            {acc.lastLoginAt ? new Date(acc.lastLoginAt).toLocaleString('fr-FR') : 'Jamais'}
+                          </p>
+                        </td>
+                        <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                          {acc.status === 'active' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAssignAccountTarget(acc);
+                                setAssignPrimaryGateId('');
+                                setAssignAllowedGateIds([]);
+                              }}
+                              className="px-2.5 py-1 rounded bg-white text-black text-[10px] font-semibold hover:bg-neutral-200 cursor-pointer"
+                            >
+                              Affecter mission
+                            </button>
+                          )}
+                          {acc.status === 'active' && (
+                            <button
+                              type="button"
+                              disabled={busyId === `acc_${acc.id}`}
+                              onClick={() =>
+                                handleAccountStatusChange(acc, {
+                                  status: 'suspended',
+                                  reason: 'Suspension administrative',
+                                })
+                              }
+                              className="px-2.5 py-1 rounded border border-amber-500/35 text-[10px] text-amber-300 hover:bg-amber-500/15 cursor-pointer"
+                            >
+                              Suspendre
+                            </button>
+                          )}
+                          {(acc.status === 'suspended' || acc.status === 'disabled') && (
+                            <button
+                              type="button"
+                              disabled={busyId === `acc_${acc.id}`}
+                              onClick={() => handleAccountStatusChange(acc, { status: 'active' })}
+                              className="px-2.5 py-1 rounded border border-emerald-500/40 text-[10px] text-emerald-300 hover:bg-emerald-500/15 cursor-pointer"
+                            >
+                              Réactiver
+                            </button>
+                          )}
+                          {acc.status !== 'disabled' && (
+                            <button
+                              type="button"
+                              disabled={busyId === `acc_${acc.id}`}
+                              onClick={() =>
+                                handleAccountStatusChange(acc, {
+                                  status: 'disabled',
+                                  reason: 'Compte désactivé par l’administration',
+                                })
+                              }
+                              className="px-2.5 py-1 rounded border border-rose-500/35 text-[10px] text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                            >
+                              Désactiver
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 2. SUIVI DES INVITATIONS (8 STATUTS OFFICIELS) */}
+          <div className="rounded-xl border border-white/10 bg-[#0c0c0c] overflow-x-auto">
+            <div className="px-4 py-3 border-b border-white/10 bg-white/5 flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+                Suivi des invitations ({filteredInvitations.length})
+              </h3>
+              <select
+                value={inviteStatusFilter}
+                onChange={(e) => setInviteStatusFilter(e.target.value)}
+                className="rounded-md border border-white/15 bg-[#141414] px-2.5 py-1.5 text-xs text-white"
+              >
+                <option value="all">Tous les statuts</option>
+                {Object.entries(INVITATION_STATUS_META).map(([key, meta]) => (
+                  <option key={key} value={key}>
+                    {meta.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-[10px] uppercase font-mono text-neutral-400">
+                  <th className="py-3 px-4">Invité</th>
+                  <th className="py-3 px-4">Mission pré-associée</th>
+                  <th className="py-3 px-4">Envoi / Expiration</th>
+                  <th className="py-3 px-4">Statut</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {filteredInvitations.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-neutral-500">
+                      Aucune invitation enregistrée.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredInvitations.map((inv) => {
+                    const meta = INVITATION_STATUS_META[inv.status] || {
+                      label: inv.status,
+                      badgeClass: 'border-white/15 text-neutral-300',
+                    };
+                    const canManage = inv.status !== 'accepted' && inv.status !== 'activated';
+                    return (
+                      <tr key={inv.id} className="hover:bg-white/[0.03]">
+                        <td className="py-3 px-4">
+                          <p className="font-semibold text-white">{inv.agent_name}</p>
+                          <p className="text-[11px] font-mono text-neutral-400">{inv.agent_email}</p>
+                        </td>
+                        <td className="py-3 px-4 text-neutral-300">
+                          {inv.event_id ? (
+                            <div>
+                              <p>{eventMap.get(inv.event_id)?.title || inv.event_id}</p>
+                              {inv.primary_gate_id && (
+                                <p className="text-[11px] text-neutral-500">
+                                  {gateMap.get(inv.primary_gate_id)?.name || 'Porte'}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-neutral-500">Compte agent seul (sans mission initiale)</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[11px] text-neutral-400 space-y-0.5">
+                          <p>Envoyée : {new Date(inv.sent_at || inv.created_at).toLocaleString('fr-FR')}</p>
+                          <p>Expire : {new Date(inv.expires_at).toLocaleString('fr-FR')}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${meta.badgeClass}`}>
+                            {meta.label}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
+                          {canManage ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyId === inv.id}
+                                onClick={() => handleInvitationAction(inv.id, 'resend')}
+                                className="px-2.5 py-1 rounded border border-white/20 text-[10px] text-white hover:bg-white hover:text-black cursor-pointer"
+                              >
+                                Renvoyer
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === inv.id}
+                                onClick={() => handleInvitationAction(inv.id, 'revoke')}
+                                className="px-2.5 py-1 rounded border border-rose-500/30 text-[10px] text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                              >
+                                Révoquer
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-neutral-500">Finalisée</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 3. MISSIONS / AFFECTATIONS PAR ÉVÉNEMENT */}
+          <div className="rounded-xl border border-white/10 bg-[#0c0c0c] overflow-x-auto">
+            <div className="px-4 py-3 border-b border-white/10 bg-white/5 flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+                Missions &amp; affectations de portes ({assignments.length})
+              </h3>
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-[10px] uppercase font-mono text-neutral-400">
+                  <th className="py-3 px-4">Agent</th>
+                  <th className="py-3 px-4">Événement &amp; Porte</th>
+                  <th className="py-3 px-4">Statut mission</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {assignments.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-8 text-center text-neutral-500">
+                      Aucune affectation de porte pour le moment.
+                    </td>
+                  </tr>
+                ) : (
+                  assignments.map((a) => (
+                    <tr key={a.id} className="hover:bg-white/[0.03]">
+                      <td className="py-3 px-4">
+                        <p className="font-semibold text-white">{a.agent_name}</p>
+                        <p className="text-[11px] font-mono text-neutral-400">{a.agent_email}</p>
+                      </td>
+                      <td className="py-3 px-4">
+                        <p className="text-white">{eventMap.get(a.event_id)?.title || a.event_id}</p>
+                        <p className="text-[11px] text-neutral-400">
+                          {gateMap.get(a.primary_gate_id || '')?.name || 'Porte'}
+                        </p>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${
+                            a.status === 'active'
+                              ? 'border-emerald-500/35 text-emerald-400'
+                              : a.status === 'suspended'
+                                ? 'border-amber-500/35 text-amber-300'
+                                : 'border-white/15 text-neutral-400'
+                          }`}
+                        >
+                          {a.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        {a.status === 'active' ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === a.id}
+                              onClick={() => handleUpdateAssignmentStatus(a.id, 'suspended')}
+                              className="px-2.5 py-1 rounded border border-amber-500/30 text-[10px] text-amber-300 hover:bg-amber-500/15 cursor-pointer"
+                            >
+                              Suspendre
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === a.id}
+                              onClick={() => handleUpdateAssignmentStatus(a.id, 'completed')}
+                              className="px-2.5 py-1 rounded border border-white/20 text-[10px] text-white hover:bg-white hover:text-black cursor-pointer"
+                            >
+                              Fin de mission
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busyId === a.id}
+                            onClick={() => handleUpdateAssignmentStatus(a.id, 'active')}
+                            className="px-2.5 py-1 rounded bg-white text-black text-[10px] font-semibold cursor-pointer"
+                          >
+                            Réactiver
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: ÉVÉNEMENTS */}
       {subTab === 'events' && (
         <div className="rounded-xl border border-white/10 bg-[#0c0c0c] divide-y divide-white/10">
           {events.length === 0 ? (
@@ -726,11 +1384,12 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                       type="button"
                       onClick={() => {
                         setInviteEventId(ev.id);
-                        setSubTab('agents');
+                        setInvitePrimaryGateId('');
+                        setInviteModalOpen(true);
                       }}
                       className="rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-black hover:bg-neutral-200 transition cursor-pointer"
                     >
-                      Affecter un agent
+                      Inviter un agent
                     </button>
                   </div>
                 </div>
@@ -740,7 +1399,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
         </div>
       )}
 
-      {/* TAB 3: PORTES */}
+      {/* TAB 4: PORTES */}
       {subTab === 'gates' && (
         <div className="space-y-6">
           <form onSubmit={handleCreateGate} className="rounded-xl border border-white/10 bg-[#0c0c0c] p-5 space-y-4">
@@ -935,327 +1594,6 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
         </div>
       )}
 
-      {/* TAB 4: AGENTS & INVITATIONS */}
-      {subTab === 'agents' && (
-        <div className="space-y-6">
-          <form onSubmit={handleInviteAgent} className="rounded-xl border border-white/10 bg-[#0c0c0c] p-5 space-y-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-white">
-              Inviter ou affecter un agent LUMARÉEL ACCESS
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-[11px] text-neutral-400 mb-1">Nom complet *</label>
-                <input
-                  type="text"
-                  required
-                  value={inviteName}
-                  onChange={(e) => setInviteName(e.target.value)}
-                  placeholder="Ex: Kouassi Franck"
-                  className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-neutral-400 mb-1">Adresse e-mail *</label>
-                <input
-                  type="email"
-                  required
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="agent@domaine.com"
-                  className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-neutral-400 mb-1">Téléphone</label>
-                <input
-                  type="tel"
-                  value={invitePhone}
-                  onChange={(e) => setInvitePhone(e.target.value)}
-                  placeholder="+225 07..."
-                  className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[11px] text-neutral-400 mb-1">Événement *</label>
-                <select
-                  value={inviteEventId}
-                  onChange={(e) => {
-                    setInviteEventId(e.target.value);
-                    setInvitePrimaryGateId('');
-                    setInviteAllowedGateIds([]);
-                  }}
-                  className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white"
-                >
-                  {events.map((ev) => (
-                    <option key={ev.id} value={ev.id}>
-                      {ev.title} ({ev.date})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] text-neutral-400 mb-1">Porte principale *</label>
-                <select
-                  required
-                  value={invitePrimaryGateId}
-                  onChange={(e) => setInvitePrimaryGateId(e.target.value)}
-                  className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white"
-                >
-                  <option value="">— Sélectionner une porte active —</option>
-                  {gatesForInviteEvent.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-                {gatesForInviteEvent.length === 0 && (
-                  <p className="text-[11px] text-amber-300 mt-1">
-                    Créez d’abord au moins une porte active dans l’onglet « Portes » pour cet événement.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {gatesForInviteEvent.length > 1 && (
-              <div className="space-y-1.5">
-                <p className="text-[11px] text-neutral-400">Portes secondaires supplémentaires autorisées :</p>
-                <div className="flex flex-wrap gap-2">
-                  {gatesForInviteEvent
-                    .filter((g) => g.id !== invitePrimaryGateId)
-                    .map((g) => {
-                      const selected = inviteAllowedGateIds.includes(g.id);
-                      return (
-                        <button
-                          key={g.id}
-                          type="button"
-                          onClick={() =>
-                            setInviteAllowedGateIds((prev) =>
-                              selected ? prev.filter((id) => id !== g.id) : [...prev, g.id]
-                            )
-                          }
-                          className={`px-2.5 py-1 rounded text-xs border cursor-pointer ${
-                            selected ? 'bg-white text-black border-white font-semibold' : 'border-white/15 text-neutral-300'
-                          }`}
-                        >
-                          {g.name}
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={invitingAgent || !invitePrimaryGateId}
-                className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-200 disabled:opacity-40 cursor-pointer"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {invitingAgent ? 'Envoi…' : 'Envoyer l’invitation sécurisée'}
-              </button>
-            </div>
-
-            {lastGeneratedInviteUrl && (
-              <div className="rounded-lg border border-white/20 bg-black p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-neutral-400">
-                    Lien d’activation sécurisé (usage unique · 72h)
-                  </p>
-                  <p className="font-mono text-xs text-white truncate mt-0.5">{lastGeneratedInviteUrl}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(lastGeneratedInviteUrl);
-                    showToast('Lien copié dans le presse-papiers.', 'success');
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-black shrink-0 cursor-pointer"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  Copier
-                </button>
-              </div>
-            )}
-          </form>
-
-          {/* Affectations actives & historiques */}
-          <div className="rounded-xl border border-white/10 bg-[#0c0c0c] overflow-x-auto">
-            <div className="px-4 py-3 border-b border-white/10 bg-white/5 flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
-                Agents affectés ({assignments.length})
-              </h3>
-            </div>
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-white/10 text-[10px] uppercase font-mono text-neutral-400">
-                  <th className="py-3 px-4">Agent</th>
-                  <th className="py-3 px-4">Événement &amp; Porte</th>
-                  <th className="py-3 px-4">Appareil lié</th>
-                  <th className="py-3 px-4">Statut</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {assignments.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-neutral-500">
-                      Aucun agent affecté pour le moment.
-                    </td>
-                  </tr>
-                ) : (
-                  assignments.map((a) => {
-                    const boundDevice = devices.find((d) => d.agent_user_id === a.agent_user_id);
-                    return (
-                      <tr key={a.id} className="hover:bg-white/[0.03]">
-                        <td className="py-3 px-4">
-                          <p className="font-semibold text-white">{a.agent_name}</p>
-                          <p className="text-[11px] font-mono text-neutral-400">{a.agent_email}</p>
-                        </td>
-                        <td className="py-3 px-4">
-                          <p className="text-white">{eventMap.get(a.event_id)?.title || a.event_id}</p>
-                          <p className="text-[11px] text-neutral-400">
-                            {gateMap.get(a.primary_gate_id || '')?.name || 'Porte'}
-                          </p>
-                        </td>
-                        <td className="py-3 px-4">
-                          {boundDevice ? (
-                            <div className="space-y-1">
-                              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
-                                <Smartphone className="h-3 w-3" />
-                                {boundDevice.device_label || 'Appareil lié'}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={busyId === `dev_${a.agent_user_id}`}
-                                onClick={() => handleRevokeDevice(a.agent_user_id)}
-                                className="block text-[10px] text-neutral-400 hover:text-white underline cursor-pointer"
-                              >
-                                Révoquer appareil
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-neutral-500">En attente de liaison</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${
-                              a.status === 'active'
-                                ? 'border-emerald-500/35 text-emerald-400'
-                                : a.status === 'suspended'
-                                  ? 'border-amber-500/35 text-amber-300'
-                                  : 'border-white/15 text-neutral-400'
-                            }`}
-                          >
-                            {a.status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-                          {a.status === 'active' ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busyId === a.id}
-                                onClick={() => handleUpdateAssignmentStatus(a.id, 'suspended')}
-                                className="px-2.5 py-1 rounded border border-amber-500/30 text-[10px] text-amber-300 hover:bg-amber-500/15 cursor-pointer"
-                              >
-                                Suspendre
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busyId === a.id}
-                                onClick={() => handleUpdateAssignmentStatus(a.id, 'completed')}
-                                className="px-2.5 py-1 rounded border border-white/20 text-[10px] text-white hover:bg-white hover:text-black cursor-pointer"
-                              >
-                                Fin de mission
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busyId === a.id}
-                              onClick={() => handleUpdateAssignmentStatus(a.id, 'active')}
-                              className="px-2.5 py-1 rounded bg-white text-black text-[10px] font-semibold cursor-pointer"
-                            >
-                              Réactiver
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Invitations en attente */}
-          {invitations.length > 0 && (
-            <div className="rounded-xl border border-white/10 bg-[#0c0c0c] overflow-x-auto">
-              <div className="px-4 py-3 border-b border-white/10 bg-white/5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
-                  Invitations ({invitations.length})
-                </h3>
-              </div>
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-[10px] uppercase font-mono text-neutral-400">
-                    <th className="py-3 px-4">Invité</th>
-                    <th className="py-3 px-4">Événement</th>
-                    <th className="py-3 px-4">Expiration</th>
-                    <th className="py-3 px-4">Statut</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {invitations.map((inv) => (
-                    <tr key={inv.id} className="hover:bg-white/[0.03]">
-                      <td className="py-3 px-4">
-                        <p className="font-semibold text-white">{inv.agent_name}</p>
-                        <p className="text-[11px] font-mono text-neutral-400">{inv.agent_email}</p>
-                      </td>
-                      <td className="py-3 px-4 text-neutral-300">
-                        {eventMap.get(inv.event_id)?.title || inv.event_id}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-neutral-400">
-                        {new Date(inv.expires_at).toLocaleString('fr-FR')}
-                      </td>
-                      <td className="py-3 px-4 font-mono uppercase text-[10px] text-neutral-300">{inv.status}</td>
-                      <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                        {inv.status !== 'accepted' && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={busyId === inv.id}
-                              onClick={() => handleInvitationAction(inv.id, 'resend')}
-                              className="px-2.5 py-1 rounded border border-white/20 text-[10px] text-white hover:bg-white hover:text-black cursor-pointer"
-                            >
-                              Renvoyer
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === inv.id}
-                              onClick={() => handleInvitationAction(inv.id, 'revoke')}
-                              className="px-2.5 py-1 rounded border border-rose-500/30 text-[10px] text-rose-300 hover:bg-rose-500/15 cursor-pointer"
-                            >
-                              Révoquer
-                            </button>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* TAB 5: HISTORIQUE DES SCANS */}
       {subTab === 'logs' && (
         <div className="space-y-4">
@@ -1447,6 +1785,299 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: INVITER UN AGENT LUMARÉEL ACCESS */}
+      {inviteModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-xl rounded-xl border border-white/15 bg-[#0c0c0c] overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">
+                  LUMARÉEL ACCESS · Nouvelle invitation
+                </p>
+                <h2 className="text-base font-semibold text-white">Inviter un agent de contrôle</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInviteModalOpen(false)}
+                className="p-1.5 rounded border border-white/15 text-neutral-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleInviteAgent} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+              <p className="text-xs text-neutral-400 leading-relaxed">
+                L’agent recevra un email personnel avec un lien à usage unique (valable 72h) pour créer son compte
+                LUMARÉEL ACCESS indépendant, choisir son propre mot de passe et confirmer son adresse email.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[11px] text-neutral-300 mb-1">Prénom *</label>
+                  <input
+                    type="text"
+                    required
+                    value={inviteFirstName}
+                    onChange={(e) => setInviteFirstName(e.target.value)}
+                    placeholder="Ex: Franck"
+                    className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-neutral-300 mb-1">Nom *</label>
+                  <input
+                    type="text"
+                    required
+                    value={inviteLastName}
+                    onChange={(e) => setInviteLastName(e.target.value)}
+                    placeholder="Ex: Kouassi"
+                    className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2.5 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[11px] text-neutral-300 mb-1">Adresse email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="agent@domaine.com"
+                    className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-neutral-300 mb-1">Téléphone (facultatif)</label>
+                  <input
+                    type="tel"
+                    value={invitePhone}
+                    onChange={(e) => setInvitePhone(e.target.value)}
+                    placeholder="+225 07..."
+                    className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2.5 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-white/10 pt-3.5 space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                  Pré-affectation de mission (facultative)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] text-neutral-400 mb-1">Événement / Mission</label>
+                    <select
+                      value={inviteEventId}
+                      onChange={(e) => {
+                        setInviteEventId(e.target.value);
+                        setInvitePrimaryGateId('');
+                        setInviteAllowedGateIds([]);
+                      }}
+                      className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2.5 text-xs text-white"
+                    >
+                      <option value="">— Sans mission immédiate —</option>
+                      {events.map((ev) => (
+                        <option key={ev.id} value={ev.id}>
+                          {ev.title} ({ev.date})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-neutral-400 mb-1">
+                      Porte principale {inviteEventId ? '*' : ''}
+                    </label>
+                    <select
+                      disabled={!inviteEventId}
+                      required={Boolean(inviteEventId)}
+                      value={invitePrimaryGateId}
+                      onChange={(e) => setInvitePrimaryGateId(e.target.value)}
+                      className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2.5 text-xs text-white disabled:opacity-40"
+                    >
+                      <option value="">— Choisir une porte —</option>
+                      {gatesForInviteEvent.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {inviteEventId && gatesForInviteEvent.length === 0 && (
+                  <p className="text-[11px] text-amber-300">
+                    Cet événement n’a pas encore de porte active. Créez-en une dans « Portes » ou invitez sans mission.
+                  </p>
+                )}
+
+                {gatesForInviteEvent.length > 1 && invitePrimaryGateId && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-neutral-400">Portes secondaires autorisées :</p>
+                    <div className="flex flex-wrap gap-2">
+                      {gatesForInviteEvent
+                        .filter((g) => g.id !== invitePrimaryGateId)
+                        .map((g) => {
+                          const selected = inviteAllowedGateIds.includes(g.id);
+                          return (
+                            <button
+                              key={g.id}
+                              type="button"
+                              onClick={() =>
+                                setInviteAllowedGateIds((prev) =>
+                                  selected ? prev.filter((id) => id !== g.id) : [...prev, g.id]
+                                )
+                              }
+                              className={`px-2.5 py-1 rounded text-xs border cursor-pointer ${
+                                selected ? 'bg-white text-black border-white font-semibold' : 'border-white/15 text-neutral-300'
+                              }`}
+                            >
+                              {g.name}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-neutral-300 mb-1">Message personnalisé (facultatif)</label>
+                <textarea
+                  rows={2}
+                  value={inviteCustomMessage}
+                  onChange={(e) => setInviteCustomMessage(e.target.value)}
+                  placeholder="Consigne d’accueil ou précision pour l’agent..."
+                  className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white placeholder-neutral-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setInviteModalOpen(false)}
+                  className="rounded-md border border-white/15 px-3.5 py-2 text-xs text-neutral-300 hover:text-white cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={invitingAgent}
+                  className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-xs font-bold uppercase tracking-wider text-black hover:bg-neutral-200 disabled:opacity-40 cursor-pointer"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {invitingAgent ? 'Envoi…' : 'Envoyer l’invitation'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: AFFECTER UNE MISSION À UN COMPTE AGENT EXISTANT */}
+      {assignAccountTarget && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#0c0c0c] overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-400">
+                  Affectation mission
+                </p>
+                <h2 className="text-sm font-semibold text-white">{assignAccountTarget.fullName}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignAccountTarget(null)}
+                className="p-1.5 rounded border border-white/15 text-neutral-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleAssignAccountSubmit} className="p-5 space-y-4">
+              <div>
+                <label className="block text-[11px] text-neutral-300 mb-1">Événement *</label>
+                <select
+                  required
+                  value={assignEventId}
+                  onChange={(e) => {
+                    setAssignEventId(e.target.value);
+                    setAssignPrimaryGateId('');
+                    setAssignAllowedGateIds([]);
+                  }}
+                  className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white"
+                >
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.title} ({ev.date})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-neutral-300 mb-1">Porte principale *</label>
+                <select
+                  required
+                  value={assignPrimaryGateId}
+                  onChange={(e) => setAssignPrimaryGateId(e.target.value)}
+                  className="w-full rounded-lg border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white"
+                >
+                  <option value="">— Sélectionner une porte active —</option>
+                  {gatesForAssignEvent.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {gatesForAssignEvent.length > 1 && assignPrimaryGateId && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] text-neutral-400">Portes secondaires :</p>
+                  <div className="flex flex-wrap gap-2">
+                    {gatesForAssignEvent
+                      .filter((g) => g.id !== assignPrimaryGateId)
+                      .map((g) => {
+                        const selected = assignAllowedGateIds.includes(g.id);
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() =>
+                              setAssignAllowedGateIds((prev) =>
+                                selected ? prev.filter((id) => id !== g.id) : [...prev, g.id]
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded text-xs border cursor-pointer ${
+                              selected ? 'bg-white text-black border-white font-semibold' : 'border-white/15 text-neutral-300'
+                            }`}
+                          >
+                            {g.name}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setAssignAccountTarget(null)}
+                  className="rounded-md border border-white/15 px-3 py-1.5 text-xs text-neutral-300 cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={assignSubmitting || !assignPrimaryGateId}
+                  className="rounded-md bg-white px-4 py-1.5 text-xs font-semibold text-black disabled:opacity-40 cursor-pointer"
+                >
+                  {assignSubmitting ? 'Attribution…' : 'Attribuer la mission'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

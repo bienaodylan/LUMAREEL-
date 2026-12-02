@@ -755,7 +755,19 @@ function renderMonochromeEmailLayout(subtitle: string, title: string, bodyHtml: 
 
 export type AccessEmailType =
   | 'ACCESS_INVITATION'
+  | 'ACCESS_INVITATION_RESENT'
+  | 'ACCESS_INVITATION_EXPIRED'
+  | 'ACCESS_ACCOUNT_CREATED'
+  | 'ACCESS_EMAIL_VERIFICATION'
+  | 'ACCESS_EMAIL_VERIFIED'
   | 'ACCESS_ACCOUNT_ACTIVATED'
+  | 'ACCESS_DEVICE_BOUND'
+  | 'ACCESS_DEVICE_CHANGED'
+  | 'ACCESS_ACCOUNT_SUSPENDED'
+  | 'ACCESS_ACCOUNT_REACTIVATED'
+  | 'ACCESS_ACCOUNT_DISABLED'
+  | 'ACCESS_PASSWORD_RESET'
+  | 'ACCESS_PASSWORD_CHANGED'
   | 'ACCESS_EVENT_ASSIGNMENT'
   | 'ACCESS_ASSIGNMENT_UPDATED'
   | 'ACCESS_ACCESS_REVOKED'
@@ -765,17 +777,23 @@ export type AccessEmailType =
 export async function sendAccessEmail(params: {
   type: AccessEmailType;
   to: string;
+  firstName?: string;
   agentName?: string;
   eventTitle?: string;
   eventDate?: string;
   eventVenue?: string;
   gateName?: string;
   allowedGates?: string[];
+  customMessage?: string;
+  deviceLabel?: string;
   inviteUrl?: string;
+  verifyUrl?: string;
+  resetUrl?: string;
   accessUrl?: string;
   expiresAt?: string;
   reason?: string;
   summaryText?: string;
+  contactEmail?: string;
   idempotencyKey?: string;
   db?: SupabaseClient | null;
 }): Promise<EmailSendResult> {
@@ -784,56 +802,193 @@ export async function sendAccessEmail(params: {
     return { sent: true, provider: 'resend', reason: 'already_sent' };
   }
 
-  const name = params.agentName || 'Agent';
+  const greetingName =
+    (params.firstName || '').trim() ||
+    (params.agentName || '').trim().split(/\s+/)[0] ||
+    'Agent';
+  const fullName = (params.agentName || greetingName).trim();
+  const supportEmail = (params.contactEmail || process.env.ACCESS_SUPPORT_EMAIL || 'contact@lumareel.co').trim();
   const gatesDisplay =
     params.allowedGates && params.allowedGates.length > 0
       ? params.allowedGates.join(', ')
-      : params.gateName || 'Porte assignée';
+      : params.gateName || '';
 
   let subject = 'LUMARÉEL ACCESS — Notification';
   let heading = 'LUMARÉEL ACCESS';
   let lead = '';
+  let secondaryParagraph = '';
+  let securityNote = '';
   let ctaLabel = '';
   let ctaUrl = '';
   const details: Array<{ label: string; value: string }> = [];
 
   switch (params.type) {
     case 'ACCESS_INVITATION':
-      subject = `Invitation LUMARÉEL ACCESS — ${params.eventTitle || 'Contrôle d’accès'}`;
-      heading = 'Vous êtes invité(e) sur LUMARÉEL ACCESS.';
+      subject = 'Invitation à rejoindre LUMARÉEL ACCESS';
+      heading = 'Invitation à rejoindre LUMARÉEL ACCESS';
       lead =
-        'Un administrateur LUMARÉEL vous a assigné au contrôle d’accès. Activez votre accès personnel via le lien sécurisé à usage unique ci-dessous.';
-      if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
+        'Vous êtes invité(e) à rejoindre LUMARÉEL ACCESS en tant qu’agent de contrôle. LUMARÉEL ACCESS est notre espace professionnel dédié aux agents chargés des opérations de contrôle et d’accès lors de nos événements.';
+      secondaryParagraph =
+        'Pour rejoindre notre équipe, veuillez créer votre compte personnel indépendant à l’aide du bouton ci-dessous. Vous choisirez vous-même vos identifiants.';
+      details.push({ label: 'Destinataire', value: fullName });
+      if (params.eventTitle) details.push({ label: 'Événement / Mission', value: params.eventTitle });
       if (params.eventDate) details.push({ label: 'Date', value: params.eventDate });
       if (params.eventVenue) details.push({ label: 'Lieu', value: params.eventVenue });
-      details.push({ label: 'Porte principale', value: params.gateName || 'Porte assignée' });
-      if (params.allowedGates?.length) details.push({ label: 'Portes autorisées', value: gatesDisplay });
-      if (params.expiresAt) details.push({ label: 'Lien valable jusqu’au', value: params.expiresAt });
-      ctaLabel = 'ACTIVER MON ACCÈS AGENT';
+      if (params.gateName) details.push({ label: 'Porte principale', value: params.gateName });
+      if (gatesDisplay && gatesDisplay !== params.gateName) {
+        details.push({ label: 'Portes autorisées', value: gatesDisplay });
+      }
+      if (params.expiresAt) details.push({ label: 'Validité du lien', value: `Jusqu’au ${params.expiresAt}` });
+      ctaLabel = 'CRÉER MON COMPTE ACCESS';
       ctaUrl = params.inviteUrl || '';
+      securityNote = `Cette invitation est strictement personnelle, à usage unique et valable jusqu’au ${params.expiresAt || 'sa date d’expiration'}. Pour toute difficulté, écrivez à ${supportEmail}.`;
+      break;
+
+    case 'ACCESS_INVITATION_RESENT':
+      subject = 'Nouveau lien d’invitation — LUMARÉEL ACCESS';
+      heading = 'Votre invitation LUMARÉEL ACCESS a été renvoyée.';
+      lead =
+        'Un nouveau lien personnel d’inscription à LUMARÉEL ACCESS vient d’être généré pour vous. L’ancien lien a été automatiquement invalidé par mesure de sécurité.';
+      details.push({ label: 'Destinataire', value: fullName });
+      if (params.eventTitle) details.push({ label: 'Événement / Mission', value: params.eventTitle });
+      if (params.gateName) details.push({ label: 'Porte principale', value: params.gateName });
+      if (params.expiresAt) details.push({ label: 'Nouvelle expiration', value: params.expiresAt });
+      ctaLabel = 'CRÉER MON COMPTE ACCESS';
+      ctaUrl = params.inviteUrl || '';
+      securityNote = `Ce nouveau lien est personnel et à usage unique. En cas de problème, contactez ${supportEmail}.`;
+      break;
+
+    case 'ACCESS_INVITATION_EXPIRED':
+      subject = 'Invitation expirée — LUMARÉEL ACCESS';
+      heading = 'Votre lien d’invitation LUMARÉEL ACCESS a expiré.';
+      lead =
+        'Le lien personnel qui vous avait été envoyé pour créer votre compte agent LUMARÉEL ACCESS n’est plus valide.';
+      if (params.eventTitle) details.push({ label: 'Événement / Mission', value: params.eventTitle });
+      securityNote = `Contactez l’administration LUMARÉEL à ${supportEmail} si vous avez besoin d’un nouveau lien d’invitation.`;
+      break;
+
+    case 'ACCESS_ACCOUNT_CREATED':
+      subject = 'Votre compte LUMARÉEL ACCESS a été créé';
+      heading = 'Compte agent créé avec succès.';
+      lead =
+        'Votre identité professionnelle LUMARÉEL ACCESS a bien été enregistrée. Elle est totalement indépendante de votre éventuel compte client LUMARÉEL.';
+      secondaryParagraph =
+        'Il vous reste à confirmer votre adresse email pour activer votre compte et pouvoir vous connecter.';
+      details.push({ label: 'Agent', value: fullName });
+      details.push({ label: 'Adresse email ACCESS', value: params.to });
+      break;
+
+    case 'ACCESS_EMAIL_VERIFICATION':
+      subject = 'Confirmez votre adresse email — LUMARÉEL ACCESS';
+      heading = 'Confirmez votre adresse email.';
+      lead =
+        'Votre compte agent LUMARÉEL ACCESS a été créé. Pour finaliser son activation et sécuriser votre accès, confirmez votre adresse email en cliquant sur le bouton ci-dessous.';
+      details.push({ label: 'Compte ACCESS', value: params.to });
+      if (params.expiresAt) details.push({ label: 'Lien valable jusqu’au', value: params.expiresAt });
+      ctaLabel = 'CONFIRMER MON ADRESSE EMAIL';
+      ctaUrl = params.verifyUrl || '';
+      securityNote = `Ce lien de vérification est à usage unique (valable 24 heures). Si le lien expire, vous pourrez demander un nouvel email depuis la page de connexion LUMARÉEL ACCESS ou contacter ${supportEmail}.`;
+      break;
+
+    case 'ACCESS_EMAIL_VERIFIED':
+      subject = 'Adresse email confirmée — LUMARÉEL ACCESS';
+      heading = 'Votre adresse email est confirmée.';
+      lead =
+        'La vérification de votre adresse email LUMARÉEL ACCESS a bien été validée côté serveur.';
+      details.push({ label: 'Adresse confirmée', value: params.to });
+      ctaLabel = 'ACCÉDER À MON COMPTE';
+      ctaUrl = params.accessUrl || '';
       break;
 
     case 'ACCESS_ACCOUNT_ACTIVATED':
-      subject = 'Compte LUMARÉEL ACCESS activé';
-      heading = 'Votre accès LUMARÉEL ACCESS est actif.';
+      subject = 'Votre compte LUMARÉEL ACCESS est activé';
+      heading = 'Votre compte ACCESS est prêt.';
       lead =
-        'Votre compte agent est activé et prêt pour la liaison de votre appareil de contrôle. Connectez-vous uniquement depuis votre espace dédié LUMARÉEL ACCESS.';
-      if (params.eventTitle) details.push({ label: 'Événement assigné', value: params.eventTitle });
+        'Votre compte agent LUMARÉEL ACCESS est désormais actif. Vous pouvez vous connecter avec vos identifiants ACCESS personnels dès que vos autorisations opérationnelles sont disponibles.';
+      if (params.eventTitle) details.push({ label: 'Mission attribuée', value: params.eventTitle });
       if (params.gateName) details.push({ label: 'Porte principale', value: params.gateName });
-      ctaLabel = 'OUVRIR LUMARÉEL ACCESS';
+      ctaLabel = 'ACCÉDER À MON COMPTE';
       ctaUrl = params.accessUrl || '';
+      securityNote = `Ce compte est strictement indépendant de votre compte client LUMARÉEL. Assistance : ${supportEmail}.`;
+      break;
+
+    case 'ACCESS_DEVICE_BOUND':
+      subject = 'Nouvel appareil associé — LUMARÉEL ACCESS';
+      heading = 'Un appareil a été associé à votre compte ACCESS.';
+      lead =
+        'Un appareil de contrôle a été lié cryptographiquement à votre compte agent LUMARÉEL ACCESS.';
+      if (params.deviceLabel) details.push({ label: 'Appareil', value: params.deviceLabel });
+      details.push({ label: 'Date', value: new Date().toLocaleString('fr-FR') });
+      securityNote = `Si vous n’êtes pas à l’origine de cette association, contactez immédiatement l’administration à ${supportEmail}.`;
+      break;
+
+    case 'ACCESS_DEVICE_CHANGED':
+      subject = 'Changement d’appareil — LUMARÉEL ACCESS';
+      heading = 'L’appareil associé à votre compte ACCESS a été modifié.';
+      lead =
+        'L’association de votre appareil LUMARÉEL ACCESS a été mise à jour ou révoquée. Les sessions de l’ancien appareil ont été fermées.';
+      if (params.deviceLabel) details.push({ label: 'Appareil concerné', value: params.deviceLabel });
+      if (params.reason) details.push({ label: 'Motif', value: params.reason });
+      securityNote = `Pour toute question de sécurité, écrivez à ${supportEmail}.`;
+      break;
+
+    case 'ACCESS_ACCOUNT_SUSPENDED':
+      subject = 'Compte suspendu — LUMARÉEL ACCESS';
+      heading = 'Votre compte LUMARÉEL ACCESS a été suspendu.';
+      lead =
+        'Votre accès professionnel LUMARÉEL ACCESS a été temporairement suspendu par l’administration et vos sessions actives ont été fermées. Votre éventuel compte client LUMARÉEL n’est pas affecté.';
+      if (params.reason) details.push({ label: 'Motif', value: params.reason });
+      securityNote = `Pour demander des précisions, contactez l’administration à ${supportEmail}.`;
+      break;
+
+    case 'ACCESS_ACCOUNT_REACTIVATED':
+      subject = 'Compte réactivé — LUMARÉEL ACCESS';
+      heading = 'Votre compte LUMARÉEL ACCESS est de nouveau actif.';
+      lead =
+        'L’administration a réactivé votre compte agent LUMARÉEL ACCESS. Vous pouvez de nouveau vous connecter avec vos identifiants ACCESS.';
+      ctaLabel = 'ACCÉDER À MON COMPTE';
+      ctaUrl = params.accessUrl || '';
+      break;
+
+    case 'ACCESS_ACCOUNT_DISABLED':
+      subject = 'Compte désactivé — LUMARÉEL ACCESS';
+      heading = 'Votre compte LUMARÉEL ACCESS a été désactivé.';
+      lead =
+        'Votre compte agent LUMARÉEL ACCESS a été désactivé par l’administration et toutes vos sessions ACCESS ont été révoquées. Vos historiques opérationnels restent archivés de manière sécurisée et votre éventuel compte client LUMARÉEL reste intact.';
+      if (params.reason) details.push({ label: 'Motif', value: params.reason });
+      securityNote = `Seule l’administration peut réactiver un compte désactivé. Contact : ${supportEmail}.`;
+      break;
+
+    case 'ACCESS_PASSWORD_RESET':
+      subject = 'Réinitialisation de votre mot de passe — LUMARÉEL ACCESS';
+      heading = 'Réinitialisez votre mot de passe ACCESS.';
+      lead =
+        'Une demande de réinitialisation du mot de passe de votre compte agent LUMARÉEL ACCESS a été reçue. Ce lien concerne uniquement votre compte ACCESS et ne modifie jamais votre compte client LUMARÉEL.';
+      if (params.expiresAt) details.push({ label: 'Validité du lien', value: `Jusqu’au ${params.expiresAt}` });
+      ctaLabel = 'RÉINITIALISER MON MOT DE PASSE';
+      ctaUrl = params.resetUrl || '';
+      securityNote = `Ce lien est personnel et à usage unique (valable 1 heure). Si vous n’êtes pas à l’origine de cette demande, ignorez cet email ou contactez ${supportEmail}.`;
+      break;
+
+    case 'ACCESS_PASSWORD_CHANGED':
+      subject = 'Votre mot de passe LUMARÉEL ACCESS a été modifié';
+      heading = 'Mot de passe ACCESS mis à jour.';
+      lead =
+        'Le mot de passe de votre compte agent LUMARÉEL ACCESS a bien été modifié. Toutes vos sessions ACCESS précédentes ont été révoquées par sécurité.';
+      details.push({ label: 'Date', value: new Date().toLocaleString('fr-FR') });
+      securityNote = `Ce changement n’affecte pas votre éventuel compte client LUMARÉEL. Si vous n’êtes pas à l’origine de cette action, contactez immédiatement ${supportEmail}.`;
       break;
 
     case 'ACCESS_EVENT_ASSIGNMENT':
       subject = `Nouvelle affectation — ${params.eventTitle || 'LUMARÉEL ACCESS'}`;
-      heading = 'Vous avez été affecté(e) à un événement.';
+      heading = 'Vous avez été affecté(e) à une mission.';
       lead =
         'Votre compte agent LUMARÉEL ACCESS a été associé à une nouvelle mission de contrôle d’accès.';
       if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
       if (params.eventDate) details.push({ label: 'Date', value: params.eventDate });
       if (params.eventVenue) details.push({ label: 'Lieu', value: params.eventVenue });
-      details.push({ label: 'Porte principale', value: params.gateName || 'Porte assignée' });
-      details.push({ label: 'Portes autorisées', value: gatesDisplay });
+      if (params.gateName) details.push({ label: 'Porte principale', value: params.gateName });
+      if (gatesDisplay) details.push({ label: 'Portes autorisées', value: gatesDisplay });
       ctaLabel = 'ACCÉDER À MA MISSION';
       ctaUrl = params.accessUrl || '';
       break;
@@ -844,17 +999,17 @@ export async function sendAccessEmail(params: {
       lead =
         'Vos paramètres d’affectation sur LUMARÉEL ACCESS ont été ajustés par l’administration.';
       if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
-      details.push({ label: 'Porte principale', value: params.gateName || 'Porte assignée' });
-      details.push({ label: 'Portes autorisées', value: gatesDisplay });
+      if (params.gateName) details.push({ label: 'Porte principale', value: params.gateName });
+      if (gatesDisplay) details.push({ label: 'Portes autorisées', value: gatesDisplay });
       ctaLabel = 'CONSULTER MON ESPACE';
       ctaUrl = params.accessUrl || '';
       break;
 
     case 'ACCESS_ACCESS_REVOKED':
-      subject = `Accès suspendu ou révoqué — LUMARÉEL ACCESS`;
-      heading = 'Votre accès LUMARÉEL ACCESS a été suspendu ou révoqué.';
+      subject = 'Affectation suspendue ou révoquée — LUMARÉEL ACCESS';
+      heading = 'Votre affectation sur cet événement a été suspendue ou révoquée.';
       lead =
-        'Votre accès au contrôle des entrées n’est plus actif. Si vous pensez qu’il s’agit d’une erreur, contactez la direction des opérations LUMARÉEL.';
+        'Vos autorisations de contrôle sur cet événement ne sont plus actives. Si vous pensez qu’il s’agit d’une erreur, contactez la direction des opérations LUMARÉEL.';
       if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
       if (params.reason) details.push({ label: 'Motif', value: params.reason });
       break;
@@ -863,7 +1018,7 @@ export async function sendAccessEmail(params: {
       subject = `Mission clôturée — ${params.eventTitle || 'LUMARÉEL ACCESS'}`;
       heading = 'Votre mission de contrôle est clôturée.';
       lead =
-        'Merci pour votre travail sur cet événement. Les droits de scan pour cette mission ont été désactivés, tout en conservant votre compte agent pour de futures affectations.';
+        'Merci pour votre travail sur cet événement. Les droits de scan pour cette mission ont été désactivés, tout en conservant votre compte agent actif pour de futures affectations.';
       if (params.eventTitle) details.push({ label: 'Événement', value: params.eventTitle });
       if (params.gateName) details.push({ label: 'Porte', value: params.gateName });
       break;
@@ -878,36 +1033,50 @@ export async function sendAccessEmail(params: {
       break;
   }
 
+  const customMsgHtml = params.customMessage
+    ? `<div style="margin:16px 0;padding:14px 16px;border-left:3px solid #111111;background:#f7f7f7;color:#222222;font-size:13px;line-height:1.55;"><strong>Message de l’administration :</strong><br/>${escapeHtml(params.customMessage)}</div>`
+    : '';
+
   const ctaHtml = ctaUrl
     ? `<div style="margin:24px 0;"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:13px 22px;background:#111111;color:#ffffff;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.12em;">${escapeHtml(ctaLabel)}</a></div>`
     : '';
 
+  const securityHtml = securityNote
+    ? `<p style="margin:18px 0 0;padding-top:14px;border-top:1px solid #e5e5e5;font-size:12px;line-height:1.55;color:#555555;">${escapeHtml(securityNote)}</p>`
+    : '';
+
   const bodyHtml = `
-    <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666666;font-weight:700;margin:0 0 8px;">LUMARÉEL ACCESS · CONTRÔLE D’ACCÈS</div>
+    <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666666;font-weight:700;margin:0 0 8px;">LUMARÉEL ACCESS · ESPACE PROFESSIONNEL AGENTS</div>
     <h1 style="font-size:22px;line-height:1.25;letter-spacing:-0.02em;color:#111111;margin:0 0 16px;font-weight:800;">${escapeHtml(heading)}</h1>
-    <p style="margin:0 0 12px;">Bonjour <strong>${escapeHtml(name)}</strong>,</p>
-    <p style="margin:0 0 16px;color:#333333;">${escapeHtml(lead)}</p>
+    <p style="margin:0 0 12px;">Bonjour <strong>${escapeHtml(greetingName)}</strong>,</p>
+    <p style="margin:0 0 14px;color:#222222;line-height:1.6;">${escapeHtml(lead)}</p>
+    ${secondaryParagraph ? `<p style="margin:0 0 14px;color:#333333;line-height:1.6;">${escapeHtml(secondaryParagraph)}</p>` : ''}
+    ${customMsgHtml}
     ${details.length > 0 ? renderMonochromeCardBlock(details) : ''}
     ${ctaHtml}
-    ${ctaUrl ? `<p style="margin:12px 0 0;font-size:11px;color:#777777;word-break:break-all;">Lien direct : ${escapeHtml(ctaUrl)}</p>` : ''}
+    ${ctaUrl ? `<p style="margin:10px 0 0;font-size:11px;color:#777777;word-break:break-all;">Lien direct : ${escapeHtml(ctaUrl)}</p>` : ''}
+    ${securityHtml}
   `;
 
   const textLines = [
     `LUMARÉEL ACCESS`,
     ``,
-    `Bonjour ${name},`,
+    `Bonjour ${greetingName},`,
     lead,
-    ``,
-    ...details.map((d) => `${d.label} : ${d.value}`),
+    ...(secondaryParagraph ? [``, secondaryParagraph] : []),
+    ...(params.customMessage ? [``, `Message de l’administration : ${params.customMessage}`] : []),
+    ...(details.length ? [``, ...details.map((d) => `${d.label} : ${d.value}`)] : []),
     ...(ctaUrl ? [``, `${ctaLabel} : ${ctaUrl}`] : []),
+    ...(securityNote ? [``, securityNote] : []),
     ``,
-    `L’équipe LUMAREEL CO.`,
+    `À bientôt,`,
+    `L’équipe LUMARÉEL`,
   ];
 
   return sendResendEmail({
     to: params.to,
     subject,
-    html: renderMonochromeEmailLayout('LUMARÉEL ACCESS · Contrôle d’accès', subject, bodyHtml),
+    html: renderMonochromeEmailLayout('LUMARÉEL ACCESS · Espace Agents', subject, bodyHtml),
     text: textLines.join('\n'),
     type: emailType,
     orderRef: params.idempotencyKey,
