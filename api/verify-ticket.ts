@@ -1,6 +1,19 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { publicDb, requireRole, serviceDb, methodNotAllowed } from './_lib/supabase.js';
 
+function parseAgentAndGate(checkedInBy?: string | null): { agent: string; gate: string } {
+  const raw = String(checkedInBy || '').trim();
+  if (!raw) return { agent: 'Agent LUMAREEL', gate: 'Entrée principale' };
+  const sep = raw.indexOf(' · ');
+  if (sep > 0) {
+    return {
+      agent: raw.slice(0, sep).trim() || 'Agent LUMAREEL',
+      gate: raw.slice(sep + 3).trim() || 'Entrée principale',
+    };
+  }
+  return { agent: raw, gate: 'Entrée principale' };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
@@ -9,7 +22,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const ticketCode = String(body.ticketId || body.token || body.id || body.qrData || '').trim();
     const scannerToken = String(body.scannerToken || '').trim();
     const eventId = String(body.eventId || '').trim() || null;
-    const agentName = String(body.gateAgentId || body.gateAgentName || 'Agent de contrôle').slice(0, 100);
+    const gateName = String(body.gate || body.gateName || '').trim().slice(0, 80);
+    const agentName = String(body.gateAgentId || body.gateAgentName || 'Agent de contrôle').slice(0, 80);
+    const allowedCategories: string[] = Array.isArray(body.allowedCategories)
+      ? body.allowedCategories
+          .map((c: any) => String(c || '').trim().toLowerCase())
+          .filter(Boolean)
+      : [];
+    const checkedInByLabel = gateName ? `${agentName} · ${gateName}` : agentName;
+
     if (!ticketCode) return res.status(400).json({ valid: false, status: 'INVALID', error: 'Jeton ou numéro de série requis.' });
     if (!scannerToken) return res.status(403).json({ valid: false, status: 'INVALID', error: 'Lien vigile requis.' });
 
@@ -32,7 +53,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(404).json({ valid: false, status: 'INVALID', error: 'Billet introuvable dans le registre.' });
       }
       if (eventId && eventId !== 'all_events' && ticket.event_id && String(ticket.event_id) !== eventId) {
-        return res.status(403).json({ valid: false, status: 'WRONG_EVENT', error: 'Ce billet appartient à un autre concert.' });
+        return res.status(403).json({
+          valid: false,
+          status: 'WRONG_EVENT',
+          error: `Ce billet concerne « ${ticket.event_title || 'un autre concert'} » et non le concert sélectionné.`,
+          ticket: {
+            id: ticket.id,
+            holderName: ticket.holder_name,
+            categoryName: ticket.category_name,
+            eventTitle: ticket.event_title,
+            serialNumber: ticket.serial_number,
+          },
+        });
+      }
+      if (allowedCategories.length > 0) {
+        const ticketCat = String(ticket.category_name || '').trim().toLowerCase();
+        const ticketCatId = String(ticket.category_id || '').trim().toLowerCase();
+        const isAllowed = allowedCategories.some(
+          (allowed) => allowed === ticketCat || allowed === ticketCatId
+        );
+        if (!isAllowed) {
+          return res.status(403).json({
+            valid: false,
+            status: 'WRONG_GATE',
+            error: `Catégorie « ${ticket.category_name || 'Standard'} » non autorisée sur ${gateName || 'cette porte'}.`,
+            gate: gateName || 'Poste actuel',
+            ticket: {
+              id: ticket.id,
+              holderName: ticket.holder_name,
+              categoryName: ticket.category_name,
+              eventTitle: ticket.event_title,
+              serialNumber: ticket.serial_number,
+            },
+          });
+        }
       }
       if (ticket.order_id) {
         const { data: ord } = await db.from('orders').select('payment_status').eq('id', ticket.order_id).maybeSingle();
@@ -41,10 +95,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
       if (ticket.status === 'used' || ticket.status === 'checked_in') {
+        const parsed = parseAgentAndGate(ticket.checked_in_by);
         return res.status(403).json({
           valid: false,
           status: 'ALREADY_USED',
           error: 'Ce billet a déjà été validé à l’entrée.',
+          gate: parsed.gate,
+          scannedBy: parsed.agent,
+          scannedAt: ticket.checked_in_at || ticket.updated_at,
           ticket: {
             id: ticket.id,
             holderName: ticket.holder_name,
@@ -52,6 +110,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             eventTitle: ticket.event_title,
             serialNumber: ticket.serial_number,
             scannedAt: ticket.checked_in_at || ticket.updated_at,
+            gate: parsed.gate,
+            scannedBy: parsed.agent,
           },
         });
       }
@@ -65,7 +125,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const nowIso = new Date().toISOString();
       const { data: updated, error: updateErr } = await db
         .from('tickets')
-        .update({ status: 'used', checked_in_at: nowIso, checked_in_by: agentName })
+        .update({ status: 'used', checked_in_at: nowIso, checked_in_by: checkedInByLabel })
         .eq('id', ticket.id)
         .eq('status', 'valid')
         .select('*')
@@ -79,6 +139,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({
         valid: true,
         status: 'SUCCESS',
+        gate: gateName || 'Entrée principale',
         ticket: {
           id: updated.id,
           holderName: updated.holder_name,
@@ -89,6 +150,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           eventTime: updated.event_time,
           serialNumber: updated.serial_number,
           scannedAt: nowIso,
+          gate: gateName || 'Entrée principale',
         },
       });
     }
@@ -96,7 +158,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { data, error } = await publicDb().rpc('verify_and_check_in_physical_ticket', {
       p_token: ticketCode,
       p_event_id: eventId,
-      p_agent_name: agentName,
+      p_agent_name: checkedInByLabel,
       p_scanner_token: scannerToken,
     });
     if (error) {
@@ -108,7 +170,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const status = String(data?.status || 'INVALID');
     const httpStatus = status === 'SUCCESS' ? 200 : status === 'ALREADY_USED' || status === 'CANCELLED' || status === 'WRONG_EVENT' ? 403 : 404;
-    return res.status(httpStatus).json(data);
+    return res.status(httpStatus).json({ ...data, gate: data?.gate || gateName || 'Entrée principale' });
   } catch (error) {
     console.error('[verify-ticket] Unexpected error:', error);
     return res.status(500).json({ valid: false, status: 'INVALID', error: 'Erreur inattendue du serveur.' });

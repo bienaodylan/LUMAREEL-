@@ -5468,9 +5468,11 @@ async function startServer() {
     try {
       const orderId = String(req.body?.orderId || req.query?.orderId || '').trim();
       const modeRaw = String(req.body?.mode || req.query?.mode || (orderId ? 'single' : 'test')).trim().toLowerCase();
-      const mode: 'test' | 'all' | 'single' | 'pending' =
+      const mode: 'test' | 'all' | 'single' | 'pending' | 'failed_pending' =
         modeRaw === 'all'
           ? 'all'
+          : modeRaw === 'failed_pending' || modeRaw === 'failed'
+          ? 'failed_pending'
           : modeRaw === 'pending'
           ? 'pending'
           : modeRaw === 'single'
@@ -5480,6 +5482,7 @@ async function startServer() {
       let deletedOrders = 0;
       let deletedTickets = 0;
 
+      const FAILED_OR_PENDING_STATUSES = new Set(['pending', 'failed', 'cancelled', 'expired']);
       const { url: sbUrl, serviceKey: sbServiceKey } = getSupabaseServerConfig();
       if (sbUrl && sbServiceKey) {
         const sb = createClient(sbUrl, sbServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -5497,12 +5500,18 @@ async function startServer() {
           if (orderId) return o.id === orderId || o.reference === orderId;
           if (mode === 'all') return true;
           if (mode === 'pending') return o.payment_status === 'pending';
+          if (mode === 'failed_pending') {
+            return FAILED_OR_PENDING_STATUSES.has(String(o.payment_status || '').toLowerCase());
+          }
           return isTestOrder(o);
         });
         const targetIds = targetOrders.map((o: any) => o.id);
         if (targetIds.length > 0) {
           const { data: delTkt } = await sb.from('tickets').delete().in('order_id', targetIds).select('id');
           deletedTickets += (delTkt || []).length;
+          try {
+            await sb.from('ticket_inventory_reservations').delete().in('order_id', targetIds);
+          } catch {}
           await sb.from('ticket_delivery_log').delete().in('order_id', targetIds);
           await sb.from('orders').delete().in('id', targetIds);
           deletedOrders += targetIds.length;
@@ -5526,7 +5535,14 @@ async function startServer() {
 
       const localResult = db.deleteOrders({
         orderId: orderId || undefined,
-        mode: mode === 'all' ? 'all' : mode === 'pending' ? 'pending' : 'test',
+        mode:
+          mode === 'all'
+            ? 'all'
+            : mode === 'failed_pending'
+            ? 'failed_pending'
+            : mode === 'pending'
+            ? 'pending'
+            : 'test',
       });
       if (deletedOrders === 0 && deletedTickets === 0) {
         deletedOrders = localResult.deletedOrders;
@@ -5539,7 +5555,9 @@ async function startServer() {
         deletedTickets,
         message:
           deletedOrders > 0 || deletedTickets > 0
-            ? `${deletedOrders} commande(s) et ${deletedTickets} billet(s) supprimé(s).`
+            ? `${deletedOrders} transaction(s) et ${deletedTickets} billet(s) supprimé(s).`
+            : mode === 'failed_pending'
+            ? 'Aucune transaction échouée ou en attente à supprimer.'
             : mode === 'pending'
             ? 'Aucune commande en attente à supprimer.'
             : 'Aucun billet ou commande de test détecté.',

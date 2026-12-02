@@ -73,10 +73,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         );
       };
 
+      const FAILED_OR_PENDING_STATUSES = new Set(['pending', 'failed', 'cancelled', 'expired']);
       const targetOrders = (allOrders || []).filter((o: any) => {
         if (orderId) return o.id === orderId || o.reference === orderId;
         if (mode === 'all') return true;
         if (mode === 'pending') return o.payment_status === 'pending';
+        if (mode === 'failed_pending' || mode === 'failed') {
+          return FAILED_OR_PENDING_STATUSES.has(String(o.payment_status || '').toLowerCase());
+        }
         return isTestOrder(o);
       });
       const targetIds = targetOrders.map((o: any) => o.id);
@@ -85,6 +89,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (targetIds.length > 0) {
         const { data: delTkt } = await db.from('tickets').delete().in('order_id', targetIds).select('id');
         deletedTickets += (delTkt || []).length;
+        try {
+          await db.from('ticket_inventory_reservations').delete().in('order_id', targetIds);
+        } catch {
+          // Optional table in older schemas
+        }
         await db.from('ticket_delivery_log').delete().in('order_id', targetIds);
         await db.from('orders').delete().in('id', targetIds);
       }
@@ -111,8 +120,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         deletedTickets,
         message:
           targetIds.length > 0 || deletedTickets > 0
-            ? `${targetIds.length} commande(s) et ${deletedTickets} billet(s) supprimé(s).`
-            : 'Aucun billet ou commande de test détecté.',
+            ? `${targetIds.length} transaction(s) et ${deletedTickets} billet(s) supprimé(s).`
+            : mode === 'failed_pending' || mode === 'failed'
+              ? 'Aucune transaction échouée ou en attente à supprimer.'
+              : 'Aucun billet ou commande de test détecté.',
       });
     } catch (error: any) {
       console.error('[admin/orders] delete failed:', error?.message || error);

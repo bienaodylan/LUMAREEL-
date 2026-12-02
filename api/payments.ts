@@ -883,7 +883,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               .from('membership_chip_credentials')
               .select('id, chip_reference, chip_type, enrolled_at')
               .eq('card_id', cardRow.id)
-              .eq('status', 'active')
+              .eq('credential_status', 'active')
               .order('enrolled_at', { ascending: false })
               .limit(1)
               .maybeSingle(),
@@ -1569,11 +1569,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         if (orderRow?.payment_status === 'completed') {
-          const { data: cardRow } = await db
+          let { data: cardRow } = await db
             .from('membership_cards')
             .select('*')
             .eq('membership_order_id', orderRow.id)
             .maybeSingle();
+
+          if (!cardRow) {
+            const metaEmail = String((orderRow.metadata as any)?.customerEmail || '').trim().toLowerCase();
+            if (metaEmail) {
+              const { data: byEmail } = await db
+                .from('membership_cards')
+                .select('*')
+                .ilike('cardholder_email', metaEmail)
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+              cardRow = byEmail || null;
+            }
+          }
 
           return res.status(200).json({
             success: true,

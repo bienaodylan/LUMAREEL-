@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useApp } from '../context/AppContext';
 import { getAuthHeaders } from '../lib/apiClient';
@@ -21,6 +21,10 @@ import {
   Ticket,
   Crown,
   Clock,
+  DoorOpen,
+  Calendar,
+  MapPin,
+  Settings2,
 } from 'lucide-react';
 
 interface VerifiedTicket {
@@ -33,6 +37,7 @@ interface VerifiedTicket {
   eventTime?: string;
   serialNumber?: string;
   scannedAt: string;
+  gate?: string;
 }
 
 interface ScanResultState {
@@ -58,6 +63,7 @@ export interface ScanActivityRecord {
   holderName: string;
   categoryName: string;
   eventTitle: string;
+  gateName?: string;
   serialNumber: string;
   ticketCode: string;
   agentName: string;
@@ -73,15 +79,90 @@ interface AuthorizedEvent {
   time?: string;
 }
 
+type MembershipAccessZone =
+  | 'main_entrance'
+  | 'priority_lane'
+  | 'vip_lounge'
+  | 'backstage_artists';
+
+interface GatePreset {
+  id: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+  accessZone: MembershipAccessZone;
+  defaultMode: 'ticket' | 'membership';
+}
+
+const GATE_PRESETS: GatePreset[] = [
+  {
+    id: 'porte_a',
+    label: 'Porte A — Entrée Principale',
+    shortLabel: 'Porte A',
+    description: 'Flux général billetterie publique',
+    accessZone: 'main_entrance',
+    defaultMode: 'ticket',
+  },
+  {
+    id: 'porte_b',
+    label: 'Porte B — Entrée Secondaire',
+    shortLabel: 'Porte B',
+    description: 'Contrôle standard / tribunes',
+    accessZone: 'main_entrance',
+    defaultMode: 'ticket',
+  },
+  {
+    id: 'porte_vip',
+    label: 'Porte VIP & Black Card',
+    shortLabel: 'Porte VIP',
+    description: 'File dédiée VIP, VVIP & membres Black Card',
+    accessZone: 'priority_lane',
+    defaultMode: 'ticket',
+  },
+  {
+    id: 'salon_membre',
+    label: 'Salon Membre / Lounge',
+    shortLabel: 'Salon Membre',
+    description: 'Accueil privatif & vérifications Black Card',
+    accessZone: 'vip_lounge',
+    defaultMode: 'membership',
+  },
+  {
+    id: 'backstage',
+    label: 'Accès Backstage & Artistes',
+    shortLabel: 'Backstage',
+    description: 'Production, invités & accès coulisses',
+    accessZone: 'backstage_artists',
+    defaultMode: 'membership',
+  },
+  {
+    id: 'custom',
+    label: 'Autre porte personnalisée',
+    shortLabel: 'Personnalisée',
+    description: 'Définir un nom de poste sur mesure',
+    accessZone: 'main_entrance',
+    defaultMode: 'ticket',
+  },
+];
+
 export const ScannerView: React.FC = () => {
   const { currentUser, events, goBack } = useApp();
 
   const [authStatus, setAuthStatus] = useState<'checking' | 'authorized' | 'denied'>('checking');
   const [deniedReason, setDeniedReason] = useState<string>('');
   const [activeToken, setActiveToken] = useState<string>('');
+  const [isEventLockedByToken, setIsEventLockedByToken] = useState<boolean>(false);
   const [activeEventId, setActiveEventId] = useState<string>('');
   const [authorizedEvent, setAuthorizedEvent] = useState<AuthorizedEvent | null>(null);
   const [manualTokenInput, setManualTokenInput] = useState<string>('');
+
+  // Configuration du poste de contrôle (Concert + Porte + Catégories autorisées)
+  const [isSetupOpen, setIsSetupOpen] = useState<boolean>(true);
+  const [selectedEventId, setSelectedEventId] = useState<string>('');
+  const [selectedGatePresetId, setSelectedGatePresetId] = useState<string>('porte_a');
+  const [customGateName, setCustomGateName] = useState<string>('');
+  const [activeGateName, setActiveGateName] = useState<string>('Porte A — Entrée Principale');
+  const [allowedGateCategories, setAllowedGateCategories] = useState<string[]>([]);
 
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -93,9 +174,7 @@ export const ScannerView: React.FC = () => {
 
   // Mode de contrôle : Billetterie Concert VS LUMAREEL CARD (QR + Lecteur USB HID)
   const [scanMode, setScanMode] = useState<'ticket' | 'membership'>('ticket');
-  const [membershipZone, setMembershipZone] = useState<
-    'priority_lane' | 'vip_lounge' | 'backstage_artists' | 'main_entrance'
-  >('priority_lane');
+  const [membershipZone, setMembershipZone] = useState<MembershipAccessZone>('main_entrance');
 
   const [activityLog, setActivityLog] = useState<ScanActivityRecord[]>(() => {
     try {
@@ -113,11 +192,45 @@ export const ScannerView: React.FC = () => {
   const isProcessingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const sortedEvents = useMemo(() => {
+    return [...events].sort((a, b) => {
+      if (a.status === 'published' && b.status !== 'published') return -1;
+      if (b.status === 'published' && a.status !== 'published') return 1;
+      return String(a.date || '').localeCompare(String(b.date || ''));
+    });
+  }, [events]);
+
+  const selectedConcertObj = useMemo(
+    () => sortedEvents.find((evt) => evt.id === selectedEventId) || null,
+    [sortedEvents, selectedEventId]
+  );
+
+  // Pré-sélectionner le premier concert publié dès que la liste arrive
+  useEffect(() => {
+    if (!selectedEventId && !isEventLockedByToken && sortedEvents.length > 0) {
+      setSelectedEventId(sortedEvents[0].id);
+    }
+  }, [sortedEvents, selectedEventId, isEventLockedByToken]);
+
   useEffect(() => {
     try {
       sessionStorage.setItem('lumareel_scanner_log', JSON.stringify(activityLog));
     } catch {}
   }, [activityLog]);
+
+  const stopCameraCleanly = async () => {
+    try {
+      if (html5QrCodeRef.current && isScanningRef.current) {
+        await html5QrCodeRef.current.stop();
+        isScanningRef.current = false;
+      }
+    } catch {
+      isScanningRef.current = false;
+    } finally {
+      setIsCameraActive(false);
+      setTorchOn(false);
+    }
+  };
 
   const getAudioContext = (): AudioContext | null => {
     try {
@@ -200,7 +313,11 @@ export const ScannerView: React.FC = () => {
     } catch {}
   };
 
-  const verifyTokenWithBackend = async (tokenToVerify: string, eventIdToVerify?: string) => {
+  const verifyTokenWithBackend = async (
+    tokenToVerify: string,
+    eventIdToVerify?: string,
+    fromMagicLink = false
+  ) => {
     if (!tokenToVerify || !tokenToVerify.trim()) {
       setAuthStatus('denied');
       setDeniedReason('Accès Refusé. Ce lien est invalide ou a expiré.');
@@ -228,7 +345,12 @@ export const ScannerView: React.FC = () => {
         if (jsonResponse.event) {
           setAuthorizedEvent(jsonResponse.event);
           setActiveEventId(jsonResponse.event.id);
+          setSelectedEventId(jsonResponse.event.id);
+          setIsEventLockedByToken(fromMagicLink);
+        } else {
+          setIsEventLockedByToken(false);
         }
+        setIsSetupOpen(true);
       } else {
         setAuthStatus('denied');
         setDeniedReason(jsonResponse?.error || 'Accès Refusé. Ce lien est invalide ou a expiré.');
@@ -244,19 +366,83 @@ export const ScannerView: React.FC = () => {
     const params = new URLSearchParams(window.location.search);
     const urlToken = params.get('token');
     const urlEventId = params.get('eventId');
+    const urlGate = params.get('gate');
 
-    if (urlEventId) setActiveEventId(urlEventId);
+    if (urlEventId) {
+      setActiveEventId(urlEventId);
+      setSelectedEventId(urlEventId);
+    }
+    if (urlGate && urlGate.trim()) {
+      setSelectedGatePresetId('custom');
+      setCustomGateName(urlGate.trim());
+      setActiveGateName(urlGate.trim());
+    }
 
     if (urlToken && urlToken.trim()) {
       setActiveToken(urlToken.trim());
-      verifyTokenWithBackend(urlToken.trim(), urlEventId || undefined);
+      verifyTokenWithBackend(urlToken.trim(), urlEventId || undefined, true);
     } else if (isSuperAdminUser(currentUser) || currentUser?.role === 'gate_agent') {
-      verifyTokenWithBackend('SEC_SESSION_AUTHORIZED', urlEventId || undefined);
+      verifyTokenWithBackend('SEC_SESSION_AUTHORIZED', urlEventId || undefined, false);
     } else {
       setAuthStatus('denied');
       setDeniedReason('Accès Refusé. Aucun lien magique d’accès vigile détecté.');
     }
   }, [currentUser?.id, currentUser?.email, currentUser?.role]);
+
+  const handleSelectGatePreset = (preset: GatePreset) => {
+    setSelectedGatePresetId(preset.id);
+    setMembershipZone(preset.accessZone);
+    setScanMode(preset.defaultMode);
+  };
+
+  const toggleAllowedCategory = (categoryName: string) => {
+    setAllowedGateCategories((prev) =>
+      prev.includes(categoryName)
+        ? prev.filter((item) => item !== categoryName)
+        : [...prev, categoryName]
+    );
+  };
+
+  const handleConfirmSetup = (e: React.FormEvent) => {
+    e.preventDefault();
+    const preset = GATE_PRESETS.find((g) => g.id === selectedGatePresetId) || GATE_PRESETS[0];
+    const resolvedGateLabel =
+      preset.id === 'custom'
+        ? customGateName.trim() || 'Porte personnalisée'
+        : preset.label;
+
+    setActiveGateName(resolvedGateLabel);
+    setMembershipZone(preset.accessZone);
+
+    if (!isEventLockedByToken) {
+      if (selectedEventId === 'all_events' || !selectedEventId) {
+        setActiveEventId('all_events');
+        setAuthorizedEvent(null);
+      } else {
+        const chosen = sortedEvents.find((evt) => evt.id === selectedEventId);
+        if (chosen) {
+          setActiveEventId(chosen.id);
+          setAuthorizedEvent({
+            id: chosen.id,
+            title: chosen.title,
+            artist: chosen.artist,
+            venue: chosen.venue,
+            date: chosen.date,
+            time: chosen.time,
+          });
+        }
+      }
+    }
+
+    setScanResult(null);
+    setIsSetupOpen(false);
+  };
+
+  const handleOpenSetup = async () => {
+    await stopCameraCleanly();
+    setIsToolsOpen(false);
+    setIsSetupOpen(true);
+  };
 
   const formatLocalTime = (isoString?: string) => {
     const date = isoString ? new Date(isoString) : new Date();
@@ -296,8 +482,10 @@ export const ScannerView: React.FC = () => {
             ticketId: ticketCode.trim(),
             token: ticketCode.trim(),
             scannerToken: activeToken,
-            eventId: activeEventId || authorizedEvent?.id,
+            eventId: activeEventId || authorizedEvent?.id || 'all_events',
             gateAgentId: agentName,
+            gate: activeGateName,
+            allowedCategories: allowedGateCategories,
           }),
         });
         resStatus = res.status;
@@ -322,7 +510,7 @@ export const ScannerView: React.FC = () => {
         setScanResult({
           status: 'SUCCESS',
           headline: 'VALIDE',
-          instruction: `${category} · 1 personne. Laisser entrer.`,
+          instruction: `${category} · ${activeGateName}. Laisser entrer.`,
           subline: `${serial} · ${holder}`,
           holderName: holder,
           categoryName: category,
@@ -342,14 +530,15 @@ export const ScannerView: React.FC = () => {
             holderName: holder,
             categoryName: category,
             eventTitle: responseData.ticket?.eventTitle || authorizedEvent?.title || 'Concert Live',
+            gateName: activeGateName,
             serialNumber: serial,
             ticketCode: ticketCode.trim(),
             agentName,
-            reason: 'Billet conforme & accès autorisé.',
+            reason: `Entrée validée · ${activeGateName}`,
           },
           ...prev,
         ]);
-      } else if (resStatus === 403) {
+      } else if (resStatus === 403 && responseData.status === 'ALREADY_USED') {
         playSound('error');
         const holder =
           responseData.holderName || responseData.ticket?.holderName || 'Titulaire identifié';
@@ -360,7 +549,7 @@ export const ScannerView: React.FC = () => {
           responseData.ticket?.serialNumber ||
           ticketCode.slice(0, 16);
         const scannedTime = formatLocalTime(responseData.scannedAt || responseData.ticket?.scannedAt);
-        const firstGate = responseData.gate || responseData.ticket?.gate || 'Entrée A';
+        const firstGate = responseData.gate || responseData.ticket?.gate || activeGateName;
         const firstAgent = responseData.scannedBy || responseData.ticket?.scannedBy || agentName;
 
         setScanResult({
@@ -390,21 +579,37 @@ export const ScannerView: React.FC = () => {
               responseData.ticket?.eventTitle ||
               authorizedEvent?.title ||
               'Concert Live',
+            gateName: activeGateName,
             serialNumber: serial,
             ticketCode: ticketCode.trim(),
             agentName,
-            reason: `Déjà validé à ${scannedTime}.`,
+            reason: `Déjà validé à ${scannedTime} (${firstGate}).`,
           },
           ...prev,
         ]);
       } else {
         playSound('error');
-        const serial = ticketCode.slice(0, 16);
+        const holder = responseData.ticket?.holderName || 'Non autorisé';
+        const category = responseData.ticket?.categoryName || 'N/A';
+        const serial = responseData.ticket?.serialNumber || ticketCode.slice(0, 16);
+        const headline =
+          resStatus === 402
+            ? 'PAIEMENT NON CONFIRMÉ'
+            : responseData.status === 'WRONG_EVENT'
+            ? 'AUTRE CONCERT'
+            : responseData.status === 'WRONG_GATE'
+            ? 'MAUVAISE PORTE'
+            : responseData.status === 'CANCELLED'
+            ? 'BILLET ANNULÉ'
+            : 'INVALIDE';
+
         setScanResult({
           status: 'INVALID',
-          headline: resStatus === 402 ? 'PAIEMENT NON CONFIRMÉ' : 'INVALIDE',
-          instruction: `${responseData.error || 'Billet non reconnu'}. Refuser l'entrée.` ,
-          subline: `${serial} · Code non enregistré`,
+          headline,
+          instruction: `${responseData.error || 'Billet non reconnu'}. Refuser l'entrée.`,
+          subline: `${serial} · ${holder}`,
+          holderName: holder,
+          categoryName: category,
           serialNumber: serial,
         });
 
@@ -414,14 +619,16 @@ export const ScannerView: React.FC = () => {
             timestamp: nowIso,
             formattedTime: formattedNow,
             status: 'INVALID',
-            message: responseData.error || 'Billet inexistant ou signature non reconnue.',
-            holderName: 'Inconnu',
-            categoryName: 'N/A',
-            eventTitle: authorizedEvent?.title || 'Événement',
-            serialNumber: ticketCode,
+            message: responseData.error || 'Billet inexistant ou refusé à ce poste.',
+            holderName: holder,
+            categoryName: category,
+            eventTitle:
+              responseData.ticket?.eventTitle || authorizedEvent?.title || 'Événement',
+            gateName: activeGateName,
+            serialNumber: serial,
             ticketCode: ticketCode.trim(),
             agentName,
-            reason: 'Billet non reconnu dans la base officielle LUMAREEL.',
+            reason: responseData.error || 'Refusé.',
           },
           ...prev,
         ]);
@@ -461,6 +668,7 @@ export const ScannerView: React.FC = () => {
           cardIdentifier: identifier.trim(),
           eventId: activeEventId || authorizedEvent?.id || 'all_events',
           accessPointType: membershipZone,
+          gateName: activeGateName,
           operatorId: agentName,
           scannerToken: activeToken,
           scanMethod,
@@ -474,7 +682,7 @@ export const ScannerView: React.FC = () => {
         setScanResult({
           status: 'SUCCESS',
           headline: 'VALIDE',
-          instruction: `LUMAREEL Black Card · Accès membre autorisé.`,
+          instruction: `LUMAREEL Black Card · ${activeGateName}. Accès membre autorisé.`,
           subline: `${data.cardNumber || identifier.slice(0, 14)} · ${data.cardholderName || 'Membre'}`,
         });
 
@@ -488,10 +696,11 @@ export const ScannerView: React.FC = () => {
             holderName: data.cardholderName || 'Membre LUMAREEL Black Card',
             categoryName: `LUMAREEL Black Card`,
             eventTitle: authorizedEvent?.title || 'Concert Live',
+            gateName: activeGateName,
             serialNumber: data.cardNumber || identifier.slice(0, 16),
             ticketCode: identifier.slice(0, 16),
             agentName,
-            reason: data.entitlement?.benefitName || 'Accès membre accordé.',
+            reason: data.entitlement?.benefitName || `Accès membre accordé (${activeGateName}).`,
           },
           ...prev,
         ]);
@@ -531,6 +740,7 @@ export const ScannerView: React.FC = () => {
         'Statut Contrôle',
         'Titulaire',
         'Événement',
+        'Porte',
         'Catégorie',
         'N° Série',
         'Agent',
@@ -552,6 +762,7 @@ export const ScannerView: React.FC = () => {
           escapeCSV(statusLabel),
           escapeCSV(item.holderName),
           escapeCSV(item.eventTitle || authorizedEvent?.title || 'LUMAREEL'),
+          escapeCSV(item.gateName || activeGateName),
           escapeCSV(item.categoryName),
           escapeCSV(item.serialNumber || item.ticketCode),
           escapeCSV(item.agentName),
@@ -579,7 +790,7 @@ export const ScannerView: React.FC = () => {
   };
 
   const startCamera = async () => {
-    if (authStatus !== 'authorized') return;
+    if (authStatus !== 'authorized' || isSetupOpen) return;
     setCameraError(null);
     getAudioContext();
 
@@ -690,7 +901,7 @@ export const ScannerView: React.FC = () => {
   const handleManualUnlockSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (manualTokenInput.trim()) {
-      verifyTokenWithBackend(manualTokenInput.trim());
+      verifyTokenWithBackend(manualTokenInput.trim(), undefined, true);
     }
   };
 
@@ -698,8 +909,9 @@ export const ScannerView: React.FC = () => {
   const displayEventName =
     authorizedEvent?.artist ||
     authorizedEvent?.title ||
-    events.find((e) => e.status === 'published')?.artist ||
-    'LUMAREEL';
+    (activeEventId === 'all_events'
+      ? 'Tous les concerts'
+      : events.find((e) => e.status === 'published')?.artist || 'LUMAREEL');
   const agentDisplayName = currentUser?.name?.split(' ')[0] || 'Contrôle';
   const agentBadgeId = (currentUser?.id || '042').slice(-3).toUpperCase();
 
@@ -772,6 +984,288 @@ export const ScannerView: React.FC = () => {
     );
   }
 
+  // =========================================================================
+  // ÉCRAN DE PARAMÉTRAGE DU POSTE (CHOIX CONCERT + PORTE + CATÉGORIES)
+  // =========================================================================
+  if (isSetupOpen) {
+    const activeEventCategories = selectedConcertObj?.categories || [];
+
+    return (
+      <div className="min-h-[100dvh] w-full bg-black text-white flex flex-col font-agrandir-regular">
+        <header className="shrink-0 border-b border-white/10 px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={goBack}
+              aria-label="Quitter le scanner"
+              className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.14] flex items-center justify-center text-neutral-300 hover:text-white transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.22em] text-[#D4AF6A]">
+                Configuration du poste de contrôle
+              </p>
+              <h1 className="font-agrandir-extrabold text-base sm:text-lg uppercase tracking-tight text-white truncate">
+                Choisir le concert et la porte
+              </h1>
+            </div>
+          </div>
+
+          <span className="text-[11px] text-neutral-400 shrink-0 hidden sm:inline">
+            Agent {agentDisplayName} · ID {agentBadgeId}
+          </span>
+        </header>
+
+        <form
+          onSubmit={handleConfirmSetup}
+          className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 pb-12 space-y-7"
+        >
+          {/* 1. CHOIX DU CONCERT */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] font-agrandir-semibold uppercase tracking-[0.18em] text-neutral-300 flex items-center gap-2">
+                <Calendar className="w-3.5 h-3.5 text-[#D4AF6A]" />
+                <span>1. Concert à contrôler</span>
+              </label>
+              {isEventLockedByToken && (
+                <span className="text-[10px] text-[#D4AF6A] uppercase tracking-wider">
+                  Verrouillé par le lien agent
+                </span>
+              )}
+            </div>
+
+            {isEventLockedByToken && authorizedEvent ? (
+              <div className="rounded-[4px] border border-[#D4AF6A]/45 bg-[#121212] p-4">
+                <p className="font-agrandir-extrabold text-sm uppercase text-white">
+                  {authorizedEvent.artist || authorizedEvent.title}
+                </p>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  {authorizedEvent.title} · {authorizedEvent.venue}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {sortedEvents.map((evt) => {
+                  const selected = selectedEventId === evt.id;
+                  return (
+                    <button
+                      key={evt.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedEventId(evt.id);
+                        setAllowedGateCategories([]);
+                      }}
+                      className={`w-full text-left rounded-[4px] border p-3.5 transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                        selected
+                          ? 'border-white bg-white/[0.08]'
+                          : 'border-white/12 bg-[#0E0E0E] hover:border-white/30'
+                      }`}
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-agrandir-extrabold text-sm uppercase text-white truncate">
+                            {evt.artist}
+                          </span>
+                          {evt.status !== 'published' && (
+                            <span className="text-[10px] uppercase tracking-wider text-neutral-500">
+                              ({evt.status})
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-neutral-400 truncate">{evt.title}</p>
+                        <p className="text-[11px] text-neutral-500 flex items-center gap-1.5 tabular-nums">
+                          <span>{evt.date}</span>
+                          <span>·</span>
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{evt.venue}</span>
+                        </p>
+                      </div>
+                      <div
+                        className={`w-4 h-4 rounded-full border shrink-0 flex items-center justify-center ${
+                          selected ? 'border-white bg-white' : 'border-white/30'
+                        }`}
+                      >
+                        {selected && <div className="w-1.5 h-1.5 rounded-full bg-black" />}
+                      </div>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedEventId('all_events');
+                    setAllowedGateCategories([]);
+                  }}
+                  className={`w-full text-left rounded-[4px] border p-3 transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                    selectedEventId === 'all_events'
+                      ? 'border-white bg-white/[0.08]'
+                      : 'border-white/10 bg-[#0A0A0A] hover:border-white/25'
+                  }`}
+                >
+                  <div>
+                    <p className="text-xs font-agrandir-semibold text-white">
+                      Contrôle multi-concerts (tous les événements)
+                    </p>
+                    <p className="text-[11px] text-neutral-500">
+                      Accepte les billets valides quel que soit le concert
+                    </p>
+                  </div>
+                  <div
+                    className={`w-4 h-4 rounded-full border shrink-0 flex items-center justify-center ${
+                      selectedEventId === 'all_events'
+                        ? 'border-white bg-white'
+                        : 'border-white/30'
+                    }`}
+                  >
+                    {selectedEventId === 'all_events' && (
+                      <div className="w-1.5 h-1.5 rounded-full bg-black" />
+                    )}
+                  </div>
+                </button>
+              </div>
+            )}
+          </section>
+
+          {/* 2. PARAMÉTRAGE DE LA PORTE */}
+          <section className="space-y-3">
+            <label className="text-[11px] font-agrandir-semibold uppercase tracking-[0.18em] text-neutral-300 flex items-center gap-2">
+              <DoorOpen className="w-3.5 h-3.5 text-[#D4AF6A]" />
+              <span>2. Porte / Point d'accès</span>
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {GATE_PRESETS.map((preset) => {
+                const active = selectedGatePresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleSelectGatePreset(preset)}
+                    className={`text-left rounded-[4px] border p-3.5 transition-colors cursor-pointer ${
+                      active
+                        ? 'border-white bg-white text-black'
+                        : 'border-white/12 bg-[#0E0E0E] text-white hover:border-white/30'
+                    }`}
+                  >
+                    <p className="font-agrandir-extrabold text-xs uppercase tracking-wide">
+                      {preset.label}
+                    </p>
+                    <p
+                      className={`text-[11px] mt-1 leading-snug ${
+                        active ? 'text-black/70' : 'text-neutral-400'
+                      }`}
+                    >
+                      {preset.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedGatePresetId === 'custom' && (
+              <div className="pt-1">
+                <input
+                  type="text"
+                  required
+                  value={customGateName}
+                  onChange={(e) => setCustomGateName(e.target.value)}
+                  placeholder="Ex. Porte C — Tribune Nord / Entrée Loges"
+                  className="w-full min-h-[44px] rounded-[4px] border border-white/20 bg-[#141414] px-3.5 text-sm text-white placeholder-neutral-500 outline-none focus:border-white"
+                />
+              </div>
+            )}
+          </section>
+
+          {/* 3. CATÉGORIES AUTORISÉES SUR CETTE PORTE (OPTIONNEL) */}
+          {activeEventCategories.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-agrandir-semibold uppercase tracking-[0.18em] text-neutral-300">
+                  3. Catégories autorisées à cette porte
+                </label>
+                {allowedGateCategories.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setAllowedGateCategories([])}
+                    className="text-[11px] text-neutral-400 hover:text-white underline cursor-pointer"
+                  >
+                    Tout autoriser
+                  </button>
+                )}
+              </div>
+              <p className="text-xs text-neutral-500">
+                Laissez vide pour accepter toutes les catégories du concert, ou sélectionnez uniquement celles dédiées à cette porte.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {activeEventCategories.map((cat) => {
+                  const checked = allowedGateCategories.includes(cat.name);
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => toggleAllowedCategory(cat.name)}
+                      className={`px-3 py-2 rounded-[4px] border text-xs font-agrandir-semibold transition-colors cursor-pointer ${
+                        checked
+                          ? 'border-[#D4AF6A] bg-[#D4AF6A] text-black'
+                          : 'border-white/15 bg-[#111111] text-neutral-300 hover:border-white/35'
+                      }`}
+                    >
+                      {cat.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* 4. MODE DE CONTRÔLE INITIAL */}
+          <section className="space-y-2.5">
+            <label className="text-[11px] font-agrandir-semibold uppercase tracking-[0.18em] text-neutral-300 block">
+              {activeEventCategories.length > 0 ? '4.' : '3.'} Type de contrôle au démarrage
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setScanMode('ticket')}
+                className={`min-h-[46px] rounded-[4px] border text-xs font-agrandir-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                  scanMode === 'ticket'
+                    ? 'border-white bg-white text-black'
+                    : 'border-white/15 bg-[#0E0E0E] text-neutral-300 hover:border-white/30'
+                }`}
+              >
+                <Ticket className="w-4 h-4" />
+                <span>Billets Concert</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setScanMode('membership')}
+                className={`min-h-[46px] rounded-[4px] border text-xs font-agrandir-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                  scanMode === 'membership'
+                    ? 'border-white bg-white text-black'
+                    : 'border-white/15 bg-[#0E0E0E] text-neutral-300 hover:border-white/30'
+                }`}
+              >
+                <Crown className="w-4 h-4" />
+                <span>Black Card</span>
+              </button>
+            </div>
+          </section>
+
+          <div className="pt-2">
+            <button
+              type="submit"
+              className="w-full min-h-[52px] rounded-[4px] bg-[#D4AF6A] hover:bg-[#DFBE7D] text-black font-agrandir-extrabold text-sm uppercase tracking-wider transition-colors cursor-pointer lum-press"
+            >
+              Démarrer le contrôle
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
   // Palette plein-cadre exacte de la charte LUMAREEL (maquette 06)
   const panelStyle = (() => {
     if (!scanResult) {
@@ -822,7 +1316,7 @@ export const ScannerView: React.FC = () => {
   return (
     <div className="min-h-[100dvh] w-full bg-black text-white flex flex-col select-none font-agrandir-regular">
       {/* ================================================================= */}
-      {/* 1. BARRE SUPÉRIEURE COMPACTE : EVENT · Entrée A | [N] VALIDÉS     */}
+      {/* 1. BARRE SUPÉRIEURE COMPACTE : CONCERT · PORTE | [N] VALIDÉS      */}
       {/* ================================================================= */}
       <header className="shrink-0 bg-black px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 border-b border-white/[0.06]">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -836,15 +1330,28 @@ export const ScannerView: React.FC = () => {
           </button>
           <div className="min-w-0">
             <h1 className="font-agrandir-extrabold text-sm sm:text-base uppercase tracking-tight text-white truncate">
-              {displayEventName} · Entrée A
+              {displayEventName} · {activeGateName}
             </h1>
             <p className="text-[11px] sm:text-xs text-neutral-400 truncate">
               Agent {agentDisplayName} · ID {agentBadgeId}
+              {allowedGateCategories.length > 0
+                ? ` · ${allowedGateCategories.join(', ')}`
+                : ''}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleOpenSetup}
+            title="Changer de concert ou de porte"
+            className="h-8 px-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.14] flex items-center gap-1.5 text-[11px] font-agrandir-semibold text-neutral-200 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Poste</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -881,13 +1388,11 @@ export const ScannerView: React.FC = () => {
       {/* 2. MOITIÉ SUPÉRIEURE : VISEUR CAMÉRA + 4 ÉQUERRES + TORCHE        */}
       {/* ================================================================= */}
       <section className="relative flex-1 min-h-[300px] sm:min-h-[340px] bg-[#080808] overflow-hidden flex items-center justify-center">
-        {/* Flux vidéo Html5Qrcode */}
         <div
           id="qr-reader"
           className="absolute inset-0 w-full h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover"
         />
 
-        {/* Halo subtil lorsque la caméra est en veille */}
         {!isCameraActive && (
           <div
             aria-hidden="true"
@@ -895,12 +1400,10 @@ export const ScannerView: React.FC = () => {
           />
         )}
 
-        {/* Libellé CAMÉRA haut-gauche */}
         <span className="absolute top-3.5 left-4 z-10 text-[10px] font-agrandir-semibold uppercase tracking-[0.24em] text-neutral-400">
           CAMÉRA
         </span>
 
-        {/* 4 équerres blanches centrées fidèles à la maquette 06 */}
         <div className="relative z-10 w-52 h-52 sm:w-56 sm:h-56 pointer-events-none flex items-center justify-center">
           <div className="absolute top-0 left-0 w-9 h-9 border-t-[3px] border-l-[3px] border-white" />
           <div className="absolute top-0 right-0 w-9 h-9 border-t-[3px] border-r-[3px] border-white" />
@@ -932,7 +1435,6 @@ export const ScannerView: React.FC = () => {
           )}
         </div>
 
-        {/* Bouton torche circulaire bas-droite */}
         <button
           type="button"
           onClick={toggleTorch}
@@ -956,7 +1458,7 @@ export const ScannerView: React.FC = () => {
       </section>
 
       {/* ================================================================= */}
-      {/* 3. MOITIÉ INFÉRIEURE : PANNEAU STATUT PLEIN CADRE (MAQUETTE 06)   */}
+      {/* 3. MOITIÉ INFÉRIEURE : PANNEAU STATUT PLEIN CADRE                 */}
       {/* ================================================================= */}
       <section
         className={`shrink-0 min-h-[48dvh] px-5 sm:px-8 pt-7 pb-6 flex flex-col justify-between transition-colors duration-200 ${panelStyle.bg}`}
@@ -994,7 +1496,7 @@ export const ScannerView: React.FC = () => {
           ) : (
             <div className="space-y-2.5 pt-2">
               <p className="text-[10px] font-agrandir-semibold uppercase tracking-[0.22em] text-[#D4AF6A]">
-                {scanMode === 'membership' ? 'CONTRÔLE LUMAREEL BLACK CARD' : 'CONTRÔLE BILLETTERIE'}
+                {scanMode === 'membership' ? 'CONTRÔLE LUMAREEL BLACK CARD' : 'CONTRÔLE BILLETTERIE'} · {activeGateName}
               </p>
               <h2 className="font-agrandir-extrabold text-2xl sm:text-3xl text-white tracking-tight leading-tight">
                 Prêt à scanner
@@ -1006,7 +1508,6 @@ export const ScannerView: React.FC = () => {
           )}
         </div>
 
-        {/* Bouton plein-largeur (4px) */}
         <div className="max-w-lg w-full mx-auto mt-7 space-y-4">
           <button
             type="button"
@@ -1024,7 +1525,7 @@ export const ScannerView: React.FC = () => {
       </section>
 
       {/* ================================================================= */}
-      {/* TIROIR OUTILS AGENT (0PX, SAISIE MANUELLE, IMAGE QR, NFC, CSV)    */}
+      {/* TIROIR OUTILS AGENT (POSTE, SAISIE MANUELLE, IMAGE QR, CSV)       */}
       {/* ================================================================= */}
       {isToolsOpen && (
         <div
@@ -1054,6 +1555,25 @@ export const ScannerView: React.FC = () => {
                 {exportFeedback}
               </div>
             )}
+
+            {/* Résumé du poste actif + bouton reconfigurer */}
+            <div className="p-3.5 bg-[#141414] border border-white/[0.12] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wider text-[#9A9A9A]">
+                  Poste configuré
+                </p>
+                <p className="text-xs font-agrandir-extrabold text-white truncate">
+                  {displayEventName} · {activeGateName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenSetup}
+                className="px-3 py-1.5 rounded-[4px] border border-white/20 text-[11px] font-agrandir-semibold text-white hover:bg-white/10 cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                Modifier
+              </button>
+            </div>
 
             {/* Mode billet / Black Card */}
             <div className="grid grid-cols-2 gap-2 p-1 bg-[#141414] border border-white/[0.12]">
@@ -1091,7 +1611,7 @@ export const ScannerView: React.FC = () => {
                     <button
                       key={z.id}
                       type="button"
-                      onClick={() => setMembershipZone(z.id as any)}
+                      onClick={() => setMembershipZone(z.id as MembershipAccessZone)}
                       className={`py-2 px-2.5 rounded-[4px] text-[11px] font-agrandir-semibold cursor-pointer ${
                         membershipZone === z.id
                           ? 'bg-white text-black font-agrandir-extrabold'
@@ -1194,6 +1714,8 @@ export const ScannerView: React.FC = () => {
                         <p className="text-[10px] text-[#9A9A9A] flex items-center gap-1.5">
                           <Clock className="w-3 h-3" strokeWidth={1.6} />
                           <span>{scan.formattedTime}</span>
+                          <span>·</span>
+                          <span className="truncate">{scan.gateName || activeGateName}</span>
                           <span>·</span>
                           <span className="truncate">{scan.serialNumber}</span>
                         </p>

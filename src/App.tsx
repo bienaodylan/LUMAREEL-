@@ -123,18 +123,19 @@ const MainApp: React.FC = () => {
             saveStoredMemberCard(data.fulfillment.card);
             showToast(
               language === 'en'
-                ? 'Payment confirmed. Your LUMAREEL Black Card is active.'
-                : 'Paiement confirmé. Ta LUMAREEL Black Card est active.',
+                ? 'Payment confirmed. You are now a LUMAREEL Black Card member.'
+                : 'Paiement confirmé. Vous êtes membre LUMARÉEL Black Card.',
               'success'
             );
             setCurrentPage('member_card');
           } else if (isCard) {
             showToast(
               language === 'en'
-                ? 'Payment confirmed. Your card activation is being finalized. Do not pay again.'
-                : 'Paiement confirmé. L’activation de ta carte est en cours de finalisation. Ne repaie pas.',
+                ? 'Payment confirmed. Finalizing your LUMAREEL Black Card membership.'
+                : 'Paiement confirmé. Finalisation de votre statut membre LUMARÉEL Black Card.',
               'info'
             );
+            setCurrentPage('member_card');
           } else {
             showToast(
               isTvPass

@@ -310,73 +310,52 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
   };
 
   // =========================================================================
-  // ÉTAPE 4 — CONFIRMATION PLEINE PAGE FAÇON STUDIO NOIR LUMAREEL
+  // ÉTAPE 4 — CONFIRMATION STATUT MEMBRE LUMARÉEL BLACK CARD
   // =========================================================================
   if (step === 4 && issuedResult) {
     return (
       <div className="min-h-[100dvh] w-full bg-black text-white font-agrandir-regular relative overflow-x-clip">
-        <StageBeam x={50} width={20} />
-        <HalftoneField tone="light" className="opacity-45" />
-
-        <div className="relative z-10 w-full max-w-[780px] mx-auto px-5 sm:px-8 pt-10 sm:pt-16 pb-28 flex flex-col items-center text-center">
+        <div className="relative z-10 w-full max-w-xl mx-auto px-5 sm:px-8 pt-16 sm:pt-24 pb-28 flex flex-col items-center text-center">
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.92 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.7, ease: EASE_CINEMA }}
+            transition={{ duration: 0.5, ease: EASE_CINEMA }}
             className="w-12 h-12 rounded-full bg-white text-black flex items-center justify-center mb-6"
           >
             <CheckCircle2 className="w-6 h-6" strokeWidth={1.9} />
           </motion.div>
 
-          <span className="text-[11px] font-agrandir-semibold uppercase tracking-[0.28em] text-white/55">
-            LUMAREEL BLACK CARD
+          <span className="text-[11px] font-agrandir-semibold uppercase tracking-[0.26em] text-white/55">
+            CLUB LUMARÉEL · BLACK CARD
           </span>
 
-          <h1 className="mt-3 font-agrandir-extrabold text-3xl sm:text-5xl leading-[1.03] tracking-[-0.03em] text-white text-balance">
-            {isEn ? 'Your LUMAREEL Black Card is active.' : 'Ta LUMAREEL Black Card est active.'}
+          <h1 className="mt-3 font-agrandir-extrabold text-3xl sm:text-4xl leading-[1.06] tracking-[-0.025em] text-white text-balance">
+            {isEn
+              ? 'You are a LUMARÉEL Black Card member.'
+              : 'Vous êtes membre LUMARÉEL Black Card.'}
           </h1>
 
           <p className="mt-3.5 text-sm sm:text-base text-white/60 max-w-md leading-relaxed text-balance">
             {isEn
-              ? `Member reference ${issuedResult.card.cardNumber}. Ready to use right now in your app while your physical card is prepared.`
-              : `Référence membre ${issuedResult.card.cardNumber}. Elle est déjà prête dans ton application pendant que ta carte physique est préparée.`}
+              ? 'Your membership is confirmed and active on your LUMARÉEL account.'
+              : 'Votre adhésion est confirmée et active sur votre compte LUMARÉEL.'}
           </p>
 
-          <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 24, rotateX: 12 }}
-            animate={{ opacity: 1, y: 0, rotateX: 0 }}
-            transition={{ duration: 0.95, delay: 0.12, ease: EASE_CINEMA }}
-            className="mt-10 w-full max-w-[330px] sm:max-w-[420px]"
-          >
-            <VolumetricBlackCard
-              manualFlipped={cardFlipped}
-              onToggleFlip={() => setCardFlipped((prev) => !prev)}
-              shadowTone="dark"
-              enableFloat
-              openingSweep
-              frontImageUrl={frontImageUrl}
-              backImageUrl={backImageUrl}
-              ariaLabel={isEn ? 'Turn the LUMAREEL Black Card' : 'Retourner la LUMAREEL Black Card'}
-              frontAlt={isEn ? 'LUMAREEL Black Card — Front' : 'LUMAREEL Black Card — Recto'}
-              backAlt={isEn ? 'LUMAREEL Black Card — Back' : 'LUMAREEL Black Card — Verso'}
-            />
-          </motion.div>
-
-          <dl className="mt-10 w-full max-w-lg text-left border-y border-white/15 divide-y divide-white/10 text-xs sm:text-sm">
+          <dl className="mt-10 w-full text-left border-y border-white/15 divide-y divide-white/10 text-xs sm:text-sm">
             <div className="py-3.5 flex items-center justify-between gap-4">
-              <dt className="text-white/50">{isEn ? 'Cardholder' : 'Titulaire'}</dt>
+              <dt className="text-white/50">{isEn ? 'Member' : 'Titulaire'}</dt>
               <dd className="font-agrandir-extrabold uppercase tracking-wide text-white">
                 {issuedResult.card.cardholderName}
               </dd>
             </div>
             <div className="py-3.5 flex items-center justify-between gap-4">
-              <dt className="text-white/50">{isEn ? 'Reference' : 'Référence'}</dt>
+              <dt className="text-white/50">{isEn ? 'Member number' : 'Numéro membre'}</dt>
               <dd className="font-mono text-white tabular-nums">{issuedResult.card.cardNumber}</dd>
             </div>
             <div className="py-3.5 flex items-center justify-between gap-4">
-              <dt className="text-white/50">{isEn ? 'Physical card' : 'Carte physique'}</dt>
+              <dt className="text-white/50">{isEn ? 'Status' : 'Statut'}</dt>
               <dd className="font-agrandir-semibold text-white">
-                {isEn ? 'Home delivery in preparation' : 'Livraison à domicile en préparation'}
+                {isEn ? 'Active member' : 'Membre actif'}
               </dd>
             </div>
           </dl>
@@ -385,11 +364,9 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
             <button
               type="button"
               onClick={() => onCardIssued(issuedResult.card)}
-              className="min-h-[54px] px-9 rounded-full bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-sm sm:text-base inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer lum-press whitespace-nowrap"
+              className="min-h-[50px] px-8 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-sm inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer lum-press whitespace-nowrap"
             >
-              <span>
-                {isEn ? 'Open my LUMAREEL Black Card' : 'Ouvrir ma LUMAREEL Black Card'}
-              </span>
+              <span>{isEn ? 'Continue' : 'Continuer'}</span>
               <ArrowRight className="w-4 h-4" strokeWidth={2} />
             </button>
           </div>

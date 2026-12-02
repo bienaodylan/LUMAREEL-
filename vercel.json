@@ -218,6 +218,10 @@
       "destination": "/api/payments?route=email-test"
     },
     {
+      "source": "/api/membership/admin/:resource*",
+      "destination": "/api/membership/admin?resource=:resource*"
+    },
+    {
       "source": "/api/membership/editions",
       "destination": "/api/payments?route=editions"
     },

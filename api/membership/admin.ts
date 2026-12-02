@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireRole, serviceDb, methodNotAllowed } from '../../_lib/supabase.js';
-import { sendResendEmail } from '../../_lib/emailService.js';
+import { applyCors, requireRole, serviceDb, methodNotAllowed } from '../_lib/supabase.js';
+import { sendResendEmail } from '../_lib/emailService.js';
 
 const clean = (v: unknown, max = 160) => String(v ?? '').trim().slice(0, max);
 const validRef = (v: string) => /^[A-Za-z0-9_-]{16,160}$/.test(v);
@@ -15,7 +15,7 @@ const escapeHtml = (input: string) =>
     .replace(/'/g, '&#39;');
 
 /**
- * Normalise un identifiant physique (UID Web NFC, lecteur USB HID ou référence fabricant)
+ * Normalise un identifiant physique (lecteur USB HID ou référence fabricant)
  * en une référence opaque déterministe compatible avec ^[A-Za-z0-9_-]{16,160}$.
  * Le même badge physique produit toujours exactement la même empreinte, sans stocker l'UID brut.
  */
@@ -27,7 +27,6 @@ function normalizeChipReference(rawInput: string): {
   const trimmed = clean(rawInput, 200);
   if (!trimmed) return { chipReference: '', maskedPreview: '', wasHashed: false };
 
-  // Si c'est déjà une référence opaque générée par LUMAREEL
   if (/^nfc_[a-f0-9]{48}$/i.test(trimmed)) {
     return {
       chipReference: trimmed.toLowerCase(),
@@ -36,7 +35,6 @@ function normalizeChipReference(rawInput: string): {
     };
   }
 
-  // Normalisation canonique (supprime espaces, deux-points, tirets, casse)
   const canonical = trimmed.replace(/[\s:-]+/g, '').toUpperCase();
   const digest = crypto.createHash('sha256').update(`lumareel_nfc_v1:${canonical}`).digest('hex').slice(0, 48);
   const masked =
@@ -115,19 +113,49 @@ async function ensureUserForCard(db: any, email: string, name: string, providedU
   return inserted?.id || newId;
 }
 
+function extractResourcePathParts(req: VercelRequest): string[] {
+  const rawQuery = req.query.resource ?? req.query['...resource'];
+  let rawPath = '';
+  if (Array.isArray(rawQuery)) {
+    rawPath = rawQuery.map(String).join('/');
+  } else if (typeof rawQuery === 'string' && rawQuery.trim()) {
+    rawPath = rawQuery;
+  } else if (req.url) {
+    try {
+      const parsed = new URL(req.url, 'http://localhost');
+      const fromParam = parsed.searchParams.get('resource') || parsed.searchParams.get('...resource');
+      if (fromParam) {
+        rawPath = fromParam;
+      } else {
+        rawPath = parsed.pathname.replace(/^\/api\/membership\/admin\/?/, '');
+      }
+    } catch {
+      rawPath = String(req.url).split('?')[0].replace(/^\/api\/membership\/admin\/?/, '');
+    }
+  }
+  return rawPath
+    .split('/')
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment).trim();
+      } catch {
+        return segment.trim();
+      }
+    })
+    .filter(Boolean);
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const pathParts = Array.isArray(req.query.resource)
-    ? req.query.resource.map(String)
-    : String(req.query.resource || '')
-        .split('/')
-        .filter(Boolean);
+  applyCors(req, res, 'GET, POST, PATCH, DELETE, OPTIONS');
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+
+  const pathParts = extractResourcePathParts(req);
   const resource = pathParts[0] || '';
 
   const auth = await requireRole(req, ['super_admin']);
   if (!auth.ok) return res.status(auth.status).json({ success: false, error: auth.error });
 
-  // Après vérification stricte du rôle super_admin côté serveur, on utilise le client serveur
-  // (service_role) afin d'accéder aux tables protégées comme membership_orders et membership_chip_credentials.
   const db = serviceDb() || auth.db;
 
   const body =
@@ -170,9 +198,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     updatedAt: row.updated_at,
   });
 
+  const mapStockItem = (row: any) => ({
+    id: row.id,
+    manufacturerSerial: row.manufacturer_serial || '',
+    batchReference: row.batch_reference || '',
+    chipType: row.chip_type || 'USB_HID_RFID',
+    chipReference: row.chip_reference || '',
+    stockStatus: row.stock_status || 'received',
+    membershipCardId: row.membership_card_id || null,
+    carrier: row.carrier || '',
+    trackingReference: row.tracking_reference || '',
+    receivedAt: row.received_at || row.created_at || null,
+    verifiedAt: row.verified_at || null,
+    shippedAt: row.shipped_at || null,
+    deliveredAt: row.delivered_at || null,
+    updatedAt: row.updated_at || null,
+  });
+
+  const mapAuditEvent = (row: any) => ({
+    id: row.id,
+    eventType: row.action_type || row.event_type || 'EVENT',
+    entityType: row.entity_type || null,
+    cardId: row.entity_id || null,
+    actorId: row.actor_id || null,
+    payload: row.details || {},
+    createdAt: row.created_at,
+  });
+
   try {
     // -------------------------------------------------------------------------
-    // 1. VUE D'ENSEMBLE ADMIN BLACK CARD (KPIs réels + Commandes + Cartes + NFC)
+    // 1. VUE D'ENSEMBLE ADMIN BLACK CARD (KPIs réels + Commandes + Cartes + Lecteur)
     // -------------------------------------------------------------------------
     if (pathParts.length === 1 && resource === 'overview') {
       if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
@@ -214,7 +269,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const credentials = credsRes.data || [];
       const publicUsers = usersRes.data || [];
 
-      // Fusionner auth.users + public.users pour garantir que tous les comptes inscrits soient visibles
       const usersById = new Map<string, any>();
       const usersByEmail = new Map<string, any>();
       for (const u of publicUsers) {
@@ -315,6 +369,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         };
       });
 
+      const mappedStock = (stockRes.data || []).map(mapStockItem);
+      const mappedEvents = (eventsRes.data || []).map(mapAuditEvent);
+
       return res.status(200).json({
         success: true,
         activeEdition: editionRes.data
@@ -330,8 +387,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           : null,
         cards: mappedCards,
         registeredUsers,
-        physicalStock: stockRes.data || [],
-        recentEvents: eventsRes.data || [],
+        physicalStock: mappedStock,
+        recentEvents: mappedEvents,
         nfcCredentials: credentials.map((c: any) => ({
           id: c.id,
           cardId: c.card_id,
@@ -363,13 +420,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           pendingOrders: pending.length,
           paidWithoutCard,
           linkedNfcCards,
-          physicalStockCount: (stockRes.data || []).length,
+          physicalStockCount: mappedStock.length,
         },
       });
     }
 
     // -------------------------------------------------------------------------
-    // 2. LISTE DES CARTES (avec liaison NFC active)
+    // 2. LISTE DES CARTES (avec liaison physique active)
     // -------------------------------------------------------------------------
     if (pathParts.length === 1 && resource === 'cards') {
       if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
@@ -393,8 +450,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // -------------------------------------------------------------------------
-    // 3. ATTRIBUER / ÉMETTRE UNE BLACK CARD À UNE COMMANDE MEMBRE
-    //    POST /api/membership/admin/orders/:orderId/issue-card
+    // 3. ÉMISSION DIRECTE D'UNE BLACK CARD À UN COMPTE INSCRIT
+    //    POST /api/membership/admin/cards/issue-direct
     // -------------------------------------------------------------------------
     if (pathParts.length === 2 && resource === 'cards' && pathParts[1] === 'issue-direct') {
       if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
@@ -549,6 +606,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(201).json({ success: true, card: mapCard(createdCard) });
     }
 
+    // -------------------------------------------------------------------------
+    // 3b. ATTRIBUER / ÉMETTRE UNE BLACK CARD À UNE COMMANDE MEMBRE
+    //     POST /api/membership/admin/orders/:orderId/issue-card
+    // -------------------------------------------------------------------------
     if (pathParts.length === 3 && resource === 'orders' && pathParts[2] === 'issue-card') {
       if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
       const orderId = clean(pathParts[1], 80);
@@ -579,7 +640,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ success: false, error: 'Adresse e-mail du membre manquante sur cette commande.' });
       }
 
-      // Idempotence : retourner la carte existante si déjà émise
       const { data: existingCard } = await db
         .from('membership_cards')
         .select('*')
@@ -602,7 +662,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      // Retrouver ou créer édition et formule actives
       let { data: edition } = await db
         .from('membership_editions')
         .select('*')
@@ -864,7 +923,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // -------------------------------------------------------------------------
-    // 5. LECTEUR NFC / USB HID — IDENTIFICATION, LIAISON & RÉVOCATION
+    // 5. LECTEUR USB HID — IDENTIFICATION, LIAISON & RÉVOCATION
     //    - POST /api/membership/admin/nfc/lookup
     //    - POST /api/membership/admin/nfc/associate
     //    - POST /api/membership/admin/nfc/revoke
@@ -880,7 +939,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         const { chipReference, maskedPreview } = normalizeChipReference(rawCode);
 
-        // 1. Recherche dans membership_chip_credentials (par empreinte normalisée OU référence brute)
         const { data: credRows, error: credErr } = await db
           .from('membership_chip_credentials')
           .select('*')
@@ -912,6 +970,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               cardId: activeCred.card_id,
               chipReference: activeCred.chip_reference,
               chipType: activeCred.chip_type,
+              status: activeCred.credential_status,
               credentialStatus: activeCred.credential_status,
               enrolledAt: activeCred.enrolled_at,
               revokedAt: activeCred.revoked_at,
@@ -920,7 +979,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
         }
 
-        // 2. Repli : si le code lu correspond à un numéro de carte LMR-BC-...
         const { data: cardByNumber } = await db
           .from('membership_cards')
           .select('*')
@@ -983,7 +1041,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
         }
 
-        // Vérifier que cette puce physique n'est pas déjà liée à un autre membre
         const { data: existingChip } = await db
           .from('membership_chip_credentials')
           .select('id,card_id,credential_status')
@@ -1001,11 +1058,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
           return res.status(409).json({
             success: false,
-            error: 'Cette carte physique NFC est déjà enregistrée dans le registre (liée à un compte ou précédemment révoquée).',
+            error: 'Cette carte physique est déjà enregistrée dans le registre (liée à un compte ou précédemment révoquée).',
           });
         }
 
-        // Si le membre avait déjà une ancienne puce active, exiger d'abord révocation ou remplacement explicite
         const { data: existingActiveForCard } = await db
           .from('membership_chip_credentials')
           .select('id')
@@ -1017,7 +1073,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (!body.replaceExisting) {
             return res.status(409).json({
               success: false,
-              error: 'Ce membre possède déjà une carte physique NFC active. Révoque d’abord l’ancienne puce ou active le remplacement.',
+              error: 'Ce membre possède déjà une carte physique active. Révoque d’abord l’ancienne puce ou active le remplacement.',
             });
           }
           await db
@@ -1030,10 +1086,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .eq('id', existingActiveForCard.id);
         }
 
-        const safeChipType = ALLOWED_CHIP_TYPES.has(requestedChipType) ? requestedChipType : 'NFC_UID';
+        const safeChipType = ALLOWED_CHIP_TYPES.has(requestedChipType) ? requestedChipType : 'USB_HID_RFID';
         const nowIso = new Date().toISOString();
 
-        // Tentative d'insertion avec le type réel ; repli compatible MIFARE_DESFIRE_EV3 si l'ancienne contrainte SQL est encore en place
         let insertRes = await db
           .from('membership_chip_credentials')
           .insert({
@@ -1061,7 +1116,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         if (insertRes.error || !insertRes.data) {
-          throw insertRes.error || new Error('Enregistrement NFC impossible.');
+          throw insertRes.error || new Error('Enregistrement de la puce impossible.');
         }
 
         await safeLogEvent(db, auth.user.id, 'NFC_ASSOCIATED', 'membership_chip_credential', insertRes.data.id, {
@@ -1191,7 +1246,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           nfcRevoked,
           unassigned,
         },
-        events: events.data || [],
+        events: (events.data || []).map(mapAuditEvent),
         orderRows: orderRows.data || [],
         physicalCards: physicalCards.data || [],
         physicalOrderRows: [],
@@ -1211,12 +1266,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .order('received_at', { ascending: false })
           .limit(1000);
         if (error) throw error;
-        return res.status(200).json({ success: true, stock: data || [] });
+        return res.status(200).json({ success: true, stock: (data || []).map(mapStockItem) });
       }
       if (req.method === 'PATCH') {
         const stockId = clean(body.stockId, 80);
         const status = clean(body.status, 30);
-        if (!stockId || !['verified', 'ready', 'shipped', 'delivered', 'blocked', 'returned'].includes(status)) {
+        if (!stockId || !['received', 'verified', 'ready', 'shipped', 'delivered', 'blocked', 'returned'].includes(status)) {
           return res.status(400).json({ success: false, error: 'Carte et statut logistique valides requis.' });
         }
         const patch: any = { stock_status: status, updated_at: new Date().toISOString() };
@@ -1234,7 +1289,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .from('membership_physical_card_stock')
           .update(patch)
           .eq('id', stockId)
-          .select('id,manufacturer_serial,stock_status,carrier,tracking_reference,shipped_at,delivered_at')
+          .select('id,manufacturer_serial,chip_reference,batch_reference,chip_type,stock_status,membership_card_id,carrier,tracking_reference,received_at,shipped_at,delivered_at')
           .single();
         if (error) throw error;
         await safeLogEvent(db, auth.user.id, 'PHYSICAL_CARD_STATUS_UPDATED', 'membership_physical_card_stock', stockId, {
@@ -1242,7 +1297,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           carrier: patch.carrier || null,
           tracking_reference: patch.tracking_reference || null,
         });
-        return res.status(200).json({ success: true, stock: data });
+        return res.status(200).json({ success: true, stock: mapStockItem(data) });
       }
       if (body.action === 'associate') {
         const stockId = clean(body.stockId, 80);
@@ -1289,7 +1344,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .eq('chip_reference', stockRow.chip_reference)
             .maybeSingle();
           if (!existingChip) {
-            let chipInsert = await db.from('membership_chip_credentials').insert({
+            const chipInsert = await db.from('membership_chip_credentials').insert({
               card_id: membershipCardId,
               chip_reference: stockRow.chip_reference,
               chip_type: ALLOWED_CHIP_TYPES.has(String(stockRow.chip_type || '').toUpperCase())
@@ -1316,7 +1371,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           manufacturerSerial: stockRow.manufacturer_serial,
         });
 
-        return res.status(200).json({ success: true, stock: updatedStock });
+        return res.status(200).json({ success: true, stock: mapStockItem(updatedStock) });
       }
       const items = Array.isArray(body.items) ? body.items : [body];
       if (!items.length || items.length > 500) {
@@ -1362,24 +1417,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let { data, error } = await db
         .from('membership_physical_card_stock')
         .insert(rows)
-        .select('id,manufacturer_serial,chip_reference,batch_reference,stock_status,received_at');
+        .select('id,manufacturer_serial,chip_reference,batch_reference,chip_type,stock_status,membership_card_id,received_at');
       if (error && error.code === '23514') {
         const fallbackRows = rows.map((r) => ({ ...r, chip_type: 'MIFARE_DESFIRE_EV3' }));
         ({ data, error } = await db
           .from('membership_physical_card_stock')
           .insert(fallbackRows)
-          .select('id,manufacturer_serial,chip_reference,batch_reference,stock_status,received_at'));
+          .select('id,manufacturer_serial,chip_reference,batch_reference,chip_type,stock_status,membership_card_id,received_at'));
       }
       if (error) {
         const duplicate = error.code === '23505';
         return res.status(duplicate ? 409 : 500).json({
           success: false,
           error: duplicate
-            ? 'Une carte ou référence NFC existe déjà dans le stock. Import annulé.'
+            ? 'Une carte ou référence physique existe déjà dans le stock. Import annulé.'
             : 'Enregistrement du stock impossible.',
         });
       }
-      return res.status(201).json({ success: true, inserted: data?.length || 0, stock: data || [] });
+      return res.status(201).json({ success: true, inserted: data?.length || 0, stock: (data || []).map(mapStockItem) });
     }
 
     return res.status(404).json({ success: false, error: 'Ressource admin introuvable.' });
