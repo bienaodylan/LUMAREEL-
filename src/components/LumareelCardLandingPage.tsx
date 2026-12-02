@@ -1131,8 +1131,8 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
   }, []);
 
   const activePlan = selectedPlan || plans[0] || null;
-  const planPrice = activePlan?.price ?? cmsConfig?.priceAmount ?? 50000;
-  const planCurrency = activePlan?.currency || cmsConfig?.currency || 'FCFA';
+  const planPrice = cmsConfig?.priceAmount ?? activePlan?.price ?? 50000;
+  const planCurrency = cmsConfig?.currency || activePlan?.currency || 'FCFA';
   const formattedPrice = `${Number(planPrice).toLocaleString(
     language === 'en' ? 'en-US' : 'fr-FR'
   )} ${planCurrency}`;
