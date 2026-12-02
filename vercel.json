@@ -122,6 +122,10 @@
       "destination": "/api/club?route=health"
     },
     {
+      "source": "/api/membership/plans/:id",
+      "destination": "/api/club?route=admin-membership-plan&id=:id"
+    },
+    {
       "source": "/api/membership/plans",
       "destination": "/api/club?route=membership-plans"
     },
