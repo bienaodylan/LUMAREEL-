@@ -322,6 +322,7 @@ async function issueOrGetSupabaseBlackCard(
     const { data: createdEd } = await db
       .from('membership_editions')
       .insert({
+        id: crypto.randomUUID(),
         name: 'LUMAREEL Black Card',
         edition_code: 'BLACK_2026',
         description: 'LUMAREEL Black Card valable 3 ans avec vos 8 avantages inclus.',
@@ -350,6 +351,7 @@ async function issueOrGetSupabaseBlackCard(
     const { data: createdPlan } = await db
       .from('membership_plans')
       .insert({
+        id: crypto.randomUUID(),
         edition_id: edition.id,
         name: 'LUMAREEL Black Card 3 Ans',
         description: 'Accès complet 3 ans : carte noire officielle LUMAREEL et vos 8 avantages inclus.',
