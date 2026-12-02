@@ -1390,18 +1390,53 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
       return res.status(200).json({ success: true, sentCount: 0 });
     }
-    if (route === 'admin-cms-homepage') {
+    if (route === 'admin-cms-homepage' || route === 'admin-cms-black-card') {
+      if (req.method !== 'PUT') return methodNotAllowed(res, ['PUT']);
       const gate = await requireRole(req, ['super_admin']);
       if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
-      return res.status(200).json({ success: true, homepage: bodyOf(req) });
-    }
-    if (route === 'admin-cms-black-card') {
-      const gate = await requireRole(req, ['super_admin']);
-      if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
-      return res.status(200).json({ success: true, blackCard: bodyOf(req) });
+      const db = serviceDb();
+      if (!db) return res.status(503).json({ success: false, error: 'Stockage CMS indisponible.' });
+      const key = route === 'admin-cms-homepage' ? 'homepage' : 'black_card';
+      const content = bodyOf(req);
+      if (!content || typeof content !== 'object' || Array.isArray(content)) {
+        return res.status(400).json({ success: false, error: 'Configuration CMS invalide.' });
+      }
+      const { data, error } = await db
+        .from('site_cms_content')
+        .upsert({
+          content_key: key,
+          content,
+          updated_at: new Date().toISOString(),
+          updated_by: gate.user.id,
+        }, { onConflict: 'content_key' })
+        .select('content')
+        .single();
+      if (error) {
+        console.error('[cms-save]', error.message);
+        return res.status(500).json({ success: false, error: 'Impossible d’enregistrer la configuration CMS.' });
+      }
+      return res.status(200).json({
+        success: true,
+        ...(key === 'homepage' ? { homepage: data.content } : { blackCard: data.content }),
+      });
     }
     if (route === 'cms-public' && req.method === 'GET') {
-      return res.status(200).json({ success: true, homepage: null, blackCard: null });
+      const db = serviceDb();
+      if (!db) return res.status(200).json({ success: true, homepage: null, blackCard: null });
+      const { data, error } = await db
+        .from('site_cms_content')
+        .select('content_key,content')
+        .in('content_key', ['homepage', 'black_card']);
+      if (error) {
+        console.error('[cms-public]', error.message);
+        return res.status(500).json({ success: false, error: 'Configuration publique indisponible.' });
+      }
+      const contentByKey = Object.fromEntries((data || []).map((row: any) => [row.content_key, row.content]));
+      return res.status(200).json({
+        success: true,
+        homepage: contentByKey.homepage || null,
+        blackCard: contentByKey.black_card || null,
+      });
     }
     if (route === 'admin-tv-plans' || route === 'admin-tv-card-eligibility' || route === 'admin-tv-grant' || route === 'admin-tv-sub-status') {
       const gate = await requireRole(req, ['super_admin']);
