@@ -71,11 +71,20 @@ export const AdminMembershipView: React.FC = () => {
 
   useEffect(() => {
     fetchDashboardData();
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') fetchDashboardData(true);
+    };
+    const intervalId = window.setInterval(refreshIfVisible, 10000);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
+    };
   }, []);
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const authHeaders = await getAuthHeaders({}, { requireAdminKey: true });
       const [ovRes, cardsRes, plansRes, benefitsRes] = await Promise.all([
         fetch('/api/membership/admin/overview', { credentials: 'include', headers: authHeaders }),
@@ -112,7 +121,7 @@ export const AdminMembershipView: React.FC = () => {
     } catch (err) {
       console.error('Error fetching admin membership data:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -562,6 +571,8 @@ export const AdminMembershipView: React.FC = () => {
                     <th className="py-3 px-4">Souscription</th>
                     <th className="py-3 px-4">Montant</th>
                     <th className="py-3 px-4">Paiement</th>
+                    <th className="py-3 px-4">Canal</th>
+                    <th className="py-3 px-4">Transaction prestataire</th>
                     <th className="py-3 px-4">Carte</th>
                     <th className="py-3 px-4 text-right">Vérification</th>
                   </tr>
@@ -595,6 +606,8 @@ export const AdminMembershipView: React.FC = () => {
                               {order.paymentStatus === 'completed' ? 'Confirmé' : order.paymentStatus === 'pending' ? 'En attente' : order.paymentStatus}
                             </span>
                           </td>
+                          <td className="py-3 px-4 text-[10px] text-neutral-300 uppercase">{order.paymentProvider || '—'}</td>
+                          <td className="py-3 px-4 font-mono text-[9px] text-neutral-400">{order.providerTransactionId || 'En attente de référence'}</td>
                           <td className="py-3 px-4">
                             {issuedCard ? (
                               <span className="text-[10px] text-emerald-400">{issuedCard.cardNumber} · {issuedCard.cardStatus}</span>
@@ -620,7 +633,7 @@ export const AdminMembershipView: React.FC = () => {
                       );
                     })}
                   {recentOrders.length === 0 && (
-                    <tr><td colSpan={7} className="py-8 text-center text-neutral-500">Aucune souscription enregistrée.</td></tr>
+                    <tr><td colSpan={9} className="py-8 text-center text-neutral-500">Aucune souscription enregistrée.</td></tr>
                   )}
                 </tbody>
               </table>
