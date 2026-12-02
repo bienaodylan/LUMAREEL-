@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp, PageView } from '../context/AppContext';
+import { isSuperAdminUser } from '../utils/adminAccess';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   Compass,
@@ -40,9 +41,7 @@ export const FloatingAppNavbar: React.FC = () => {
   const [measured, setMeasured] = useState(false);
   const reduceMotion = useReducedMotion();
   const { isStandalone } = usePWAInstall();
-  const isSuperAdmin =
-    currentUser?.role === 'super_admin' ||
-    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
+  const isSuperAdmin = isSuperAdminUser(currentUser);
   const rewardsNoveltyCount =
     noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;
   const clubNoveltyTotal =

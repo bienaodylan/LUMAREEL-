@@ -19,12 +19,16 @@ const RESERVED_USERNAMES = new Set([
   'official', 'staff', 'moderator', 'root', 'system', 'null', 'undefined',
 ]);
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const SUPER_ADMIN_EMAIL = 'bienaodylan428@gmail.com';
+const SUPER_ADMIN_EMAILS = new Set([
+  'bienaodylan428@gmail.com',
+  'lumierekacou2@gmail.com',
+  'arielproduction23@gmail.com',
+]);
 
 function isAdminEmail(email?: string | null): boolean {
   const clean = String(email || '').trim().toLowerCase();
   if (!clean) return false;
-  if (clean === SUPER_ADMIN_EMAIL) return true;
+  if (SUPER_ADMIN_EMAILS.has(clean)) return true;
   const extra = String(process.env.ADMIN_EMAILS || '')
     .split(',')
     .map((e) => e.trim().toLowerCase())

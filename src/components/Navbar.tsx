@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp, PageView } from '../context/AppContext';
+import { isSuperAdminUser } from '../utils/adminAccess';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { PWAInstallButton } from './PWAInstallButton';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -171,9 +172,7 @@ export const Navbar: React.FC = () => {
     { label: isEn ? 'Your Voice' : 'Ta Voix', page: 'suggestions', icon: Mic2 },
   ];
 
-  const isSuperAdmin =
-    ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(String(currentUser?.email || '').trim().toLowerCase()) ||
-    currentUser?.role === 'super_admin';
+  const isSuperAdmin = isSuperAdminUser(currentUser);
 
   const navigateFromDrawer = (page: PageView) => {
     setDrawerOpen(false);

@@ -9,6 +9,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { isSuperAdminUser } from '../utils/adminAccess';
 import { apiFetchJson } from '../lib/apiClient';
 import { ActiveFlashCheckoutOffer, ConcertEvent } from '../types';
 import { generateReferralCode } from '../utils/communityStorage';
@@ -65,9 +66,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
   } = useApp();
 
   const isEn = language === 'en';
-  const isSuperAdmin =
-    currentUser?.role === 'super_admin' ||
-    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
+  const isSuperAdmin = isSuperAdminUser(currentUser);
 
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<LoyaltyDashboardData | null>(null);

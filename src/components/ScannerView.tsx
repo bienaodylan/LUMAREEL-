@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useApp } from '../context/AppContext';
+import { getAuthHeaders } from '../lib/apiClient';
 import {
   Camera,
   AlertOctagon,
@@ -90,11 +91,15 @@ export const ScannerView: React.FC = () => {
   const [manualTicketInput, setManualTicketInput] = useState('');
   const [isToolsOpen, setIsToolsOpen] = useState(false);
 
-  // Mode de contrôle : Billetterie Concert VS LUMAREEL CARD (Hybride QR + NFC)
+  // Mode de contrôle : Billetterie Concert VS LUMAREEL CARD (QR + NFC réel / USB HID)
   const [scanMode, setScanMode] = useState<'ticket' | 'membership'>('ticket');
   const [membershipZone, setMembershipZone] = useState<
     'priority_lane' | 'vip_lounge' | 'backstage_artists' | 'main_entrance'
   >('priority_lane');
+  const webNfcSupported = typeof window !== 'undefined' && 'NDEFReader' in window;
+  const [isNfcListening, setIsNfcListening] = useState(false);
+  const [nfcNotice, setNfcNotice] = useState<string | null>(null);
+  const nfcAbortRef = useRef<AbortController | null>(null);
 
   const [activityLog, setActivityLog] = useState<ScanActivityRecord[]>(() => {
     try {
@@ -445,9 +450,11 @@ export const ScannerView: React.FC = () => {
     const agentName = currentUser?.name || 'Agent LUMAREEL';
 
     try {
+      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/membership/check-access', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: authHeaders,
         body: JSON.stringify({
           cardIdentifier: identifier.trim(),
           eventId: activeEventId || authorizedEvent?.id || 'all_events',
@@ -505,6 +512,68 @@ export const ScannerView: React.FC = () => {
       });
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const handleToggleRealNfcScan = async () => {
+    setNfcNotice(null);
+    if (isNfcListening) {
+      nfcAbortRef.current?.abort();
+      nfcAbortRef.current = null;
+      setIsNfcListening(false);
+      return;
+    }
+
+    if (!webNfcSupported) {
+      setNfcNotice(
+        'Le capteur Web NFC natif est uniquement disponible sur Chrome Android (HTTPS). Sur ordinateur, utilisez un lecteur USB dans le champ ci-dessous ou scannez le QR code.'
+      );
+      return;
+    }
+
+    try {
+      const controller = new AbortController();
+      nfcAbortRef.current = controller;
+      const ndef = new (window as any).NDEFReader();
+      await ndef.scan({ signal: controller.signal });
+      setIsNfcListening(true);
+      setNfcNotice('Capteur NFC actif : approchez la carte physique au dos du téléphone.');
+
+      ndef.onreading = (event: any) => {
+        let extracted = String(event?.serialNumber || '').trim();
+        if (!extracted && event?.message?.records?.length) {
+          try {
+            const decoder = new TextDecoder();
+            for (const record of event.message.records) {
+              const text = decoder.decode(record.data).trim();
+              if (text) {
+                extracted = text;
+                break;
+              }
+            }
+          } catch {
+            // ignore decode failure
+          }
+        }
+        if (extracted) {
+          setIsToolsOpen(false);
+          isProcessingRef.current = false;
+          handleVerifyMembership(extracted, 'chip_read');
+        } else {
+          setNfcNotice('Carte NFC détectée mais aucun UID lisible n’a été transmis.');
+        }
+      };
+
+      ndef.onreadingerror = () => {
+        setNfcNotice('Erreur de lecture NFC. Maintenez la carte immobile contre le dos du téléphone.');
+      };
+    } catch (err: any) {
+      setIsNfcListening(false);
+      setNfcNotice(
+        err?.name === 'NotAllowedError'
+          ? 'Autorisation NFC refusée. Activez le NFC dans les réglages Android puis réessayez.'
+          : err?.message || 'Impossible de démarrer la lecture NFC.'
+      );
     }
   };
 
@@ -635,6 +704,7 @@ export const ScannerView: React.FC = () => {
 
   useEffect(() => {
     return () => {
+      nfcAbortRef.current?.abort();
       if (html5QrCodeRef.current && isScanningRef.current) {
         html5QrCodeRef.current.stop().catch(() => {});
         isScanningRef.current = false;
@@ -1093,19 +1163,33 @@ export const ScannerView: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsToolsOpen(false);
-                    handleVerifyMembership('04:A2:8F:12:9C:5E:80', 'chip_read');
-                  }}
-                  className="w-full min-h-[42px] rounded-[4px] bg-[#D4AF6A] text-black font-agrandir-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer lum-press"
+                  onClick={handleToggleRealNfcScan}
+                  className={`w-full min-h-[42px] rounded-[4px] font-agrandir-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer lum-press ${
+                    isNfcListening
+                      ? 'bg-emerald-400 text-black'
+                      : webNfcSupported
+                      ? 'bg-[#D4AF6A] text-black'
+                      : 'bg-white/10 text-neutral-300 border border-white/15'
+                  }`}
                 >
-                  <Radio className="w-4 h-4" strokeWidth={1.6} />
-                  <span>Lire carte NFC sans contact</span>
+                  <Radio className={`w-4 h-4 ${isNfcListening ? 'animate-pulse' : ''}`} strokeWidth={1.6} />
+                  <span>
+                    {isNfcListening
+                      ? 'Écoute NFC active — Approchez la carte'
+                      : webNfcSupported
+                      ? 'Activer le lecteur NFC (Android)'
+                      : 'Lecteur NFC (Chrome Android ou USB ci-dessous)'}
+                  </span>
                 </button>
+                {nfcNotice && (
+                  <p className="text-[11px] leading-relaxed text-[#D4AF6A] bg-black/40 border border-[#D4AF6A]/30 rounded-[4px] p-2.5">
+                    {nfcNotice}
+                  </p>
+                )}
               </div>
             )}
 
-            {/* Saisie manuelle + Import photo QR */}
+            {/* Saisie manuelle + Lecteur USB HID + Import photo QR */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1115,7 +1199,9 @@ export const ScannerView: React.FC = () => {
                   setManualTicketInput('');
                   setIsToolsOpen(false);
                   if (scanMode === 'membership') {
-                    handleVerifyMembership(code, 'manual_override');
+                    const isLikelyCardNumberOrQr =
+                      code.toUpperCase().startsWith('LMR-') || code.toUpperCase().startsWith('LMR_QR_');
+                    handleVerifyMembership(code, isLikelyCardNumberOrQr ? 'manual_override' : 'chip_read');
                   } else {
                     handleVerifyTicket(code);
                   }
@@ -1124,14 +1210,20 @@ export const ScannerView: React.FC = () => {
               className="space-y-2"
             >
               <label className="text-[10px] uppercase tracking-wider text-[#9A9A9A] font-agrandir-semibold block">
-                Saisie manuelle (si QR illisible)
+                {scanMode === 'membership'
+                  ? 'Lecteur USB HID / UID NFC / Numéro de carte'
+                  : 'Saisie manuelle (si QR illisible)'}
               </label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={manualTicketInput}
                   onChange={(e) => setManualTicketInput(e.target.value)}
-                  placeholder="LMR-... ou TKT_SEC_..."
+                  placeholder={
+                    scanMode === 'membership'
+                      ? 'Posez sur lecteur USB ou saisir UID / LMR-2026-...'
+                      : 'LMR-... ou TKT_SEC_...'
+                  }
                   className="flex-1 min-h-[42px] bg-[#141414] border border-white/[0.16] rounded-[4px] px-3 text-xs font-mono text-white outline-none focus:border-[#D4AF6A]"
                 />
                 <button

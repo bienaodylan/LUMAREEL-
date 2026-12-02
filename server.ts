@@ -3870,15 +3870,184 @@ async function startServer() {
     }catch(error:any){return res.status(500).json({success:false,error:'Impossible de consommer cet avantage.'});}
   });
 
-  // 7. Administration : Vue d'Ensemble & Gestion Centralisée Membership
+  // Helper interne NFC (empreinte déterministe SHA-256 compatible ^[A-Za-z0-9_-]{16,160}$)
+  const hashNfcChipCode = (rawInput: string) => {
+    const trimmed = String(rawInput || '').trim().slice(0, 200);
+    if (!trimmed) return { chipReference: '', maskedPreview: '' };
+    if (/^nfc_[a-f0-9]{48}$/i.test(trimmed)) {
+      return {
+        chipReference: trimmed.toLowerCase(),
+        maskedPreview: `${trimmed.slice(0, 8)}…${trimmed.slice(-4)}`,
+      };
+    }
+    const canonical = trimmed.replace(/[\s:-]+/g, '').toUpperCase();
+    const digest = crypto.createHash('sha256').update(`lumareel_nfc_v1:${canonical}`).digest('hex').slice(0, 48);
+    const masked = trimmed.length > 6 ? `${trimmed.slice(0, 3)}•••${trimmed.slice(-3)}` : `•••${trimmed.slice(-2)}`;
+    return { chipReference: `nfc_${digest}`, maskedPreview: masked };
+  };
+
+  const getServerSupabaseAdminClient = () => {
+    const { url, serviceKey } = getSupabaseServerConfig();
+    if (!url || !serviceKey) return null;
+    return createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  };
+
+  // 7. Administration : Vue d'Ensemble & Gestion Centralisée Membership (Supabase prioritaire + repli local)
   app.get('/api/membership/admin/overview', async (req: Request, res: Response) => {
-    if(!await requireMemberAdmin(req,res,['super_admin','box_office']))return;
+    if (!await requireMemberAdmin(req, res, ['super_admin', 'box_office'])) return;
     try {
+      const sb = getServerSupabaseAdminClient();
+      if (sb) {
+        const [editionRes, cardsRes, ordersRes, credsRes, redemptionsRes] = await Promise.all([
+          sb.from('membership_editions').select('*').eq('status', 'active').order('created_at', { ascending: true }).limit(1).maybeSingle(),
+          sb.from('membership_cards').select('*').order('created_at', { ascending: false }).limit(500),
+          sb.from('membership_orders').select('id,user_id,order_reference,amount,currency,payment_provider,provider_transaction_id,payment_status,paid_at,created_at,metadata').order('created_at', { ascending: false }).limit(500),
+          sb.from('membership_chip_credentials').select('id,card_id,chip_reference,chip_type,credential_status,enrolled_at,revoked_at,created_at').order('created_at', { ascending: false }).limit(500),
+          sb.from('membership_redemptions').select('*').order('created_at', { ascending: false }).limit(20),
+        ]);
+        const cards = cardsRes.data || [];
+        const orders = ordersRes.data || [];
+        const credentials = credsRes.data || [];
+        const activeCredByCardId = new Map<string, any>();
+        for (const cred of credentials) {
+          if (cred.credential_status === 'active' && !activeCredByCardId.has(String(cred.card_id))) {
+            activeCredByCardId.set(String(cred.card_id), cred);
+          }
+        }
+        const mappedCards = cards.map((row: any) => {
+          const cred = activeCredByCardId.get(String(row.id));
+          return {
+            id: row.id,
+            userId: row.user_id,
+            planId: row.plan_id,
+            editionId: row.edition_id,
+            membershipOrderId: row.membership_order_id,
+            cardNumber: row.card_number,
+            cardSequence: Number(row.card_sequence || 0),
+            cardholderName: row.cardholder_name,
+            cardholderEmail: row.cardholder_email,
+            cardStatus: row.card_status,
+            issuedAt: row.issued_at,
+            validFrom: row.valid_from,
+            expiresAt: row.expires_at,
+            physicalCardStatus: row.physical_card_status || 'not_requested',
+            physicalCardTrackingNumber: row.physical_card_tracking_number || '',
+            chipUid: cred?.chip_reference || row.chip_uid || '',
+            chipCredentialId: cred?.id || null,
+            chipType: cred?.chip_type || row.chip_type || '',
+            chipEncodedAt: cred?.enrolled_at || row.chip_encoded_at || null,
+            chipLockStatus: cred?.credential_status || null,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+          };
+        });
+        const completed = orders.filter((o: any) => o.payment_status === 'completed');
+        const pending = orders.filter((o: any) => o.payment_status === 'pending');
+        const mappedOrders = orders.map((o: any) => {
+          const meta = (o.metadata || {}) as Record<string, any>;
+          const orderEmail = String(meta.customerEmail || '').trim().toLowerCase();
+          const linkedCard =
+            mappedCards.find((c: any) => c.membershipOrderId && String(c.membershipOrderId) === String(o.id)) ||
+            (orderEmail ? mappedCards.find((c: any) => String(c.cardholderEmail || '').trim().toLowerCase() === orderEmail) : null);
+          return {
+            id: o.id,
+            userId: o.user_id || null,
+            orderReference: o.order_reference,
+            amount: Number(o.amount || 0),
+            currency: o.currency || 'XOF',
+            paymentProvider: o.payment_provider || '',
+            providerTransactionId: o.provider_transaction_id || '',
+            paymentStatus: o.payment_status,
+            paidAt: o.paid_at,
+            createdAt: o.created_at,
+            customerName: meta.customerName || '',
+            customerEmail: meta.customerEmail || '',
+            customerPhone: meta.customerPhone || '',
+            shippingAddress: meta.shippingAddress || null,
+            linkedCardId: linkedCard?.id || null,
+            linkedCardNumber: linkedCard?.cardNumber || null,
+            linkedCardStatus: linkedCard?.cardStatus || null,
+            linkedChipUid: linkedCard?.chipUid || '',
+          };
+        });
+        const quota = Number(editionRes.data?.quota || 100);
+        return res.json({
+          success: true,
+          activeEdition: editionRes.data ? {
+            id: editionRes.data.id,
+            name: editionRes.data.name,
+            editionCode: editionRes.data.edition_code,
+            description: editionRes.data.description || '',
+            quota,
+            allocatedCount: Math.max(Number(editionRes.data.allocated_count || 0), cards.length),
+            status: editionRes.data.status,
+          } : null,
+          cards: mappedCards,
+          nfcCredentials: credentials.map((c: any) => ({
+            id: c.id,
+            cardId: c.card_id,
+            chipReference: c.chip_reference,
+            chipType: c.chip_type,
+            credentialStatus: c.credential_status,
+            enrolledAt: c.enrolled_at,
+            revokedAt: c.revoked_at,
+            createdAt: c.created_at,
+          })),
+          recentRedemptions: (redemptionsRes.data || []).map((r: any) => ({
+            id: r.id,
+            benefitName: r.benefit_name || r.benefit_id || 'Avantage',
+            cardNumber: r.card_number || '',
+            cardholderName: r.cardholder_name || '',
+            redemptionReference: r.redemption_reference || '',
+            redeemedAt: r.redeemed_at || r.created_at,
+          })),
+          recentOrders: mappedOrders,
+          stats: {
+            allocated: cards.length,
+            quota,
+            remainingQuota: Math.max(0, quota - cards.length),
+            activeCards: cards.filter((x: any) => x.card_status === 'active').length,
+            suspendedCards: cards.filter((x: any) => x.card_status === 'suspended').length,
+            revokedCards: cards.filter((x: any) => x.card_status === 'revoked').length,
+            totalRevenue: completed.reduce((sum: number, x: any) => sum + Number(x.amount || 0), 0),
+            completedOrders: completed.length,
+            pendingOrders: pending.length,
+            paidWithoutCard: mappedOrders.filter((o: any) => o.paymentStatus === 'completed' && !o.linkedCardId).length,
+            linkedNfcCards: mappedCards.filter((c: any) => Boolean(c.chipUid)).length,
+          },
+        });
+      }
+
       const stats = membershipService.getAdminOverview();
       const activeEdition = membershipService.getActiveFoundersEdition();
+      const cards = membershipService.getAllCards();
       const recentScans = membershipService.getScanLogs({ limit: 15 });
       const workshop = membershipService.getWorkshopOverview();
-      res.json({ success: true, stats, activeEdition, recentScans, workshop });
+      res.json({
+        success: true,
+        stats: {
+          ...stats,
+          linkedNfcCards: cards.filter((c) => Boolean(c.chipUid)).length,
+          pendingOrders: 0,
+          paidWithoutCard: 0,
+        },
+        activeEdition,
+        cards,
+        recentOrders: [],
+        recentRedemptions: [],
+        nfcCredentials: cards
+          .filter((c) => Boolean(c.chipUid))
+          .map((c) => ({
+            id: `local_${c.id}`,
+            cardId: c.id,
+            chipReference: c.chipUid,
+            chipType: c.chipType || 'NFC_UID',
+            credentialStatus: 'active',
+            enrolledAt: c.chipEncodedAt || c.updatedAt,
+          })),
+        recentScans,
+        workshop,
+      });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }
@@ -3886,19 +4055,252 @@ async function startServer() {
 
   app.get('/api/membership/admin/cards', async (req: Request, res: Response) => {
     try {
-      const session=await requireMemberAdmin(req,res,['super_admin','box_office']);if(!session)return;
-      let cards=membershipService.getAllCards();const {status,q}=req.query;
-      if(status&&status!=='all')cards=cards.filter((card)=>card.cardStatus===status);
-      if(q&&typeof q==='string'){const query=q.toLowerCase();cards=cards.filter(card=>card.cardNumber.toLowerCase().includes(query)||card.cardholderName.toLowerCase().includes(query)||card.cardholderEmail.toLowerCase().includes(query));}
-      return res.json({success:true,cards});
-    }catch(error:any){return res.status(500).json({success:false,error:'Liste des cartes indisponible.'});}
+      const session = await requireMemberAdmin(req, res, ['super_admin', 'box_office']);
+      if (!session) return;
+      const sb = getServerSupabaseAdminClient();
+      if (sb) {
+        const [cardsRes, credsRes] = await Promise.all([
+          sb.from('membership_cards').select('*').order('created_at', { ascending: false }).limit(500),
+          sb.from('membership_chip_credentials').select('id,card_id,chip_reference,chip_type,credential_status,enrolled_at').eq('credential_status', 'active').limit(500),
+        ]);
+        if (cardsRes.error) throw cardsRes.error;
+        const activeCredByCardId = new Map<string, any>();
+        for (const cred of credsRes.data || []) activeCredByCardId.set(String(cred.card_id), cred);
+        let mapped = (cardsRes.data || []).map((row: any) => {
+          const cred = activeCredByCardId.get(String(row.id));
+          return {
+            id: row.id, userId: row.user_id, planId: row.plan_id, editionId: row.edition_id,
+            membershipOrderId: row.membership_order_id, cardNumber: row.card_number,
+            cardSequence: Number(row.card_sequence || 0), cardholderName: row.cardholder_name,
+            cardholderEmail: row.cardholder_email, cardStatus: row.card_status,
+            issuedAt: row.issued_at, validFrom: row.valid_from, expiresAt: row.expires_at,
+            physicalCardStatus: row.physical_card_status || 'not_requested',
+            physicalCardTrackingNumber: row.physical_card_tracking_number || '',
+            chipUid: cred?.chip_reference || '', chipCredentialId: cred?.id || null,
+            chipType: cred?.chip_type || '', chipEncodedAt: cred?.enrolled_at || null,
+            createdAt: row.created_at, updatedAt: row.updated_at,
+          };
+        });
+        const { status, q } = req.query;
+        if (status && status !== 'all') mapped = mapped.filter((card: any) => card.cardStatus === status);
+        if (q && typeof q === 'string') {
+          const query = q.toLowerCase();
+          mapped = mapped.filter((card: any) =>
+            card.cardNumber.toLowerCase().includes(query) ||
+            card.cardholderName.toLowerCase().includes(query) ||
+            card.cardholderEmail.toLowerCase().includes(query)
+          );
+        }
+        return res.json({ success: true, cards: mapped });
+      }
+      let cards = membershipService.getAllCards();
+      const { status, q } = req.query;
+      if (status && status !== 'all') cards = cards.filter((card) => card.cardStatus === status);
+      if (q && typeof q === 'string') {
+        const query = q.toLowerCase();
+        cards = cards.filter((card) => card.cardNumber.toLowerCase().includes(query) || card.cardholderName.toLowerCase().includes(query) || card.cardholderEmail.toLowerCase().includes(query));
+      }
+      return res.json({ success: true, cards });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: 'Liste des cartes indisponible.' });
+    }
   });
+
+  app.post('/api/membership/admin/orders/:id/issue-card', async (req: Request, res: Response) => {
+    try {
+      const session = await requireMemberAdmin(req, res, ['super_admin']);
+      if (!session) return;
+      const sb = getServerSupabaseAdminClient();
+      if (!sb) return res.status(503).json({ success: false, error: 'Base Supabase requise pour émettre une carte depuis une commande.' });
+      const orderId = String(req.params.id || '').trim();
+      const confirmPayment = Boolean(req.body?.confirmPayment);
+      const { data: orderRow } = await sb.from('membership_orders').select('*').eq('id', orderId).maybeSingle();
+      if (!orderRow) return res.status(404).json({ success: false, error: 'Commande introuvable.' });
+      if (orderRow.payment_status !== 'completed' && !confirmPayment) {
+        return res.status(400).json({ success: false, error: 'Commande encore en attente de paiement.' });
+      }
+      const meta = (orderRow.metadata || {}) as Record<string, any>;
+      const customerEmail = String(req.body?.customerEmail || meta.customerEmail || '').trim().toLowerCase();
+      const customerName = String(req.body?.customerName || meta.customerName || 'MEMBRE LUMAREEL').trim().toUpperCase();
+      if (!customerEmail) return res.status(400).json({ success: false, error: 'E-mail du membre manquant.' });
+      const { data: existingCard } = await sb.from('membership_cards').select('*').or(`membership_order_id.eq.${orderRow.id},cardholder_email.ilike.${customerEmail}`).limit(1).maybeSingle();
+      if (existingCard) return res.json({ success: true, alreadyIssued: true, card: existingCard });
+      const { data: edition } = await sb.from('membership_editions').select('*').eq('status', 'active').order('created_at', { ascending: true }).limit(1).maybeSingle();
+      const { data: plan } = edition ? await sb.from('membership_plans').select('*').eq('edition_id', edition.id).eq('status', 'active').limit(1).maybeSingle() : { data: null };
+      if (!edition || !plan) return res.status(400).json({ success: false, error: 'Édition ou formule Black Card active introuvable.' });
+      const { data: latestCard } = await sb.from('membership_cards').select('card_sequence').eq('edition_id', edition.id).order('card_sequence', { ascending: false }).limit(1).maybeSingle();
+      const nextSeq = Number(latestCard?.card_sequence || 0) + 1;
+      const cardNumber = `LMR-BC-${String(nextSeq).padStart(4, '0')}`;
+      const now = new Date();
+      const expires = new Date(now);
+      expires.setMonth(expires.getMonth() + Number(plan.duration_months || 36));
+      let resolvedUserId = orderRow.user_id;
+      if (!resolvedUserId) {
+        const { data: u } = await sb.from('users').select('id').ilike('email', customerEmail).maybeSingle();
+        resolvedUserId = u?.id || crypto.randomUUID();
+      }
+      if (orderRow.payment_status !== 'completed') {
+        await sb.from('membership_orders').update({ payment_status: 'completed', paid_at: now.toISOString(), user_id: resolvedUserId }).eq('id', orderRow.id);
+      }
+      const { data: createdCard, error: insertErr } = await sb.from('membership_cards').insert({
+        user_id: resolvedUserId, plan_id: plan.id, edition_id: edition.id, membership_order_id: orderRow.id,
+        card_number: cardNumber, card_sequence: nextSeq, cardholder_name: customerName, cardholder_email: customerEmail,
+        card_status: 'active', issued_at: now.toISOString(), valid_from: now.toISOString(), expires_at: expires.toISOString(),
+        physical_card_status: 'in_production',
+      }).select('*').single();
+      if (insertErr) throw insertErr;
+      await sb.from('membership_editions').update({ allocated_count: Math.min(Number(edition.quota || 100), nextSeq) }).eq('id', edition.id);
+      return res.status(201).json({ success: true, card: createdCard });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Attribution de carte impossible.' });
+    }
+  });
+
+  app.post('/api/membership/admin/nfc/lookup', async (req: Request, res: Response) => {
+    try {
+      const session = await requireMemberAdmin(req, res, ['super_admin']);
+      if (!session) return;
+      const rawCode = String(req.body?.rawCode || req.body?.chipUid || req.body?.chipReference || '').trim();
+      if (!rawCode) return res.status(400).json({ success: false, error: 'Code ou UID de carte requis.' });
+      const { chipReference, maskedPreview } = hashNfcChipCode(rawCode);
+      const sb = getServerSupabaseAdminClient();
+      if (sb) {
+        const { data: credRows } = await sb
+          .from('membership_chip_credentials')
+          .select('*')
+          .or(`chip_reference.eq.${chipReference},chip_reference.eq.${rawCode}`)
+          .order('created_at', { ascending: false })
+          .limit(5);
+        const activeCred = (credRows || []).find((c: any) => c.credential_status === 'active') || (credRows || [])[0] || null;
+        if (activeCred) {
+          const { data: cardRow } = await sb.from('membership_cards').select('*').eq('id', activeCred.card_id).maybeSingle();
+          return res.json({
+            success: true,
+            found: true,
+            matchType: 'nfc_chip',
+            chipReference: activeCred.chip_reference,
+            maskedPreview,
+            credential: {
+              id: activeCred.id,
+              cardId: activeCred.card_id,
+              chipReference: activeCred.chip_reference,
+              chipType: activeCred.chip_type,
+              credentialStatus: activeCred.credential_status,
+              enrolledAt: activeCred.enrolled_at,
+            },
+            card: cardRow ? {
+              id: cardRow.id,
+              cardNumber: cardRow.card_number,
+              cardholderName: cardRow.cardholder_name,
+              cardholderEmail: cardRow.cardholder_email,
+              cardStatus: cardRow.card_status,
+              chipUid: activeCred.chip_reference,
+              chipType: activeCred.chip_type,
+            } : null,
+          });
+        }
+        return res.json({ success: true, found: false, chipReference, maskedPreview, credential: null, card: null });
+      }
+      const localCard = membershipService.getCardByChipUid(chipReference) || membershipService.getCardByChipUid(rawCode);
+      return res.json({
+        success: true,
+        found: Boolean(localCard),
+        matchType: localCard ? 'nfc_chip' : null,
+        chipReference,
+        maskedPreview,
+        credential: localCard ? { id: `local_${localCard.id}`, cardId: localCard.id, chipReference: localCard.chipUid, chipType: localCard.chipType || 'NFC_UID', credentialStatus: 'active' } : null,
+        card: localCard || null,
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Recherche NFC impossible.' });
+    }
+  });
+
+  app.post('/api/membership/admin/nfc/associate', async (req: Request, res: Response) => {
+    try {
+      const session = await requireMemberAdmin(req, res, ['super_admin']);
+      if (!session) return;
+      const cardId = String(req.body?.cardId || '').trim();
+      const rawCode = String(req.body?.rawCode || req.body?.chipUid || req.body?.chipReference || '').trim();
+      const requestedChipType = String(req.body?.chipType || 'NFC_UID').trim().toUpperCase();
+      if (!cardId || !rawCode) return res.status(400).json({ success: false, error: 'Membre et lecture NFC/USB requis.' });
+      const { chipReference } = hashNfcChipCode(rawCode);
+      const sb = getServerSupabaseAdminClient();
+      if (sb) {
+        const { data: cardRow } = await sb.from('membership_cards').select('*').eq('id', cardId).maybeSingle();
+        if (!cardRow) return res.status(404).json({ success: false, error: 'Carte membre introuvable.' });
+        const { data: existingChip } = await sb.from('membership_chip_credentials').select('id,card_id,credential_status').eq('chip_reference', chipReference).maybeSingle();
+        if (existingChip) {
+          return res.status(409).json({ success: false, error: 'Cette carte physique NFC est déjà associée à un compte.' });
+        }
+        if (req.body?.replaceExisting) {
+          await sb.from('membership_chip_credentials').update({ credential_status: 'rotated', revoked_at: new Date().toISOString() }).eq('card_id', cardId).eq('credential_status', 'active');
+        }
+        const nowIso = new Date().toISOString();
+        let ins = await sb.from('membership_chip_credentials').insert({
+          card_id: cardId, chip_reference: chipReference, chip_type: requestedChipType, credential_status: 'active', enrolled_at: nowIso,
+        }).select('*').single();
+        if (ins.error && ins.error.code === '23514') {
+          ins = await sb.from('membership_chip_credentials').insert({
+            card_id: cardId, chip_reference: chipReference, chip_type: 'MIFARE_DESFIRE_EV3', credential_status: 'active', enrolled_at: nowIso,
+          }).select('*').single();
+        }
+        if (ins.error) throw ins.error;
+        return res.status(201).json({ success: true, credential: ins.data });
+      }
+      const updatedCard = membershipService.encodeCardChip({ cardId, chipUid: chipReference, chipType: requestedChipType, operatorId: session.user.id });
+      return res.status(201).json({ success: true, card: updatedCard });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Association NFC impossible.' });
+    }
+  });
+
+  app.post('/api/membership/admin/nfc/revoke', async (req: Request, res: Response) => {
+    try {
+      const session = await requireMemberAdmin(req, res, ['super_admin']);
+      if (!session) return;
+      const credentialId = String(req.body?.credentialId || '').trim();
+      const cardId = String(req.body?.cardId || '').trim();
+      const reason = String(req.body?.reason || 'Dissociation administrative').trim();
+      const sb = getServerSupabaseAdminClient();
+      if (sb) {
+        let q = sb.from('membership_chip_credentials').update({ credential_status: 'revoked', revoked_at: new Date().toISOString() }).eq('credential_status', 'active');
+        if (credentialId) q = q.eq('id', credentialId);
+        else if (cardId) q = q.eq('card_id', cardId);
+        else return res.status(400).json({ success: false, error: 'Identifiant requis.' });
+        const { data, error } = await q.select('id');
+        if (error) throw error;
+        return res.json({ success: true, revokedCount: data?.length || 0 });
+      }
+      if (!cardId) return res.status(400).json({ success: false, error: 'Carte requise.' });
+      const localReason = (['lost', 'damaged', 'stolen', 'membership_cancelled'].includes(reason)
+        ? reason
+        : 'membership_cancelled') as 'lost' | 'damaged' | 'stolen' | 'membership_cancelled';
+      const card = membershipService.revokeCardChip({ cardId, reason: localReason, operatorId: session.user.id });
+      return res.json({ success: true, card });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Révocation NFC impossible.' });
+    }
+  });
+
   app.get('/api/membership/admin/cards/:id', async (req: Request,res: Response)=>{
     try{const session=await requireMemberAdmin(req,res,['super_admin','box_office']);if(!session)return;const card=membershipService.getCardById(req.params.id);if(!card)return res.status(404).json({success:false,error:'Carte introuvable.'});return res.json({success:true,card,benefits:membershipService.getBenefitsForCard(card.id)});}
     catch(error:any){return res.status(500).json({success:false,error:'Carte indisponible.'});}
   });
   app.post('/api/membership/admin/cards/:id/status',async(req:Request,res:Response)=>{
-    try{const session=await requireMemberAdmin(req,res,['super_admin']);if(!session)return;const {status,reason}=req.body;const card=membershipService.getCardById(req.params.id);if(!card)return res.status(404).json({success:false,error:'Carte introuvable.'});return res.json({success:true,card:membershipService.updateCardStatus(req.params.id,status,reason,session.user.id)});}
+    try{
+      const session=await requireMemberAdmin(req,res,['super_admin']);if(!session)return;
+      const {status,reason}=req.body;
+      const sb = getServerSupabaseAdminClient();
+      if (sb) {
+        const patch: any = { card_status: status, updated_at: new Date().toISOString() };
+        if (status === 'revoked') { patch.revoked_at = new Date().toISOString(); patch.revocation_reason = String(reason || 'Décision administrative').slice(0, 500); }
+        const { data, error } = await sb.from('membership_cards').update(patch).eq('id', req.params.id).select('*').single();
+        if (error) throw error;
+        return res.json({ success: true, card: data });
+      }
+      const card=membershipService.getCardById(req.params.id);if(!card)return res.status(404).json({success:false,error:'Carte introuvable.'});return res.json({success:true,card:membershipService.updateCardStatus(req.params.id,status,reason,session.user.id)});
+    }
     catch(error:any){return res.status(400).json({success:false,error:'Modification du statut refusée.'});}
   });
   app.post('/api/membership/admin/cards/:id/physical-status',async(req:Request,res:Response)=>{
@@ -3907,6 +4309,12 @@ async function startServer() {
       const {physicalStatus,trackingNumber}=req.body||{};
       const allowed=['in_production','shipped','delivered'];
       if(!allowed.includes(physicalStatus))return res.status(400).json({success:false,error:'Statut physique invalide.'});
+      const sb = getServerSupabaseAdminClient();
+      if (sb) {
+        const { data, error } = await sb.from('membership_cards').update({ physical_card_status: physicalStatus, physical_card_tracking_number: String(trackingNumber || '').trim() || null, updated_at: new Date().toISOString() }).eq('id', req.params.id).select('*').single();
+        if (error) throw error;
+        return res.json({ success: true, card: data });
+      }
       const card=membershipService.updateCardPhysicalStatus(req.params.id,physicalStatus,trackingNumber,session.user.id);
       return res.json({success:true,card});
     }catch(error:any){return res.status(400).json({success:false,error:error?.message||'Mise à jour physique refusée.'});}
@@ -3915,6 +4323,15 @@ async function startServer() {
     try{
       const session=await requireMemberSession(req,res);if(!session)return;
       const isAdminUser=session.user.role==='super_admin'||isAdminEmail(session.user.email);
+      const sb = getServerSupabaseAdminClient();
+      if (sb && isAdminUser) {
+        const nowIso = new Date().toISOString();
+        await sb.from('membership_qr_tokens').update({ revoked_at: nowIso }).eq('card_id', req.params.id).is('revoked_at', null);
+        const rawToken = `LMRQR_${req.params.id.slice(0, 8)}_${crypto.randomBytes(16).toString('hex')}`;
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        await sb.from('membership_qr_tokens').insert({ card_id: req.params.id, token_hash: tokenHash, token_version: 2 });
+        return res.json({ success: true });
+      }
       const card=isAdminUser?membershipService.getCardById(req.params.id):membershipService.getCardByUserId(session.user.id);
       if(!card||card.id!==req.params.id)return res.status(403).json({success:false,error:'Accès non autorisé à cette carte.'});
       const result=membershipService.rotateCardQrToken(req.params.id,isAdminUser?'Rotation administrative':'Rotation demandée par le titulaire',session.user.id);
@@ -3923,9 +4340,11 @@ async function startServer() {
     }catch(error:any){return res.status(400).json({success:false,error:'Rotation du QR refusée.'});}
   });
 
-  // 7b. ENCODAGE & ASSOCIATION PUCE NFC / RFID
+  // 7b. ENCODAGE & ASSOCIATION PUCE NFC / RFID (protégé super_admin)
   app.post('/api/membership/cards/:id/encode-chip', async (req: Request, res: Response) => {
     try {
+      const session = await requireMemberAdmin(req, res, ['super_admin']);
+      if (!session) return;
       const { chipUid, chipType, operatorId } = req.body;
       if (!chipUid) {
         return res.status(400).json({ success: false, error: 'Identifiant UID de puce requis.' });
@@ -3934,7 +4353,7 @@ async function startServer() {
         cardId: req.params.id,
         chipUid,
         chipType,
-        operatorId,
+        operatorId: operatorId || session.user.id,
       });
       return res.json({ success: true, card: updatedCard, message: `Puce NFC (${chipUid}) associée avec succès.` });
     } catch (e: any) {

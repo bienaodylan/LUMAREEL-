@@ -88,6 +88,23 @@ export async function getAuthenticatedUser(
   }
 }
 
+const FOUNDER_ADMIN_EMAILS = new Set([
+  'bienaodylan428@gmail.com',
+  'lumierekacou2@gmail.com',
+  'arielproduction23@gmail.com',
+]);
+
+export function isServerAdminEmail(email?: string | null): boolean {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return false;
+  if (FOUNDER_ADMIN_EMAILS.has(clean)) return true;
+  const extra = String(process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return extra.includes(clean);
+}
+
 export async function requireRole(req: VercelRequest, roles: string[]) {
   let db: SupabaseClient;
   let jwt: string;
@@ -99,6 +116,9 @@ export async function requireRole(req: VercelRequest, roles: string[]) {
   const { data: authData, error: authError } = await db.auth.getUser(jwt);
   if (authError || !authData.user?.email) {
     return { ok: false as const, status: 401, error: 'Session invalide ou expirée.' };
+  }
+  if (isServerAdminEmail(authData.user.email) && roles.includes('super_admin')) {
+    return { ok: true as const, db, user: authData.user, profile: { role: 'super_admin', email_verified: true } };
   }
   const { data: role, error: roleError } = await db.rpc('lumareel_current_admin_role');
   if (roleError) {

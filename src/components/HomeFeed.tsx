@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { isSuperAdminUser } from '../utils/adminAccess';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { ConcertEvent } from '../types';
 import {
@@ -42,9 +43,7 @@ export const HomeFeed: React.FC = () => {
   } = useApp();
   const { isStandalone } = usePWAInstall();
   const isEn = language === 'en';
-  const isSuperAdmin =
-    currentUser?.role === 'super_admin' ||
-    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
+  const isSuperAdmin = isSuperAdminUser(currentUser);
 
   const upcomingSlides = useMemo(
     () =>

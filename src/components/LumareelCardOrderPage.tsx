@@ -10,8 +10,10 @@ import {
   MapPin,
   RotateCw,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { isSuperAdminEmail } from '../utils/adminAccess';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { MembershipCard, MembershipPlan } from '../types';
 import { saveStoredMemberCard } from '../utils/memberCardStorage';
@@ -108,10 +110,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
 
   const frontImageUrl = orderContext?.frontImageUrl || CARD_FRONT_IMG;
   const backImageUrl = orderContext?.backImageUrl || CARD_BACK_IMG;
-  const isFounderPaymentTest = new Set([
-    'bienaodylan428@gmail.com',
-    'lumierekacou2@gmail.com',
-  ]).has(String(currentUser?.email || '').trim().toLowerCase());
+  const isFounderPaymentTest = isSuperAdminEmail(currentUser?.email);
   const priceAmount = isFounderPaymentTest
     ? (paymentMethod === 'moov_money' ? 100 : 50)
     : orderContext?.priceAmount ?? orderContext?.plan?.price ?? 50000;
@@ -124,14 +123,19 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
         ? DEFAULT_BENEFITS_EN
         : DEFAULT_BENEFITS_FR;
 
-  const paymentMethods = [
+  const paymentMethods: ReadonlyArray<{
+    id: 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money' | 'djamo' | 'card';
+    label: string;
+    desc: string;
+    disabled?: boolean;
+  }> = [
     { id: 'wave', label: 'Wave', desc: 'Mobile Money' },
     { id: 'orange_money', label: 'Orange Money', desc: 'Mobile Money' },
     { id: 'mtn_momo', label: 'MTN MoMo', desc: 'Mobile Money' },
     { id: 'moov_money', label: 'Moov Money', desc: 'Mobile Money' },
     { id: 'djamo', label: 'Djamo', desc: 'Mobile Money' },
     { id: 'card', label: 'Visa · Mastercard', desc: isEn ? 'Bank card' : 'Carte bancaire', disabled: true },
-  ] as const;
+  ];
 
   const stepsMeta = [
     { num: 1 as const, code: '01', label: isEn ? 'Identity' : 'Identité' },

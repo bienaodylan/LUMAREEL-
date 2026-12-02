@@ -18,6 +18,7 @@ import { TicketBatchPrintModal } from './TicketBatchPrintModal';
 import { getAuthHeaders } from '../lib/apiClient';
 import { supabase } from '../lib/supabaseClient';
 import { isMessageUnread, ReceptionMessage } from './admin/views/club/types';
+import { isSuperAdminUser } from '../utils/adminAccess';
 import { ArrowLeft, Lock, Shield, X } from 'lucide-react';
 
 const VALID_SECTIONS: AdminSection[] = [
@@ -65,9 +66,7 @@ const AdminDashboardContent: React.FC = () => {
     setSelectedEventSlug,
   } = useApp();
 
-  const isSuperAdmin =
-    currentUser?.role === 'super_admin' ||
-    ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(String(currentUser?.email || '').trim().toLowerCase());
+  const isSuperAdmin = isSuperAdminUser(currentUser);
 
   const [currentSection, setCurrentSection] = useState<AdminSection>(() =>
     normalizeAdminSection(adminInitialSection)

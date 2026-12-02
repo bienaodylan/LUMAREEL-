@@ -358,11 +358,12 @@ export interface MembershipCard {
   physicalCardStatus: PhysicalCardProductionStatus;
   physicalCardTrackingNumber?: string;
   shippingAddress?: { street?: string; city?: string; country?: string };
-  chipUid?: string; // UID Puce physique NXP DESFire EV3 (e.g. 04:A2:8F:12:9C:5E:80)
-  chipType?: string; // 'NXP_DESFire_EV3' | 'MIFARE_Classic' | 'ISO_14443_A'
-  chipEncodedAt?: string;
-  chipEncodedBy?: string;
-  chipLockStatus?: 'unlocked' | 'locked_aes128' | 'read_only';
+  chipUid?: string | null; // Empreinte SHA-256 ou identifiant de la carte physique liée
+  chipCredentialId?: string | null;
+  chipType?: string | null; // 'NFC_UID' | 'NTAG_215' | 'NTAG_216' | 'MIFARE_CLASSIC' | 'MIFARE_DESFIRE_EV3' | 'USB_HID_RFID'
+  chipEncodedAt?: string | null;
+  chipEncodedBy?: string | null;
+  chipLockStatus?: 'unlocked' | 'locked_aes128' | 'read_only' | string | null;
   walletBalance?: number; // Solde portefeuille club (ex: 250000 FCFA ou 380 EUR)
   walletCurrency?: string; // 'FCFA' | 'EUR' | 'USD'
   clubVipLevel?: string; // 'FOUNDERS_BLACK' | 'GOLD_PRIVILEGE' | 'DIAMOND_MEMBER'

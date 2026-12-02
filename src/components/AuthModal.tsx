@@ -39,6 +39,7 @@ import {
   auditPasswordSecurity,
   runRegistrationSecurityAudit,
 } from '../utils/authSecurityAudit';
+import { isSuperAdminEmail } from '../utils/adminAccess';
 
 function buildEffectiveUser(params: {
   id?: string;
@@ -50,7 +51,7 @@ function buildEffectiveUser(params: {
   username?: string;
 }): User {
   const cleanEmail = params.email.trim().toLowerCase();
-  const isSuperAdmin = ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(cleanEmail);
+  const isSuperAdmin = isSuperAdminEmail(cleanEmail);
   return {
     id: params.id || '',
     email: cleanEmail,

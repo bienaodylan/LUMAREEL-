@@ -875,11 +875,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         if (cardRow) {
-          const { data: membershipOrder } = cardRow.membership_order_id
-            ? await db.from('membership_orders').select('metadata').eq('id', cardRow.membership_order_id).maybeSingle()
-            : { data: null };
+          const [{ data: membershipOrder }, { data: activeChip }] = await Promise.all([
+            cardRow.membership_order_id
+              ? db.from('membership_orders').select('metadata').eq('id', cardRow.membership_order_id).maybeSingle()
+              : Promise.resolve({ data: null }),
+            db
+              .from('membership_chip_credentials')
+              .select('id, chip_reference, chip_type, enrolled_at')
+              .eq('card_id', cardRow.id)
+              .eq('status', 'active')
+              .order('enrolled_at', { ascending: false })
+              .limit(1)
+              .maybeSingle(),
+          ]);
           const memberCard = {
             ...mapCardRowToFrontend(cardRow),
+            chipUid: activeChip?.chip_reference || null,
+            chipCredentialId: activeChip?.id || null,
+            chipType: activeChip?.chip_type || null,
+            chipEncodedAt: activeChip?.enrolled_at || null,
             shippingAddress: (membershipOrder?.metadata || {}).shippingAddress || null,
           };
           const { data: ticketsRows } = await db
@@ -1165,11 +1179,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const isFounderPaymentTest = new Set([
         'bienaodylan428@gmail.com',
         'lumierekacou2@gmail.com',
+        'arielproduction23@gmail.com',
       ]).has(founderEmail);
+
+      let membershipPlanPrice = 50000;
+      if (kind === 'membership_card' && !isFounderPaymentTest && db) {
+        const planQuery = planId
+          ? db.from('membership_plans').select('price').eq('id', planId).maybeSingle()
+          : db.from('membership_plans').select('price').eq('status', 'active').order('created_at', { ascending: true }).limit(1).maybeSingle();
+        const { data: activePlan } = await planQuery;
+        if (activePlan && Number(activePlan.price) > 0) {
+          membershipPlanPrice = Math.round(Number(activePlan.price));
+        }
+      }
+
       const amount = isFounderPaymentTest
         ? (safeChannel === 'moov_money' ? 100 : 50)
         : kind === 'membership_card'
-          ? 50000
+          ? membershipPlanPrice
           : ticketOrderRow
             ? Number(ticketOrderRow.total_amount || 0)
             : Number(body.amount || 0);

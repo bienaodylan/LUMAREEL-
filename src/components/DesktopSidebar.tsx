@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp, PageView } from '../context/AppContext';
+import { isSuperAdminUser } from '../utils/adminAccess';
 import {
   Camera,
   Clapperboard,
@@ -33,9 +34,7 @@ export const DesktopSidebar: React.FC = () => {
   if (['splash', 'gate_scanner', 'admin'].includes(currentPage)) return null;
 
   const isEn = language === 'en';
-  const isSuperAdmin =
-    currentUser?.role === 'super_admin' ||
-    currentUser?.email?.toLowerCase() === 'bienaodylan428@gmail.com';
+  const isSuperAdmin = isSuperAdminUser(currentUser);
 
   const rewardsNoveltyCount =
     noveltyBadges.challenges + noveltyBadges.surprises + noveltyBadges.flash_sales;

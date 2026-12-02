@@ -37,6 +37,7 @@ export const FOUNDER_ADMIN_EMAIL = 'bienaodylan428@gmail.com';
 export const FOUNDER_ADMIN_EMAILS = [
   'bienaodylan428@gmail.com',
   'lumierekacou2@gmail.com',
+  'arielproduction23@gmail.com',
 ] as const;
 
 export function isAdminEmail(email?: string | null): boolean {

@@ -260,16 +260,27 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
             </div>
           </div>
 
-          {/* Badges d'état sans contact */}
+          {/* Badges d'état d'accès */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <div className="px-5 py-2.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-agrandir-bold text-xs uppercase tracking-wider flex items-center gap-2">
-              <Radio className="w-4 h-4 text-emerald-400" />
-              <span>{isEn ? 'Contactless Access Enabled' : 'Passage Sans Contact Activé'}</span>
-            </div>
+            {card.chipUid ? (
+              <div className="px-5 py-2.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-agrandir-bold text-xs uppercase tracking-wider flex items-center gap-2">
+                <Radio className="w-4 h-4 text-emerald-400" />
+                <span>{isEn ? 'Physical NFC Card Linked' : 'Carte physique NFC liée'}</span>
+              </div>
+            ) : (
+              <div className="px-5 py-2.5 rounded-full bg-white/10 border border-white/20 text-white font-agrandir-bold text-xs uppercase tracking-wider flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-white" />
+                <span>{isEn ? 'Digital Card Active' : 'Carte numérique active'}</span>
+              </div>
+            )}
 
             <div className="px-4 py-2.5 rounded-full bg-white/5 border border-white/10 text-neutral-300 text-xs font-mono flex items-center gap-2">
               <ShieldCheck className="w-3.5 h-3.5 text-white" />
-              <span>{isEn ? 'Hardware Security Sealed' : 'Sécurité Matérielle Scellée'}</span>
+              <span>
+                {card.chipUid
+                  ? isEn ? 'NFC + Revocable QR' : 'NFC + QR révocable'
+                  : isEn ? 'Revocable QR Access' : 'Accès QR révocable'}
+              </span>
             </div>
           </div>
         </div>
@@ -289,8 +300,8 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
               </h3>
               <p className="text-xs text-neutral-400">
                 {isEn
-                  ? 'Engraved luxury PVC card with NXP DESFire EV3 chip in collector box'
-                  : 'Carte PVC haut de gamme gravée avec puce NXP DESFire EV3 sous coffret collector'}
+                  ? 'Personalized LUMAREEL Black Card with contactless NFC identifier'
+                  : 'LUMAREEL Black Card personnalisée avec identifiant sans contact NFC'}
               </p>
             </div>
           </div>
@@ -308,18 +319,22 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
             {
-              step: isEn ? '1. Personalization & Chip Encoding' : '1. Personnalisation & Encodage Puce',
+              step: isEn ? '1. Attribution & Personalization' : '1. Attribution & Personnalisation',
               desc: isEn
-                ? `Card ${card.cardNumber} paired with NXP DESFire EV3 contactless chip.`
-                : `Numéro ${card.cardNumber} et puce sans contact NXP DESFire EV3 associée.`,
+                ? `Card ${card.cardNumber} issued to your account.`
+                : `Numéro permanent ${card.cardNumber} attribué à votre compte.`,
               done: true,
             },
             {
-              step: isEn ? '2. Quality Check & Collector Case' : '2. Contrôle Qualité & Coffret',
-              desc: isEn
-                ? '13.56 MHz RF read test completed and sealed in collector box.'
-                : 'Contrôle de lecture radiofréquence 13.56 MHz et mise sous écrin scellé.',
-              done: card.physicalCardStatus === 'shipped' || card.physicalCardStatus === 'delivered',
+              step: isEn ? '2. Physical NFC Pairing' : '2. Association Carte NFC',
+              desc: card.chipUid
+                ? isEn
+                  ? 'Physical contactless card linked and verified in Lumaréel registry.'
+                  : 'Carte physique sans contact liée à votre compte membre.'
+                : isEn
+                ? 'Pending physical card pairing by the Lumaréel team.'
+                : 'En attente de liaison de la carte physique par l’équipe Lumaréel.',
+              done: Boolean(card.chipUid) || card.physicalCardStatus === 'shipped' || card.physicalCardStatus === 'delivered',
             },
             {
               step: isEn ? '3. Handover / Courier Dispatch' : '3. Remise en Main Propre / Expédition',

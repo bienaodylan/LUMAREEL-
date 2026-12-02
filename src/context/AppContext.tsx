@@ -17,6 +17,7 @@ import {
 } from '../lib/apiClient';
 import { SupportedLanguage, getTranslation } from '../i18n/translations';
 import { generateReferralCode } from '../utils/communityStorage';
+import { isSuperAdminEmail } from '../utils/adminAccess';
 
 export type AppTheme = 'light' | 'dark';
 
@@ -949,7 +950,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const saved = readLocal<User | null>(STORAGE_KEYS.CURRENT_USER, null);
     if (!saved) return null;
     const savedEmail = String(saved.email || '').trim().toLowerCase();
-    const isFounderAdmin = ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(savedEmail);
+    const isFounderAdmin = isSuperAdminEmail(savedEmail);
     return { ...saved, role: isFounderAdmin ? 'super_admin' : 'customer' };
   });
 
@@ -1001,7 +1002,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!authUser || authUser.id !== userId) return;
 
         const email = (authUser.email || '').toLowerCase();
-        const isSuperAdmin = ['bienaodylan428@gmail.com', 'lumierekacou2@gmail.com'].includes(email);
+        const isSuperAdmin = isSuperAdminEmail(email);
         const { data: profile } = await supabase
           .from('users')
           .select('*')
@@ -1208,7 +1209,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               avatarUrl: data.user.avatarUrl ?? null,
               username: data.user.username || effectiveDisplayName,
               role:
-                String(data.user.email).toLowerCase() === 'bienaodylan428@gmail.com'
+                isSuperAdminEmail(data.user.email)
                   ? 'super_admin'
                   : data.user.role || 'customer',
               emailVerified: Boolean(data.user.emailVerified ?? true),
