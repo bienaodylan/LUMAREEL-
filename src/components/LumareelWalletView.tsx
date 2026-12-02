@@ -156,6 +156,18 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
   };
 
   useEffect(() => {
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') fetchWalletOverview(true);
+    };
+    const intervalId = window.setInterval(refreshIfVisible, 15000);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
+    };
+  }, [currentUser?.email]);
+
+  useEffect(() => {
     if (selectedTicketForQr) {
       QRCode.toDataURL(selectedTicketForQr.token, {
         margin: 1,
