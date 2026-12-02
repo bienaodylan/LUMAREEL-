@@ -1046,6 +1046,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const nowIso = new Date().toISOString();
     const defaultEdition: MembershipEdition = {
       id: 'edition_founders_2026',
@@ -1053,7 +1054,7 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
       editionCode: 'FOUNDERS_2026',
       description: 'Carte membre LUMAREEL Black Card.',
       quota: 100,
-      allocatedCount: 24,
+      allocatedCount: 0,
       startsAt: nowIso,
       status: 'active',
       createdAt: nowIso,
@@ -1061,12 +1062,12 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     };
     const defaultPlan: MembershipPlan = {
       id: 'plan_founders_annual',
-      editionId: 'edition_founders_2026',
-      name: 'LUMAREEL Black Card — Annuel',
-      description: 'Tes 7 avantages LUMAREEL pendant 12 mois.',
-      price: 50,
+      editionId: defaultEdition.id,
+      name: 'LUMAREEL Black Card',
+      description: 'Accès complet à l’univers LUMAREEL Black Card.',
+      price: 50000,
       currency: 'FCFA',
-      durationMonths: 12,
+      durationMonths: 36,
       physicalCardIncluded: true,
       renewalEnabled: true,
       status: 'active',
@@ -1075,13 +1076,63 @@ export const LumareelCardLandingPage: React.FC<LumareelCardLandingPageProps> = (
     };
     setEdition(defaultEdition);
     setPlans([defaultPlan]);
-    setSelectedPlan((prev) => prev || defaultPlan);
-    setLoading(false);
+    setSelectedPlan(defaultPlan);
+
+    const loadMembershipCatalog = async () => {
+      try {
+        const response = await fetch('/api/membership/editions', { cache: 'no-store' });
+        const data = response.ok ? await response.json() : null;
+        if (!active || !data?.success) return;
+        if (data.activeEdition) {
+          const source = data.activeEdition;
+          setEdition({
+            id: source.id,
+            name: source.name,
+            editionCode: source.editionCode || 'BLACK_CARD',
+            description: source.description || '',
+            quota: Number(source.quota || 100),
+            allocatedCount: Number(source.allocatedCount || 0),
+            startsAt: nowIso,
+            status: 'active',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+        const fetchedPlans: MembershipPlan[] = (data.plans || []).map((source: any) => ({
+          id: source.id,
+          editionId: source.editionId,
+          name: source.name,
+          description: source.description || '',
+          price: Number(source.price || 50000),
+          currency: source.currency === 'XOF' ? 'FCFA' : source.currency || 'FCFA',
+          durationMonths: Number(source.durationMonths || 36),
+          physicalCardIncluded: source.physicalCardIncluded !== false,
+          renewalEnabled: source.renewalEnabled !== false,
+          status: 'active',
+          createdAt: source.createdAt || nowIso,
+          updatedAt: source.updatedAt || nowIso,
+        }));
+        if (fetchedPlans.length > 0) {
+          setPlans(fetchedPlans);
+          setSelectedPlan((previous) =>
+            fetchedPlans.find((plan) => plan.id === previous?.id) || fetchedPlans[0]
+          );
+        }
+      } catch {
+        // Keep the safe display defaults if the catalogue endpoint is temporarily unavailable.
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadMembershipCatalog();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const activePlan = selectedPlan || plans[0] || null;
-  const planPrice = cmsConfig?.priceAmount ?? activePlan?.price ?? 50;
-  const planCurrency = cmsConfig?.currency || activePlan?.currency || 'FCFA';
+  const planPrice = activePlan?.price ?? cmsConfig?.priceAmount ?? 50000;
+  const planCurrency = activePlan?.currency || cmsConfig?.currency || 'FCFA';
   const formattedPrice = `${Number(planPrice).toLocaleString(
     language === 'en' ? 'en-US' : 'fr-FR'
   )} ${planCurrency}`;
