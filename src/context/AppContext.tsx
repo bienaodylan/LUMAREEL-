@@ -303,11 +303,17 @@ function parseUrlToRoute(pathname: string, search: string): ParsedUrlRoute {
   const params = new URLSearchParams(search || '');
   const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
   const segments = cleanPath.split('/').filter(Boolean);
+  const firstSeg = (segments[0] || '').toLowerCase();
 
-  if (segments[0] === 'access' || params.get('page') === 'access_app') {
+  if (
+    firstSeg === 'access' ||
+    cleanPath.toLowerCase().includes('/access/invite') ||
+    params.get('page') === 'access_app' ||
+    Boolean(params.get('access_invite'))
+  ) {
     return { page: 'access_app' };
   }
-  if (params.get('token') || params.get('page') === 'gate_scanner' || segments[0] === 'scanner') {
+  if (params.get('token') || params.get('page') === 'gate_scanner' || firstSeg === 'scanner') {
     return { page: 'gate_scanner' };
   }
   if (
@@ -570,7 +576,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           pageHistoryRef.current = [...pageHistoryRef.current.slice(-24), prev];
           setPreviousPage(prev);
         }
-        const targetPath = buildPathForPage(normalizedPage);
+        const currentPathname = typeof window !== 'undefined' ? window.location.pathname : '';
+        const targetPath =
+          normalizedPage === 'access_app' && currentPathname.toLowerCase().startsWith('/access')
+            ? `${currentPathname}${window.location.search || ''}`
+            : buildPathForPage(normalizedPage);
         pushSafeHistory({ lumareelPage: normalizedPage }, targetPath);
         return normalizedPage;
       });

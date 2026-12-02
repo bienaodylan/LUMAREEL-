@@ -35,13 +35,37 @@ function isMissingAccessSchemaError(err: any): boolean {
 }
 
 function resolvePublicBaseUrl(req: VercelRequest): string {
-  const configured = String(process.env.APP_PUBLIC_URL || process.env.APP_URL || '').trim();
-  if (configured) return configured.replace(/\/+$/, '');
-  const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
-  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'ticket.lumareel.co')
+  const originHeader = String(req.headers.origin || '').trim();
+  if (originHeader) {
+    try {
+      const parsed = new URL(originHeader);
+      if (parsed.protocol === 'https:' || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+        return parsed.origin;
+      }
+    } catch {
+      // ignore invalid origin header
+    }
+  }
+  const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '')
     .split(',')[0]
     .trim();
-  return `${proto}://${host}`.replace(/\/+$/, '');
+  if (hostHeader && !hostHeader.startsWith('localhost') && !hostHeader.startsWith('127.0.0.1')) {
+    const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+    try {
+      return new URL(`${proto}://${hostHeader}`).origin;
+    } catch {
+      return `${proto}://${hostHeader}`.replace(/\/+$/, '');
+    }
+  }
+  const configured = String(process.env.APP_PUBLIC_URL || process.env.APP_URL || '').trim();
+  if (configured) {
+    try {
+      return new URL(configured.startsWith('http') ? configured : `https://${configured}`).origin;
+    } catch {
+      return configured.replace(/\/+$/, '');
+    }
+  }
+  return 'https://ticket.lumareel.co';
 }
 
 function parseBody(req: VercelRequest): Record<string, any> {
@@ -320,7 +344,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .maybeSingle();
 
       if (error) {
-        if (error.code === '42P01') {
+        if (isMissingAccessSchemaError(error)) {
           return res.status(503).json({
             success: false,
             status: 'migration_pending',

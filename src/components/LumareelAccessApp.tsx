@@ -141,9 +141,13 @@ function playBeep(kind: 'ok' | 'warn' | 'err') {
 export const LumareelAccessApp: React.FC = () => {
   const [inviteToken, setInviteToken] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
-    const path = window.location.pathname.replace(/\/+$/, '');
-    if (path.startsWith('/access/invite')) {
-      return new URLSearchParams(window.location.search).get('token');
+    const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('access_invite')) {
+      return params.get('access_invite');
+    }
+    if (path.includes('/access/invite') || (path === '/access' && params.get('token'))) {
+      return params.get('token');
     }
     return null;
   });

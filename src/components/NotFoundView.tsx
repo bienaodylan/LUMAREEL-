@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ArrowLeft, Home } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -12,6 +12,14 @@ export const NotFoundView: React.FC<NotFoundViewProps> = ({
   description = 'La page ou la ressource demandée n’existe pas ou n’est pas disponible.',
 }) => {
   const { setCurrentPage, goBack, canGoBack } = useApp();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const p = window.location.pathname.toLowerCase();
+    if (p === '/access' || p.startsWith('/access/')) {
+      setCurrentPage('access_app');
+    }
+  }, [setCurrentPage]);
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center px-5 py-16 bg-white text-black dark:bg-black dark:text-white">
