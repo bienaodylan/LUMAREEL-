@@ -533,21 +533,44 @@ export class MembershipService {
     );
   }
 
+  public isCardActive(card?: MembershipCard | null): boolean {
+    if (!card || card.cardStatus !== 'active') return false;
+    if (card.expiresAt) {
+      const expiresMs = Date.parse(card.expiresAt);
+      if (!Number.isNaN(expiresMs) && expiresMs <= Date.now()) return false;
+    }
+    return true;
+  }
+
   public getCardByEmail(email: string): MembershipCard | undefined {
     const normalized = email.trim().toLowerCase();
+    if (!normalized) return undefined;
     return Array.from(this.cards.values()).find((c) => {
       const cardEmail = c.cardholderEmail.toLowerCase().trim();
-      const isExact = cardEmail === normalized;
-      const isDylanAlias =
-        (normalized.startsWith('bienaodylan') || normalized === 'dylan@lumareel.com') &&
-        cardEmail.startsWith('bienaodylan');
-      return (isExact || isDylanAlias) && c.cardStatus !== 'revoked';
+      return cardEmail === normalized && c.cardStatus !== 'revoked';
+    });
+  }
+
+  public getActiveCardByEmail(email: string): MembershipCard | undefined {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) return undefined;
+    return Array.from(this.cards.values()).find((c) => {
+      const cardEmail = c.cardholderEmail.toLowerCase().trim();
+      return cardEmail === normalized && this.isCardActive(c);
     });
   }
 
   public getCardByUserId(userId: string): MembershipCard | undefined {
+    if (!userId) return undefined;
     return Array.from(this.cards.values()).find(
       (c) => c.userId === userId && c.cardStatus !== 'revoked'
+    );
+  }
+
+  public getActiveCardByUserId(userId: string): MembershipCard | undefined {
+    if (!userId) return undefined;
+    return Array.from(this.cards.values()).find(
+      (c) => c.userId === userId && this.isCardActive(c)
     );
   }
 
@@ -2546,7 +2569,7 @@ export class MembershipService {
     userOrders: any[];
   }): WalletOverview {
     const normEmail = (params.email || '').toLowerCase().trim();
-    const card = this.getCardByEmail(normEmail);
+    const card = this.getActiveCardByEmail(normEmail);
     const benefits = card ? this.getBenefitsForCard(card.id) : [];
     const invitations = this.getInvitations(normEmail);
 
@@ -2570,10 +2593,14 @@ export class MembershipService {
       });
     });
 
-    // If card was purchased, add card order payment as well
-    const cardOrders = Array.from(this.orders.values()).filter(
-      (o) => card && (o.userId === card.userId || o.orderReference.includes('MBR'))
-    );
+    // If card was purchased, add card order payment strictly for this card owner
+    const cardOrders = card
+      ? Array.from(this.orders.values()).filter(
+          (o) =>
+            (card.userId && o.userId === card.userId) ||
+            (card.membershipOrderId && o.id === card.membershipOrderId)
+        )
+      : [];
     cardOrders.forEach((co) => {
       payments.push({
         id: `pay_mbr_${co.id}`,

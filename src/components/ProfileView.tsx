@@ -16,7 +16,12 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useApp, PageView } from '../context/AppContext';
-import { loadStoredMemberCard } from '../utils/memberCardStorage';
+import {
+  clearStoredMemberCard,
+  isActiveBlackCard,
+  loadStoredMemberCard,
+  saveStoredMemberCard,
+} from '../utils/memberCardStorage';
 import { apiFetchJson, setLocalAuthToken } from '../lib/apiClient';
 import { supabase } from '../lib/supabaseClient';
 import {
@@ -90,7 +95,13 @@ export const ProfileView: React.FC = () => {
     try {
       const data = await apiFetchJson<MemberHubData>('/api/member/profile');
       if (data?.success && data.profile) {
-        setHub(data);
+        const verifiedCard = isActiveBlackCard(data.card) ? data.card : null;
+        if (verifiedCard) {
+          saveStoredMemberCard(verifiedCard, currentUser.email);
+        } else {
+          clearStoredMemberCard();
+        }
+        setHub({ ...data, card: verifiedCard });
         const syncedDisplayName =
           data.profile.displayName || data.profile.name || currentUser.displayName || currentUser.name;
         const syncedAvatar = data.profile.avatarUrl ?? currentUser.avatarUrl ?? null;
@@ -180,7 +191,9 @@ export const ProfileView: React.FC = () => {
     () => (currentUser?.email ? loadStoredMemberCard(currentUser.email) : null),
     [currentUser?.email]
   );
-  const memberCard = hub?.card || localStoredCard;
+  const memberCard = hub !== null
+    ? (isActiveBlackCard(hub.card) ? hub.card : null)
+    : (isActiveBlackCard(localStoredCard) ? localStoredCard : null);
 
   const userOrders = useMemo(() => {
     if (!currentUser?.email) return [];
@@ -485,6 +498,7 @@ export const ProfileView: React.FC = () => {
       } catch {
         // ignore network error on server logout
       }
+      clearStoredMemberCard();
       setLocalAuthToken(null);
       setCurrentUser(null);
       setHub(null);

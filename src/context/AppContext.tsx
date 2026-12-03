@@ -17,6 +17,7 @@ import {
 } from '../lib/apiClient';
 import { SupportedLanguage, getTranslation } from '../i18n/translations';
 import { generateReferralCode } from '../utils/communityStorage';
+import { clearStoredMemberCard } from '../utils/memberCardStorage';
 import { isSuperAdminEmail } from '../utils/adminAccess';
 
 export type AppTheme = 'light' | 'dark';
@@ -1138,6 +1139,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             return;
           }
           setCurrentUserState(null);
+          clearStoredMemberCard();
           try {
             localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
           } catch {
@@ -1264,7 +1266,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const setCurrentUser = (user: User | null) => {
-    if (!user || currentUser?.id !== user.id) {
+    const prevEmail = (currentUser?.email || '').trim().toLowerCase();
+    const nextEmail = (user?.email || '').trim().toLowerCase();
+    if (!user || currentUser?.id !== user.id || prevEmail !== nextEmail) {
+      clearStoredMemberCard();
       setCustomerOrders([]);
       cacheTimestamps.current.orders = 0;
       try {

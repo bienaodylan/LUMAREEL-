@@ -1,5 +1,10 @@
-import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
-import { loadStoredMemberCard } from './memberCardStorage';
+import { getAuthHeaders } from '../lib/apiClient';
+import {
+  clearStoredMemberCard,
+  isActiveBlackCard,
+  loadStoredMemberCard,
+  saveStoredMemberCard,
+} from './memberCardStorage';
 
 export type TvAccessTier = 'free' | 'tv_pass' | 'card' | 'vip';
 export type TvAccessSource = 'none' | 'tv_pass' | 'lumareel_card' | 'both';
@@ -277,15 +282,87 @@ export async function fetchTvPlans(): Promise<TvPlansResponse> {
 }
 
 /**
- * Resolves LUMAREEL TV entitlement directly from front-end fictif state
- * (active local TV Pass subscription or stored Black Card).
+ * Resolves LUMAREEL TV entitlement by verifying active Black Card subscription
+ * with the backend (/api/membership/my-card) alongside any active TV Pass subscription.
  */
 export async function fetchTvEntitlement(
   userEmail?: string | null
 ): Promise<{ entitlement: TvEntitlementClient; paymentReady: boolean }> {
   const cleanEmail = (userEmail || '').trim().toLowerCase();
-  const localEntitlement = buildLocalFallbackEntitlement(cleanEmail);
-  return { entitlement: localEntitlement, paymentReady: true };
+  const checkedAt = new Date().toISOString();
+  if (!cleanEmail) {
+    clearStoredMemberCard();
+    return { entitlement: { ...EMPTY_TV_ENTITLEMENT, checkedAt }, paymentReady: true };
+  }
+
+  // Re-verify Black Card status server-side so newly created or non-subscribed accounts
+  // can never inherit a cached Black Card entitlement.
+  let verifiedCard = null;
+  try {
+    const headers = await getAuthHeaders();
+    const res = await fetch('/api/membership/my-card', {
+      headers,
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.success && data?.hasCard && isActiveBlackCard(data.card)) {
+      saveStoredMemberCard(data.card, cleanEmail);
+      verifiedCard = data.card;
+    } else if (res.ok) {
+      clearStoredMemberCard();
+    }
+  } catch {
+    verifiedCard = loadStoredMemberCard(cleanEmail);
+  }
+
+  const localSub = loadLocalTvSubscription(cleanEmail);
+  const hasSub = Boolean(
+    localSub &&
+      localSub.status === 'active' &&
+      Date.parse(localSub.expiresAt) > Date.now()
+  );
+  const hasCard = isActiveBlackCard(verifiedCard);
+
+  if (!hasCard && !hasSub) {
+    return { entitlement: { ...EMPTY_TV_ENTITLEMENT, checkedAt }, paymentReady: true };
+  }
+
+  const source: TvAccessSource =
+    hasCard && hasSub ? 'both' : hasCard ? 'lumareel_card' : 'tv_pass';
+
+  return {
+    entitlement: {
+      hasAccess: true,
+      source,
+      maxTier: hasCard ? 'vip' : 'tv_pass',
+      cardAccess:
+        hasCard && verifiedCard
+          ? {
+              eligible: true,
+              cardNumber: verifiedCard.cardNumber,
+              cardStatus: verifiedCard.cardStatus,
+              planId: verifiedCard.planId,
+              expiresAt: verifiedCard.expiresAt,
+            }
+          : { eligible: false },
+      subscriptionAccess:
+        hasSub && localSub
+          ? {
+              active: true,
+              subscriptionId: localSub.subscriptionId,
+              planId: localSub.planId,
+              planName: localSub.planName,
+              status: 'active',
+              startsAt: localSub.startsAt,
+              expiresAt: localSub.expiresAt,
+              autoRenew: localSub.autoRenew,
+            }
+          : { active: false },
+      checkedAt,
+    },
+    paymentReady: true,
+  };
 }
 
 // ============================================================================

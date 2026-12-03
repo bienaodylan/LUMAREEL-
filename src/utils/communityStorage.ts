@@ -1,5 +1,5 @@
 import { ArchiveProduction, Order, User } from '../types';
-import { loadStoredMemberCard } from './memberCardStorage';
+import { isActiveBlackCard, loadStoredMemberCard } from './memberCardStorage';
 
 import backstageSoundcheckImg from '../assets/images/backstage_soundcheck_1795735706175.jpg';
 import concertMemoriesCrowdImg from '../assets/images/concert_memories_crowd_1795735706315.jpg';
@@ -285,7 +285,7 @@ export function computeUserPointsSummary(
 
   // Les défis, parrainages, crédits et échanges ne sont pas crédités depuis le navigateur.
   const storedCard = loadStoredMemberCard(user?.email);
-  const hasActiveBlackCard = Boolean(storedCard && storedCard.cardStatus === 'active');
+  const hasActiveBlackCard = isActiveBlackCard(storedCard);
 
   return {
     totalEarned,

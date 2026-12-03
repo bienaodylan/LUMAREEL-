@@ -1,6 +1,7 @@
 import React from 'react';
 import { Camera, ChevronRight, Clapperboard, CreditCard, Mic2 } from 'lucide-react';
 import { MembershipCard } from '../../types';
+import { isActiveBlackCard } from '../../utils/memberCardStorage';
 import { AccountSubPageHeader } from './AccountSubPageHeader';
 
 interface AccountCommunityViewProps {
@@ -16,19 +17,7 @@ export const AccountCommunityView: React.FC<AccountCommunityViewProps> = ({
   onBack,
   onNavigate,
 }) => {
-  const cardStatusLabel = memberCard
-    ? memberCard.cardStatus === 'active'
-      ? isEn
-        ? 'Active'
-        : 'Active'
-      : memberCard.cardStatus === 'pending'
-        ? isEn
-          ? 'Pending activation'
-          : 'En attente d’activation'
-        : memberCard.cardStatus
-    : isEn
-      ? 'Not activated'
-      : 'Non activée';
+  const activeCard = isActiveBlackCard(memberCard) ? memberCard : null;
 
   const items: Array<{
     title: string;
@@ -37,10 +26,12 @@ export const AccountCommunityView: React.FC<AccountCommunityViewProps> = ({
     page: 'member_card' | 'backstage' | 'memories' | 'suggestions';
   }> = [
     {
-      title: 'LUMAREEL Card',
-      detail: memberCard
-        ? `${isEn ? 'Card' : 'Carte'} ${memberCard.cardNumber} · ${cardStatusLabel}`
-        : undefined,
+      title: 'LUMAREEL Black Card',
+      detail: activeCard
+        ? `${isEn ? 'Card' : 'Carte'} ${activeCard.cardNumber} · ${isEn ? 'Active' : 'Active'}`
+        : isEn
+          ? 'Subscription required'
+          : 'Abonnement requis',
       icon: CreditCard,
       page: 'member_card',
     },
@@ -76,15 +67,21 @@ export const AccountCommunityView: React.FC<AccountCommunityViewProps> = ({
             {isEn ? 'Membership status' : 'Statut d’adhésion'}
           </p>
           <p className="text-sm font-agrandir-extrabold">
-            {memberCard
-              ? `LUMAREEL Black Card · ${cardStatusLabel}`
+            {activeCard
+              ? `LUMARÉEL Black Card · ${isEn ? 'Active' : 'Active'}`
               : isEn
-                ? 'LUMAREEL Member'
-                : 'Membre LUMAREEL'}
+                ? 'Standard account · No Black Card subscription'
+                : 'Compte standard · Sans abonnement Black Card'}
           </p>
-          {memberCard?.cardNumber && (
+          {activeCard?.cardNumber ? (
             <p className="text-xs font-mono text-black/55 dark:text-white/55">
-              N° {memberCard.cardNumber}
+              N° {activeCard.cardNumber}
+            </p>
+          ) : (
+            <p className="text-xs text-black/55 dark:text-white/55">
+              {isEn
+                ? 'Subscribe to unlock your personal LUMARÉEL Black Card.'
+                : 'Souscrivez à l’abonnement pour activer votre LUMARÉEL Black Card.'}
             </p>
           )}
         </div>
@@ -93,13 +90,13 @@ export const AccountCommunityView: React.FC<AccountCommunityViewProps> = ({
           onClick={() => onNavigate('member_card')}
           className="min-h-[40px] px-3.5 py-2 rounded-md border border-black/15 dark:border-white/15 text-xs font-agrandir-semibold hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
         >
-          {memberCard
+          {activeCard
             ? isEn
               ? 'View card'
               : 'Voir ma carte'
             : isEn
-              ? 'Discover'
-              : 'Découvrir'}
+              ? 'Subscribe'
+              : 'Souscrire'}
         </button>
       </section>
 

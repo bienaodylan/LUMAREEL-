@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { supabase } from '../lib/supabaseClient';
+import { getAuthHeaders } from '../lib/apiClient';
+import {
+  clearStoredMemberCard,
+  isActiveBlackCard,
+  saveStoredMemberCard,
+} from '../utils/memberCardStorage';
 import { MembershipCard, MembershipBenefit, MembershipEntitlement, Ticket, Order } from '../types';
 import {
   ShieldCheck,
@@ -58,24 +63,34 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
 
   const fetchMyCard = async () => {
     if (!currentUser?.email) {
+      clearStoredMemberCard();
+      setCard(null);
       setLoading(false);
       return;
     }
     try {
       setLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) { setCard(null); return; }
-      const res = await fetch('/api/membership/my-card', { headers: { Authorization: `Bearer ${session.access_token}` } });
-      const data = await res.json();
-      if (data.success && data.hasCard) {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/membership/my-card', {
+        headers,
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data?.hasCard && isActiveBlackCard(data.card)) {
+        saveStoredMemberCard(data.card, currentUser.email);
         setCard(data.card);
-        setQrDataUrl(data.qrDataUrl);
+        setQrDataUrl(data.qrDataUrl || null);
         setBenefitsData(data.benefits || []);
       } else {
+        clearStoredMemberCard();
         setCard(null);
+        setQrDataUrl(null);
+        setBenefitsData([]);
       }
     } catch (err) {
       console.error('Error fetching member card:', err);
+      setCard(null);
     } finally {
       setLoading(false);
     }
@@ -85,11 +100,11 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
     if (!card) return;
     try {
       setIsRotatingToken(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) throw new Error(isEn ? 'User session required.' : 'Session utilisateur requise.');
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/membership/admin/cards/${card.id}/rotate-token`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        credentials: 'include',
+        headers,
         body: JSON.stringify({}),
       });
       const data = await res.json();
@@ -114,11 +129,11 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
     if (!card) return;
     try {
       setIsRedeeming(benefitId);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) throw new Error(isEn ? 'User session required.' : 'Session utilisateur requise.');
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/membership/redeem-benefit', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        credentials: 'include',
+        headers,
         body: JSON.stringify({
           cardId: card.id,
           benefitId,
@@ -195,7 +210,7 @@ export const MemberCardSection: React.FC<MemberCardSectionProps> = ({ onOpenSubs
             type="button"
             onClick={() => {
               if (onOpenSubscribe) onOpenSubscribe();
-              else setCurrentPage('card' as any);
+              else setCurrentPage('member_card');
             }}
             className="px-8 py-3.5 rounded-full bg-white hover:bg-[#e5c04b] text-black font-agrandir-extrabold text-xs tracking-wider uppercase transition-all cursor-pointer shadow-[0_0_20px_rgba(212,175,55,0.3)] hover:scale-105"
           >

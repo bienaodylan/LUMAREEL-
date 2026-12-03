@@ -2,88 +2,75 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
 import { LumareelCardLandingPage } from './LumareelCardLandingPage';
 import { LumareelCardOrderPage, CardOrderContextData } from './LumareelCardOrderPage';
-import { supabase } from '../lib/supabaseClient';
+import { getAuthHeaders } from '../lib/apiClient';
 import { MembershipCard } from '../types';
-import { loadStoredMemberCard, saveStoredMemberCard } from '../utils/memberCardStorage';
+import {
+  clearStoredMemberCard,
+  isActiveBlackCard,
+  saveStoredMemberCard,
+} from '../utils/memberCardStorage';
 import { SkeletonBlock } from './ui/LumareelKit';
 import { ArrowRight, Check, RefreshCw } from 'lucide-react';
 
 /**
  * Espace LUMARÉEL Black Card :
- * - Avant adhésion : page de présentation puis parcours d’adhésion.
- * - Après paiement confirmé : affiche un écran épuré confirmant le statut de membre LUMARÉEL Black Card.
+ * - Sans abonnement actif confirmé côté serveur : page de présentation puis parcours d’adhésion.
+ * - Après paiement confirmé et abonnement actif : affiche un écran épuré confirmant le statut de membre LUMARÉEL Black Card.
  */
 export const LumareelMemberCardPage: React.FC = () => {
   const { currentUser, language, setCurrentPage } = useApp();
   const isEn = language === 'en';
 
-  const initialLocalCard = loadStoredMemberCard(currentUser?.email);
   const [membershipStatus, setMembershipStatus] = useState<'loading' | 'none' | 'owned'>(() =>
-    initialLocalCard ? 'owned' : 'loading'
+    currentUser?.email ? 'loading' : 'none'
   );
-  const [activeCardNumber, setActiveCardNumber] = useState<string | undefined>(
-    () => initialLocalCard?.cardNumber
-  );
-  const [ownedCard, setOwnedCard] = useState<MembershipCard | null>(() => initialLocalCard);
+  const [activeCardNumber, setActiveCardNumber] = useState<string | undefined>(undefined);
+  const [ownedCard, setOwnedCard] = useState<MembershipCard | null>(null);
   const [viewMode, setViewMode] = useState<'landing' | 'order'>('landing');
   const [orderContext, setOrderContext] = useState<CardOrderContextData | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const loadStatus = useCallback(async (manual = false) => {
     if (manual) setIsRefreshing(true);
-    const localCard = loadStoredMemberCard(currentUser?.email);
 
     if (!currentUser?.email) {
-      if (localCard) {
-        setOwnedCard(localCard);
-        setActiveCardNumber(localCard.cardNumber);
-        setMembershipStatus('owned');
-      } else {
-        setOwnedCard(null);
-        setMembershipStatus('none');
-      }
+      clearStoredMemberCard();
+      setOwnedCard(null);
+      setActiveCardNumber(undefined);
+      setMembershipStatus('none');
       if (manual) setIsRefreshing(false);
       return;
     }
 
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const headers: Record<string, string> = {};
-      if (session?.access_token) {
-        headers['Authorization'] = `Bearer ${session.access_token}`;
-      }
+    if (!manual) {
+      setMembershipStatus('loading');
+    }
 
-      const response = await fetch(
-        `/api/membership/my-card?email=${encodeURIComponent(currentUser.email)}`,
-        { headers }
-      );
+    try {
+      const headers = await getAuthHeaders();
+      const response = await fetch('/api/membership/my-card', {
+        headers,
+        credentials: 'include',
+        cache: 'no-store',
+      });
       const rawText = await response.text();
       const result = rawText ? JSON.parse(rawText) : null;
 
-      if (result?.success && result?.hasCard && result?.card) {
+      if (response.ok && result?.success && result?.hasCard && isActiveBlackCard(result.card)) {
         saveStoredMemberCard(result.card, currentUser.email);
         setActiveCardNumber(result.card.cardNumber);
         setOwnedCard(result.card);
         setMembershipStatus('owned');
-      } else if (localCard) {
-        setActiveCardNumber(localCard.cardNumber);
-        setOwnedCard(localCard);
-        setMembershipStatus('owned');
       } else {
+        clearStoredMemberCard();
         setOwnedCard(null);
+        setActiveCardNumber(undefined);
         setMembershipStatus('none');
       }
     } catch {
-      if (localCard) {
-        setActiveCardNumber(localCard.cardNumber);
-        setOwnedCard(localCard);
-        setMembershipStatus('owned');
-      } else {
-        setOwnedCard(null);
-        setMembershipStatus('none');
-      }
+      setOwnedCard(null);
+      setActiveCardNumber(undefined);
+      setMembershipStatus('none');
     } finally {
       if (manual) setIsRefreshing(false);
     }
@@ -94,6 +81,13 @@ export const LumareelMemberCardPage: React.FC = () => {
   }, [loadStatus]);
 
   const handleCardIssued = (card: MembershipCard) => {
+    if (!isActiveBlackCard(card)) {
+      clearStoredMemberCard();
+      setOwnedCard(null);
+      setActiveCardNumber(undefined);
+      setMembershipStatus('none');
+      return;
+    }
     saveStoredMemberCard(card, currentUser?.email);
     setOwnedCard(card);
     setActiveCardNumber(card.cardNumber);
@@ -257,11 +251,10 @@ export const LumareelMemberCardPage: React.FC = () => {
           onStartOrder={handleStartOrder}
           onCardIssued={handleCardIssued}
           onGoToWallet={() => {
-            const localCard = ownedCard || loadStoredMemberCard(currentUser?.email);
-            if (localCard) {
-              handleCardIssued(localCard);
+            if (isActiveBlackCard(ownedCard)) {
+              handleCardIssued(ownedCard);
             } else {
-              loadStatus();
+              void loadStatus(true);
             }
           }}
         />

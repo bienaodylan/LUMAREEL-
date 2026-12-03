@@ -16,7 +16,7 @@ import { useApp } from '../context/AppContext';
 import { isSuperAdminEmail } from '../utils/adminAccess';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { MembershipCard, MembershipPlan } from '../types';
-import { saveStoredMemberCard } from '../utils/memberCardStorage';
+import { isActiveBlackCard, saveStoredMemberCard } from '../utils/memberCardStorage';
 import { getAuthHeaders } from '../lib/apiClient';
 import {
   CARD_BACK_IMG,
@@ -112,15 +112,21 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
       if (!applicantName && currentUser.name) {
         setApplicantName(currentUser.name.toUpperCase());
       }
-      // Vérifie immédiatement si cette adresse e-mail détient déjà une LUMARÉEL Black Card
+      // Vérifie immédiatement si cette adresse e-mail détient déjà une LUMARÉEL Black Card active
       let active = true;
       (async () => {
         try {
           const headers = await getAuthHeaders();
-          const res = await fetch('/api/membership/my-card', { headers });
+          const res = await fetch('/api/membership/my-card', {
+            headers,
+            credentials: 'include',
+            cache: 'no-store',
+          });
           const data = await res.json().catch(() => null);
-          if (active && data?.hasCard && data?.card) {
+          if (active && res.ok && data?.success && data?.hasCard && isActiveBlackCard(data.card)) {
             setExistingCardFound(data.card);
+          } else if (active) {
+            setExistingCardFound(null);
           }
         } catch {
           // Non-blocking check (l'API initiate re-vérifie côté serveur)

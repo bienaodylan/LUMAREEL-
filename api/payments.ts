@@ -790,6 +790,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // ==========================================================================
   // 5. Get User's Active LUMAREEL Black Card (Supabase persistent, JWT-verified)
   // ==========================================================================
+  const isActiveBlackCardRow = (row: any): boolean => {
+    if (!row || String(row.card_status || '').toLowerCase() !== 'active') return false;
+    if (row.expires_at) {
+      const expiresMs = Date.parse(String(row.expires_at));
+      if (!Number.isNaN(expiresMs) && expiresMs <= Date.now()) return false;
+    }
+    return true;
+  };
+
   if (route === 'my-card') {
     const auth = await getAuthenticatedUser(req);
     if (!auth?.user?.email) {
@@ -803,10 +812,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .from('membership_cards')
           .select('*')
           .ilike('cardholder_email', lookupEmail)
-          .in('card_status', ['active', 'pending'])
+          .eq('card_status', 'active')
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
+
+        if (cardRow && !isActiveBlackCardRow(cardRow)) {
+          cardRow = null;
+        }
 
         // Récupération idempotente : si le paiement a déjà été confirmé et
         // enregistré, mais que l'émission de la carte a échoué ensuite,
@@ -875,7 +888,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
 
-        if (cardRow) {
+        if (cardRow && isActiveBlackCardRow(cardRow)) {
           const [{ data: membershipOrder }, { data: activeChip }] = await Promise.all([
             cardRow.membership_order_id
               ? db.from('membership_orders').select('metadata').eq('id', cardRow.membership_order_id).maybeSingle()
@@ -954,11 +967,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     try {
-      const [{ data: cardRow }, { data: ticketsRows }, { data: ordersRows }] = await Promise.all([
+      const [{ data: rawCardRow }, { data: ticketsRows }, { data: ordersRows }] = await Promise.all([
         db
           .from('membership_cards')
           .select('*')
           .ilike('cardholder_email', email)
+          .eq('card_status', 'active')
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
@@ -974,6 +988,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .order('created_at', { ascending: false }),
       ]);
 
+      const cardRow = isActiveBlackCardRow(rawCardRow) ? rawCardRow : null;
       const { data: membershipOrder } = cardRow?.membership_order_id
         ? await db.from('membership_orders').select('metadata').eq('id', cardRow.membership_order_id).maybeSingle()
         : { data: null };

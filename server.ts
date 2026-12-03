@@ -3634,152 +3634,96 @@ async function startServer() {
     }
   });
 
-  // 2. Commande & Émission Atomique d'Adhésion (Demande d'admission & Scellement)
-  app.post('/api/membership/order', async (req: Request, res: Response) => {
-    try {
-      const {
-        planId,
-        customerName,
-        customerEmail,
-        customerPhone,
-        shippingAddress,
-        paymentMethod = 'wave',
-        paymentReference,
-        userId,
-      } = req.body;
+  // Helper serveur : résoudre la Black Card ACTIVE et non expirée d'un membre authentifié
+  // (Supabase prioritaire si configuré, sinon stockage local membershipService).
+  const resolveActiveBlackCardForMember = async (member: { id?: string; email?: string | null }) => {
+    const cleanEmail = String(member.email || '').trim().toLowerCase();
+    if (!cleanEmail) return null;
 
-      if (!customerName || !customerEmail) {
-        return res.status(400).json({
-          success: false,
-          error: 'Nom complet et adresse e-mail requis pour la demande d’admission.',
-        });
-      }
+    const sb = getServerSupabaseAdminClient();
+    if (sb) {
+      try {
+        const { data: cardRow } = await sb
+          .from('membership_cards')
+          .select('*')
+          .ilike('cardholder_email', cleanEmail)
+          .eq('card_status', 'active')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
-      // Récupérer la formule demandée
-      const activePlans = membershipService.getPlans();
-      const plan = planId ? membershipService.getPlanById(planId) : activePlans[0];
-      if (!plan) {
-        return res.status(404).json({ success: false, error: 'Formule d’adhésion introuvable.' });
-      }
-
-      // Résolution de l'identifiant utilisateur (Session ou token)
-      let resolvedUserId = userId;
-      const bearer = String(req.headers.authorization || '');
-      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
-      if (token) {
-        try {
-          const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-          const key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
-          if (url && key) {
-            const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-            const { data } = await client.auth.getUser(token);
-            if (data?.user?.id) resolvedUserId = data.user.id;
+        if (cardRow) {
+          const expiresMs = cardRow.expires_at ? Date.parse(String(cardRow.expires_at)) : NaN;
+          if (!Number.isNaN(expiresMs) && expiresMs <= Date.now()) {
+            return null;
           }
-        } catch (authErr) {
-          console.warn('[MEMBERSHIP ORDER AUTH WARN]', authErr);
+          const [{ data: membershipOrder }, { data: activeChip }] = await Promise.all([
+            cardRow.membership_order_id
+              ? sb.from('membership_orders').select('metadata').eq('id', cardRow.membership_order_id).maybeSingle()
+              : Promise.resolve({ data: null }),
+            sb
+              .from('membership_chip_credentials')
+              .select('id, chip_reference, chip_type, enrolled_at')
+              .eq('card_id', cardRow.id)
+              .eq('credential_status', 'active')
+              .order('enrolled_at', { ascending: false })
+              .limit(1)
+              .maybeSingle(),
+          ]);
+
+          return {
+            id: cardRow.id,
+            userId: cardRow.user_id,
+            planId: cardRow.plan_id,
+            editionId: cardRow.edition_id,
+            membershipOrderId: cardRow.membership_order_id,
+            cardNumber: cardRow.card_number,
+            cardSequence: Number(cardRow.card_sequence || 0),
+            cardholderName: cardRow.cardholder_name,
+            cardholderEmail: cardRow.cardholder_email,
+            cardStatus: cardRow.card_status,
+            issuedAt: cardRow.issued_at,
+            validFrom: cardRow.valid_from,
+            expiresAt: cardRow.expires_at,
+            physicalCardStatus: cardRow.physical_card_status || 'not_requested',
+            physicalCardTrackingNumber: cardRow.physical_card_tracking_number || undefined,
+            chipUid: activeChip?.chip_reference || cardRow.chip_uid || undefined,
+            chipCredentialId: activeChip?.id || undefined,
+            chipType: activeChip?.chip_type || cardRow.chip_type || undefined,
+            chipEncodedAt: activeChip?.enrolled_at || cardRow.chip_encoded_at || undefined,
+            shippingAddress: (membershipOrder?.metadata as any)?.shippingAddress || undefined,
+            createdAt: cardRow.created_at,
+            updatedAt: cardRow.updated_at,
+          } as any;
         }
+        return null;
+      } catch (err) {
+        console.warn('[BLACK CARD RESOLVE SUPABASE WARN]', err);
       }
-
-      if (!resolvedUserId) {
-        resolvedUserId = `usr_${crypto.randomBytes(6).toString('hex')}`;
-      }
-
-      // Émission atomique de la carte
-      const issued = membershipService.issueMembershipCard({
-        userId: resolvedUserId,
-        planId: plan.id,
-        cardholderName: customerName,
-        cardholderEmail: customerEmail,
-        customerPhone,
-        paymentMethod,
-        paymentReference: paymentReference || `PAY-${paymentMethod.toUpperCase()}-${Date.now()}`,
-        shippingAddress: shippingAddress ? {
-          street: shippingAddress.street || 'Livraison coffret à domicile',
-          city: shippingAddress.city || 'Abidjan',
-          country: shippingAddress.country || 'Côte d’Ivoire',
-          recipientName: customerName,
-        } : undefined,
-      });
-
-      // Bonus de bienvenue : crédit initial de 5 000 FCFA offert sur le portefeuille cashless
-      try {
-        membershipService.rechargeWallet({
-          cardId: issued.card.id,
-          amount: 5000,
-          paymentMethod: 'welcome_gift',
-          operatorName: 'LUMAREEL Conciergerie',
-          location: 'Admission Founders Edition',
-        });
-      } catch (e) {
-        console.warn('Initial wallet credit note:', e);
-      }
-
-      // Déclenchement automatique Gift Points + validation parrainage en attente
-      try {
-        ecosystemService.onBlackCardActivated({
-          email: issued.card.cardholderEmail,
-          name: issued.card.cardholderName,
-          userId: issued.card.userId,
-          cardNumber: issued.card.cardNumber,
-        });
-      } catch (loyaltyErr) {
-        console.warn('[LOYALTY CARD HOOK WARN]', loyaltyErr);
-      }
-
-      const qrDataUrl = issued.qrToken
-        ? await QRCode.toDataURL(issued.qrToken, { margin: 1, color: { dark: '#000000', light: '#ffffff' }, width: 400 })
-        : null;
-
-      return res.json({
-        success: true,
-        message: 'Félicitations ! Votre demande d’admission a été approuvée et votre LUMAREEL CARD est activée.',
-        card: issued.card,
-        physicalOrder: issued.physicalOrder,
-        qrDataUrl,
-      });
-    } catch (e: any) {
-      console.error('[MEMBERSHIP ORDER ERROR]', e);
-      return res.status(400).json({ success: false, error: e.message || 'Impossible de finaliser l’adhésion.' });
     }
+
+    const byId = member.id ? membershipService.getActiveCardByUserId(member.id) : undefined;
+    return byId || membershipService.getActiveCardByEmail(cleanEmail) || null;
+  };
+
+  // 2. Commande directe désactivée : l'accès à la LUMAREEL Black Card exige un abonnement payé et confirmé via JekoPay
+  app.post('/api/membership/order', async (_req: Request, res: Response) => {
+    return res.status(403).json({
+      success: false,
+      error: 'Un abonnement payé et confirmé via notre prestataire de paiement JekoPay est requis pour activer une LUMAREEL Black Card.',
+    });
   });
 
-  // 3. Espace Membre : Récupérer Ma Carte, Mes Avantages & Billets Reliés
+  // 3. Espace Membre : Récupérer Ma Carte Active (session authentifiée obligatoire)
   app.get('/api/membership/my-card', async (req: Request, res: Response) => {
     try {
-      let card = null;
-      let userEmail = req.query.email ? String(req.query.email).trim().toLowerCase() : null;
-
-      // Essayer d'abord avec la session Supabase si présente
-      const bearer = String(req.headers.authorization || '');
-      const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
-      if (token) {
-        try {
-          const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-          const key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
-          if (url && key) {
-            const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-            const { data } = await client.auth.getUser(token);
-            if (data?.user) {
-              card = membershipService.getCardByUserId(data.user.id);
-              if (!card && data.user.email) {
-                card = membershipService.getCardByEmail(data.user.email);
-              }
-              if (!userEmail && data.user.email) {
-                userEmail = data.user.email.toLowerCase();
-              }
-            }
-          }
-        } catch {
-          // Fallback to query
-        }
+      const member = await resolveVerifiedMember(req);
+      if (!member?.email) {
+        return res.json({ success: true, hasCard: false, card: null });
       }
 
-      // Si pas encore trouvé, rechercher par email fourni dans la requête
-      if (!card && userEmail) {
-        card = membershipService.getCardByEmail(userEmail);
-      }
-
-      if (!card) {
+      const card = await resolveActiveBlackCardForMember(member);
+      if (!card || card.cardStatus !== 'active') {
         return res.json({ success: true, hasCard: false, card: null });
       }
 
@@ -3862,8 +3806,15 @@ async function startServer() {
       const session=await requireMemberSession(req,res);if(!session)return;
       const {cardId,benefitId,eventId}=req.body;
       if(!cardId||!benefitId)return res.status(400).json({success:false,error:'ID carte et avantage requis.'});
-      const owned=membershipService.getCardByUserId(session.user.id);
-      if(!owned||owned.id!==String(cardId))return res.status(403).json({success:false,error:'Cette carte ne vous appartient pas.'});
+      const owned =
+        membershipService.getActiveCardByUserId(session.user.id) ||
+        membershipService.getActiveCardByEmail(session.user.email || '');
+      if (!owned || owned.id !== String(cardId)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Un abonnement LUMAREEL Black Card actif appartenant à ce compte est requis.',
+        });
+      }
       const result=membershipService.redeemBenefit({cardId,benefitId,eventId,redeemedBy:session.user.id});
       if(!result.success)return res.status(400).json(result);
       return res.json(result);
@@ -5187,15 +5138,19 @@ async function startServer() {
       const email=(session.user.email||'').toLowerCase().trim();
       const user=db.getUserByEmail(email);
       const userOrders=db.getOrdersForCustomer(email);
-      const overview=membershipService.getWalletOverview({email,userName:user?.name,userOrders});
+      const overview = membershipService.getWalletOverview({ email, userName: user?.name, userOrders });
+      const activeCard = await resolveActiveBlackCardForMember({ id: session.user.id, email });
+      overview.card = activeCard || null;
 
-      // Generate base64 QR code for membership card if present
+      // Generate base64 QR code for membership card if active
       if (overview.card?.qrToken) {
         overview.qrDataUrl = await QRCode.toDataURL(overview.card.qrToken, {
           margin: 1,
           color: { dark: '#000000', light: '#ffffff' },
           width: 480,
         });
+      } else {
+        overview.qrDataUrl = undefined;
       }
 
       res.json({ success: true, overview });
@@ -7717,7 +7672,7 @@ async function startServer() {
     try {
       const profile = await syncProfileFromSupabase(member);
       const loyalty = ecosystemService.computeBalance(member.email);
-      const card = membershipService.getCardByEmail(member.email);
+      const card = await resolveActiveBlackCardForMember(member);
       const notifications = ecosystemService.getNotifications(member.email);
       const souvenirs = ecosystemService.getPublicSouvenirsFeed(member.email);
       return res.json({

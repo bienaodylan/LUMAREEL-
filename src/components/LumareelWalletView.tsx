@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { supabase } from '../lib/supabaseClient';
+import { getAuthHeaders } from '../lib/apiClient';
 import { useApp } from '../context/AppContext';
 import {
   WalletOverview,
@@ -9,7 +9,11 @@ import {
   MembershipCard,
 } from '../types';
 import { DigitalMembershipCard } from './DigitalMembershipCard';
-import { loadStoredMemberCard, saveStoredMemberCard } from '../utils/memberCardStorage';
+import {
+  clearStoredMemberCard,
+  isActiveBlackCard,
+  saveStoredMemberCard,
+} from '../utils/memberCardStorage';
 import { lockBodyScroll } from '../utils/scrollLock';
 import { SkeletonBlock, StatusBadge, Tabs } from './ui/LumareelKit';
 import {
@@ -56,12 +60,9 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
   const locale = isEn ? 'en-US' : 'fr-FR';
 
   const [activeTab, setActiveTab] = useState<WalletTab>('tickets');
-  const [loading, setLoading] = useState<boolean>(
-    !(initialCard || loadStoredMemberCard(currentUser?.email))
-  );
+  const [loading, setLoading] = useState<boolean>(!isActiveBlackCard(initialCard));
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [wallet, setWallet] = useState<WalletOverview | null>(null);
-  const storedFallbackCard = loadStoredMemberCard(currentUser?.email);
 
   const parseJsonSafely = async (res: Response): Promise<any | null> => {
     try {
@@ -89,64 +90,71 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
   }, [currentUser]);
 
   const fetchWalletOverview = async (isManualRefresh = false) => {
+    if (!currentUser?.email) {
+      clearStoredMemberCard();
+      setWallet(null);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
     try {
       if (isManualRefresh) setRefreshing(true);
       else setLoading(true);
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const headers: Record<string, string> = {};
-      if (session?.access_token) {
-        headers['Authorization'] = `Bearer ${session.access_token}`;
-      }
-
-      if (session?.access_token) {
-        const res = await fetch('/api/wallet/overview', { headers });
-        const data = await parseJsonSafely(res);
-        if (data?.success && data?.overview) {
-          if (data.overview.card) {
-            saveStoredMemberCard(data.overview.card, currentUser?.email);
-          }
-          setWallet(data.overview);
-          return;
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/wallet/overview', {
+        headers,
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const data = await parseJsonSafely(res);
+      if (res.ok && data?.success && data?.overview) {
+        const verifiedCard = isActiveBlackCard(data.overview.card) ? data.overview.card : null;
+        if (verifiedCard) {
+          saveStoredMemberCard(verifiedCard, currentUser.email);
+        } else {
+          clearStoredMemberCard();
         }
+        setWallet({
+          ...data.overview,
+          card: verifiedCard,
+        });
+        return;
       }
 
-      if (currentUser?.email) {
-        const cardRes = await fetch(
-          `/api/membership/my-card?email=${encodeURIComponent(currentUser.email)}`,
-          { headers }
-        );
-        const cardData = await parseJsonSafely(cardRes);
-        if (cardData?.success && cardData?.hasCard && cardData?.card) {
-          saveStoredMemberCard(cardData.card, currentUser.email);
-          setWallet({
-            user: {
-              id: currentUser.id,
-              name: cardData.card.cardholderName || currentUser.name,
-              email: cardData.card.cardholderEmail || currentUser.email,
-            },
-            card: cardData.card,
-            tickets: cardData.concertTickets || [],
-            benefits: [],
-            invitations: [],
-            orders: customerOrders || [],
-            payments: [],
-            activities: [],
-            metrics: {
-              activeTicketsCount: (cardData.concertTickets || []).length,
-              availableBenefitsCount: 0,
-              activeInvitationsCount: 0,
-            },
-          } as unknown as WalletOverview);
-          return;
-        }
+      const cardRes = await fetch('/api/membership/my-card', {
+        headers,
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const cardData = await parseJsonSafely(cardRes);
+      if (cardRes.ok && cardData?.success && cardData?.hasCard && isActiveBlackCard(cardData.card)) {
+        saveStoredMemberCard(cardData.card, currentUser.email);
+        setWallet({
+          user: {
+            id: currentUser.id,
+            name: cardData.card.cardholderName || currentUser.name,
+            email: cardData.card.cardholderEmail || currentUser.email,
+          },
+          card: cardData.card,
+          tickets: cardData.concertTickets || [],
+          benefits: [],
+          invitations: [],
+          orders: customerOrders || [],
+          payments: [],
+          activities: [],
+          metrics: {
+            activeTicketsCount: (cardData.concertTickets || []).length,
+            availableBenefitsCount: 0,
+            activeInvitationsCount: 0,
+          },
+        } as unknown as WalletOverview);
+        return;
       }
 
-      if (!initialCard && !loadStoredMemberCard(currentUser?.email)) {
-        setWallet(null);
-      }
+      clearStoredMemberCard();
+      setWallet(null);
     } catch (err) {
       console.error('Error loading member card overview:', err);
     } finally {
@@ -249,9 +257,11 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
     response: 'accepted' | 'declined'
   ) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/wallet/invitations/${invitationId}/respond`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers,
         body: JSON.stringify({ response }),
       });
       const data = await res.json();
@@ -287,7 +297,11 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
     );
   }
 
-  const activeCard = wallet?.card || initialCard || storedFallbackCard;
+  const activeCard = isActiveBlackCard(wallet?.card)
+    ? wallet!.card
+    : isActiveBlackCard(initialCard)
+      ? initialCard
+      : null;
 
   const localTickets: Ticket[] = [];
   (customerOrders || []).forEach((ord) => {
@@ -339,8 +353,8 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
         </div>
       )}
 
-      {/* Carte active */}
-      {activeCard && (
+      {/* Carte active ou invitation à souscrire */}
+      {activeCard ? (
         <section className="pt-2 pb-10 space-y-5">
           <DigitalMembershipCard
             card={activeCard}
@@ -388,6 +402,31 @@ export const LumareelWalletView: React.FC<LumareelWalletViewProps> = ({
                 {isEn ? 'Delivery address' : 'Adresse de livraison'} : {[activeCard.shippingAddress.street, activeCard.shippingAddress.city, activeCard.shippingAddress.country].filter(Boolean).join(', ')}
               </p>
             )}
+          </div>
+        </section>
+      ) : (
+        <section className="pt-2 pb-10">
+          <div className="border border-black/15 dark:border-white/15 rounded-[6px] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-agrandir-semibold uppercase tracking-[0.2em] text-black/50 dark:text-white/50">
+                {isEn ? 'LUMARÉEL BLACK CARD · SUBSCRIPTION REQUIRED' : 'LUMARÉEL BLACK CARD · ABONNEMENT REQUIS'}
+              </p>
+              <h2 className="text-lg sm:text-xl font-agrandir-extrabold tracking-tight">
+                {isEn ? 'No active Black Card subscription' : 'Aucun abonnement Black Card actif'}
+              </h2>
+              <p className="text-xs sm:text-sm text-black/60 dark:text-white/60 max-w-md leading-relaxed">
+                {isEn
+                  ? 'Creating a LUMARÉEL account does not include the Black Card. Subscribe to activate your personal card and club privileges.'
+                  : 'La création d’un compte LUMARÉEL n’inclut pas la Black Card. Souscrivez à l’abonnement pour activer votre carte et vos privilèges.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentPage('member_card')}
+              className="min-h-[44px] px-5 rounded-[4px] bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-agrandir-extrabold text-xs uppercase tracking-[0.1em] transition-colors cursor-pointer shrink-0"
+            >
+              {isEn ? 'Subscribe to Black Card' : 'Souscrire à la Black Card'}
+            </button>
           </div>
         </section>
       )}

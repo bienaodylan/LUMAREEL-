@@ -32,7 +32,7 @@ const NotFoundView = lazy(() => import('./components/NotFoundView').then((module
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppSplashScreen } from './components/AppSplashScreen';
 import { usePWAInstall } from './hooks/usePWAInstall';
-import { saveStoredMemberCard } from './utils/memberCardStorage';
+import { isActiveBlackCard, saveStoredMemberCard } from './utils/memberCardStorage';
 import { lockBodyScroll, scrollWindowToTop } from './utils/scrollLock';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, AlertCircle, Info } from 'lucide-react';
@@ -120,8 +120,11 @@ const MainApp: React.FC = () => {
           setPaymentSuccessProvider(String(data?.transaction?.channel || '').toLowerCase());
           const isCard = ref.startsWith('JEKO-CARD-') || ref.startsWith('PMT-CARD-');
           const isTvPass = ref.startsWith('JEKO-TV-') || ref.startsWith('PMT-TV-');
-          if (isCard && data?.fulfillment?.card) {
-            saveStoredMemberCard(data.fulfillment.card);
+          if (isCard && isActiveBlackCard(data?.fulfillment?.card)) {
+            saveStoredMemberCard(
+              data.fulfillment.card,
+              data.fulfillment.card.cardholderEmail || data?.transaction?.customerEmail
+            );
             showToast(
               language === 'en'
                 ? 'Payment confirmed. You are now a LUMAREEL Black Card member.'

@@ -4,8 +4,23 @@ const STORAGE_KEY = 'lumareel_active_black_card_v1';
 
 interface StoredMemberCardRecord {
   card: MembershipCard;
-  ownerEmail?: string;
+  ownerEmail: string;
   savedAt: string;
+}
+
+/**
+ * Vérifie qu'une LUMARÉEL Black Card est réellement active et non expirée.
+ * Un compte créé sans abonnement actif ou une carte en attente/suspendue/révoquée/expirée
+ * retourne toujours false.
+ */
+export function isActiveBlackCard(card?: MembershipCard | null): card is MembershipCard {
+  if (!card || !card.cardNumber) return false;
+  if (String(card.cardStatus || '').toLowerCase() !== 'active') return false;
+  if (card.expiresAt) {
+    const expiresMs = Date.parse(card.expiresAt);
+    if (!Number.isNaN(expiresMs) && expiresMs <= Date.now()) return false;
+  }
+  return true;
 }
 
 export function saveStoredMemberCard(
@@ -14,9 +29,14 @@ export function saveStoredMemberCard(
 ): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
+    const normalizedEmail = (ownerEmail || card?.cardholderEmail || '').trim().toLowerCase();
+    if (!isActiveBlackCard(card) || !normalizedEmail) {
+      clearStoredMemberCard();
+      return;
+    }
     const record: StoredMemberCardRecord = {
       card,
-      ownerEmail: (ownerEmail || card.cardholderEmail || '').trim().toLowerCase() || undefined,
+      ownerEmail: normalizedEmail,
       savedAt: new Date().toISOString(),
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
@@ -28,6 +48,9 @@ export function saveStoredMemberCard(
 export function loadStoredMemberCard(userEmail?: string | null): MembershipCard | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
+    const cleanUserEmail = (userEmail || '').trim().toLowerCase();
+    if (!cleanUserEmail) return null;
+
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredMemberCardRecord | MembershipCard;
@@ -35,23 +58,23 @@ export function loadStoredMemberCard(userEmail?: string | null): MembershipCard 
 
     const record: StoredMemberCardRecord =
       'card' in parsed && parsed.card
-        ? parsed
-        : { card: parsed as MembershipCard, savedAt: '' };
+        ? (parsed as StoredMemberCardRecord)
+        : {
+            card: parsed as MembershipCard,
+            ownerEmail: ((parsed as MembershipCard).cardholderEmail || '').trim().toLowerCase(),
+            savedAt: '',
+          };
 
-    if (!record.card?.cardNumber) return null;
-
-    const cleanUserEmail = (userEmail || '').trim().toLowerCase();
-    if (!cleanUserEmail) {
-      return record.card;
+    if (!isActiveBlackCard(record.card)) {
+      return null;
     }
 
     const cardEmail = (record.card.cardholderEmail || '').trim().toLowerCase();
     const ownerEmail = (record.ownerEmail || '').trim().toLowerCase();
 
     if (
-      !ownerEmail ||
-      ownerEmail === cleanUserEmail ||
-      cardEmail === cleanUserEmail
+      (ownerEmail && ownerEmail === cleanUserEmail) ||
+      (cardEmail && cardEmail === cleanUserEmail)
     ) {
       return record.card;
     }

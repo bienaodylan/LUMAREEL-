@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   RedeemedReward,
@@ -13,7 +13,13 @@ import {
   loadUserExperienceActions,
   saveUserExperienceAction,
 } from '../utils/discoverCatalog';
-import { loadStoredMemberCard } from '../utils/memberCardStorage';
+import {
+  clearStoredMemberCard,
+  isActiveBlackCard,
+  saveStoredMemberCard,
+} from '../utils/memberCardStorage';
+import { getAuthHeaders } from '../lib/apiClient';
+import { MembershipCard } from '../types';
 import { StatusBadge } from './ui/LumareelKit';
 import { Calendar, CheckCircle2, ChevronLeft, Copy, MapPin, ShieldCheck } from 'lucide-react';
 
@@ -60,10 +66,39 @@ export const DiscoverDetailView: React.FC = () => {
     [currentUser, customerOrders, pointsState]
   );
 
-  const activeBlackCard = useMemo(
-    () => loadStoredMemberCard(currentUser?.email),
-    [currentUser?.email]
-  );
+  const [activeBlackCard, setActiveBlackCard] = useState<MembershipCard | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentUser?.email) {
+      setActiveBlackCard(null);
+      return;
+    }
+    (async () => {
+      try {
+        const headers = await getAuthHeaders();
+        const res = await fetch('/api/membership/my-card', {
+          headers,
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        const data = await res.json().catch(() => null);
+        if (!active) return;
+        if (res.ok && data?.success && data?.hasCard && isActiveBlackCard(data.card)) {
+          saveStoredMemberCard(data.card, currentUser.email);
+          setActiveBlackCard(data.card);
+        } else {
+          clearStoredMemberCard();
+          setActiveBlackCard(null);
+        }
+      } catch {
+        if (active) setActiveBlackCard(null);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.email]);
 
   const backLabel =
     previousPage === 'home' || previousPage === 'discover' || previousPage === 'splash'
