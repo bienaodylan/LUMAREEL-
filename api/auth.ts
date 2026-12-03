@@ -35,7 +35,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return jsonError(res, 405, 'Méthode non autorisée.');
 
   const route = getRoute(req);
-  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  let body: Record<string, any> = {};
+  if (typeof req.body === 'string') {
+    try {
+      body = JSON.parse(req.body);
+    } catch {
+      body = {};
+    }
+  } else if (req.body && typeof req.body === 'object') {
+    body = req.body;
+  }
   const identifier = String(body.identifier ?? body.email ?? body.username ?? '').trim().toLowerCase();
   const password = String(body.password ?? '');
 
@@ -188,6 +197,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .ilike('email', identifier)
         .limit(1);
       profile = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+      if (!profile) {
+        // Repli canonique (ex. points dans une adresse Gmail)
+        const targetCanonical = canonicalizeEmail(identifier);
+        const { data: allRows } = await adminDb
+          .from('users')
+          .select('id,email,name,username,role,created_at')
+          .limit(1000);
+        if (Array.isArray(allRows)) {
+          profile =
+            allRows.find((row: any) => canonicalizeEmail(String(row?.email || '')) === targetCanonical) || null;
+        }
+      }
       if (profile?.email) {
         emailToUse = String(profile.email).trim().toLowerCase();
       }
@@ -230,6 +251,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (error || !data.session || !data.user) {
+      const errMsg = String(error?.message || '').toLowerCase();
+      console.warn('[auth/login] Supabase Auth rejected login:', error?.status, error?.message);
+      if (error?.status === 429 || errMsg.includes('rate limit') || errMsg.includes('too many')) {
+        return jsonError(res, 429, 'Trop de tentatives de connexion. Patientez quelques instants avant de réessayer.');
+      }
+      if (
+        (error?.status && error.status >= 500) ||
+        errMsg.includes('api key') ||
+        errMsg.includes('fetch failed') ||
+        errMsg.includes('provider') ||
+        errMsg.includes('disabled')
+      ) {
+        return jsonError(res, 503, 'Service d’authentification Supabase momentanément indisponible ou mal configuré.');
+      }
       return jsonError(res, 401, 'Identifiants incorrects.');
     }
 

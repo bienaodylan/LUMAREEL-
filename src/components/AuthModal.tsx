@@ -17,7 +17,6 @@ import {
   Shield,
   ShieldCheck,
   User as UserIcon,
-  X,
 } from 'lucide-react';
 import { User } from '../types';
 import { supabase } from '../lib/supabaseClient';
@@ -104,20 +103,36 @@ export const AuthModal: React.FC = () => {
   const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
   const [referralCodeInput, setReferralCodeInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<
+    'identifier' | 'username' | 'email' | 'password' | 'code' | 'general' | null
+  >(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const loginIdentifierRef = useRef<HTMLInputElement>(null);
   const loginPasswordRef = useRef<HTMLInputElement>(null);
 
-  const switchMode = (nextMode: 'login' | 'register' | 'forgot') => {
+  const clearFormError = () => {
     setFormError(null);
+    setErrorField(null);
+  };
+
+  const setFieldError = (
+    message: string,
+    field: 'identifier' | 'username' | 'email' | 'password' | 'code' | 'general' = 'general'
+  ) => {
+    setFormError(message);
+    setErrorField(field);
+  };
+
+  const switchMode = (nextMode: 'login' | 'register' | 'forgot') => {
+    clearFormError();
     setShowPassword(false);
     setMode(nextMode);
   };
 
   useEffect(() => {
     if (!isAuthModalOpen) return;
-    setFormError(null);
+    clearFormError();
     const captured = captureReferralCodeFromUrl() || getStoredPendingReferralCode();
     if (captured) {
       setReferralCodeInput(captured);
@@ -310,7 +325,7 @@ export const AuthModal: React.FC = () => {
   const completeUserLogin = (authenticatedUser: User, redirectHome = false) => {
     setCurrentUser(authenticatedUser);
     setRegistrationSuccess(null);
-    setFormError(null);
+    clearFormError();
     setIsAuthModalOpen(false);
     if (redirectHome) setCurrentPage('home');
     const welcomeMsg =
@@ -437,7 +452,7 @@ export const AuthModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
+    clearFormError();
 
     if (mode === 'register') {
       const identifier = registerUsername.trim().toLowerCase();
@@ -456,44 +471,50 @@ export const AuthModal: React.FC = () => {
         const primaryError =
           securityAudit.blockingErrors[0] ||
           (isEn
-            ? 'Registration blocked by security audit: please check your email and password.'
-            : 'Inscription bloquée par l’audit de sécurité : veuillez corriger votre e-mail ou votre mot de passe.');
+            ? 'Please check the highlighted fields.'
+            : 'Veuillez vérifier les champs indiqués.');
 
-        if (!securityAudit.email.passed) {
+        if (!securityAudit.username.passed) {
+          setFieldError(securityAudit.username.blockingIssues[0] || primaryError, 'username');
+        } else if (!securityAudit.email.passed) {
+          const emailMsg = securityAudit.email.blockingIssues[0] || primaryError;
           setEmailStatus(securityAudit.email.validation.reason === 'typo' ? 'typo' : 'invalid');
-          setEmailFeedback(securityAudit.email.blockingIssues[0] || primaryError);
+          setEmailFeedback(emailMsg);
           setEmailSuggestion(securityAudit.email.suggestion || null);
+          setFieldError(emailMsg, 'email');
+        } else if (!securityAudit.password.passed) {
+          setFieldError(securityAudit.password.blockingIssues[0] || primaryError, 'password');
+        } else {
+          setFieldError(primaryError, 'general');
         }
-
-        setFormError(primaryError);
-        showToast(primaryError, 'error');
         return;
       }
 
       if (usernameAvailability === 'taken') {
-        const msg = isEn ? 'This username is already taken.' : 'Ce nom d’utilisateur est déjà utilisé.';
-        setFormError(msg);
-        showToast(msg, 'error');
+        setFieldError(
+          isEn ? 'This username is already taken.' : 'Ce nom d’utilisateur est déjà utilisé.',
+          'username'
+        );
         return;
       }
       if (emailStatus === 'taken') {
-        const msg =
+        setFieldError(
           emailFeedback ||
-          (isEn
-            ? 'This email address is already registered. Sign in instead or reset your password.'
-            : 'Cette adresse e-mail possède déjà un compte. Connectez-vous ou réinitialisez votre mot de passe.');
-        setFormError(msg);
-        showToast(msg, 'error');
+            (isEn
+              ? 'This email address is already used.'
+              : 'Cette adresse e-mail est déjà utilisée.'),
+          'email'
+        );
         return;
       }
       if (emailStatus === 'invalid' || emailStatus === 'typo') {
-        const msg =
+        setFieldError(
           emailFeedback ||
-          (isEn
-            ? 'Please enter a real, valid email address.'
-            : 'Veuillez saisir une véritable adresse e-mail valide.');
-        setFormError(msg);
-        showToast(msg, 'error');
+            (isEn
+              ? 'Please enter a valid email address.'
+              : 'Veuillez saisir une adresse e-mail valide.'),
+          'email'
+        );
         return;
       }
 
@@ -557,8 +578,16 @@ export const AuthModal: React.FC = () => {
         );
       } catch (err: any) {
         const msg = err?.message || t('auth.loginFailed');
-        setFormError(msg);
-        showToast(msg, 'error');
+        const lower = String(msg).toLowerCase();
+        if (lower.includes('nom d’utilisateur') || lower.includes("nom d'utilisateur") || lower.includes('username')) {
+          setFieldError(msg, 'username');
+        } else if (lower.includes('e-mail') || lower.includes('email') || lower.includes('mail')) {
+          setFieldError(msg, 'email');
+        } else if (lower.includes('mot de passe') || lower.includes('password')) {
+          setFieldError(msg, 'password');
+        } else {
+          setFieldError(msg, 'general');
+        }
       } finally {
         setIsLoading(false);
       }
@@ -571,12 +600,18 @@ export const AuthModal: React.FC = () => {
     if (domIdentifier !== loginIdentifier) setLoginIdentifier(domIdentifier);
     if (domPassword !== loginPassword) setLoginPassword(domPassword);
 
-    if (!domIdentifier || !domPassword) {
-      const msg = isEn
-        ? 'Enter your email or username and password.'
-        : 'Saisis ton e-mail ou nom d’utilisateur et ton mot de passe.';
-      setFormError(msg);
-      showToast(msg, 'error');
+    if (!domIdentifier) {
+      setFieldError(
+        isEn ? 'Enter your email or username.' : 'Saisissez votre e-mail ou nom d’utilisateur.',
+        'identifier'
+      );
+      return;
+    }
+    if (!domPassword) {
+      setFieldError(
+        isEn ? 'Enter your password.' : 'Saisissez votre mot de passe.',
+        'password'
+      );
       return;
     }
 
@@ -623,8 +658,15 @@ export const AuthModal: React.FC = () => {
       completeUserLogin(authenticatedUser, true);
     } catch (err: any) {
       const msg = err?.message || t('auth.loginFailed');
-      setFormError(msg);
-      showToast(msg, 'error');
+      const lower = String(msg).toLowerCase();
+      if (
+        (lower.includes('introuvable') || lower.includes('not found') || lower.includes('aucun compte')) &&
+        !lower.includes('mot de passe')
+      ) {
+        setFieldError(msg, 'identifier');
+      } else {
+        setFieldError(msg, 'password');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -632,11 +674,14 @@ export const AuthModal: React.FC = () => {
 
   const handleRequestResetCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
+    clearFormError();
     setResetNotice(null);
     const targetEmail = resetEmail.trim().toLowerCase();
     if (!targetEmail || !targetEmail.includes('@')) {
-      setFormError(isEn ? 'Please enter a valid email address.' : 'Veuillez saisir une adresse e-mail valide.');
+      setFieldError(
+        isEn ? 'Please enter a valid email address.' : 'Veuillez saisir une adresse e-mail valide.',
+        'email'
+      );
       return;
     }
     setIsLoading(true);
@@ -653,7 +698,10 @@ export const AuthModal: React.FC = () => {
       );
       setResetStep('verify');
     } catch (err: any) {
-      setFormError(err?.message || (isEn ? 'Unable to send reset code.' : 'Impossible d’envoyer le code.'));
+      setFieldError(
+        err?.message || (isEn ? 'Unable to send reset code.' : 'Impossible d’envoyer le code.'),
+        'email'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -661,11 +709,14 @@ export const AuthModal: React.FC = () => {
 
   const handleConfirmResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
+    clearFormError();
     const targetEmail = resetEmail.trim().toLowerCase();
     const cleanCode = resetCode.trim();
     if (!cleanCode || cleanCode.length < 6) {
-      setFormError(isEn ? 'Please enter the 6-digit code received by email.' : 'Veuillez saisir le code à 6 chiffres reçu par e-mail.');
+      setFieldError(
+        isEn ? 'Please enter the 6-digit code received by email.' : 'Veuillez saisir le code à 6 chiffres reçu par e-mail.',
+        'code'
+      );
       return;
     }
     const pwAudit = auditPasswordSecurity(resetNewPassword, {
@@ -673,11 +724,12 @@ export const AuthModal: React.FC = () => {
       language: isEn ? 'en' : 'fr',
     });
     if (!pwAudit.passed) {
-      setFormError(
+      setFieldError(
         pwAudit.blockingIssues[0] ||
           (isEn
             ? 'Password must contain at least 8 characters, with uppercase, lowercase, a number and a special character.'
-            : 'Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.')
+            : 'Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.'),
+        'password'
       );
       return;
     }
@@ -704,7 +756,15 @@ export const AuthModal: React.FC = () => {
       setResetStep('request');
       switchMode('login');
     } catch (err: any) {
-      setFormError(err?.message || (isEn ? 'Reset failed.' : 'Échec de la réinitialisation.'));
+      const msg = err?.message || (isEn ? 'Reset failed.' : 'Échec de la réinitialisation.');
+      const lower = String(msg).toLowerCase();
+      if (lower.includes('code')) {
+        setFieldError(msg, 'code');
+      } else if (lower.includes('mot de passe') || lower.includes('password')) {
+        setFieldError(msg, 'password');
+      } else {
+        setFieldError(msg, 'general');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -819,11 +879,10 @@ export const AuthModal: React.FC = () => {
         </div>
 
         {auditWarnings.length > 0 && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 space-y-1">
+          <div className="space-y-0.5 pt-0.5">
             {auditWarnings.map((issue) => (
-              <p key={issue} className="text-[11px] leading-snug text-rose-600 dark:text-rose-400 flex items-start gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-500" />
-                <span>{issue}</span>
+              <p key={issue} className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                {issue}
               </p>
             ))}
           </div>
@@ -939,21 +998,28 @@ export const AuthModal: React.FC = () => {
                       required
                       value={resetEmail}
                       onChange={(e) => {
-                        setFormError(null);
+                        clearFormError();
                         setResetEmail(e.target.value.trimStart());
                       }}
                       placeholder="nom@domaine.com"
-                      className="w-full min-h-[48px] bg-white dark:bg-[#121212] border border-black/15 dark:border-white/[0.14] rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none focus:border-black dark:focus:border-white text-sm placeholder:text-black/35 dark:placeholder:text-[#555]"
+                      className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
+                        formError && errorField === 'email'
+                          ? 'border-rose-500 focus:border-rose-500'
+                          : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                      }`}
                     />
                   </div>
+                  {formError && errorField === 'email' && (
+                    <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                      {formError}
+                    </p>
+                  )}
+                  {resetNotice && (
+                    <p className="text-[11px] leading-snug text-emerald-600 dark:text-emerald-400">
+                      {resetNotice}
+                    </p>
+                  )}
                 </div>
-
-                {resetNotice && (
-                  <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
-                    <span className="leading-snug">{resetNotice}</span>
-                  </div>
-                )}
 
                 {resetStep === 'verify' && (
                   <>
@@ -972,13 +1038,22 @@ export const AuthModal: React.FC = () => {
                           autoComplete="one-time-code"
                           value={resetCode}
                           onChange={(e) => {
-                            setFormError(null);
+                            clearFormError();
                             setResetCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6));
                           }}
                           placeholder="000000"
-                          className="w-full min-h-[48px] bg-white dark:bg-[#121212] border border-black/15 dark:border-white/[0.14] rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none focus:border-black dark:focus:border-white text-sm font-mono tracking-[0.3em]"
+                          className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none text-sm font-mono tracking-[0.3em] transition-colors ${
+                            formError && errorField === 'code'
+                              ? 'border-rose-500 focus:border-rose-500'
+                              : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                          }`}
                         />
                       </div>
+                      {formError && errorField === 'code' && (
+                        <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                          {formError}
+                        </p>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">
@@ -995,18 +1070,20 @@ export const AuthModal: React.FC = () => {
                           autoComplete="new-password"
                           value={resetNewPassword}
                           onChange={(e) => {
-                            setFormError(null);
+                            clearFormError();
                             setResetNewPassword(e.target.value);
                           }}
                           placeholder="••••••••••••"
                           className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-12 text-[#111111] dark:text-white focus:outline-none text-sm transition-colors ${
-                            resetNewPassword.length > 0
-                              ? resetPasswordAudit.passed
-                                ? 'border-emerald-500 focus:border-emerald-500'
-                                : extraResetPasswordWarnings.length > 0 || passwordStrength.level === 'weak'
-                                  ? 'border-rose-500 focus:border-rose-500'
-                                  : 'border-amber-500 focus:border-amber-500'
-                              : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                            formError && errorField === 'password'
+                              ? 'border-rose-500 focus:border-rose-500'
+                              : resetNewPassword.length > 0
+                                ? resetPasswordAudit.passed
+                                  ? 'border-emerald-500 focus:border-emerald-500'
+                                  : extraResetPasswordWarnings.length > 0 || passwordStrength.level === 'weak'
+                                    ? 'border-rose-500 focus:border-rose-500'
+                                    : 'border-amber-500 focus:border-amber-500'
+                                : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
                           }`}
                         />
                         <button
@@ -1018,18 +1095,19 @@ export const AuthModal: React.FC = () => {
                         </button>
                       </div>
                       {renderPasswordMeter(resetNewPassword, extraResetPasswordWarnings)}
+                      {formError && errorField === 'password' && (
+                        <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                          {formError}
+                        </p>
+                      )}
                     </div>
                   </>
                 )}
 
-                {formError && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-600 dark:text-rose-400"
-                  >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
-                    <span className="leading-snug">{formError}</span>
-                  </div>
+                {formError && errorField === 'general' && (
+                  <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                    {formError}
+                  </p>
                 )}
 
                 <button
@@ -1089,17 +1167,22 @@ export const AuthModal: React.FC = () => {
                       autoCorrect="off"
                       spellCheck={false}
                       onChange={(e) => {
-                        setFormError(null);
+                        clearFormError();
                         setLoginIdentifier(e.target.value.trimStart().toLowerCase());
                       }}
                       placeholder={isEn ? 'Email or username' : 'E-mail ou nom d’utilisateur'}
                       className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
-                        formError
-                          ? 'border-rose-500/70 focus:border-rose-500'
+                        formError && errorField === 'identifier'
+                          ? 'border-rose-500 focus:border-rose-500'
                           : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
                       }`}
                     />
                   </div>
+                  {formError && errorField === 'identifier' && (
+                    <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                      {formError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -1133,103 +1216,39 @@ export const AuthModal: React.FC = () => {
                       autoComplete="current-password"
                       value={loginPassword}
                       onChange={(e) => {
-                        setFormError(null);
+                        clearFormError();
                         setLoginPassword(e.target.value);
                       }}
                       placeholder="••••••••••••"
-                      className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-20 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
-                        formError
-                          ? 'border-rose-500/70 focus:border-rose-500'
+                      className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-12 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
+                        formError && (errorField === 'password' || errorField === 'general')
+                          ? 'border-rose-500 focus:border-rose-500'
                           : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
                       }`}
                     />
-                    <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                      {loginPassword.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLoginPassword('');
-                            setFormError(null);
-                            if (loginPasswordRef.current) {
-                              loginPasswordRef.current.value = '';
-                              loginPasswordRef.current.focus();
-                            }
-                          }}
-                          className="p-1 text-black/40 hover:text-rose-500 dark:text-white/40 dark:hover:text-rose-400 cursor-pointer transition-colors"
-                          aria-label={isEn ? 'Clear password' : 'Effacer le mot de passe'}
-                          title={isEn ? 'Clear password' : 'Effacer le mot de passe'}
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((value) => !value)}
-                        className="p-1 text-black/45 dark:text-white/45 hover:text-black dark:hover:text-white cursor-pointer transition-colors"
-                        aria-label={
-                          showPassword
-                            ? isEn
-                              ? 'Hide password'
-                              : 'Masquer le mot de passe'
-                            : isEn
-                              ? 'Show password'
-                              : 'Afficher le mot de passe'
-                        }
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((value) => !value)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-black/45 dark:text-white/45 hover:text-black dark:hover:text-white cursor-pointer transition-colors"
+                      aria-label={
+                        showPassword
+                          ? isEn
+                            ? 'Hide password'
+                            : 'Masquer le mot de passe'
+                          : isEn
+                            ? 'Show password'
+                            : 'Afficher le mot de passe'
+                      }
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
+                  {formError && (errorField === 'password' || errorField === 'general') && (
+                    <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                      {formError}
+                    </p>
+                  )}
                 </div>
-
-                {formError && (
-                  <div
-                    role="alert"
-                    className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 space-y-2 text-xs text-rose-600 dark:text-rose-400"
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
-                      <div className="space-y-1">
-                        <p className="font-agrandir-bold leading-snug">{formError}</p>
-                        <p className="text-[11px] opacity-90 leading-snug">
-                          {isEn
-                            ? 'Tip: browser autofill can sometimes insert an outdated password. Click the eye icon to verify or clear and re-type it.'
-                            : 'Astuce : la saisie automatique du navigateur peut parfois insérer un ancien mot de passe. Cliquez sur l’œil pour vérifier, ou effacez et retapez-le.'}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 pl-6">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLoginPassword('');
-                          setFormError(null);
-                          if (loginPasswordRef.current) {
-                            loginPasswordRef.current.value = '';
-                            loginPasswordRef.current.focus();
-                          }
-                        }}
-                        className="px-2.5 py-1 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-[10px] font-agrandir-bold uppercase tracking-wider cursor-pointer transition-colors"
-                      >
-                        {isEn ? 'Clear password' : 'Effacer le mot de passe'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetNotice(null);
-                          setResetStep('request');
-                          if (loginIdentifier.includes('@')) {
-                            setResetEmail(loginIdentifier.trim().toLowerCase());
-                          }
-                          switchMode('forgot');
-                        }}
-                        className="px-2.5 py-1 rounded-full border border-rose-500/35 hover:bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-agrandir-bold uppercase tracking-wider cursor-pointer transition-colors"
-                      >
-                        {isEn ? 'Reset password' : 'Réinitialiser'}
-                      </button>
-                    </div>
-                  </div>
-                )}
 
                 <button
                   type="submit"
@@ -1267,26 +1286,28 @@ export const AuthModal: React.FC = () => {
                       autoCorrect="off"
                       spellCheck={false}
                       onChange={(e) => {
-                        setFormError(null);
+                        clearFormError();
                         setRegisterUsername(
                           e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20)
                         );
                       }}
                       placeholder="ex. dylan_roy"
                       className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-10 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
-                        registerUsername.length > 0
-                          ? usernameAvailability === 'taken' ||
-                            !usernameStrength.valid ||
-                            !registrationAudit.username.passed
-                            ? 'border-rose-500 focus:border-rose-500'
-                            : usernameAvailability === 'checking'
-                              ? 'border-sky-500/70 focus:border-sky-500'
-                              : usernameAvailability === 'available'
-                                ? 'border-emerald-500 focus:border-emerald-500'
-                                : usernameStrength.level === 'fair'
-                                  ? 'border-amber-500 focus:border-amber-500'
-                                  : 'border-emerald-500 focus:border-emerald-500'
-                          : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                        formError && errorField === 'username'
+                          ? 'border-rose-500 focus:border-rose-500'
+                          : registerUsername.length > 0
+                            ? usernameAvailability === 'taken' ||
+                              !usernameStrength.valid ||
+                              !registrationAudit.username.passed
+                              ? 'border-rose-500 focus:border-rose-500'
+                              : usernameAvailability === 'checking'
+                                ? 'border-sky-500/70 focus:border-sky-500'
+                                : usernameAvailability === 'available'
+                                  ? 'border-emerald-500 focus:border-emerald-500'
+                                  : usernameStrength.level === 'fair'
+                                    ? 'border-amber-500 focus:border-amber-500'
+                                    : 'border-emerald-500 focus:border-emerald-500'
+                            : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
                       }`}
                     />
                     {registerUsername.length > 0 && (
@@ -1463,6 +1484,11 @@ export const AuthModal: React.FC = () => {
                                 : 'Unique'}
                       </span>
                     </div>
+                    {formError && errorField === 'username' && (
+                      <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                        {formError}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1482,12 +1508,12 @@ export const AuthModal: React.FC = () => {
                       autoCorrect="off"
                       spellCheck={false}
                       onChange={(e) => {
-                        setFormError(null);
+                        clearFormError();
                         setRegisterEmail(e.target.value.replace(/\s+/g, ''));
                       }}
                       placeholder={isEn ? 'yourname@gmail.com' : 'votrenom@gmail.com'}
                       className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-10 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
-                        emailStatus === 'taken' || emailStatus === 'invalid'
+                        (formError && errorField === 'email') || emailStatus === 'taken' || emailStatus === 'invalid'
                           ? 'border-rose-500 focus:border-rose-500'
                           : emailStatus === 'typo'
                             ? 'border-amber-500 focus:border-amber-500'
@@ -1513,15 +1539,28 @@ export const AuthModal: React.FC = () => {
                     )}
                   </div>
 
-                  {emailStatus !== 'idle' && (
-                    <div className="space-y-1.5">
-                      {emailStatus === 'taken' ? (
-                        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 space-y-2">
-                          <p className="text-[11px] font-agrandir-semibold leading-snug text-rose-600 dark:text-rose-400 flex items-start gap-1.5">
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-500" />
-                            <span>{emailFeedback}</span>
-                          </p>
-                          <div className="flex flex-wrap items-center gap-2 pl-5">
+                  {emailStatus !== 'idle' ? (
+                    <div className="space-y-1">
+                      <p
+                        role={emailStatus === 'taken' || emailStatus === 'invalid' ? 'alert' : undefined}
+                        className={`text-[11px] leading-snug font-agrandir-semibold ${
+                          emailStatus === 'available'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : emailStatus === 'typo'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : emailStatus === 'taken' || emailStatus === 'invalid'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-sky-600 dark:text-sky-400'
+                        }`}
+                      >
+                        {emailStatus === 'checking'
+                          ? isEn
+                            ? 'Verifying real email address…'
+                            : 'Vérification de l’adresse e-mail réelle…'
+                          : emailFeedback}
+                        {emailStatus === 'taken' && (
+                          <>
+                            {' '}
                             <button
                               type="button"
                               onClick={() => {
@@ -1530,49 +1569,19 @@ export const AuthModal: React.FC = () => {
                                 setLoginPassword('');
                                 switchMode('login');
                               }}
-                              className="px-2.5 py-1 rounded-full bg-rose-500 text-white hover:bg-rose-600 text-[10px] font-agrandir-bold uppercase tracking-wider cursor-pointer transition-colors"
+                              className="underline font-agrandir-bold text-[#111111] dark:text-white hover:opacity-75 cursor-pointer"
                             >
-                              {isEn ? 'Sign in with this email' : 'Se connecter avec cet e-mail'}
+                              {isEn ? 'Sign in' : 'Se connecter'}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setResetEmail(registerEmail.trim().toLowerCase());
-                                setResetNotice(null);
-                                setResetStep('request');
-                                switchMode('forgot');
-                              }}
-                              className="px-2.5 py-1 rounded-full border border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 text-[10px] font-agrandir-bold uppercase tracking-wider cursor-pointer transition-colors"
-                            >
-                              {isEn ? 'Forgot password?' : 'Mot de passe oublié ?'}
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <p
-                          className={`text-[11px] leading-snug font-agrandir-semibold flex items-center gap-1.5 ${
-                            emailStatus === 'available'
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : emailStatus === 'typo'
-                                ? 'text-amber-600 dark:text-amber-400'
-                                : emailStatus === 'invalid'
-                                  ? 'text-rose-600 dark:text-rose-400'
-                                  : 'text-sky-600 dark:text-sky-400'
-                          }`}
-                        >
-                          {emailStatus === 'checking'
-                            ? isEn
-                              ? 'Verifying real email address…'
-                              : 'Vérification de l’adresse e-mail réelle…'
-                            : emailFeedback}
-                        </p>
-                      )}
+                          </>
+                        )}
+                      </p>
                       {emailSuggestion && (
                         <button
                           type="button"
                           onClick={() => {
                             setRegisterEmail(emailSuggestion);
-                            setFormError(null);
+                            clearFormError();
                           }}
                           className="text-[11px] font-agrandir-bold underline text-amber-700 dark:text-amber-300 hover:opacity-75 cursor-pointer"
                         >
@@ -1580,6 +1589,13 @@ export const AuthModal: React.FC = () => {
                         </button>
                       )}
                     </div>
+                  ) : (
+                    formError &&
+                    errorField === 'email' && (
+                      <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                        {formError}
+                      </p>
+                    )
                   )}
                 </div>
 
@@ -1597,18 +1613,20 @@ export const AuthModal: React.FC = () => {
                       autoComplete="new-password"
                       value={registerPassword}
                       onChange={(e) => {
-                        setFormError(null);
+                        clearFormError();
                         setRegisterPassword(e.target.value);
                       }}
                       placeholder="••••••••••••"
                       className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-12 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
-                        registerPassword.length > 0
-                          ? registrationAudit.password.passed
-                            ? 'border-emerald-500 focus:border-emerald-500'
-                            : extraPasswordAuditWarnings.length > 0 || passwordStrength.level === 'weak'
-                              ? 'border-rose-500 focus:border-rose-500'
-                              : 'border-amber-500 focus:border-amber-500'
-                          : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                        formError && errorField === 'password'
+                          ? 'border-rose-500 focus:border-rose-500'
+                          : registerPassword.length > 0
+                            ? registrationAudit.password.passed
+                              ? 'border-emerald-500 focus:border-emerald-500'
+                              : extraPasswordAuditWarnings.length > 0 || passwordStrength.level === 'weak'
+                                ? 'border-rose-500 focus:border-rose-500'
+                                : 'border-amber-500 focus:border-amber-500'
+                            : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
                       }`}
                     />
                     <button
@@ -1629,6 +1647,11 @@ export const AuthModal: React.FC = () => {
                     </button>
                   </div>
                   {renderPasswordMeter(registerPassword, extraPasswordAuditWarnings)}
+                  {formError && errorField === 'password' && (
+                    <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                      {formError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -1648,14 +1671,10 @@ export const AuthModal: React.FC = () => {
                   </div>
                 </div>
 
-                {formError && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-600 dark:text-rose-400"
-                  >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
-                    <span className="leading-snug">{formError}</span>
-                  </div>
+                {formError && errorField === 'general' && (
+                  <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                    {formError}
+                  </p>
                 )}
 
                 <button

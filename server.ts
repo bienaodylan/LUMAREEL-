@@ -1199,13 +1199,46 @@ async function startServer() {
                 },
               });
             }
+            if (error) {
+              const errMsg = String(error.message || '').toLowerCase();
+              console.warn('[auth/login] Supabase Auth rejected login:', error.status, error.message);
+              if (error.status === 429 || errMsg.includes('rate limit') || errMsg.includes('too many')) {
+                return res.status(429).json({
+                  success: false,
+                  error: 'Trop de tentatives de connexion. Patientez quelques instants avant de réessayer.',
+                });
+              }
+              if (
+                (error.status && error.status >= 500) ||
+                errMsg.includes('api key') ||
+                errMsg.includes('fetch failed') ||
+                errMsg.includes('provider') ||
+                errMsg.includes('disabled')
+              ) {
+                return res.status(503).json({
+                  success: false,
+                  error: 'Service d’authentification Supabase momentanément indisponible ou mal configuré.',
+                });
+              }
+            }
           }
-        } catch {
-          // Fall through to 401
+        } catch (supaErr: any) {
+          console.warn('[auth/login] Supabase connection error:', supaErr?.message || supaErr);
         }
+      } else if (db.getAllUsers().length === 0) {
+        return res.status(401).json({
+          success: false,
+          error:
+            'Cet aperçu n’est pas encore connecté à votre base Supabase et ne contient aucun compte local. Créez votre compte via l’onglet Inscription ou configurez vos clés Supabase dans Settings → Secrets.',
+        });
       }
 
-      return res.status(401).json({ success: false, error: 'Identifiants incorrects.' });
+      return res.status(401).json({
+        success: false,
+        error: !url
+          ? 'Identifiants incorrects. Note : cet aperçu fonctionne en base locale (non reliée à votre base Supabase).'
+          : 'Identifiants incorrects.',
+      });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error.message });
     }
