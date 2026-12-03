@@ -454,39 +454,17 @@ async function isAdminAuthorized(req: VercelRequest): Promise<boolean> {
   const adminKey = (process.env.ADMIN_API_KEY || '').trim();
   const providedKey = String(req.headers['x-admin-api-key'] || '').trim();
 
-  // If no master key is configured, rely on the verified Supabase super_admin role
-  // instead of making every admin-only diagnostic endpoint inaccessible.
-  if (!adminKey) {
-    const roleCheck = await requireRole(req, ['super_admin']);
-    return roleCheck.ok;
-  }
-  if (!providedKey) {
-    return false;
-  }
-  if (adminKey && safeEqual(adminKey, providedKey)) {
+  if (adminKey && providedKey && safeEqual(adminKey, providedKey)) {
     return true;
   }
-  // Accept signed session-scoped admin key only when paired with a verified super_admin session
-  if (adminKey && providedKey.startsWith('lmr_adm_')) {
-    const rest = providedKey.slice('lmr_adm_'.length);
-    const dotIdx = rest.indexOf('.');
-    if (dotIdx > 0) {
-      const payloadB64 = rest.slice(0, dotIdx);
-      const providedSig = rest.slice(dotIdx + 1);
-      const expectedSig = crypto.createHmac('sha256', adminKey).update(payloadB64).digest('hex');
-      if (safeEqual(providedSig, expectedSig)) {
-        try {
-          const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-          if (Number(payload?.exp || 0) > Date.now()) {
-            const roleCheck = await requireRole(req, ['super_admin']);
-            return roleCheck.ok;
-          }
-        } catch {
-          return false;
-        }
-      }
-    }
+
+  // Always authorize any verified super_admin session (bienaodylan428@gmail.com,
+  // arielproduction23@gmail.com, or any account with role = 'super_admin')
+  const roleCheck = await requireRole(req, ['super_admin']);
+  if (roleCheck.ok) {
+    return true;
   }
+
   return false;
 }
 
@@ -1227,7 +1205,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const founderEmail = String(auth?.user?.email || '').trim().toLowerCase();
       const isFounderPaymentTest = new Set([
         'bienaodylan428@gmail.com',
-        'lumierekacou2@gmail.com',
         'arielproduction23@gmail.com',
       ]).has(founderEmail);
 

@@ -307,7 +307,7 @@ async function requireMemberSession(req: Request, res: Response) {
   }
 
   // 2. Verify Supabase JWT
-  const { url, anonKey } = getSupabaseServerConfig();
+  const { url, anonKey, serviceKey } = getSupabaseServerConfig();
   if (!url || !anonKey) {
     res.status(401).json({ success: false, error: 'Session invalide ou expirée.' });
     return null;
@@ -323,11 +323,28 @@ async function requireMemberSession(req: Request, res: Response) {
       return null;
     }
     const email = (data.user.email || '').toLowerCase();
+    let resolvedRole = isAdminEmail(email)
+      ? 'super_admin'
+      : (data.user.user_metadata?.role as string) || 'customer';
+    if (resolvedRole !== 'super_admin' && serviceKey) {
+      const adminSb = createClient(url, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: dbUser } = await adminSb
+        .from('users')
+        .select('role')
+        .or(`id.eq.${data.user.id},email.ilike.${email}`)
+        .limit(1)
+        .maybeSingle();
+      if (dbUser?.role) {
+        resolvedRole = String(dbUser.role);
+      }
+    }
     return {
       user: {
         ...data.user,
         email,
-        role: isAdminEmail(email) ? 'super_admin' : (data.user.user_metadata?.role as string) || 'customer',
+        role: resolvedRole,
       },
       client,
       source: 'supabase' as const,
@@ -386,11 +403,12 @@ async function requireMemberAdmin(req: Request, res: Response, roles: string[] =
     return session;
   }
 
+  const sessionRole = String((session.user as any).role || 'customer');
+  if (roles.includes(sessionRole)) {
+    return session;
+  }
+
   if (session.source === 'local') {
-    const localRole = String((session.user as any).role || 'customer');
-    if (roles.includes(localRole)) {
-      return session;
-    }
     res.status(403).json({ success: false, error: 'Accès administrateur non autorisé.' });
     return null;
   }

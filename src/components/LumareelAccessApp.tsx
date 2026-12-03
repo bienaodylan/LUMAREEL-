@@ -5,6 +5,7 @@ import {
   Camera,
   CheckCircle2,
   DoorOpen,
+  Download,
   Eye,
   EyeOff,
   Flashlight,
@@ -1856,17 +1857,74 @@ export const LumareelAccessApp: React.FC = () => {
         {/* VIEW C: READ-ONLY PERSONAL SCAN HISTORY */}
         {view === 'history' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-white">
                 Historique personnel (lecture seule)
               </h2>
-              <button
-                type="button"
-                onClick={() => loadAgentWorkspace(true)}
-                className="text-xs text-neutral-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
-              >
-                <RefreshCw className="h-3 w-3" /> Actualiser
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={(agentData?.recentScans || []).length === 0}
+                  onClick={() => {
+                    const scans = agentData?.recentScans || [];
+                    if (scans.length === 0) return;
+                    const escapeCsvCell = (raw: unknown): string => {
+                      let text = String(raw ?? '');
+                      if (/^[=+\-@\t\r]/.test(text)) {
+                        text = `'${text}`;
+                      }
+                      if (/[",\n\r]/.test(text)) {
+                        return `"${text.replace(/"/g, '""')}"`;
+                      }
+                      return text;
+                    };
+                    const headers = [
+                      'Date/Heure',
+                      'Numéro de série',
+                      'Porte',
+                      'Catégorie',
+                      'Résultat',
+                      'Motif',
+                      'Mode',
+                    ];
+                    const rows = scans.map((s) => [
+                      s.created_at ? new Date(s.created_at).toLocaleString('fr-FR') : '',
+                      s.ticket_serial || '',
+                      s.gate_name || '',
+                      s.ticket_category || '',
+                      s.result || '',
+                      s.reason || '',
+                      s.scan_mode || '',
+                    ]);
+                    const csvContent =
+                      '\uFEFF' +
+                      [headers, ...rows]
+                        .map((row) => row.map(escapeCsvCell).join(','))
+                        .join('\r\n');
+                    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const dateStamp = new Date().toISOString().slice(0, 10);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.setAttribute('download', `lumareel-access-history-${dateStamp}.csv`);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white hover:text-black transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Export History</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => loadAgentWorkspace(true)}
+                  className="text-xs text-neutral-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" /> Actualiser
+                </button>
+              </div>
             </div>
 
             {conflictItems.length > 0 && (

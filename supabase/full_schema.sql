@@ -296,8 +296,8 @@ DECLARE
 BEGIN
     SELECT LOWER(email) INTO v_user_email FROM auth.users WHERE id = auth.uid();
     
-    -- Le mail du fondateur a toujours les privilèges super_admin absolus
-    IF v_user_email = 'bienaodylan428@gmail.com' THEN
+    -- Les adresses administrateurs officielles ont toujours les privilèges super_admin complets
+    IF v_user_email IN ('bienaodylan428@gmail.com', 'arielproduction23@gmail.com') THEN
         RETURN 'super_admin';
     END IF;
 
@@ -319,7 +319,7 @@ BEGIN
         NEW.id,
         LOWER(NEW.email),
         COALESCE(NEW.raw_user_meta_data->>'name', SPLIT_PART(NEW.email, '@', 1)),
-        CASE WHEN LOWER(NEW.email) = 'bienaodylan428@gmail.com' THEN 'super_admin' ELSE 'customer' END,
+        CASE WHEN LOWER(NEW.email) IN ('bienaodylan428@gmail.com', 'arielproduction23@gmail.com') THEN 'super_admin' ELSE 'customer' END,
         COALESCE(NEW.email_confirmed_at IS NOT NULL, FALSE),
         NOW(),
         NOW()
@@ -327,7 +327,7 @@ BEGIN
     ON CONFLICT (id) DO UPDATE SET
         email = EXCLUDED.email,
         name = COALESCE(EXCLUDED.name, public.users.name),
-        role = CASE WHEN LOWER(EXCLUDED.email) = 'bienaodylan428@gmail.com' THEN 'super_admin' ELSE public.users.role END,
+        role = CASE WHEN LOWER(EXCLUDED.email) IN ('bienaodylan428@gmail.com', 'arielproduction23@gmail.com') THEN 'super_admin' ELSE public.users.role END,
         email_verified = EXCLUDED.email_verified,
         updated_at = NOW();
     RETURN NEW;

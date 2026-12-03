@@ -90,7 +90,6 @@ export async function getAuthenticatedUser(
 
 const FOUNDER_ADMIN_EMAILS = new Set([
   'bienaodylan428@gmail.com',
-  'lumierekacou2@gmail.com',
   'arielproduction23@gmail.com',
 ]);
 
@@ -117,18 +116,41 @@ export async function requireRole(req: VercelRequest, roles: string[]) {
   if (authError || !authData.user?.email) {
     return { ok: false as const, status: 401, error: 'Session invalide ou expirée.' };
   }
-  if (isServerAdminEmail(authData.user.email) && roles.includes('super_admin')) {
+  const cleanEmail = authData.user.email.trim().toLowerCase();
+  if (isServerAdminEmail(cleanEmail) && roles.includes('super_admin')) {
     return { ok: true as const, db, user: authData.user, profile: { role: 'super_admin', email_verified: true } };
   }
-  const { data: role, error: roleError } = await db.rpc('lumareel_current_admin_role');
-  if (roleError) {
+
+  let resolvedRole: string | null = null;
+  const { data: rpcRole, error: roleError } = await db.rpc('lumareel_current_admin_role');
+  if (!roleError && rpcRole) {
+    resolvedRole = String(rpcRole);
+  }
+
+  // Fallback serveur fiable sur public.users si la fonction SQL n'est pas encore synchronisée
+  if (!resolvedRole || !roles.includes(resolvedRole)) {
+    const adminClient = serviceDb();
+    if (adminClient) {
+      const { data: profileRow } = await adminClient
+        .from('users')
+        .select('role')
+        .or(`id.eq.${authData.user.id},email.ilike.${cleanEmail}`)
+        .limit(1)
+        .maybeSingle();
+      if (profileRow?.role) {
+        resolvedRole = String(profileRow.role);
+      }
+    }
+  }
+
+  if (roleError && !resolvedRole) {
     console.error('[auth] role RPC:', roleError.message);
     return { ok: false as const, status: 500, error: 'Vérification des autorisations indisponible.' };
   }
-  if (!role || !roles.includes(String(role))) {
+  if (!resolvedRole || !roles.includes(resolvedRole)) {
     return { ok: false as const, status: 403, error: 'Accès non autorisé pour ce compte.' };
   }
-  return { ok: true as const, db, user: authData.user, profile: { role, email_verified: true } };
+  return { ok: true as const, db, user: authData.user, profile: { role: resolvedRole, email_verified: true } };
 }
 
 /**

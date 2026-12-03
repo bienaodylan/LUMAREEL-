@@ -1,6 +1,5 @@
 export const SUPER_ADMIN_EMAILS = [
   'bienaodylan428@gmail.com',
-  'lumierekacou2@gmail.com',
   'arielproduction23@gmail.com',
 ] as const;
 

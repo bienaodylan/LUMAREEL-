@@ -6,7 +6,6 @@ const USERNAME_RE = /^[a-z0-9][a-z0-9_]{2,19}$/;
 const RESERVED = new Set(['admin','administrator','lumareel','support','help','security','official','staff','moderator','root','system','null','undefined']);
 const SUPER_ADMIN_EMAILS = new Set([
   'bienaodylan428@gmail.com',
-  'lumierekacou2@gmail.com',
   'arielproduction23@gmail.com',
 ]);
 

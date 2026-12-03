@@ -21,7 +21,6 @@ const RESERVED_USERNAMES = new Set([
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SUPER_ADMIN_EMAILS = new Set([
   'bienaodylan428@gmail.com',
-  'lumierekacou2@gmail.com',
   'arielproduction23@gmail.com',
 ]);
 

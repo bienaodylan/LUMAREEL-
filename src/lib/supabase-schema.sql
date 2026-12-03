@@ -268,7 +268,7 @@ DECLARE
     v_role TEXT;
 BEGIN
     SELECT LOWER(email) INTO v_user_email FROM auth.users WHERE id = auth.uid();
-    IF v_user_email = 'bienaodylan428@gmail.com' THEN
+    IF v_user_email IN ('bienaodylan428@gmail.com', 'arielproduction23@gmail.com') THEN
         RETURN 'super_admin';
     END IF;
     SELECT role INTO v_role FROM public.users WHERE id = auth.uid() OR LOWER(email) = v_user_email LIMIT 1;
@@ -286,7 +286,7 @@ BEGIN
         NEW.id,
         LOWER(NEW.email),
         COALESCE(NEW.raw_user_meta_data->>'name', SPLIT_PART(NEW.email, '@', 1)),
-        CASE WHEN LOWER(NEW.email) = 'bienaodylan428@gmail.com' THEN 'super_admin' ELSE 'customer' END,
+        CASE WHEN LOWER(NEW.email) IN ('bienaodylan428@gmail.com', 'arielproduction23@gmail.com') THEN 'super_admin' ELSE 'customer' END,
         COALESCE(NEW.email_confirmed_at IS NOT NULL, FALSE),
         NOW(),
         NOW()
@@ -294,7 +294,7 @@ BEGIN
     ON CONFLICT (id) DO UPDATE SET
         email = EXCLUDED.email,
         name = COALESCE(EXCLUDED.name, public.users.name),
-        role = CASE WHEN LOWER(EXCLUDED.email) = 'bienaodylan428@gmail.com' THEN 'super_admin' ELSE public.users.role END,
+        role = CASE WHEN LOWER(EXCLUDED.email) IN ('bienaodylan428@gmail.com', 'arielproduction23@gmail.com') THEN 'super_admin' ELSE public.users.role END,
         email_verified = EXCLUDED.email_verified,
         updated_at = NOW();
     RETURN NEW;

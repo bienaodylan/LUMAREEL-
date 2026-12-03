@@ -16,6 +16,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useApp, PageView } from '../context/AppContext';
+import { isSuperAdminUser } from '../utils/adminAccess';
 import {
   clearStoredMemberCard,
   isActiveBlackCard,
@@ -714,8 +715,8 @@ export const ProfileView: React.FC = () => {
             {/* SERVICES & ASSISTANCE */}
             {renderMenuGroup(isEn ? 'Services & assistance' : 'Services & assistance', servicesMenu)}
 
-            {/* ACCÈS ADMINISTRATION (SUPER ADMIN UNIQUEMENT) */}
-            {currentUser.role === 'super_admin' && (
+            {/* ACCÈS ADMINISTRATION (TOUS LES ADMINISTRATEURS) */}
+            {isSuperAdminUser(currentUser) && (
               <section className="space-y-2">
                 <h2 className="text-[11px] uppercase tracking-[0.14em] font-agrandir-semibold text-black/45 dark:text-white/45">
                   Administration
