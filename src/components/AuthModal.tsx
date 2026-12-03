@@ -90,6 +90,12 @@ export const AuthModal: React.FC = () => {
   const [registerUsername, setRegisterUsername] = useState('');
   const [registerEmail, setRegisterEmail] = useState('');
   const [registerPassword, setRegisterPassword] = useState('');
+  const [registerStep, setRegisterStep] = useState<'form' | 'verify'>('form');
+  const [registerChallengeToken, setRegisterChallengeToken] = useState('');
+  const [registerVerificationCode, setRegisterVerificationCode] = useState('');
+  const [registerVerifyNotice, setRegisterVerifyNotice] = useState<string | null>(null);
+  const [registerResendCooldown, setRegisterResendCooldown] = useState(0);
+  const [isResendingCode, setIsResendingCode] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [resetStep, setResetStep] = useState<'request' | 'verify'>('request');
   const [resetEmail, setResetEmail] = useState('');
@@ -127,12 +133,18 @@ export const AuthModal: React.FC = () => {
   const switchMode = (nextMode: 'login' | 'register' | 'forgot') => {
     clearFormError();
     setShowPassword(false);
+    setRegisterStep('form');
+    setRegisterVerificationCode('');
+    setRegisterVerifyNotice(null);
     setMode(nextMode);
   };
 
   useEffect(() => {
     if (!isAuthModalOpen) return;
     clearFormError();
+    setRegisterStep('form');
+    setRegisterVerificationCode('');
+    setRegisterVerifyNotice(null);
     const captured = captureReferralCodeFromUrl() || getStoredPendingReferralCode();
     if (captured) {
       setReferralCodeInput(captured);
@@ -140,6 +152,14 @@ export const AuthModal: React.FC = () => {
     }
     return lockBodyScroll();
   }, [isAuthModalOpen]);
+
+  useEffect(() => {
+    if (registerResendCooldown <= 0) return;
+    const timer = window.setTimeout(() => {
+      setRegisterResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [registerResendCooldown]);
 
   // Redirection automatique vers le tableau de bord 1.8s après la confirmation de création de compte
   useEffect(() => {
@@ -522,11 +542,13 @@ export const AuthModal: React.FC = () => {
       try {
         const result = await apiFetchJson<{
           success: boolean;
-          user: User & { username?: string };
-          localToken?: string;
-          adminApiKey?: string;
-          session?: { access_token: string; refresh_token: string };
-        }>('/api/auth/register', {
+          requiresEmailVerification?: boolean;
+          challengeToken?: string;
+          email?: string;
+          expiresMinutes?: number;
+          cooldownSeconds?: number;
+          message?: string;
+        }>('/api/auth/register-start', {
           method: 'POST',
           body: JSON.stringify({
             username: identifier,
@@ -536,46 +558,28 @@ export const AuthModal: React.FC = () => {
           }),
         });
 
-        if (result.localToken) {
-          setLocalAuthToken(result.localToken);
-        }
-        if (result.adminApiKey) {
-          setAdminApiKey(result.adminApiKey);
-        }
-        if (result.session?.access_token && result.session?.refresh_token) {
-          void supabase.auth
-            .setSession({
-              access_token: result.session.access_token,
-              refresh_token: result.session.refresh_token,
-            })
-            .catch(() => {});
+        if (!result.challengeToken) {
+          setFieldError(
+            isEn
+              ? 'Unable to start email verification. Please try again.'
+              : 'Impossible de lancer la confirmation par e-mail. Veuillez réessayer.',
+            'general'
+          );
+          return;
         }
 
-        const authenticatedUser = buildEffectiveUser({
-          id: result.user.id,
-          email: result.user.email || cleanEmail,
-          name: result.user.name || result.user.username || identifier,
-          username: result.user.username || identifier,
-          role: result.user.role,
-          createdAt: result.user.createdAt,
-          emailVerified: true,
-        });
-
-        clearStoredPendingReferralCode();
-        setRegisterPassword('');
-        setCurrentUser(authenticatedUser);
-        setRegistrationSuccess(authenticatedUser);
-        emitStoreSync('user_registered');
-        showToast(
-          authenticatedUser.role === 'super_admin'
-            ? isEn
-              ? `Account created — Administrator access active.`
-              : `Compte créé — Accès Administrateur activé.`
-            : isEn
-              ? `Account created! Welcome ${authenticatedUser.name}.`
-              : `Compte créé ! Bienvenue ${authenticatedUser.name}.`,
-          'success'
+        const verifiedEmailDisplay = result.email || cleanEmail;
+        setRegisterEmail(verifiedEmailDisplay);
+        setRegisterChallengeToken(result.challengeToken);
+        setRegisterVerificationCode('');
+        setRegisterVerifyNotice(
+          result.message ||
+            (isEn
+              ? `A 6-digit confirmation code was sent to ${verifiedEmailDisplay}.`
+              : `Un code de confirmation à 6 chiffres a été envoyé à ${verifiedEmailDisplay}.`)
         );
+        setRegisterResendCooldown(result.cooldownSeconds || 30);
+        setRegisterStep('verify');
       } catch (err: any) {
         const msg = err?.message || t('auth.loginFailed');
         const lower = String(msg).toLowerCase();
@@ -669,6 +673,146 @@ export const AuthModal: React.FC = () => {
       }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleVerifyRegistrationCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    clearFormError();
+
+    const cleanCode = registerVerificationCode.trim();
+    if (!/^[0-9]{6}$/.test(cleanCode)) {
+      setFieldError(
+        isEn
+          ? 'Please enter the 6-digit confirmation code sent by email.'
+          : 'Veuillez saisir le code de confirmation à 6 chiffres reçu par e-mail.',
+        'code'
+      );
+      return;
+    }
+
+    if (!registerChallengeToken) {
+      setFieldError(
+        isEn
+          ? 'Verification session expired. Request a new code.'
+          : 'Session de confirmation expirée. Demandez un nouveau code.',
+        'code'
+      );
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const result = await apiFetchJson<{
+        success: boolean;
+        user: User & { username?: string };
+        localToken?: string;
+        adminApiKey?: string;
+        session?: { access_token: string; refresh_token: string };
+      }>('/api/auth/register-verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          challengeToken: registerChallengeToken,
+          code: cleanCode,
+          password: registerPassword,
+        }),
+      });
+
+      if (result.localToken) {
+        setLocalAuthToken(result.localToken);
+      }
+      if (result.adminApiKey) {
+        setAdminApiKey(result.adminApiKey);
+      }
+      if (result.session?.access_token && result.session?.refresh_token) {
+        void supabase.auth
+          .setSession({
+            access_token: result.session.access_token,
+            refresh_token: result.session.refresh_token,
+          })
+          .catch(() => {});
+      }
+
+      const authenticatedUser = buildEffectiveUser({
+        id: result.user.id,
+        email: result.user.email || registerEmail.trim().toLowerCase(),
+        name: result.user.name || result.user.username || registerUsername.trim().toLowerCase(),
+        username: result.user.username || registerUsername.trim().toLowerCase(),
+        role: result.user.role,
+        createdAt: result.user.createdAt,
+        emailVerified: true,
+      });
+
+      clearStoredPendingReferralCode();
+      setRegisterPassword('');
+      setRegisterVerificationCode('');
+      setRegisterChallengeToken('');
+      setRegisterVerifyNotice(null);
+      setRegisterStep('form');
+      setCurrentUser(authenticatedUser);
+      setRegistrationSuccess(authenticatedUser);
+      emitStoreSync('user_registered');
+      showToast(
+        authenticatedUser.role === 'super_admin'
+          ? isEn
+            ? 'Email confirmed — Administrator access active.'
+            : 'E-mail confirmé — Accès Administrateur activé.'
+          : isEn
+            ? `Email confirmed! Welcome ${authenticatedUser.name}.`
+            : `E-mail confirmé ! Bienvenue ${authenticatedUser.name}.`,
+        'success'
+      );
+    } catch (err: any) {
+      const msg =
+        err?.message ||
+        (isEn ? 'Invalid or expired confirmation code.' : 'Code de confirmation invalide ou expiré.');
+      setFieldError(msg, 'code');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResendRegistrationCode = async () => {
+    if (registerResendCooldown > 0 || isResendingCode || isLoading) return;
+    clearFormError();
+    setIsResendingCode(true);
+    try {
+      const identifier = registerUsername.trim().toLowerCase();
+      const cleanEmail = registerEmail.trim().toLowerCase();
+      const cleanReferral = referralCodeInput.trim().toUpperCase();
+      const result = await apiFetchJson<{
+        success: boolean;
+        challengeToken?: string;
+        email?: string;
+        cooldownSeconds?: number;
+        message?: string;
+      }>('/api/auth/register-start', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: identifier,
+          email: cleanEmail,
+          password: registerPassword,
+          referralCode: cleanReferral.length >= 5 ? cleanReferral : undefined,
+        }),
+      });
+      if (result.challengeToken) {
+        setRegisterChallengeToken(result.challengeToken);
+      }
+      setRegisterVerificationCode('');
+      setRegisterVerifyNotice(
+        isEn
+          ? `A new 6-digit code was sent to ${result.email || cleanEmail}.`
+          : `Un nouveau code à 6 chiffres vient d’être envoyé à ${result.email || cleanEmail}.`
+      );
+      setRegisterResendCooldown(result.cooldownSeconds || 30);
+    } catch (err: any) {
+      setFieldError(
+        err?.message ||
+          (isEn ? 'Unable to resend the code right now.' : 'Impossible de renvoyer le code pour le moment.'),
+        'code'
+      );
+    } finally {
+      setIsResendingCode(false);
     }
   };
 
@@ -935,7 +1079,11 @@ export const AuthModal: React.FC = () => {
                   {mode === 'login'
                     ? t('auth.loginTitle')
                     : mode === 'register'
-                      ? t('auth.registerTitle')
+                      ? registerStep === 'verify'
+                        ? isEn
+                          ? 'Confirm your email'
+                          : 'Confirmez votre e-mail'
+                        : t('auth.registerTitle')
                       : isEn
                         ? 'Reset password'
                         : 'Mot de passe oublié'}
@@ -944,14 +1092,18 @@ export const AuthModal: React.FC = () => {
                   {mode === 'login'
                     ? t('auth.loginSub')
                     : mode === 'register'
-                      ? t('auth.registerSub')
+                      ? registerStep === 'verify'
+                        ? isEn
+                          ? `Enter the 6-digit code sent to ${registerEmail.trim().toLowerCase()} to complete your registration.`
+                          : `Saisissez le code à 6 chiffres envoyé à ${registerEmail.trim().toLowerCase()} pour terminer votre inscription.`
+                        : t('auth.registerSub')
                       : isEn
                         ? 'Receive a 6-digit verification code by email to define a new password.'
                         : 'Recevez un code de vérification à 6 chiffres par e-mail pour définir un nouveau mot de passe.'}
                 </p>
               </div>
 
-              {mode !== 'forgot' && (
+              {mode !== 'forgot' && !(mode === 'register' && registerStep === 'verify') && (
                 <div className="grid grid-cols-2 p-1 rounded-full bg-black/[0.05] dark:bg-[#121212] border border-black/[0.08] dark:border-white/[0.12]">
                   <button
                     type="button"
@@ -1267,6 +1419,110 @@ export const AuthModal: React.FC = () => {
                     </>
                   )}
                 </button>
+              </form>
+            ) : registerStep === 'verify' ? (
+              <form
+                key="register-verify-form"
+                onSubmit={handleVerifyRegistrationCode}
+                autoComplete="off"
+                noValidate
+                className="space-y-4"
+              >
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
+                    {isEn ? '6-digit confirmation code' : 'Code de confirmation (6 chiffres)'}
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      name="lumareel_register_code"
+                      inputMode="numeric"
+                      maxLength={6}
+                      required
+                      autoFocus
+                      autoComplete="one-time-code"
+                      value={registerVerificationCode}
+                      onChange={(e) => {
+                        clearFormError();
+                        setRegisterVerificationCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6));
+                      }}
+                      placeholder="000000"
+                      className={`w-full min-h-[52px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none text-base font-mono tracking-[0.35em] transition-colors ${
+                        formError && (errorField === 'code' || errorField === 'general')
+                          ? 'border-rose-500 focus:border-rose-500'
+                          : registerVerificationCode.length === 6
+                            ? 'border-emerald-500 focus:border-emerald-500'
+                            : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                      }`}
+                    />
+                  </div>
+                  {formError && (errorField === 'code' || errorField === 'general') ? (
+                    <p role="alert" className="text-[11px] leading-snug text-rose-600 dark:text-rose-400">
+                      {formError}
+                    </p>
+                  ) : (
+                    registerVerifyNotice && (
+                      <p className="text-[11px] leading-snug text-emerald-600 dark:text-emerald-400">
+                        {registerVerifyNotice}
+                      </p>
+                    )
+                  )}
+                  <p className="text-[11px] leading-snug text-black/45 dark:text-white/45">
+                    {isEn
+                      ? 'Valid for 15 minutes. Check your spam folder if you do not see the email.'
+                      : 'Valable 15 minutes. Pensez à vérifier vos courriers indésirables (spams) si besoin.'}
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isLoading || registerVerificationCode.length < 6}
+                  className="w-full min-h-[52px] bg-[#111111] hover:bg-black/85 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black font-agrandir-extrabold uppercase tracking-wider text-xs sm:text-sm rounded-full transition-all flex items-center justify-center gap-2 mt-2 cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed lum-press"
+                >
+                  {isLoading ? (
+                    <span className="inline-flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>{isEn ? 'Confirming…' : 'Confirmation…'}</span>
+                    </span>
+                  ) : (
+                    <>
+                      <span>{isEn ? 'Confirm & create account' : 'Confirmer et créer mon compte'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+
+                <div className="flex items-center justify-between gap-3 pt-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearFormError();
+                      setRegisterStep('form');
+                    }}
+                    className="text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white font-agrandir-semibold cursor-pointer transition-colors"
+                  >
+                    {isEn ? '← Edit my details' : '← Modifier mes informations'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={registerResendCooldown > 0 || isResendingCode || isLoading}
+                    onClick={handleResendRegistrationCode}
+                    className="text-[#111111] dark:text-white hover:opacity-75 underline font-agrandir-bold cursor-pointer disabled:opacity-45 disabled:no-underline disabled:cursor-not-allowed transition-opacity"
+                  >
+                    {isResendingCode
+                      ? isEn
+                        ? 'Sending…'
+                        : 'Envoi…'
+                      : registerResendCooldown > 0
+                        ? isEn
+                          ? `Resend (${registerResendCooldown}s)`
+                          : `Renvoyer (${registerResendCooldown}s)`
+                        : isEn
+                          ? 'Resend code'
+                          : 'Renvoyer le code'}
+                  </button>
+                </div>
               </form>
             ) : (
               <form key="register-form" onSubmit={handleSubmit} autoComplete="off" noValidate className="space-y-4">
@@ -1685,7 +1941,7 @@ export const AuthModal: React.FC = () => {
                   {isLoading ? (
                     <span className="inline-flex items-center justify-center gap-2">
                       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      <span>{isEn ? 'Creating account…' : 'Création du compte…'}</span>
+                      <span>{isEn ? 'Sending code…' : 'Envoi du code…'}</span>
                     </span>
                   ) : (
                     <>
@@ -1697,7 +1953,7 @@ export const AuthModal: React.FC = () => {
               </form>
             )}
 
-            {mode !== 'forgot' && (
+            {mode !== 'forgot' && !(mode === 'register' && registerStep === 'verify') && (
               <div className="pt-4 border-t border-black/10 dark:border-white/[0.10] flex items-center justify-between text-xs text-black/55 dark:text-[#9A9A9A]">
                 <span>{mode === 'login' ? t('auth.noAccount') : t('auth.alreadyAccount')}</span>
                 <button

@@ -20,12 +20,23 @@ import {
   normalizeLumareelBrand,
   sendBlackCardActivationEmail,
   sendPasswordResetEmail,
+  sendRegistrationVerificationEmail,
   sendResendEmail,
   sendTicketConfirmationEmail,
   sendTicketDeliveryEmail,
   sendTicketTransferEmail,
   sendTicketTransferSenderNoticeEmail,
 } from './api/_lib/emailService';
+import {
+  REGISTRATION_OTP_RESEND_COOLDOWN_MS,
+  REGISTRATION_OTP_TTL_MINUTES,
+  checkRegistrationOtpSendLimit,
+  consumeRegistrationChallengeNonce,
+  generateSixDigitOtp,
+  recordRegistrationOtpSent,
+  sealRegistrationChallenge,
+  verifyRegistrationChallenge,
+} from './api/_lib/registrationOtp';
 import {
   checkSupabaseHealth,
   deleteArchiveFromSupabase,
@@ -1244,7 +1255,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/auth/register', registerRateLimiter, async (req: Request, res: Response) => {
+  const handleRegisterStart = async (req: Request, res: Response) => {
     try {
       const cleanUsername = String(req.body?.username || req.body?.name || '').trim().toLowerCase();
       const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
@@ -1283,7 +1294,7 @@ async function startServer() {
         });
       }
 
-      // Unicité stricte (exacte + canonique Gmail/alias) : un e-mail déjà utilisé ne peut plus jamais être réutilisé
+      // Unicité stricte (exacte + canonique Gmail/alias)
       if (db.getUserByEmail(emailCheck.normalizedEmail)) {
         return res.status(409).json({
           success: false,
@@ -1297,7 +1308,143 @@ async function startServer() {
         });
       }
 
-      const assignedRole = isAdminEmail(emailCheck.normalizedEmail) ? 'super_admin' : 'customer';
+      const { url, serviceKey } = getSupabaseServerConfig();
+      const adminClient =
+        url && serviceKey
+          ? createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+          : null;
+
+      if (adminClient) {
+        const { data: existingUsername } = await adminClient
+          .from('users')
+          .select('id')
+          .eq('username', cleanUsername)
+          .maybeSingle();
+        if (existingUsername) {
+          return res.status(409).json({
+            success: false,
+            error: 'Ce nom d’utilisateur est déjà utilisé.',
+          });
+        }
+        const { data: existingSupaUsers } = await adminClient
+          .from('users')
+          .select('id,email')
+          .limit(1000);
+        const canonicalTarget = canonicalizeEmail(emailCheck.normalizedEmail);
+        if (
+          Array.isArray(existingSupaUsers) &&
+          existingSupaUsers.some((row: any) => canonicalizeEmail(String(row?.email || '')) === canonicalTarget)
+        ) {
+          return res.status(409).json({
+            success: false,
+            error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
+          });
+        }
+      }
+
+      if (!isResendConfigured()) {
+        return res.status(503).json({
+          success: false,
+          error:
+            'Le service d’envoi d’e-mails (RESEND_API_KEY) n’est pas configuré sur le serveur. Impossible d’envoyer le code de confirmation.',
+        });
+      }
+
+      const limitCheck = await checkRegistrationOtpSendLimit(emailCheck.normalizedEmail, adminClient);
+      if (!limitCheck.allowed) {
+        return res.status(429).json({
+          success: false,
+          error: limitCheck.error || 'Veuillez patienter avant de demander un nouveau code.',
+          retryAfterSeconds: limitCheck.retryAfterSeconds,
+        });
+      }
+
+      const verificationCode = generateSixDigitOtp();
+      const sendResult = await sendRegistrationVerificationEmail({
+        to: emailCheck.normalizedEmail,
+        username: cleanUsername,
+        verificationCode,
+        expiresMinutes: REGISTRATION_OTP_TTL_MINUTES,
+        db: adminClient,
+      });
+      if (!sendResult.sent) {
+        return res.status(502).json({
+          success: false,
+          error: 'Impossible d’envoyer le code de confirmation à cette adresse e-mail. Vérifiez votre adresse et réessayez.',
+        });
+      }
+
+      recordRegistrationOtpSent(emailCheck.normalizedEmail);
+      const { token: challengeToken } = sealRegistrationChallenge({
+        username: cleanUsername,
+        email: emailCheck.normalizedEmail,
+        referralCode: referral.length >= 5 ? referral : null,
+        code: verificationCode,
+      });
+
+      return res.status(200).json({
+        success: true,
+        requiresEmailVerification: true,
+        challengeToken,
+        email: emailCheck.normalizedEmail,
+        expiresMinutes: REGISTRATION_OTP_TTL_MINUTES,
+        cooldownSeconds: Math.round(REGISTRATION_OTP_RESEND_COOLDOWN_MS / 1000),
+        message: `Un code de confirmation à 6 chiffres a été envoyé à ${emailCheck.normalizedEmail}.`,
+      });
+    } catch (error: any) {
+      const msg = String(error?.message || 'Erreur lors de l’envoi du code de confirmation.');
+      return res.status(500).json({ success: false, error: msg });
+    }
+  };
+
+  const handleRegisterVerify = async (req: Request, res: Response) => {
+    try {
+      const challengeToken = String(req.body?.challengeToken || '').trim();
+      const code = String(req.body?.code ?? req.body?.verificationCode ?? '').trim();
+      const password = String(req.body?.password || '');
+
+      const verification = verifyRegistrationChallenge(challengeToken, code);
+      if (!verification.valid) {
+        return res.status(400).json({
+          success: false,
+          error: verification.error,
+          expired: verification.expired,
+          locked: verification.locked,
+        });
+      }
+
+      if (
+        password.length < 8 ||
+        !/[a-z]/.test(password) ||
+        !/[A-Z]/.test(password) ||
+        !/[0-9]/.test(password) ||
+        !/[^A-Za-z0-9\s]/.test(password)
+      ) {
+        return res.status(400).json({
+          success: false,
+          error:
+            'Le mot de passe doit contenir au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un caractère spécial.',
+        });
+      }
+
+      const cleanUsername = verification.username;
+      const verifiedEmail = verification.email;
+      const referral = verification.referralCode;
+
+      if (db.getUserByEmail(verifiedEmail)) {
+        return res.status(409).json({
+          success: false,
+          error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
+        });
+      }
+      if (db.getUserByUsername(cleanUsername)) {
+        return res.status(409).json({
+          success: false,
+          error: 'Ce nom d’utilisateur est déjà utilisé.',
+        });
+      }
+
+      const assignedRole = isAdminEmail(verifiedEmail) ? 'super_admin' : 'customer';
       let supaSession: { access_token: string; refresh_token: string } | undefined;
 
       // Sync with Supabase Auth if service role key is configured
@@ -1307,8 +1454,8 @@ async function startServer() {
         const { data: existingSupaUsers } = await adminClient
           .from('users')
           .select('id,email')
-          .limit(500);
-        const canonicalTarget = canonicalizeEmail(emailCheck.normalizedEmail);
+          .limit(1000);
+        const canonicalTarget = canonicalizeEmail(verifiedEmail);
         if (
           Array.isArray(existingSupaUsers) &&
           existingSupaUsers.some((row: any) => canonicalizeEmail(String(row?.email || '')) === canonicalTarget)
@@ -1320,7 +1467,7 @@ async function startServer() {
         }
 
         const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
-          email: emailCheck.normalizedEmail,
+          email: verifiedEmail,
           password,
           email_confirm: true,
           user_metadata: {
@@ -1350,12 +1497,12 @@ async function startServer() {
               error: 'Adresse e-mail refusée par le service d’authentification. Utilisez une adresse e-mail réelle.',
             });
           }
-          console.warn('[auth/register] Supabase createUser warning:', createErr.message);
+          console.warn('[auth/register-verify] Supabase createUser warning:', createErr.message);
         } else if (created?.user) {
           await adminClient.from('users').upsert(
             {
               id: created.user.id,
-              email: emailCheck.normalizedEmail,
+              email: verifiedEmail,
               name: cleanUsername,
               username: cleanUsername,
               role: assignedRole,
@@ -1367,7 +1514,7 @@ async function startServer() {
           if (anonKey) {
             const pubClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
             const { data: signInData } = await pubClient.auth.signInWithPassword({
-              email: emailCheck.normalizedEmail,
+              email: verifiedEmail,
               password,
             });
             if (signInData?.session) {
@@ -1380,7 +1527,9 @@ async function startServer() {
         }
       }
 
-      const user = db.registerUser(cleanUsername, cleanEmail, assignedRole, password, cleanUsername);
+      consumeRegistrationChallengeNonce(verification.nonce, verification.expiresAt);
+
+      const user = db.registerUser(cleanUsername, verifiedEmail, assignedRole, password, cleanUsername);
       const safeUser = db.sanitizeUser(user);
       const localToken = createLocalAuthToken(safeUser);
 
@@ -1437,7 +1586,7 @@ async function startServer() {
         ...(generatedReferralCode ? { referralCode: generatedReferralCode } : {}),
       };
 
-      // Journal d'audit en lecture seule : nouvelle inscription
+      // Journal d'audit en lecture seule : nouvelle inscription confirmée par e-mail
       db.recordActivityLog({
         type: 'user_registered',
         target: safeUser.email,
@@ -1445,11 +1594,12 @@ async function startServer() {
         summary:
           safeUser.role === 'super_admin'
             ? `Inscription compte Administrateur (@${safeUser.username || safeUser.name})`
-            : `Inscription nouveau membre (@${safeUser.username || safeUser.name})`,
+            : `Inscription nouveau membre confirmé (@${safeUser.username || safeUser.name})`,
         metadata: {
           userId: safeUser.id,
           username: safeUser.username || safeUser.name,
           role: safeUser.role,
+          emailVerified: true,
         },
       });
 
@@ -1471,6 +1621,15 @@ async function startServer() {
       const status = msg.includes('déjà utilisé') ? 409 : 500;
       return res.status(status).json({ success: false, error: msg });
     }
+  };
+
+  app.post('/api/auth/register-start', registerRateLimiter, handleRegisterStart);
+  app.post('/api/auth/register-verify', registerRateLimiter, handleRegisterVerify);
+  app.post('/api/auth/register', registerRateLimiter, async (req: Request, res: Response) => {
+    if (req.body?.challengeToken && (req.body?.code || req.body?.verificationCode)) {
+      return handleRegisterVerify(req, res);
+    }
+    return handleRegisterStart(req, res);
   });
 
   app.post('/api/auth/logout', (_req: Request, res: Response) => {

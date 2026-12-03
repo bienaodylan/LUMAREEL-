@@ -1,6 +1,17 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyCors, isSupabasePublicConfigured, isSupabaseServiceConfigured, publicDb, serviceDb } from './_lib/supabase.js';
 import { validateRealEmail, canonicalizeEmail } from './_lib/emailValidator.js';
+import { isResendConfigured, sendRegistrationVerificationEmail } from './_lib/emailService.js';
+import {
+  REGISTRATION_OTP_RESEND_COOLDOWN_MS,
+  REGISTRATION_OTP_TTL_MINUTES,
+  checkRegistrationOtpSendLimit,
+  consumeRegistrationChallengeNonce,
+  generateSixDigitOtp,
+  recordRegistrationOtpSent,
+  sealRegistrationChallenge,
+  verifyRegistrationChallenge,
+} from './_lib/registrationOtp.js';
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9_]{2,19}$/;
 const RESERVED = new Set(['admin','administrator','lumareel','support','help','security','official','staff','moderator','root','system','null','undefined']);
@@ -18,6 +29,16 @@ function isAdminEmail(email?: string | null): boolean {
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
   return extra.includes(clean);
+}
+
+function isStrongPassword(value: string): boolean {
+  return (
+    value.length >= 8 &&
+    /[a-z]/.test(value) &&
+    /[A-Z]/.test(value) &&
+    /[0-9]/.test(value) &&
+    /[^A-Za-z0-9\s]/.test(value)
+  );
 }
 
 function getRoute(req: VercelRequest): string {
@@ -55,7 +76,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const adminDb = serviceDb();
   if (!adminDb) return jsonError(res, 503, 'Service d’authentification Supabase indisponible.');
 
-  if (route === 'register') {
+  const isVerifyRequest =
+    route === 'register-verify' ||
+    (route === 'register' && Boolean(body.challengeToken) && Boolean(body.code ?? body.verificationCode));
+
+  if (route === 'register-start' || (route === 'register' && !isVerifyRequest)) {
     const username = String(body.username ?? '').trim().toLowerCase();
     const rawEmail = String(body.email ?? '').trim().toLowerCase();
     if (!USERNAME_RE.test(username) || RESERVED.has(username)) {
@@ -79,7 +104,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .eq('referral_code', submittedReferralCode)
         .maybeSingle();
       if (referralLookupError) {
-        console.error('[auth/register] referral lookup:', referralLookupError.message);
+        console.error('[auth/register-start] referral lookup:', referralLookupError.message);
         return jsonError(res, 503, 'Vérification du code de parrainage indisponible.');
       }
       if (!referrer?.user_id) {
@@ -87,13 +112,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       validatedReferralCode = submittedReferralCode;
     }
-    if (
-      password.length < 8 ||
-      !/[a-z]/.test(password) ||
-      !/[A-Z]/.test(password) ||
-      !/[0-9]/.test(password) ||
-      !/[^A-Za-z0-9\s]/.test(password)
-    ) {
+    if (!isStrongPassword(password)) {
       return jsonError(
         res,
         400,
@@ -104,7 +123,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { data: existingUsername, error: usernameLookupError } = await adminDb
       .from('users').select('id').eq('username', username).maybeSingle();
     if (usernameLookupError) {
-      console.error('[auth/register] username lookup:', usernameLookupError.message);
+      console.error('[auth/register-start] username lookup:', usernameLookupError.message);
       return jsonError(res, 500, 'Vérification du nom d’utilisateur indisponible.');
     }
     if (existingUsername) return jsonError(res, 409, 'Ce nom d’utilisateur est déjà utilisé.');
@@ -112,9 +131,98 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { data: existingEmails, error: emailLookupError } = await adminDb
       .from('users').select('id,email').limit(1000);
     if (emailLookupError) {
-      console.error('[auth/register] email lookup:', emailLookupError.message);
+      console.error('[auth/register-start] email lookup:', emailLookupError.message);
       return jsonError(res, 500, 'Vérification de l’adresse e-mail indisponible.');
     }
+    const canonicalTarget = canonicalizeEmail(email);
+    if (
+      Array.isArray(existingEmails) &&
+      existingEmails.some((row: any) => canonicalizeEmail(String(row?.email || '')) === canonicalTarget)
+    ) {
+      return jsonError(res, 409, 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.');
+    }
+
+    if (!isResendConfigured()) {
+      return jsonError(
+        res,
+        503,
+        'Le service d’envoi d’e-mails n’est pas configuré sur le serveur. Impossible d’envoyer le code de confirmation.'
+      );
+    }
+
+    const limitCheck = await checkRegistrationOtpSendLimit(email, adminDb);
+    if (!limitCheck.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: limitCheck.error || 'Veuillez patienter avant de demander un nouveau code.',
+        retryAfterSeconds: limitCheck.retryAfterSeconds,
+      });
+    }
+
+    const verificationCode = generateSixDigitOtp();
+    const sendResult = await sendRegistrationVerificationEmail({
+      to: email,
+      username,
+      verificationCode,
+      expiresMinutes: REGISTRATION_OTP_TTL_MINUTES,
+      db: adminDb,
+    });
+    if (!sendResult.sent) {
+      return jsonError(
+        res,
+        502,
+        'Impossible d’envoyer le code de confirmation à cette adresse e-mail. Vérifiez votre adresse et réessayez.'
+      );
+    }
+
+    recordRegistrationOtpSent(email);
+    const { token: challengeToken } = sealRegistrationChallenge({
+      username,
+      email,
+      referralCode: validatedReferralCode,
+      code: verificationCode,
+    });
+
+    return res.status(200).json({
+      success: true,
+      requiresEmailVerification: true,
+      challengeToken,
+      email,
+      expiresMinutes: REGISTRATION_OTP_TTL_MINUTES,
+      cooldownSeconds: Math.round(REGISTRATION_OTP_RESEND_COOLDOWN_MS / 1000),
+      message: `Un code de confirmation à 6 chiffres a été envoyé à ${email}.`,
+    });
+  }
+
+  if (isVerifyRequest) {
+    const challengeToken = String(body.challengeToken ?? '').trim();
+    const code = String(body.code ?? body.verificationCode ?? '').trim();
+    const verification = verifyRegistrationChallenge(challengeToken, code);
+    if (!verification.valid) {
+      return res.status(400).json({
+        success: false,
+        error: verification.error,
+        expired: verification.expired,
+        locked: verification.locked,
+      });
+    }
+
+    if (!isStrongPassword(password)) {
+      return jsonError(
+        res,
+        400,
+        'Le mot de passe doit contenir au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un caractère spécial.'
+      );
+    }
+
+    const { username, email, referralCode } = verification;
+
+    const { data: existingUsername } = await adminDb
+      .from('users').select('id').eq('username', username).maybeSingle();
+    if (existingUsername) return jsonError(res, 409, 'Ce nom d’utilisateur est déjà utilisé.');
+
+    const { data: existingEmails } = await adminDb
+      .from('users').select('id,email').limit(1000);
     const canonicalTarget = canonicalizeEmail(email);
     if (
       Array.isArray(existingEmails) &&
@@ -129,10 +237,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       email,
       password,
       email_confirm: true,
-      user_metadata: { username, name: username, role: assignedRole, account_type: 'lumareel_member', referral_code: validatedReferralCode },
+      user_metadata: {
+        username,
+        name: username,
+        role: assignedRole,
+        account_type: 'lumareel_member',
+        referral_code: referralCode || null,
+      },
     });
     if (createError || !created.user) {
-      console.error('[auth/register] Supabase Auth:', createError?.message);
+      console.error('[auth/register-verify] Supabase Auth:', createError?.message);
+      const msg = String(createError?.message || '').toLowerCase();
+      if (msg.includes('already') || msg.includes('exists') || msg.includes('registered') || msg.includes('duplicate')) {
+        return jsonError(res, 409, 'Cette adresse e-mail est déjà utilisée.');
+      }
       return jsonError(res, 400, createError?.message || 'Impossible de créer ce compte.');
     }
 
@@ -147,10 +265,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }, { onConflict: 'id' });
 
     if (profileError) {
-      console.error('[auth/register] profile:', profileError.message);
+      console.error('[auth/register-verify] profile:', profileError.message);
       await adminDb.auth.admin.deleteUser(created.user.id).catch(() => undefined);
       return jsonError(res, 500, 'Le profil du compte n’a pas pu être enregistré.');
     }
+
+    consumeRegistrationChallengeNonce(verification.nonce, verification.expiresAt);
 
     const authDb = publicDb();
     const { data: signInData } = await authDb.auth.signInWithPassword({ email, password });

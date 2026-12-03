@@ -2,7 +2,17 @@ import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { publicDb, serviceDb, methodNotAllowed } from '../_lib/supabase.js';
 import { validateRealEmail, canonicalizeEmail } from '../_lib/emailValidator.js';
-import { isResendConfigured, sendPasswordResetEmail } from '../_lib/emailService.js';
+import { isResendConfigured, sendPasswordResetEmail, sendRegistrationVerificationEmail } from '../_lib/emailService.js';
+import {
+  REGISTRATION_OTP_RESEND_COOLDOWN_MS,
+  REGISTRATION_OTP_TTL_MINUTES,
+  checkRegistrationOtpSendLimit,
+  consumeRegistrationChallengeNonce,
+  generateSixDigitOtp,
+  recordRegistrationOtpSent,
+  sealRegistrationChallenge,
+  verifyRegistrationChallenge,
+} from '../_lib/registrationOtp.js';
 
 /**
  * Authentification membres LUMAREEL — nom d'utilisateur + e-mail réel + mot de passe.
@@ -142,7 +152,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // ---------------------------------------------------------------------------
-  if (action === 'register') {
+  const isRegisterVerify =
+    action === 'register-verify' ||
+    (action === 'register' && Boolean(payload.challengeToken) && Boolean(payload.code ?? payload.verificationCode));
+
+  if (action === 'register-start' || (action === 'register' && !isRegisterVerify)) {
     const username = cleanUsername(payload.username);
     const rawEmail = String(payload.email || '').trim().toLowerCase();
     const password = String(payload.password || '');
@@ -173,9 +187,105 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const admin = serviceDb();
     if (!admin) {
-      console.error('[auth/register] SUPABASE_SERVICE_ROLE_KEY manquante');
+      console.error('[auth/register-start] SUPABASE_SERVICE_ROLE_KEY manquante');
       return res.status(503).json({ success: false, error: 'Inscription momentanément indisponible.' });
     }
+
+    try {
+      if (await usernameTaken(username)) {
+        return res.status(409).json({ success: false, error: 'Ce nom d’utilisateur est déjà utilisé.' });
+      }
+      if (await emailTaken(email)) {
+        return res.status(409).json({
+          success: false,
+          error: 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.',
+        });
+      }
+
+      if (!isResendConfigured()) {
+        return res.status(503).json({
+          success: false,
+          error: 'Le service d’envoi d’e-mails n’est pas configuré sur le serveur. Impossible d’envoyer le code de confirmation.',
+        });
+      }
+
+      const limitCheck = await checkRegistrationOtpSendLimit(email, admin);
+      if (!limitCheck.allowed) {
+        return res.status(429).json({
+          success: false,
+          error: limitCheck.error || 'Veuillez patienter avant de demander un nouveau code.',
+          retryAfterSeconds: limitCheck.retryAfterSeconds,
+        });
+      }
+
+      const verificationCode = generateSixDigitOtp();
+      const sendResult = await sendRegistrationVerificationEmail({
+        to: email,
+        username,
+        verificationCode,
+        expiresMinutes: REGISTRATION_OTP_TTL_MINUTES,
+        db: admin,
+      });
+      if (!sendResult.sent) {
+        return res.status(502).json({
+          success: false,
+          error: 'Impossible d’envoyer le code de confirmation à cette adresse e-mail. Vérifiez votre adresse et réessayez.',
+        });
+      }
+
+      recordRegistrationOtpSent(email);
+      const { token: challengeToken } = sealRegistrationChallenge({
+        username,
+        email,
+        referralCode: referral.length >= 5 ? referral : null,
+        code: verificationCode,
+      });
+
+      return res.status(200).json({
+        success: true,
+        requiresEmailVerification: true,
+        challengeToken,
+        email,
+        expiresMinutes: REGISTRATION_OTP_TTL_MINUTES,
+        cooldownSeconds: Math.round(REGISTRATION_OTP_RESEND_COOLDOWN_MS / 1000),
+        message: `Un code de confirmation à 6 chiffres a été envoyé à ${email}.`,
+      });
+    } catch (error) {
+      console.error('[auth/register-start]', error);
+      return res.status(500).json({ success: false, error: 'Impossible d’envoyer le code de confirmation. Réessaie.' });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  if (isRegisterVerify) {
+    const challengeToken = String(payload.challengeToken || '').trim();
+    const code = String(payload.code ?? payload.verificationCode ?? '').trim();
+    const password = String(payload.password || '');
+
+    const verification = verifyRegistrationChallenge(challengeToken, code);
+    if (!verification.valid) {
+      return res.status(400).json({
+        success: false,
+        error: verification.error,
+        expired: verification.expired,
+        locked: verification.locked,
+      });
+    }
+
+    if (!isStrongPassword(password)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Mot de passe : 8 caractères minimum, avec une majuscule, une minuscule, un chiffre et un caractère spécial.',
+      });
+    }
+
+    const admin = serviceDb();
+    if (!admin) {
+      console.error('[auth/register-verify] SUPABASE_SERVICE_ROLE_KEY manquante');
+      return res.status(503).json({ success: false, error: 'Inscription momentanément indisponible.' });
+    }
+
+    const { username, email, referralCode } = verification;
 
     try {
       if (await usernameTaken(username)) {
@@ -198,7 +308,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           username,
           name: username,
           role: assignedRole,
-          referral_code: referral.length >= 5 ? referral : null,
+          referral_code: referralCode || null,
         },
       });
 
@@ -207,7 +317,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (error?.code === '23505' || msg.includes('already') || msg.includes('exists') || msg.includes('registered') || msg.includes('duplicate')) {
           return res.status(409).json({ success: false, error: 'Cette adresse e-mail ou ce nom d’utilisateur est déjà utilisé.' });
         }
-        console.error('[auth/register] createUser', error);
+        console.error('[auth/register-verify] createUser', error);
         return res.status(500).json({ success: false, error: 'Le compte n’a pas pu être créé. Réessaie.' });
       }
 
@@ -223,6 +333,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         },
         { onConflict: 'id' }
       );
+
+      consumeRegistrationChallengeNonce(verification.nonce, verification.expiresAt);
 
       // Connexion immédiate afin que le membre (ou l'administrateur) accède tout de suite à son espace
       const db = publicDb();
@@ -247,7 +359,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           : undefined,
       });
     } catch (error) {
-      console.error('[auth/register]', error);
+      console.error('[auth/register-verify]', error);
       return res.status(500).json({ success: false, error: 'Le compte n’a pas pu être créé. Réessaie.' });
     }
   }

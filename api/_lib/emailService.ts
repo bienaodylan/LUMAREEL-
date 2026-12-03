@@ -674,6 +674,49 @@ export async function sendPasswordResetEmail(params: {
   });
 }
 
+export async function sendRegistrationVerificationEmail(params: {
+  to: string;
+  username: string;
+  verificationCode: string;
+  expiresMinutes?: number;
+  db?: SupabaseClient | null;
+}): Promise<EmailSendResult> {
+  const expiresMinutes = params.expiresMinutes ?? 15;
+  const subject = `Confirmez votre adresse e-mail — LUMAREEL`;
+
+  const bodyHtml = `
+    <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666666;font-weight:700;margin-bottom:10px;">Confirmation d’inscription</div>
+    <h1 style="font-size:24px;line-height:1.25;color:#111111;margin:0 0 16px;font-weight:700;">Finalisez votre compte LUMAREEL.</h1>
+    <p style="margin:0 0 14px;">Bonjour <strong>${escapeHtml(params.username)}</strong>,</p>
+    <p style="margin:0 0 18px;color:#333333;">Pour confirmer votre adresse e-mail et activer votre compte LUMAREEL, saisissez le code de confirmation à 6 chiffres ci-dessous sur la page d’inscription :</p>
+    <div style="background:#fafafa;border:1px solid #d4d4d4;border-radius:0;padding:22px 20px;margin:20px 0;text-align:center;">
+      <div style="font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:#777777;margin-bottom:10px;">Code de confirmation à usage unique</div>
+      <div style="font-size:34px;font-weight:800;letter-spacing:0.35em;color:#111111;font-family:monospace;">${escapeHtml(params.verificationCode)}</div>
+      <div style="font-size:12px;color:#666666;margin-top:10px;">Valable pendant ${escapeHtml(String(expiresMinutes))} minutes</div>
+    </div>
+    <p style="margin:0;font-size:12px;color:#666666;line-height:1.6;">Si vous n’êtes pas à l’origine de cette inscription, ignorez simplement cet e-mail : aucun compte ne sera créé sans ce code.</p>
+  `;
+
+  const text = [
+    `Bonjour ${params.username},`,
+    ``,
+    `Code de confirmation d’inscription LUMAREEL : ${params.verificationCode}`,
+    `Ce code est valable pendant ${expiresMinutes} minutes et ne peut être utilisé qu’une seule fois.`,
+    ``,
+    `Si vous n’êtes pas à l’origine de cette inscription, ignorez simplement ce message.`,
+    `LUMAREEL CO.`,
+  ].join('\n');
+
+  return sendResendEmail({
+    to: params.to,
+    subject,
+    html: wrapLumareelEmailLayout(subject, bodyHtml),
+    text,
+    type: 'registration_verification',
+    db: params.db,
+  });
+}
+
 // ============================================================================
 // CENTRALIZED TRANSACTIONAL EMAILS — LUMARÉEL ACCESS & LUMARÉEL BLACK CARD
 // ============================================================================

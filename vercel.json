@@ -4,6 +4,12 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
+    "api/auth.ts": {
+      "includeFiles": "public/assets/logo-lumareel*.png"
+    },
+    "api/auth/[action].ts": {
+      "includeFiles": "public/assets/logo-lumareel*.png"
+    },
     "api/payments.ts": {
       "includeFiles": "public/assets/logo-lumareel*.png"
     },
@@ -22,6 +28,14 @@
     {
       "source": "/api/auth/register",
       "destination": "/api/auth?route=register"
+    },
+    {
+      "source": "/api/auth/register-start",
+      "destination": "/api/auth?route=register-start"
+    },
+    {
+      "source": "/api/auth/register-verify",
+      "destination": "/api/auth?route=register-verify"
     },
     {
       "source": "/api/member/loyalty",
