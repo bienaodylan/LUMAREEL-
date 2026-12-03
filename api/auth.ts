@@ -170,42 +170,112 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!identifier || !password) return jsonError(res, 400, 'Saisis ton e-mail ou ton nom d’utilisateur et ton mot de passe.');
 
     const isEmail = identifier.includes('@');
-    const { data: profile, error: profileError } = await adminDb
-      .from('users')
-      .select('id,email,name,username,role,created_at')
-      .eq(isEmail ? 'email' : 'username', identifier)
-      .maybeSingle();
+    let emailToUse = isEmail ? identifier : '';
+    let profile: {
+      id?: string;
+      email?: string;
+      name?: string;
+      username?: string;
+      role?: string;
+      created_at?: string;
+    } | null = null;
 
-    if (profileError) {
-      console.error('[auth/login] profile lookup:', profileError.message);
-      return jsonError(res, 500, 'Recherche du compte indisponible.');
+    if (isEmail) {
+      // Chercher le profil de façon insensible à la casse (sans bloquer si absent de public.users mais présent dans auth.users)
+      const { data: rows } = await adminDb
+        .from('users')
+        .select('id,email,name,username,role,created_at')
+        .ilike('email', identifier)
+        .limit(1);
+      profile = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+      if (profile?.email) {
+        emailToUse = String(profile.email).trim().toLowerCase();
+      }
+    } else {
+      // Recherche par nom d'utilisateur (insensible à la casse)
+      const { data: rows, error: profileError } = await adminDb
+        .from('users')
+        .select('id,email,name,username,role,created_at')
+        .ilike('username', identifier)
+        .limit(1);
+      if (profileError) {
+        console.error('[auth/login] profile lookup:', profileError.message);
+        return jsonError(res, 500, 'Recherche du compte indisponible.');
+      }
+      profile = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+      if (!profile?.email) return jsonError(res, 401, 'Identifiants incorrects.');
+      emailToUse = String(profile.email).trim().toLowerCase();
     }
-    if (!profile?.email) return jsonError(res, 401, 'Identifiants incorrects.');
 
     const authDb = publicDb();
-    const { data, error } = await authDb.auth.signInWithPassword({
-      email: profile.email,
+    let { data, error } = await authDb.auth.signInWithPassword({
+      email: emailToUse,
       password,
     });
+
+    // Si le compte existe dans auth.users mais n'a pas encore été confirmé par e-mail, le confirmer automatiquement puis réessayer
+    if ((error || !data.session || !data.user) && String(error?.message || '').toLowerCase().includes('not confirmed')) {
+      let targetAuthId = profile?.id || '';
+      if (!targetAuthId) {
+        const { data: listed } = await adminDb.auth.admin.listUsers({ perPage: 500 });
+        const matched = listed?.users?.find((u) => String(u.email || '').trim().toLowerCase() === emailToUse);
+        targetAuthId = matched?.id || '';
+      }
+      if (targetAuthId) {
+        await adminDb.auth.admin.updateUserById(targetAuthId, { email_confirm: true });
+        const retry = await authDb.auth.signInWithPassword({ email: emailToUse, password });
+        data = retry.data;
+        error = retry.error;
+      }
+    }
+
     if (error || !data.session || !data.user) {
       return jsonError(res, 401, 'Identifiants incorrects.');
     }
 
-    const assignedRole = isAdminEmail(profile.email) ? 'super_admin' : profile.role || 'customer';
-    if (isAdminEmail(profile.email) && profile.role !== 'super_admin') {
-      await adminDb.from('users').update({ role: 'super_admin' }).eq('id', data.user.id);
+    const cleanEmail = String(data.user.email || emailToUse).trim().toLowerCase();
+    if (!profile) {
+      const { data: byId } = await adminDb
+        .from('users')
+        .select('id,email,name,username,role,created_at')
+        .eq('id', data.user.id)
+        .maybeSingle();
+      profile = byId || null;
+    }
+
+    const fallbackUsername =
+      String(profile?.username || data.user.user_metadata?.username || cleanEmail.split('@')[0])
+        .trim()
+        .toLowerCase();
+    const assignedRole = isAdminEmail(cleanEmail) ? 'super_admin' : profile?.role || 'customer';
+
+    if (!profile) {
+      await adminDb.from('users').upsert(
+        {
+          id: data.user.id,
+          email: cleanEmail,
+          name: String(data.user.user_metadata?.name || fallbackUsername),
+          username: fallbackUsername,
+          role: assignedRole,
+          email_verified: true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
+    } else if (isAdminEmail(cleanEmail) && profile.role !== 'super_admin') {
+      await adminDb.from('users').update({ role: 'super_admin', email_verified: true }).eq('id', data.user.id);
     }
 
     return res.status(200).json({
       success: true,
       user: {
         id: data.user.id,
-        email: data.user.email || profile.email,
-        name: profile.name || profile.username || profile.email.split('@')[0],
-        username: profile.username || '',
+        email: cleanEmail,
+        name: profile?.name || fallbackUsername,
+        username: fallbackUsername,
         role: assignedRole,
         emailVerified: true,
-        createdAt: profile.created_at || data.user.created_at,
+        createdAt: profile?.created_at || data.user.created_at,
       },
       session: {
         access_token: data.session.access_token,

@@ -337,41 +337,23 @@
 }
 
 
-/* Global brand lock: all interactive states stay strictly monochrome. */
+/* Global brand lock: keep legacy gold/WhatsApp hex accents monochrome while preserving semantic status colors (red/amber/blue/green). */
 [class*="text-[#D4AF"],
 [class*="text-[#d4af"],
-[class*="text-[#b89528"],
-[class*="text-amber-"],
-[class*="text-yellow-"],
-[class*="text-emerald-"],
-[class*="text-green-"],
-[class*="text-rose-"],
-[class*="text-red-"] {
+[class*="text-[#b89528"] {
   color: var(--text-muted, #777) !important;
 }
 [class*="bg-[#D4AF"],
 [class*="bg-[#d4af"],
 [class*="bg-[#b89528"],
 [class*="bg-[#25D366"],
-[class*="bg-[#20ba59"],
-[class*="bg-amber-"],
-[class*="bg-yellow-"],
-[class*="bg-emerald-"],
-[class*="bg-green-"],
-[class*="bg-rose-"],
-[class*="bg-red-"] {
+[class*="bg-[#20ba59"] {
   background-color: var(--surface, #111) !important;
   color: var(--text, #fff) !important;
 }
 [class*="border-[#D4AF"],
 [class*="border-[#d4af"],
-[class*="border-[#b89528"],
-[class*="border-amber-"],
-[class*="border-yellow-"],
-[class*="border-emerald-"],
-[class*="border-green-"],
-[class*="border-rose-"],
-[class*="border-red-"] {
+[class*="border-[#b89528"] {
   border-color: var(--border, #333) !important;
 }
 [class*="shadow-[0_0_20px_rgba(212,175,55"],
@@ -379,24 +361,12 @@
   box-shadow: none !important;
 }
 
+/* Keep browser autofill readable in both light and dark modes without hiding input text */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text, #111111);
+  caret-color: var(--text, #111111);
+  transition: background-color 9999s ease-in-out 0s;
+}
 
-/* Remove residual saturated utility palettes without affecting photography. */
-[class*="text-blue-"], [class*="text-indigo-"], [class*="text-violet-"],
-[class*="text-purple-"], [class*="text-pink-"], [class*="text-cyan-"],
-[class*="text-sky-"], [class*="text-teal-"], [class*="text-lime-"],
-[class*="text-orange-"] {
-  color: var(--text-muted, #777) !important;
-}
-[class*="bg-blue-"], [class*="bg-indigo-"], [class*="bg-violet-"],
-[class*="bg-purple-"], [class*="bg-pink-"], [class*="bg-cyan-"],
-[class*="bg-sky-"], [class*="bg-teal-"], [class*="bg-lime-"],
-[class*="bg-orange-"] {
-  background-color: var(--surface, #111) !important;
-  color: var(--text, #fff) !important;
-}
-[class*="border-blue-"], [class*="border-indigo-"], [class*="border-violet-"],
-[class*="border-purple-"], [class*="border-pink-"], [class*="border-cyan-"],
-[class*="border-sky-"], [class*="border-teal-"], [class*="border-lime-"],
-[class*="border-orange-"] {
-  border-color: var(--border, #333) !important;
-}

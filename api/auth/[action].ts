@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { publicDb, serviceDb, methodNotAllowed } from '../_lib/supabase.js';
 import { validateRealEmail, canonicalizeEmail } from '../_lib/emailValidator.js';
+import { isResendConfigured, sendPasswordResetEmail } from '../_lib/emailService.js';
 
 /**
  * Authentification membres LUMAREEL — nom d'utilisateur + e-mail réel + mot de passe.
@@ -268,15 +270,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           console.error('[auth/login] SUPABASE_SERVICE_ROLE_KEY manquante');
           return res.status(503).json({ success: false, error: 'Connexion momentanément indisponible.' });
         }
-        const { data: found, error } = await admin
+        const { data: rows, error } = await admin
           .from('users')
           .select('email')
-          .eq('username', identifier)
-          .limit(1)
-          .maybeSingle();
+          .ilike('username', identifier)
+          .limit(1);
         if (error) throw error;
+        const found = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
         if (!found?.email) return res.status(401).json(invalid);
-        email = String(found.email).toLowerCase();
+        email = String(found.email).trim().toLowerCase();
       }
 
       const db = publicDb();
@@ -331,6 +333,152 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (error) {
       console.error('[auth/login]', error);
       return res.status(500).json({ success: false, error: 'Connexion momentanément indisponible.' });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  if (action === 'forgot-password') {
+    const email = String(payload.email || '').trim().toLowerCase();
+    if (!email || !EMAIL_REGEX.test(email)) {
+      return res.status(400).json({ success: false, error: 'Veuillez saisir une adresse e-mail valide.' });
+    }
+    const admin = serviceDb();
+    if (!admin) {
+      return res.status(503).json({ success: false, error: 'Service de réinitialisation indisponible.' });
+    }
+    try {
+      const { data: listed } = await admin.auth.admin.listUsers({ perPage: 1000 });
+      const targetUser = listed?.users?.find((u) => String(u.email || '').trim().toLowerCase() === email);
+      if (targetUser?.id) {
+        const code = String(crypto.randomInt(100000, 1000000));
+        const expiresMinutes = 15;
+        const expiresAt = Date.now() + expiresMinutes * 60 * 1000;
+        const codeHash = crypto
+          .createHash('sha256')
+          .update(`${code}:${targetUser.id}:${expiresAt}`)
+          .digest('hex');
+
+        const existingAppMeta =
+          targetUser.app_metadata && typeof targetUser.app_metadata === 'object'
+            ? targetUser.app_metadata
+            : {};
+
+        await admin.auth.admin.updateUserById(targetUser.id, {
+          app_metadata: {
+            ...existingAppMeta,
+            pwd_reset_hash: codeHash,
+            pwd_reset_exp: expiresAt,
+            pwd_reset_attempts: 0,
+          },
+        });
+
+        if (isResendConfigured()) {
+          const username =
+            String(targetUser.user_metadata?.username || targetUser.user_metadata?.name || email.split('@')[0]);
+          await sendPasswordResetEmail({
+            to: email,
+            username,
+            resetCode: code,
+            expiresMinutes,
+            db: admin,
+          });
+        }
+      }
+      return res.status(200).json({
+        success: true,
+        emailServiceReady: isResendConfigured(),
+        message: isResendConfigured()
+          ? 'Si un compte correspond à cette adresse, un code de réinitialisation à 6 chiffres vient d’être envoyé par e-mail.'
+          : 'Demande enregistrée. Le service d’envoi d’e-mails doit être configuré sur le serveur pour expédier le code.',
+      });
+    } catch (error) {
+      console.error('[auth/forgot-password]', error);
+      return res.status(500).json({ success: false, error: 'Impossible de traiter la demande pour le moment.' });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  if (action === 'reset-password') {
+    const email = String(payload.email || '').trim().toLowerCase();
+    const code = String(payload.code || '').trim();
+    const newPassword = String(payload.newPassword || payload.password || '');
+
+    if (!email || !code || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        error: 'Adresse e-mail, code de vérification et nouveau mot de passe requis.',
+      });
+    }
+    if (!isStrongPassword(newPassword)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Le mot de passe doit contenir au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un caractère spécial.',
+      });
+    }
+    const admin = serviceDb();
+    if (!admin) {
+      return res.status(503).json({ success: false, error: 'Service de réinitialisation indisponible.' });
+    }
+    try {
+      const { data: listed } = await admin.auth.admin.listUsers({ perPage: 1000 });
+      const targetUser = listed?.users?.find((u) => String(u.email || '').trim().toLowerCase() === email);
+      const appMeta =
+        targetUser?.app_metadata && typeof targetUser.app_metadata === 'object'
+          ? (targetUser.app_metadata as Record<string, any>)
+          : null;
+
+      if (!targetUser?.id || !appMeta?.pwd_reset_hash || !appMeta?.pwd_reset_exp) {
+        return res.status(400).json({ success: false, error: 'Code de réinitialisation invalide ou expiré.' });
+      }
+      if (Number(appMeta.pwd_reset_exp) < Date.now()) {
+        return res.status(400).json({ success: false, error: 'Ce code a expiré. Demandez un nouveau code.' });
+      }
+      const attempts = Number(appMeta.pwd_reset_attempts || 0);
+      if (attempts >= 5) {
+        return res.status(400).json({ success: false, error: 'Trop de tentatives. Demandez un nouveau code.' });
+      }
+
+      const candidateHash = crypto
+        .createHash('sha256')
+        .update(`${code}:${targetUser.id}:${appMeta.pwd_reset_exp}`)
+        .digest('hex');
+      const storedHash = String(appMeta.pwd_reset_hash);
+      const isMatch =
+        candidateHash.length === storedHash.length &&
+        crypto.timingSafeEqual(Buffer.from(candidateHash), Buffer.from(storedHash));
+
+      if (!isMatch) {
+        await admin.auth.admin.updateUserById(targetUser.id, {
+          app_metadata: {
+            ...appMeta,
+            pwd_reset_attempts: attempts + 1,
+          },
+        });
+        return res.status(400).json({ success: false, error: 'Code de réinitialisation invalide ou expiré.' });
+      }
+
+      const { error: updateErr } = await admin.auth.admin.updateUserById(targetUser.id, {
+        password: newPassword,
+        email_confirm: true,
+        app_metadata: {
+          ...appMeta,
+          pwd_reset_hash: null,
+          pwd_reset_exp: null,
+          pwd_reset_attempts: 0,
+        },
+      });
+      if (updateErr) {
+        console.error('[auth/reset-password] updateUserById:', updateErr.message);
+        return res.status(500).json({ success: false, error: 'Impossible de mettre à jour le mot de passe.' });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Mot de passe mis à jour. Vous pouvez maintenant vous connecter.',
+      });
+    } catch (error) {
+      console.error('[auth/reset-password]', error);
+      return res.status(500).json({ success: false, error: 'Erreur lors de la réinitialisation.' });
     }
   }
 

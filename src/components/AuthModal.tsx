@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   AlertCircle,
@@ -17,6 +17,7 @@ import {
   Shield,
   ShieldCheck,
   User as UserIcon,
+  X,
 } from 'lucide-react';
 import { User } from '../types';
 import { supabase } from '../lib/supabaseClient';
@@ -84,9 +85,12 @@ export const AuthModal: React.FC = () => {
   } = useApp();
 
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  // États strictement isolés entre Connexion et Inscription pour empêcher toute contamination par la saisie automatique du navigateur
+  const [loginIdentifier, setLoginIdentifier] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [registerUsername, setRegisterUsername] = useState('');
+  const [registerEmail, setRegisterEmail] = useState('');
+  const [registerPassword, setRegisterPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [resetStep, setResetStep] = useState<'request' | 'verify'>('request');
   const [resetEmail, setResetEmail] = useState('');
@@ -101,6 +105,15 @@ export const AuthModal: React.FC = () => {
   const [referralCodeInput, setReferralCodeInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  const loginIdentifierRef = useRef<HTMLInputElement>(null);
+  const loginPasswordRef = useRef<HTMLInputElement>(null);
+
+  const switchMode = (nextMode: 'login' | 'register' | 'forgot') => {
+    setFormError(null);
+    setShowPassword(false);
+    setMode(nextMode);
+  };
 
   useEffect(() => {
     if (!isAuthModalOpen) return;
@@ -133,18 +146,35 @@ export const AuthModal: React.FC = () => {
   }, [registrationSuccess, isAuthModalOpen, setIsAuthModalOpen, setCurrentPage, openAdminSection, checkoutEvent, setCheckoutEvent]);
 
   const isValidUsername = (value: string) => evaluateUsernameStrength(value).valid;
-  const usernameStrength = evaluateUsernameStrength(name);
-  const passwordStrength = evaluatePasswordStrength(mode === 'forgot' ? resetNewPassword : password);
+  const usernameStrength = evaluateUsernameStrength(registerUsername);
+  const passwordStrength = evaluatePasswordStrength(mode === 'forgot' ? resetNewPassword : registerPassword);
   const isEn = language === 'en';
   const registrationAudit = runRegistrationSecurityAudit({
-    username: name,
-    email,
-    password,
+    username: registerUsername,
+    email: registerEmail,
+    password: registerPassword,
+    language: isEn ? 'en' : 'fr',
+  });
+  const resetPasswordAudit = auditPasswordSecurity(resetNewPassword, {
+    email: resetEmail,
     language: isEn ? 'en' : 'fr',
   });
   const extraPasswordAuditWarnings =
-    mode === 'register' && password.length > 0
+    mode === 'register' && registerPassword.length > 0
       ? registrationAudit.password.checks
+          .filter(
+            (c) =>
+              !c.passed &&
+              (c.id === 'not_common' ||
+                c.id === 'no_sequence_or_repeat' ||
+                c.id === 'no_personal_info' ||
+                c.id === 'max_length_and_chars')
+          )
+          .map((c) => c.detail || c.label)
+      : [];
+  const extraResetPasswordWarnings =
+    mode === 'forgot' && resetNewPassword.length > 0
+      ? resetPasswordAudit.checks
           .filter(
             (c) =>
               !c.passed &&
@@ -161,7 +191,7 @@ export const AuthModal: React.FC = () => {
       setUsernameAvailability('idle');
       return;
     }
-    const candidate = name.trim().toLowerCase();
+    const candidate = registerUsername.trim().toLowerCase();
     if (!candidate) {
       setUsernameAvailability('idle');
       return;
@@ -170,6 +200,7 @@ export const AuthModal: React.FC = () => {
       setUsernameAvailability('invalid');
       return;
     }
+    let cancelled = false;
     setUsernameAvailability('checking');
     const timeout = window.setTimeout(async () => {
       try {
@@ -177,13 +208,18 @@ export const AuthModal: React.FC = () => {
           method: 'POST',
           body: JSON.stringify({ username: candidate }),
         });
-        setUsernameAvailability(res.available ? 'available' : 'taken');
+        if (!cancelled) {
+          setUsernameAvailability(res.available ? 'available' : 'taken');
+        }
       } catch {
-        setUsernameAvailability('idle');
+        if (!cancelled) setUsernameAvailability('idle');
       }
     }, 350);
-    return () => window.clearTimeout(timeout);
-  }, [name, mode, isAuthModalOpen]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [registerUsername, mode, isAuthModalOpen]);
 
   // Vérification temps réel de l'adresse e-mail (audit de sécurité strict + anti-jetables/placeholder puis MX DNS & unicité serveur)
   useEffect(() => {
@@ -193,7 +229,7 @@ export const AuthModal: React.FC = () => {
       setEmailSuggestion(null);
       return;
     }
-    const candidate = email.trim().toLowerCase();
+    const candidate = registerEmail.trim().toLowerCase();
     if (!candidate) {
       setEmailStatus('idle');
       setEmailFeedback('');
@@ -265,7 +301,7 @@ export const AuthModal: React.FC = () => {
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [email, mode, isAuthModalOpen, isEn]);
+  }, [registerEmail, mode, isAuthModalOpen, isEn]);
 
   if (!isAuthModalOpen) return null;
 
@@ -402,16 +438,17 @@ export const AuthModal: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    const identifier = name.trim().toLowerCase();
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanReferral = referralCodeInput.trim().toUpperCase();
 
     if (mode === 'register') {
+      const identifier = registerUsername.trim().toLowerCase();
+      const cleanEmail = registerEmail.trim().toLowerCase();
+      const cleanReferral = referralCodeInput.trim().toUpperCase();
+
       // Porte d'audit de sécurité complète (format e-mail, anti-jetables/placeholder, robustesse mot de passe, identifiant)
       const securityAudit = runRegistrationSecurityAudit({
         username: identifier,
         email: cleanEmail,
-        password,
+        password: registerPassword,
         language: isEn ? 'en' : 'fr',
       });
 
@@ -432,37 +469,36 @@ export const AuthModal: React.FC = () => {
         showToast(primaryError, 'error');
         return;
       }
-    } else if (!identifier || !password) {
-      const msg = isEn
-        ? 'Enter your email or username and password.'
-        : 'Saisis ton e-mail ou nom d’utilisateur et ton mot de passe.';
-      setFormError(msg);
-      showToast(msg, 'error');
-      return;
-    }
 
-    setIsLoading(true);
-    try {
-      if (mode === 'register') {
-        if (usernameAvailability === 'taken') {
-          throw new Error(isEn ? 'This username is already taken.' : 'Ce nom d’utilisateur est déjà utilisé.');
-        }
-        if (emailStatus === 'taken') {
-          throw new Error(
-            emailFeedback ||
-              (isEn
-                ? 'This email address is already used.'
-                : 'Cette adresse e-mail est déjà utilisée. Un e-mail ne peut être utilisé qu’une seule fois.')
-          );
-        }
-        if (emailStatus === 'invalid' || emailStatus === 'typo') {
-          throw new Error(
-            emailFeedback ||
-              (isEn
-                ? 'Please enter a real, valid email address.'
-                : 'Veuillez saisir une véritable adresse e-mail valide.')
-          );
-        }
+      if (usernameAvailability === 'taken') {
+        const msg = isEn ? 'This username is already taken.' : 'Ce nom d’utilisateur est déjà utilisé.';
+        setFormError(msg);
+        showToast(msg, 'error');
+        return;
+      }
+      if (emailStatus === 'taken') {
+        const msg =
+          emailFeedback ||
+          (isEn
+            ? 'This email address is already registered. Sign in instead or reset your password.'
+            : 'Cette adresse e-mail possède déjà un compte. Connectez-vous ou réinitialisez votre mot de passe.');
+        setFormError(msg);
+        showToast(msg, 'error');
+        return;
+      }
+      if (emailStatus === 'invalid' || emailStatus === 'typo') {
+        const msg =
+          emailFeedback ||
+          (isEn
+            ? 'Please enter a real, valid email address.'
+            : 'Veuillez saisir une véritable adresse e-mail valide.');
+        setFormError(msg);
+        showToast(msg, 'error');
+        return;
+      }
+
+      setIsLoading(true);
+      try {
         const result = await apiFetchJson<{
           success: boolean;
           user: User & { username?: string };
@@ -474,7 +510,7 @@ export const AuthModal: React.FC = () => {
           body: JSON.stringify({
             username: identifier,
             email: cleanEmail,
-            password,
+            password: registerPassword,
             referralCode: cleanReferral.length >= 5 ? cleanReferral : undefined,
           }),
         });
@@ -486,7 +522,6 @@ export const AuthModal: React.FC = () => {
           setAdminApiKey(result.adminApiKey);
         }
         if (result.session?.access_token && result.session?.refresh_token) {
-          // Non-blocking sync so Supabase client never stalls the confirmation screen
           void supabase.auth
             .setSession({
               access_token: result.session.access_token,
@@ -506,7 +541,7 @@ export const AuthModal: React.FC = () => {
         });
 
         clearStoredPendingReferralCode();
-        setPassword('');
+        setRegisterPassword('');
         setCurrentUser(authenticatedUser);
         setRegistrationSuccess(authenticatedUser);
         emitStoreSync('user_registered');
@@ -520,9 +555,33 @@ export const AuthModal: React.FC = () => {
               : `Compte créé ! Bienvenue ${authenticatedUser.name}.`,
           'success'
         );
-        return;
+      } catch (err: any) {
+        const msg = err?.message || t('auth.loginFailed');
+        setFormError(msg);
+        showToast(msg, 'error');
+      } finally {
+        setIsLoading(false);
       }
+      return;
+    }
 
+    // Mode Connexion : relire aussi les valeurs DOM réelles pour rester synchronisé avec la saisie automatique du navigateur
+    const domIdentifier = (loginIdentifierRef.current?.value ?? loginIdentifier).trim().toLowerCase();
+    const domPassword = loginPasswordRef.current?.value ?? loginPassword;
+    if (domIdentifier !== loginIdentifier) setLoginIdentifier(domIdentifier);
+    if (domPassword !== loginPassword) setLoginPassword(domPassword);
+
+    if (!domIdentifier || !domPassword) {
+      const msg = isEn
+        ? 'Enter your email or username and password.'
+        : 'Saisis ton e-mail ou nom d’utilisateur et ton mot de passe.';
+      setFormError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
       const result = await apiFetchJson<{
         success: boolean;
         user: User & { username?: string };
@@ -531,7 +590,7 @@ export const AuthModal: React.FC = () => {
         session?: { access_token: string; refresh_token: string };
       }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier: domIdentifier, password: domPassword }),
       });
 
       if (result.localToken) {
@@ -560,7 +619,7 @@ export const AuthModal: React.FC = () => {
       });
 
       clearStoredPendingReferralCode();
-      setPassword('');
+      setLoginPassword('');
       completeUserLogin(authenticatedUser, true);
     } catch (err: any) {
       const msg = err?.message || t('auth.loginFailed');
@@ -637,18 +696,140 @@ export const AuthModal: React.FC = () => {
           (isEn ? 'Password updated. You can sign in now.' : 'Mot de passe mis à jour. Vous pouvez vous connecter.'),
         'success'
       );
-      setName(targetEmail);
-      setPassword('');
+      setLoginIdentifier(targetEmail);
+      setLoginPassword('');
       setResetCode('');
       setResetNewPassword('');
       setResetNotice(null);
       setResetStep('request');
-      setMode('login');
+      switchMode('login');
     } catch (err: any) {
       setFormError(err?.message || (isEn ? 'Reset failed.' : 'Échec de la réinitialisation.'));
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const renderPasswordMeter = (value: string, auditWarnings: string[]) => {
+    const strength = evaluatePasswordStrength(value);
+    const hasBlockingAudit = auditWarnings.length > 0;
+    const effectiveLevel =
+      strength.level === 'empty'
+        ? 'empty'
+        : hasBlockingAudit
+          ? 'weak'
+          : strength.level;
+    const effectiveScore =
+      effectiveLevel === 'empty' ? 0 : hasBlockingAudit ? 1 : strength.score;
+
+    const barColor =
+      effectiveLevel === 'weak'
+        ? 'bg-rose-500'
+        : effectiveLevel === 'fair'
+          ? 'bg-amber-500'
+          : effectiveLevel === 'good'
+            ? 'bg-sky-500'
+            : 'bg-emerald-500';
+
+    const labelColor =
+      effectiveLevel === 'empty'
+        ? 'text-black/45 dark:text-white/45'
+        : effectiveLevel === 'weak'
+          ? 'text-rose-600 dark:text-rose-400'
+          : effectiveLevel === 'fair'
+            ? 'text-amber-600 dark:text-amber-400'
+            : effectiveLevel === 'good'
+              ? 'text-sky-600 dark:text-sky-400'
+              : 'text-emerald-600 dark:text-emerald-400';
+
+    const labelText =
+      effectiveLevel === 'empty'
+        ? isEn
+          ? 'Security'
+          : 'Sécurité'
+        : hasBlockingAudit
+          ? isEn
+            ? 'Not allowed'
+            : 'Non conforme'
+          : effectiveLevel === 'weak'
+            ? isEn
+              ? 'Weak'
+              : 'Faible'
+            : effectiveLevel === 'fair'
+              ? isEn
+                ? 'Fair'
+                : 'Moyen'
+              : effectiveLevel === 'good'
+                ? isEn
+                  ? 'Strong'
+                  : 'Fort'
+                : isEn
+                  ? 'Very strong'
+                  : 'Très fort';
+
+    return (
+      <div className="space-y-2 pt-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex-1 grid grid-cols-4 gap-1.5">
+            {[1, 2, 3, 4].map((step) => {
+              const active = effectiveScore >= step;
+              return (
+                <div
+                  key={step}
+                  className={`h-2 rounded-full transition-colors duration-200 ${
+                    active ? barColor : 'bg-black/10 dark:bg-white/15'
+                  }`}
+                />
+              );
+            })}
+          </div>
+          <span className={`text-[10px] font-agrandir-extrabold uppercase tracking-wider shrink-0 ${labelColor}`}>
+            {labelText}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+          {[
+            { ok: strength.checks.minLength, label: isEn ? '8+ characters' : '8+ caractères' },
+            { ok: strength.checks.hasUpper, label: isEn ? '1 uppercase (A–Z)' : '1 majuscule (A–Z)' },
+            { ok: strength.checks.hasLower, label: isEn ? '1 lowercase (a–z)' : '1 minuscule (a–z)' },
+            { ok: strength.checks.hasNumber, label: isEn ? '1 number (0–9)' : '1 chiffre (0–9)' },
+            { ok: strength.checks.hasSpecial, label: isEn ? '1 special (!@#$…)' : '1 caractère spécial (!@#$…)' },
+          ].map((rule) => (
+            <span
+              key={rule.label}
+              className={`inline-flex items-center gap-1.5 transition-colors ${
+                rule.ok
+                  ? 'text-emerald-600 dark:text-emerald-400 font-agrandir-semibold'
+                  : value.length > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-black/45 dark:text-white/45'
+              }`}
+            >
+              {rule.ok ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+              ) : value.length > 0 ? (
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
+              ) : (
+                <Check className="w-3 h-3 shrink-0 opacity-35" />
+              )}
+              <span>{rule.label}</span>
+            </span>
+          ))}
+        </div>
+
+        {auditWarnings.length > 0 && (
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 space-y-1">
+            {auditWarnings.map((issue) => (
+              <p key={issue} className="text-[11px] leading-snug text-rose-600 dark:text-rose-400 flex items-start gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-500" />
+                <span>{issue}</span>
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -715,10 +896,7 @@ export const AuthModal: React.FC = () => {
                 <div className="grid grid-cols-2 p-1 rounded-full bg-black/[0.05] dark:bg-[#121212] border border-black/[0.08] dark:border-white/[0.12]">
                   <button
                     type="button"
-                    onClick={() => {
-                      setFormError(null);
-                      setMode('login');
-                    }}
+                    onClick={() => switchMode('login')}
                     className={`min-h-[40px] rounded-full text-xs transition-colors cursor-pointer ${
                       mode === 'login'
                         ? 'bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold'
@@ -729,10 +907,7 @@ export const AuthModal: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setFormError(null);
-                      setMode('register');
-                    }}
+                    onClick={() => switchMode('register')}
                     className={`min-h-[40px] rounded-full text-xs transition-colors cursor-pointer ${
                       mode === 'register'
                         ? 'bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold'
@@ -747,6 +922,7 @@ export const AuthModal: React.FC = () => {
 
             {mode === 'forgot' ? (
               <form
+                key="forgot-form"
                 onSubmit={resetStep === 'request' ? handleRequestResetCode : handleConfirmResetPassword}
                 noValidate
                 className="space-y-4"
@@ -759,6 +935,7 @@ export const AuthModal: React.FC = () => {
                     <Mail className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
                     <input
                       type="email"
+                      name="lumareel_reset_email"
                       required
                       value={resetEmail}
                       onChange={(e) => {
@@ -772,8 +949,8 @@ export const AuthModal: React.FC = () => {
                 </div>
 
                 {resetNotice && (
-                  <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
                     <span className="leading-snug">{resetNotice}</span>
                   </div>
                 )}
@@ -788,9 +965,11 @@ export const AuthModal: React.FC = () => {
                         <KeyRound className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
+                          name="lumareel_reset_code"
                           inputMode="numeric"
                           maxLength={6}
                           required
+                          autoComplete="one-time-code"
                           value={resetCode}
                           onChange={(e) => {
                             setFormError(null);
@@ -810,6 +989,7 @@ export const AuthModal: React.FC = () => {
                         <Lock className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
                         <input
                           type={showPassword ? 'text' : 'password'}
+                          name="lumareel_reset_new_password"
                           required
                           minLength={8}
                           autoComplete="new-password"
@@ -819,7 +999,15 @@ export const AuthModal: React.FC = () => {
                             setResetNewPassword(e.target.value);
                           }}
                           placeholder="••••••••••••"
-                          className="w-full min-h-[48px] bg-white dark:bg-[#121212] border border-black/15 dark:border-white/[0.14] rounded-2xl pl-11 pr-12 text-[#111111] dark:text-white focus:outline-none focus:border-black dark:focus:border-white text-sm"
+                          className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-12 text-[#111111] dark:text-white focus:outline-none text-sm transition-colors ${
+                            resetNewPassword.length > 0
+                              ? resetPasswordAudit.passed
+                                ? 'border-emerald-500 focus:border-emerald-500'
+                                : extraResetPasswordWarnings.length > 0 || passwordStrength.level === 'weak'
+                                  ? 'border-rose-500 focus:border-rose-500'
+                                  : 'border-amber-500 focus:border-amber-500'
+                              : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                          }`}
                         />
                         <button
                           type="button"
@@ -829,27 +1017,7 @@ export const AuthModal: React.FC = () => {
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                       </div>
-                      <div className="grid grid-cols-4 gap-1 pt-1">
-                        {[1, 2, 3, 4].map((step) => {
-                          const active = passwordStrength.score >= step;
-                          const color =
-                            passwordStrength.level === 'weak'
-                              ? 'bg-rose-500'
-                              : passwordStrength.level === 'fair'
-                                ? 'bg-amber-400'
-                                : passwordStrength.level === 'good'
-                                  ? 'bg-sky-500'
-                                  : 'bg-emerald-500';
-                          return (
-                            <div
-                              key={step}
-                              className={`h-1.5 rounded-full transition-colors duration-200 ${
-                                active ? color : 'bg-black/10 dark:bg-white/10'
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
+                      {renderPasswordMeter(resetNewPassword, extraResetPasswordWarnings)}
                     </div>
                   </>
                 )}
@@ -857,9 +1025,9 @@ export const AuthModal: React.FC = () => {
                 {formError && (
                   <div
                     role="alert"
-                    className="flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-600 dark:text-rose-400"
+                    className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-600 dark:text-rose-400"
                   >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
                     <span className="leading-snug">{formError}</span>
                   </div>
                 )}
@@ -893,147 +1061,391 @@ export const AuthModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setFormError(null);
                     setResetNotice(null);
                     setResetStep('request');
-                    setMode('login');
+                    switchMode('login');
                   }}
                   className="w-full text-center text-xs text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white font-agrandir-semibold py-2 cursor-pointer"
                 >
                   {isEn ? '← Back to sign in' : '← Retour à la connexion'}
                 </button>
               </form>
-            ) : (
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
-                  {mode === 'login'
-                    ? isEn
-                      ? 'Email or username'
-                      : 'E-mail ou nom d’utilisateur'
-                    : isEn
-                      ? 'Username'
-                      : 'Nom d’utilisateur'}
-                </label>
-                <div className="relative">
-                  <UserIcon className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    onChange={(e) => {
-                      setFormError(null);
-                      setName(
-                        mode === 'register'
-                          ? e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20)
-                          : e.target.value.trimStart().toLowerCase()
-                      );
-                    }}
-                    placeholder={
-                      mode === 'login'
-                        ? isEn
-                          ? 'Email or username'
-                          : 'E-mail ou nom d’utilisateur'
-                        : 'ex. dylan_roy'
-                    }
-                    className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
-                      mode === 'register' && name.length > 0
-                        ? usernameAvailability === 'taken' || !usernameStrength.valid
+            ) : mode === 'login' ? (
+              <form key="login-form" onSubmit={handleSubmit} noValidate className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
+                    {isEn ? 'Email or username' : 'E-mail ou nom d’utilisateur'}
+                  </label>
+                  <div className="relative">
+                    <UserIcon className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      ref={loginIdentifierRef}
+                      type="text"
+                      name="username"
+                      required
+                      value={loginIdentifier}
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      onChange={(e) => {
+                        setFormError(null);
+                        setLoginIdentifier(e.target.value.trimStart().toLowerCase());
+                      }}
+                      placeholder={isEn ? 'Email or username' : 'E-mail ou nom d’utilisateur'}
+                      className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
+                        formError
                           ? 'border-rose-500/70 focus:border-rose-500'
-                          : usernameAvailability === 'available'
-                            ? 'border-emerald-500/60 focus:border-emerald-500'
-                            : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
-                        : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
-                    }`}
-                  />
+                          : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                      }`}
+                    />
+                  </div>
                 </div>
-                {mode === 'register' && name.length > 0 && (
-                  <div className="space-y-1.5 pt-0.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex-1 grid grid-cols-3 gap-1">
-                        {[1, 2, 3].map((step) => {
-                          const active =
-                            usernameAvailability === 'taken'
-                              ? step === 1
-                              : usernameStrength.score >= step;
-                          const color =
-                            usernameAvailability === 'taken' || usernameStrength.level === 'invalid'
-                              ? 'bg-rose-500'
-                              : usernameStrength.level === 'fair'
-                                ? 'bg-amber-400'
-                                : 'bg-emerald-500';
-                          return (
-                            <div
-                              key={step}
-                              className={`h-1 rounded-full transition-colors duration-200 ${
-                                active ? color : 'bg-black/10 dark:bg-white/10'
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
-                      <span
-                        className={`text-[10px] font-agrandir-bold uppercase tracking-wider shrink-0 ${
-                          usernameAvailability === 'taken' || usernameStrength.level === 'invalid'
-                            ? 'text-rose-500'
-                            : usernameStrength.level === 'fair'
-                              ? 'text-amber-500'
-                              : 'text-emerald-500'
-                        }`}
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
+                      {t('auth.password')}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetNotice(null);
+                        setResetStep('request');
+                        if (loginIdentifier.includes('@')) {
+                          setResetEmail(loginIdentifier.trim().toLowerCase());
+                        }
+                        switchMode('forgot');
+                      }}
+                      className="text-[11px] text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white underline font-agrandir-semibold cursor-pointer transition-colors"
+                    >
+                      {isEn ? 'Forgot password?' : 'Mot de passe oublié ?'}
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      ref={loginPasswordRef}
+                      type={showPassword ? 'text' : 'password'}
+                      name="password"
+                      required
+                      minLength={1}
+                      autoComplete="current-password"
+                      value={loginPassword}
+                      onChange={(e) => {
+                        setFormError(null);
+                        setLoginPassword(e.target.value);
+                      }}
+                      placeholder="••••••••••••"
+                      className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-20 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
+                        formError
+                          ? 'border-rose-500/70 focus:border-rose-500'
+                          : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                      }`}
+                    />
+                    <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                      {loginPassword.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoginPassword('');
+                            setFormError(null);
+                            if (loginPasswordRef.current) {
+                              loginPasswordRef.current.value = '';
+                              loginPasswordRef.current.focus();
+                            }
+                          }}
+                          className="p-1 text-black/40 hover:text-rose-500 dark:text-white/40 dark:hover:text-rose-400 cursor-pointer transition-colors"
+                          aria-label={isEn ? 'Clear password' : 'Effacer le mot de passe'}
+                          title={isEn ? 'Clear password' : 'Effacer le mot de passe'}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((value) => !value)}
+                        className="p-1 text-black/45 dark:text-white/45 hover:text-black dark:hover:text-white cursor-pointer transition-colors"
+                        aria-label={
+                          showPassword
+                            ? isEn
+                              ? 'Hide password'
+                              : 'Masquer le mot de passe'
+                            : isEn
+                              ? 'Show password'
+                              : 'Afficher le mot de passe'
+                        }
                       >
-                        {usernameAvailability === 'taken'
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {formError && (
+                  <div
+                    role="alert"
+                    className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 space-y-2 text-xs text-rose-600 dark:text-rose-400"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                      <div className="space-y-1">
+                        <p className="font-agrandir-bold leading-snug">{formError}</p>
+                        <p className="text-[11px] opacity-90 leading-snug">
+                          {isEn
+                            ? 'Tip: browser autofill can sometimes insert an outdated password. Click the eye icon to verify or clear and re-type it.'
+                            : 'Astuce : la saisie automatique du navigateur peut parfois insérer un ancien mot de passe. Cliquez sur l’œil pour vérifier, ou effacez et retapez-le.'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pl-6">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLoginPassword('');
+                          setFormError(null);
+                          if (loginPasswordRef.current) {
+                            loginPasswordRef.current.value = '';
+                            loginPasswordRef.current.focus();
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-[10px] font-agrandir-bold uppercase tracking-wider cursor-pointer transition-colors"
+                      >
+                        {isEn ? 'Clear password' : 'Effacer le mot de passe'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetNotice(null);
+                          setResetStep('request');
+                          if (loginIdentifier.includes('@')) {
+                            setResetEmail(loginIdentifier.trim().toLowerCase());
+                          }
+                          switchMode('forgot');
+                        }}
+                        className="px-2.5 py-1 rounded-full border border-rose-500/35 hover:bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-agrandir-bold uppercase tracking-wider cursor-pointer transition-colors"
+                      >
+                        {isEn ? 'Reset password' : 'Réinitialiser'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full min-h-[52px] bg-[#111111] hover:bg-black/85 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black font-agrandir-extrabold uppercase tracking-wider text-xs sm:text-sm rounded-full transition-all flex items-center justify-center gap-2 mt-2 cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed lum-press"
+                >
+                  {isLoading ? (
+                    <span className="inline-flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>{t('auth.verifying')}</span>
+                    </span>
+                  ) : (
+                    <>
+                      <span>{t('auth.loginBtn')}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+            ) : (
+              <form key="register-form" onSubmit={handleSubmit} autoComplete="off" noValidate className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
+                    {isEn ? 'Username' : 'Nom d’utilisateur'}
+                  </label>
+                  <div className="relative">
+                    <UserIcon className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      name="lumareel_new_username"
+                      required
+                      value={registerUsername}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      onChange={(e) => {
+                        setFormError(null);
+                        setRegisterUsername(
+                          e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20)
+                        );
+                      }}
+                      placeholder="ex. dylan_roy"
+                      className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-10 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
+                        registerUsername.length > 0
+                          ? usernameAvailability === 'taken' ||
+                            !usernameStrength.valid ||
+                            !registrationAudit.username.passed
+                            ? 'border-rose-500 focus:border-rose-500'
+                            : usernameAvailability === 'checking'
+                              ? 'border-sky-500/70 focus:border-sky-500'
+                              : usernameAvailability === 'available'
+                                ? 'border-emerald-500 focus:border-emerald-500'
+                                : usernameStrength.level === 'fair'
+                                  ? 'border-amber-500 focus:border-amber-500'
+                                  : 'border-emerald-500 focus:border-emerald-500'
+                          : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                      }`}
+                    />
+                    {registerUsername.length > 0 && (
+                      <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
+                        {usernameAvailability === 'checking' ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-sky-500" />
+                        ) : usernameAvailability === 'taken' ||
+                          !usernameStrength.valid ||
+                          !registrationAudit.username.passed ? (
+                          <AlertCircle className="w-4 h-4 text-rose-500" />
+                        ) : usernameAvailability === 'available' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Barre de statut du nom d'utilisateur (toujours visible avec couleurs rouge / ambre / bleu / vert) */}
+                  <div className="space-y-1.5 pt-0.5">
+                    {(() => {
+                      const hasInput = registerUsername.length > 0;
+                      const isUsernameError =
+                        hasInput &&
+                        (usernameAvailability === 'taken' ||
+                          usernameStrength.level === 'invalid' ||
+                          !registrationAudit.username.passed);
+                      const isChecking = hasInput && usernameAvailability === 'checking';
+                      const isFair = hasInput && !isUsernameError && !isChecking && usernameStrength.level === 'fair';
+                      const activeSteps = !hasInput
+                        ? 0
+                        : isUsernameError
+                          ? 1
+                          : isChecking
+                            ? 2
+                            : usernameStrength.score;
+                      const barColor = isUsernameError
+                        ? 'bg-rose-500'
+                        : isChecking
+                          ? 'bg-sky-500'
+                          : isFair
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-500';
+                      const statusTextColor = !hasInput
+                        ? 'text-black/45 dark:text-white/45'
+                        : isUsernameError
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : isChecking
+                            ? 'text-sky-600 dark:text-sky-400'
+                            : isFair
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-emerald-600 dark:text-emerald-400';
+                      const statusLabel = !hasInput
+                        ? isEn
+                          ? 'Required'
+                          : 'Requis'
+                        : usernameAvailability === 'taken'
                           ? isEn
-                            ? 'Taken'
+                            ? 'Already taken'
                             : 'Déjà pris'
-                          : usernameStrength.level === 'invalid'
+                          : !registrationAudit.username.passed || usernameStrength.level === 'invalid'
                             ? isEn
                               ? 'Invalid'
                               : 'Invalide'
-                            : usernameStrength.level === 'fair'
+                            : isChecking
                               ? isEn
-                                ? 'Valid'
-                                : 'Correct'
-                              : isEn
-                                ? 'Strong'
-                                : 'Solide'}
-                      </span>
-                    </div>
+                                ? 'Checking…'
+                                : 'Vérification…'
+                              : isFair
+                                ? isEn
+                                  ? 'Valid'
+                                  : 'Correct'
+                                : usernameAvailability === 'available'
+                                  ? isEn
+                                    ? 'Available · Strong'
+                                    : 'Disponible · Solide'
+                                  : isEn
+                                    ? 'Strong'
+                                    : 'Solide';
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+                      return (
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex-1 grid grid-cols-3 gap-1.5">
+                            {[1, 2, 3].map((step) => (
+                              <div
+                                key={step}
+                                className={`h-1.5 rounded-full transition-colors duration-200 ${
+                                  activeSteps >= step ? barColor : 'bg-black/10 dark:bg-white/15'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className={`text-[10px] font-agrandir-extrabold uppercase tracking-wider shrink-0 ${statusTextColor}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                      );
+                    })()}
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                       <span
                         className={`inline-flex items-center gap-1 ${
                           usernameStrength.checks.length
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-black/45 dark:text-white/40'
+                            ? 'text-emerald-600 dark:text-emerald-400 font-agrandir-semibold'
+                            : registerUsername.length > 0
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-black/45 dark:text-white/45'
                         }`}
                       >
-                        <Check className="w-3 h-3 shrink-0" />
+                        {usernameStrength.checks.length ? (
+                          <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-500" />
+                        ) : registerUsername.length > 0 ? (
+                          <AlertCircle className="w-3 h-3 shrink-0 text-rose-500" />
+                        ) : (
+                          <Check className="w-3 h-3 shrink-0 opacity-35" />
+                        )}
                         {isEn ? '3–20 chars' : '3–20 car.'}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 ${
-                          usernameStrength.checks.format && usernameStrength.checks.notReserved
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-black/45 dark:text-white/40'
+                          usernameStrength.checks.format &&
+                          usernameStrength.checks.notReserved &&
+                          registrationAudit.username.passed
+                            ? 'text-emerald-600 dark:text-emerald-400 font-agrandir-semibold'
+                            : registerUsername.length > 0
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-black/45 dark:text-white/45'
                         }`}
                       >
-                        <Check className="w-3 h-3 shrink-0" />
+                        {usernameStrength.checks.format &&
+                        usernameStrength.checks.notReserved &&
+                        registrationAudit.username.passed ? (
+                          <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-500" />
+                        ) : registerUsername.length > 0 ? (
+                          <AlertCircle className="w-3 h-3 shrink-0 text-rose-500" />
+                        ) : (
+                          <Check className="w-3 h-3 shrink-0 opacity-35" />
+                        )}
                         {isEn ? 'a–z, 0–9, _' : 'a–z, 0–9, _'}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 ${
                           usernameAvailability === 'available'
-                            ? 'text-emerald-600 dark:text-emerald-400'
+                            ? 'text-emerald-600 dark:text-emerald-400 font-agrandir-semibold'
                             : usernameAvailability === 'taken'
-                              ? 'text-rose-500'
-                              : 'text-black/45 dark:text-white/40'
+                              ? 'text-rose-600 dark:text-rose-400 font-agrandir-semibold'
+                              : usernameAvailability === 'checking'
+                                ? 'text-sky-600 dark:text-sky-400'
+                                : 'text-black/45 dark:text-white/45'
                         }`}
                       >
-                        <Check className="w-3 h-3 shrink-0" />
+                        {usernameAvailability === 'available' ? (
+                          <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-500" />
+                        ) : usernameAvailability === 'taken' ? (
+                          <AlertCircle className="w-3 h-3 shrink-0 text-rose-500" />
+                        ) : usernameAvailability === 'checking' ? (
+                          <Loader2 className="w-3 h-3 shrink-0 animate-spin text-sky-500" />
+                        ) : (
+                          <Check className="w-3 h-3 shrink-0 opacity-35" />
+                        )}
                         {usernameAvailability === 'checking'
                           ? isEn
                             ? 'Checking…'
@@ -1052,10 +1464,8 @@ export const AuthModal: React.FC = () => {
                       </span>
                     </div>
                   </div>
-                )}
-              </div>
+                </div>
 
-              {mode === 'register' && (
                 <div className="space-y-1.5">
                   <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
                     {isEn ? 'Real email address' : 'Adresse e-mail réelle'}
@@ -1064,51 +1474,107 @@ export const AuthModal: React.FC = () => {
                     <Mail className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
                     <input
                       type="email"
+                      name="lumareel_new_email"
                       required
-                      value={email}
-                      autoComplete="email"
+                      value={registerEmail}
+                      autoComplete="off"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
                       onChange={(e) => {
                         setFormError(null);
-                        setEmail(e.target.value.replace(/\s+/g, ''));
+                        setRegisterEmail(e.target.value.replace(/\s+/g, ''));
                       }}
                       placeholder={isEn ? 'yourname@gmail.com' : 'votrenom@gmail.com'}
-                      className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-4 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
-                        emailStatus === 'taken' || emailStatus === 'invalid' || emailStatus === 'typo'
-                          ? 'border-rose-500/70 focus:border-rose-500'
-                          : emailStatus === 'available'
-                            ? 'border-emerald-500/60 focus:border-emerald-500'
-                            : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                      className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-10 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
+                        emailStatus === 'taken' || emailStatus === 'invalid'
+                          ? 'border-rose-500 focus:border-rose-500'
+                          : emailStatus === 'typo'
+                            ? 'border-amber-500 focus:border-amber-500'
+                            : emailStatus === 'checking'
+                              ? 'border-sky-500/70 focus:border-sky-500'
+                              : emailStatus === 'available'
+                                ? 'border-emerald-500 focus:border-emerald-500'
+                                : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
                       }`}
                     />
+                    {emailStatus !== 'idle' && (
+                      <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
+                        {emailStatus === 'checking' ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-sky-500" />
+                        ) : emailStatus === 'available' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                        ) : emailStatus === 'typo' ? (
+                          <AlertCircle className="w-4 h-4 text-amber-500" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-rose-500" />
+                        )}
+                      </div>
+                    )}
                   </div>
+
                   {emailStatus !== 'idle' && (
-                    <div className="space-y-1">
-                      <p
-                        className={`text-[10px] leading-snug ${
-                          emailStatus === 'available'
-                            ? 'text-emerald-500'
-                            : emailStatus === 'taken' || emailStatus === 'invalid' || emailStatus === 'typo'
-                              ? 'text-rose-500'
-                              : 'text-black/40 dark:text-white/40'
-                        }`}
-                      >
-                        {emailStatus === 'checking'
-                          ? isEn
-                            ? 'Verifying real email address…'
-                            : 'Vérification de l’adresse e-mail réelle…'
-                          : emailFeedback}
-                      </p>
+                    <div className="space-y-1.5">
+                      {emailStatus === 'taken' ? (
+                        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 space-y-2">
+                          <p className="text-[11px] font-agrandir-semibold leading-snug text-rose-600 dark:text-rose-400 flex items-start gap-1.5">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-500" />
+                            <span>{emailFeedback}</span>
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 pl-5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const target = registerEmail.trim().toLowerCase();
+                                setLoginIdentifier(target);
+                                setLoginPassword('');
+                                switchMode('login');
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-rose-500 text-white hover:bg-rose-600 text-[10px] font-agrandir-bold uppercase tracking-wider cursor-pointer transition-colors"
+                            >
+                              {isEn ? 'Sign in with this email' : 'Se connecter avec cet e-mail'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetEmail(registerEmail.trim().toLowerCase());
+                                setResetNotice(null);
+                                setResetStep('request');
+                                switchMode('forgot');
+                              }}
+                              className="px-2.5 py-1 rounded-full border border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 text-[10px] font-agrandir-bold uppercase tracking-wider cursor-pointer transition-colors"
+                            >
+                              {isEn ? 'Forgot password?' : 'Mot de passe oublié ?'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p
+                          className={`text-[11px] leading-snug font-agrandir-semibold flex items-center gap-1.5 ${
+                            emailStatus === 'available'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : emailStatus === 'typo'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : emailStatus === 'invalid'
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-sky-600 dark:text-sky-400'
+                          }`}
+                        >
+                          {emailStatus === 'checking'
+                            ? isEn
+                              ? 'Verifying real email address…'
+                              : 'Vérification de l’adresse e-mail réelle…'
+                            : emailFeedback}
+                        </p>
+                      )}
                       {emailSuggestion && (
                         <button
                           type="button"
                           onClick={() => {
-                            setEmail(emailSuggestion);
+                            setRegisterEmail(emailSuggestion);
                             setFormError(null);
                           }}
-                          className="text-[11px] font-agrandir-bold underline text-[#111111] dark:text-white hover:opacity-75 cursor-pointer"
+                          className="text-[11px] font-agrandir-bold underline text-amber-700 dark:text-amber-300 hover:opacity-75 cursor-pointer"
                         >
                           {isEn ? `Use ${emailSuggestion}` : `Corriger vers ${emailSuggestion}`}
                         </button>
@@ -1116,182 +1582,55 @@ export const AuthModal: React.FC = () => {
                     </div>
                   )}
                 </div>
-              )}
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
+                <div className="space-y-1.5">
                   <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
                     {t('auth.password')}
                   </label>
-                  {mode === 'login' && (
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      name="lumareel_new_password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={registerPassword}
+                      onChange={(e) => {
+                        setFormError(null);
+                        setRegisterPassword(e.target.value);
+                      }}
+                      placeholder="••••••••••••"
+                      className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-12 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
+                        registerPassword.length > 0
+                          ? registrationAudit.password.passed
+                            ? 'border-emerald-500 focus:border-emerald-500'
+                            : extraPasswordAuditWarnings.length > 0 || passwordStrength.level === 'weak'
+                              ? 'border-rose-500 focus:border-rose-500'
+                              : 'border-amber-500 focus:border-amber-500'
+                          : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
+                      }`}
+                    />
                     <button
                       type="button"
-                      onClick={() => {
-                        setFormError(null);
-                        setResetNotice(null);
-                        setResetStep('request');
-                        if (name.includes('@')) setResetEmail(name.trim().toLowerCase());
-                        setMode('forgot');
-                      }}
-                      className="text-[11px] text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white underline font-agrandir-semibold cursor-pointer transition-colors"
-                    >
-                      {isEn ? 'Forgot password?' : 'Mot de passe oublié ?'}
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={mode === 'register' ? 8 : 1}
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    value={password}
-                    onChange={(e) => {
-                      setFormError(null);
-                      setPassword(e.target.value);
-                    }}
-                    placeholder="••••••••••••"
-                    className={`w-full min-h-[48px] bg-white dark:bg-[#121212] border rounded-2xl pl-11 pr-12 text-[#111111] dark:text-white focus:outline-none text-sm placeholder:text-black/35 dark:placeholder:text-[#555] transition-colors ${
-                      mode === 'register' && password.length > 0
-                        ? registrationAudit.password.passed
-                          ? 'border-emerald-500/60 focus:border-emerald-500'
-                          : extraPasswordAuditWarnings.length > 0
-                            ? 'border-rose-500/70 focus:border-rose-500'
-                            : 'border-amber-500/60 focus:border-amber-500'
-                        : 'border-black/15 dark:border-white/[0.14] focus:border-black dark:focus:border-white'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((value) => !value)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-black/45 dark:text-white/45 cursor-pointer"
-                    aria-label={
-                      showPassword
-                        ? isEn
-                          ? 'Hide password'
-                          : 'Masquer le mot de passe'
-                        : isEn
-                          ? 'Show password'
-                          : 'Afficher le mot de passe'
-                    }
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                {mode === 'register' && (
-                  <div className="space-y-2 pt-1">
-                    {/* Barre visuelle de force du mot de passe */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex-1 grid grid-cols-4 gap-1">
-                        {[1, 2, 3, 4].map((step) => {
-                          const active = passwordStrength.score >= step;
-                          const color =
-                            passwordStrength.level === 'weak'
-                              ? 'bg-rose-500'
-                              : passwordStrength.level === 'fair'
-                                ? 'bg-amber-400'
-                                : passwordStrength.level === 'good'
-                                  ? 'bg-sky-500'
-                                  : 'bg-emerald-500';
-                          return (
-                            <div
-                              key={step}
-                              className={`h-1.5 rounded-full transition-colors duration-200 ${
-                                active ? color : 'bg-black/10 dark:bg-white/10'
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
-                      <span
-                        className={`text-[10px] font-agrandir-bold uppercase tracking-wider shrink-0 ${
-                          passwordStrength.level === 'empty'
-                            ? 'text-black/40 dark:text-white/40'
-                            : passwordStrength.level === 'weak'
-                              ? 'text-rose-500'
-                              : passwordStrength.level === 'fair'
-                                ? 'text-amber-500'
-                                : passwordStrength.level === 'good'
-                                  ? 'text-sky-500'
-                                  : 'text-emerald-500'
-                        }`}
-                      >
-                        {passwordStrength.level === 'empty'
+                      onClick={() => setShowPassword((value) => !value)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-black/45 dark:text-white/45 hover:text-black dark:hover:text-white cursor-pointer"
+                      aria-label={
+                        showPassword
                           ? isEn
-                            ? 'Security'
-                            : 'Sécurité'
-                          : passwordStrength.level === 'weak'
-                            ? isEn
-                              ? 'Weak'
-                              : 'Faible'
-                            : passwordStrength.level === 'fair'
-                              ? isEn
-                                ? 'Fair'
-                                : 'Moyen'
-                              : passwordStrength.level === 'good'
-                                ? isEn
-                                  ? 'Strong'
-                                  : 'Fort'
-                                : isEn
-                                  ? 'Very strong'
-                                  : 'Très fort'}
-                      </span>
-                    </div>
-
-                    {/* Liste des critères en temps réel */}
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px]">
-                      {[
-                        {
-                          ok: passwordStrength.checks.minLength,
-                          label: isEn ? '8+ characters' : '8+ caractères',
-                        },
-                        {
-                          ok: passwordStrength.checks.hasUpper,
-                          label: isEn ? '1 uppercase (A–Z)' : '1 majuscule (A–Z)',
-                        },
-                        {
-                          ok: passwordStrength.checks.hasLower,
-                          label: isEn ? '1 lowercase (a–z)' : '1 minuscule (a–z)',
-                        },
-                        {
-                          ok: passwordStrength.checks.hasNumber,
-                          label: isEn ? '1 number (0–9)' : '1 chiffre (0–9)',
-                        },
-                        {
-                          ok: passwordStrength.checks.hasSpecial,
-                          label: isEn ? '1 special (!@#$…)' : '1 caractère spécial (!@#$…)',
-                        },
-                      ].map((rule) => (
-                        <span
-                          key={rule.label}
-                          className={`inline-flex items-center gap-1.5 transition-colors ${
-                            rule.ok
-                              ? 'text-emerald-600 dark:text-emerald-400 font-agrandir-semibold'
-                              : 'text-black/45 dark:text-white/40'
-                          }`}
-                        >
-                          <Check className={`w-3 h-3 shrink-0 ${rule.ok ? 'opacity-100' : 'opacity-35'}`} />
-                          <span>{rule.label}</span>
-                        </span>
-                      ))}
-                    </div>
-
-                    {extraPasswordAuditWarnings.length > 0 && (
-                      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 space-y-1">
-                        {extraPasswordAuditWarnings.map((issue) => (
-                          <p key={issue} className="text-[10px] leading-snug text-rose-600 dark:text-rose-400 flex items-start gap-1.5">
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                            <span>{issue}</span>
-                          </p>
-                        ))}
-                      </div>
-                    )}
+                            ? 'Hide password'
+                            : 'Masquer le mot de passe'
+                          : isEn
+                            ? 'Show password'
+                            : 'Afficher le mot de passe'
+                      }
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
-                )}
-              </div>
+                  {renderPasswordMeter(registerPassword, extraPasswordAuditWarnings)}
+                </div>
 
-              {mode === 'register' && (
                 <div className="space-y-1.5">
                   <label className="block text-[10px] text-black/55 dark:text-[#9A9A9A] uppercase tracking-[0.16em] font-agrandir-semibold">
                     {isEn ? 'Referral code (optional)' : 'Code parrainage (facultatif)'}
@@ -1300,6 +1639,7 @@ export const AuthModal: React.FC = () => {
                     <Gift className="w-4 h-4 text-black/40 dark:text-[#666] absolute left-4 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
+                      name="lumareel_referral_code"
                       value={referralCodeInput}
                       onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
                       placeholder="LMR-XXXXXXXX"
@@ -1307,49 +1647,35 @@ export const AuthModal: React.FC = () => {
                     />
                   </div>
                 </div>
-              )}
 
-              {formError && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-600 dark:text-rose-400"
-                >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span className="leading-snug">{formError}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={
-                  isLoading ||
-                  (mode === 'register' &&
-                    (emailStatus === 'invalid' ||
-                      emailStatus === 'typo' ||
-                      emailStatus === 'taken' ||
-                      usernameAvailability === 'taken'))
-                }
-                className="w-full min-h-[52px] bg-[#111111] hover:bg-black/85 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black font-agrandir-extrabold uppercase tracking-wider text-xs sm:text-sm rounded-full transition-all flex items-center justify-center gap-2 mt-2 cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed lum-press"
-              >
-                {isLoading ? (
-                  <span className="inline-flex items-center justify-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>
-                      {mode === 'register'
-                        ? isEn
-                          ? 'Creating account…'
-                          : 'Création du compte…'
-                        : t('auth.verifying')}
-                    </span>
-                  </span>
-                ) : (
-                  <>
-                    <span>{mode === 'login' ? t('auth.loginBtn') : t('auth.registerBtn')}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
+                {formError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-600 dark:text-rose-400"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                    <span className="leading-snug">{formError}</span>
+                  </div>
                 )}
-              </button>
-            </form>
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full min-h-[52px] bg-[#111111] hover:bg-black/85 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black font-agrandir-extrabold uppercase tracking-wider text-xs sm:text-sm rounded-full transition-all flex items-center justify-center gap-2 mt-2 cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed lum-press"
+                >
+                  {isLoading ? (
+                    <span className="inline-flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>{isEn ? 'Creating account…' : 'Création du compte…'}</span>
+                    </span>
+                  ) : (
+                    <>
+                      <span>{t('auth.registerBtn')}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </form>
             )}
 
             {mode !== 'forgot' && (
@@ -1357,10 +1683,7 @@ export const AuthModal: React.FC = () => {
                 <span>{mode === 'login' ? t('auth.noAccount') : t('auth.alreadyAccount')}</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setFormError(null);
-                    setMode(mode === 'login' ? 'register' : 'login');
-                  }}
+                  onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
                   className="text-[#111111] dark:text-white hover:opacity-75 underline uppercase tracking-wider font-agrandir-extrabold text-[11px] cursor-pointer transition-opacity"
                 >
                   {mode === 'login' ? t('auth.switchRegister') : t('auth.switchLogin')}

@@ -1113,13 +1113,25 @@ async function startServer() {
           let emailToUse = identifier.includes('@') ? identifier : '';
           if (!emailToUse && serviceKey) {
             const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-            const { data: found } = await adminClient.from('users').select('email').eq('username', identifier).maybeSingle();
-            if (found?.email) emailToUse = String(found.email).toLowerCase();
+            const { data: rows } = await adminClient.from('users').select('email').ilike('username', identifier).limit(1);
+            const found = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+            if (found?.email) emailToUse = String(found.email).trim().toLowerCase();
           }
 
           if (emailToUse) {
             const pubClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
-            const { data, error } = await pubClient.auth.signInWithPassword({ email: emailToUse, password });
+            let { data, error } = await pubClient.auth.signInWithPassword({ email: emailToUse, password });
+            if ((error || !data.user || !data.session) && serviceKey && String(error?.message || '').toLowerCase().includes('not confirmed')) {
+              const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+              const { data: listed } = await adminClient.auth.admin.listUsers({ perPage: 500 });
+              const matched = listed?.users?.find((u) => String(u.email || '').trim().toLowerCase() === emailToUse);
+              if (matched?.id) {
+                await adminClient.auth.admin.updateUserById(matched.id, { email_confirm: true });
+                const retry = await pubClient.auth.signInWithPassword({ email: emailToUse, password });
+                data = retry.data;
+                error = retry.error;
+              }
+            }
             if (!error && data.user && data.session) {
               const adminClient = serviceKey
                 ? createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -1455,6 +1467,47 @@ async function startServer() {
         } else {
           console.warn(`[auth/forgot-password] RESEND_API_KEY manquante — impossible d'envoyer le code par e-mail à ${reset.user.email}.`);
         }
+      } else {
+        // Fallback Supabase Auth si le compte existe uniquement dans Supabase
+        const { url, serviceKey } = getSupabaseServerConfig();
+        if (url && serviceKey) {
+          try {
+            const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+            const { data: listed } = await adminClient.auth.admin.listUsers({ perPage: 1000 });
+            const targetUser = listed?.users?.find((u) => String(u.email || '').trim().toLowerCase() === email);
+            if (targetUser?.id) {
+              const code = String(crypto.randomInt(100000, 1000000));
+              const expiresMinutes = 15;
+              const expiresAt = Date.now() + expiresMinutes * 60 * 1000;
+              const codeHash = crypto
+                .createHash('sha256')
+                .update(`${code}:${targetUser.id}:${expiresAt}`)
+                .digest('hex');
+              const existingAppMeta =
+                targetUser.app_metadata && typeof targetUser.app_metadata === 'object'
+                  ? targetUser.app_metadata
+                  : {};
+              await adminClient.auth.admin.updateUserById(targetUser.id, {
+                app_metadata: {
+                  ...existingAppMeta,
+                  pwd_reset_hash: codeHash,
+                  pwd_reset_exp: expiresAt,
+                  pwd_reset_attempts: 0,
+                },
+              });
+              if (isResendConfigured()) {
+                await sendPasswordResetEmail({
+                  to: email,
+                  username: String(targetUser.user_metadata?.username || targetUser.user_metadata?.name || email.split('@')[0]),
+                  resetCode: code,
+                  expiresMinutes,
+                });
+              }
+            }
+          } catch {
+            // non-blocking anti-enumeration
+          }
+        }
       }
 
       // Réponse générique anti-énumération : ne révèle jamais si un compte existe ou non
@@ -1498,39 +1551,91 @@ async function startServer() {
       }
 
       const result = db.verifyAndResetPassword(email, code, newPassword);
-      if (!result.success || !result.user) {
-        return res.status(400).json({
-          success: false,
-          error: result.error || 'Code de réinitialisation invalide ou expiré.',
+      if (result.success && result.user) {
+        // Synchronise également dans Supabase Auth si configuré
+        const { url, serviceKey } = getSupabaseServerConfig();
+        if (url && serviceKey) {
+          try {
+            const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+            const { data: listed } = await adminClient.auth.admin.listUsers({ perPage: 1000 });
+            const target = listed?.users?.find((u) => (u.email || '').toLowerCase() === result.user!.email.toLowerCase());
+            if (target?.id) {
+              await adminClient.auth.admin.updateUserById(target.id, { password: newPassword, email_confirm: true });
+            }
+          } catch {
+            // non-blocking mirror
+          }
+        }
+
+        db.recordActivityLog({
+          type: 'password_reset',
+          target: result.user.email,
+          actor: `@${result.user.username || result.user.name}`,
+          summary: `Mot de passe réinitialisé avec succès (@${result.user.username || result.user.name})`,
+          metadata: { userId: result.user.id },
+        });
+
+        return res.json({
+          success: true,
+          message: 'Mot de passe mis à jour. Vous pouvez maintenant vous connecter.',
         });
       }
 
-      // Synchronise également dans Supabase Auth si configuré
+      // Fallback Supabase Auth app_metadata si le compte existe uniquement dans Supabase
       const { url, serviceKey } = getSupabaseServerConfig();
       if (url && serviceKey) {
-        try {
-          const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-          const { data: listed } = await adminClient.auth.admin.listUsers({ perPage: 200 });
-          const target = listed?.users?.find((u) => (u.email || '').toLowerCase() === result.user!.email.toLowerCase());
-          if (target?.id) {
-            await adminClient.auth.admin.updateUserById(target.id, { password: newPassword });
+        const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: listed } = await adminClient.auth.admin.listUsers({ perPage: 1000 });
+        const targetUser = listed?.users?.find((u) => String(u.email || '').trim().toLowerCase() === email);
+        const appMeta =
+          targetUser?.app_metadata && typeof targetUser.app_metadata === 'object'
+            ? (targetUser.app_metadata as Record<string, any>)
+            : null;
+        if (targetUser?.id && appMeta?.pwd_reset_hash && appMeta?.pwd_reset_exp) {
+          if (Number(appMeta.pwd_reset_exp) < Date.now()) {
+            return res.status(400).json({ success: false, error: 'Ce code a expiré. Demandez un nouveau code.' });
           }
-        } catch {
-          // non-blocking mirror
+          const attempts = Number(appMeta.pwd_reset_attempts || 0);
+          if (attempts >= 5) {
+            return res.status(400).json({ success: false, error: 'Trop de tentatives. Demandez un nouveau code.' });
+          }
+          const candidateHash = crypto
+            .createHash('sha256')
+            .update(`${code}:${targetUser.id}:${appMeta.pwd_reset_exp}`)
+            .digest('hex');
+          const storedHash = String(appMeta.pwd_reset_hash);
+          const isMatch =
+            candidateHash.length === storedHash.length &&
+            crypto.timingSafeEqual(Buffer.from(candidateHash), Buffer.from(storedHash));
+          if (!isMatch) {
+            await adminClient.auth.admin.updateUserById(targetUser.id, {
+              app_metadata: { ...appMeta, pwd_reset_attempts: attempts + 1 },
+            });
+            return res.status(400).json({ success: false, error: 'Code de réinitialisation invalide ou expiré.' });
+          }
+          const { error: updateErr } = await adminClient.auth.admin.updateUserById(targetUser.id, {
+            password: newPassword,
+            email_confirm: true,
+            app_metadata: {
+              ...appMeta,
+              pwd_reset_hash: null,
+              pwd_reset_exp: null,
+              pwd_reset_attempts: 0,
+            },
+          });
+          if (updateErr) {
+            return res.status(500).json({ success: false, error: 'Impossible de mettre à jour le mot de passe.' });
+          }
+          return res.json({
+            success: true,
+            message: 'Mot de passe mis à jour. Vous pouvez maintenant vous connecter.',
+          });
         }
       }
 
-      db.recordActivityLog({
-        type: 'password_reset',
-        target: result.user.email,
-        actor: `@${result.user.username || result.user.name}`,
-        summary: `Mot de passe réinitialisé avec succès (@${result.user.username || result.user.name})`,
-        metadata: { userId: result.user.id },
-      });
-
-      return res.json({
-        success: true,
-        message: 'Mot de passe mis à jour. Vous pouvez maintenant vous connecter.',
+      return res.status(400).json({
+        success: false,
+        error: result.error || 'Code de réinitialisation invalide ou expiré.',
       });
     } catch (error: any) {
       return res.status(500).json({ success: false, error: error.message || 'Erreur lors de la réinitialisation.' });
