@@ -794,12 +794,51 @@ class LumareelDatabase {
       return { success: false, error: 'Identifiants incorrects.' };
     }
 
-    if (isAdminEmail(user.email) && user.role !== 'super_admin') {
+    const rawRole = String(user.role || '').trim().toLowerCase();
+    const shouldBeSuperAdmin =
+      isAdminEmail(user.email) || rawRole === 'super_admin' || rawRole === 'box_office' || rawRole === 'admin';
+    if (shouldBeSuperAdmin && user.role !== 'super_admin') {
       user.role = 'super_admin';
       this.saveUsersToDisk();
     }
 
     return { success: true, user: this.sanitizeUser(user) };
+  }
+
+  public updateUserRole(
+    idOrEmail: string,
+    nextRole: 'super_admin' | 'customer'
+  ): { success: boolean; user?: User; error?: string } {
+    const clean = String(idOrEmail || '').trim().toLowerCase();
+    if (!clean) return { success: false, error: 'Identifiant utilisateur manquant.' };
+    const canonical = clean.includes('@') ? canonicalizeEmail(clean) : '';
+    let targetUser: User | undefined =
+      this.users.get(idOrEmail) ||
+      this.users.get(clean) ||
+      (canonical ? this.users.get(`canon:${canonical}`) : undefined) ||
+      this.users.get(`uname:${clean}`);
+    if (!targetUser) {
+      for (const u of this.users.values()) {
+        if (
+          u.id === idOrEmail ||
+          u.email.toLowerCase() === clean ||
+          (canonical && canonicalizeEmail(u.email) === canonical) ||
+          u.username?.toLowerCase() === clean
+        ) {
+          targetUser = u;
+          break;
+        }
+      }
+    }
+    if (!targetUser) {
+      return { success: false, error: 'Utilisateur introuvable.' };
+    }
+    if (nextRole !== 'super_admin' && isAdminEmail(targetUser.email)) {
+      return { success: false, error: 'Impossible de retirer les droits administrateur d’un compte fondateur.' };
+    }
+    targetUser.role = nextRole;
+    this.saveUsersToDisk();
+    return { success: true, user: this.sanitizeUser(targetUser) };
   }
 
   public registerUser(
@@ -1019,7 +1058,8 @@ class LumareelDatabase {
     const all = this.getAllUsers();
     const deletedEmails: string[] = [];
     for (const u of all) {
-      if (isAdminEmail(u.email)) continue;
+      const role = String(u.role || '').toLowerCase();
+      if (isAdminEmail(u.email) || role === 'super_admin' || role === 'box_office' || role === 'admin') continue;
       this.users.delete(u.id);
       this.users.delete(u.email.toLowerCase());
       this.users.delete(`canon:${canonicalizeEmail(u.email)}`);
@@ -1242,42 +1282,10 @@ class LumareelDatabase {
       originalUnitPrice: number;
     };
   }): { success: boolean; order?: Order; error?: string } {
-    let event = this.getEvent(params.eventId);
-    if (!event && params.eventSnapshot && Array.isArray(params.eventSnapshot.categories) && params.eventSnapshot.categories.length > 0) {
-      const snap = params.eventSnapshot;
-      const snapCategories: TicketCategory[] = Array.isArray(snap.categories) ? snap.categories : [];
-      const hydrated: ConcertEvent = {
-        id: params.eventId,
-        slug: snap.slug || params.eventId,
-        title: snap.title || 'Événement LUMAREEL',
-        subtitle: snap.subtitle || '',
-        artist: snap.artist || snap.title || 'LUMAREEL',
-        date: snap.date || new Date().toISOString().slice(0, 10),
-        time: snap.time || '20:00',
-        doorsOpen: snap.doorsOpen || '19:00',
-        venue: snap.venue || 'Abidjan',
-        city: snap.city || 'Abidjan',
-        country: snap.country || 'Côte d’Ivoire',
-        address: snap.address || snap.venue || 'Abidjan',
-        description: snap.description || '',
-        artistPortrait: snap.artistPortrait || snap.officialPoster || '',
-        officialPoster: snap.officialPoster || '',
-        bannerImage: snap.bannerImage || snap.officialPoster || '',
-        coverImage: snap.coverImage || snap.officialPoster || '',
-        status: 'published',
-        isFeatured: Boolean(snap.isFeatured),
-        organizerType: snap.organizerType || 'lumareel',
-        organizerName: snap.organizerName || 'LUMAREEL CO.',
-        organizerId: snap.organizerId,
-        genre: '',
-        platformFeePercent: snap.platformFeePercent,
-        infoline: snap.infoline,
-        categories: snapCategories,
-      };
-      this.events.set(hydrated.id, hydrated);
-      event = hydrated;
-    }
-    if (!event) return { success: false, error: 'Concert introuvable.' };
+    // Sécurité tarifaire : ne jamais hydrater les prix depuis un eventSnapshot envoyé par le navigateur.
+    // Seuls les événements officiels enregistrés côté serveur font autorité pour la facturation.
+    const event = this.getEvent(params.eventId);
+    if (!event) return { success: false, error: 'Concert introuvable ou non enregistré côté serveur.' };
     if (event.status !== 'published') return { success: false, error: 'Cet événement n’est pas disponible à la vente.' };
 
     const rawItems =

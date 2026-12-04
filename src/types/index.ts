@@ -842,7 +842,9 @@ export type AdminActivityLogType =
   | 'users_purged'
   | 'users_purged_invalid'
   | 'password_reset'
-  | 'admin_auth_blocked';
+  | 'admin_auth_blocked'
+  | 'role_updated'
+  | 'price_changed';
 
 export interface AdminActivityLog {
   id: string;

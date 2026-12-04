@@ -1,18 +1,19 @@
 export type RewardsTab =
   | 'hub'
   | 'points'
+  | 'rewards'
   | 'challenges'
   | 'referral'
   | 'surprises'
   | 'flash_sales'
   | 'gifts'
   | 'exchange'
-  | 'rewards'
   | 'referrals';
 
 export type LoyaltySection =
   | 'hub'
   | 'points'
+  | 'rewards'
   | 'challenges'
   | 'referral'
   | 'surprises'
@@ -46,13 +47,80 @@ export interface LoyaltyReferral {
   validatedAt?: string;
 }
 
+export interface ReferralStats {
+  total?: number;
+  totalInvited?: number;
+  validated: number;
+  pending: number;
+  rejected?: number;
+  conversionRate: number;
+  pointsEarned?: number;
+  refereeBonusPoints?: number;
+}
+
 export interface LoyaltyTransactionItem {
   id: string;
   points: number;
   reason: string;
+  description?: string;
   source: string;
-  transactionType: string;
+  actionType?: string;
+  transactionType: 'credit' | 'debit' | 'reversal' | 'adjustment' | string;
+  referenceId?: string | null;
+  status?: 'validated' | 'pending' | 'reversed' | 'rejected' | string;
   createdAt: string;
+  validatedAt?: string | null;
+}
+
+export interface LoyaltyRewardItem {
+  id: string;
+  title: string;
+  description: string;
+  category:
+    | 'early_access'
+    | 'backstage'
+    | 'vip_upgrade'
+    | 'gift_box'
+    | 'meet_greet'
+    | 'experience'
+    | 'partner'
+    | 'custom';
+  pointsCost: number;
+  stockLimit: number | null;
+  redeemedCount: number;
+  remainingStock: number | null;
+  maxPerUser: number | null;
+  userRedeemedCount?: number;
+  userRedemptionsCount?: number;
+  conditions: string;
+  deliveryInstructions: string;
+  coverUrl?: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  status: 'draft' | 'published' | 'paused' | 'archived';
+  isActive: boolean;
+}
+
+export interface LoyaltyRedemptionItem {
+  id: string;
+  rewardId: string;
+  rewardTitle: string;
+  pointsCost: number;
+  voucherCode: string;
+  status: 'active' | 'used' | 'cancelled' | string;
+  createdAt: string;
+}
+
+export interface LoyaltyPolicySettings {
+  pointsExpire: boolean;
+  expiryDays?: number | null;
+  expirationMonths?: number | null;
+  cashConvertible: boolean;
+  transferable: boolean;
+  autoReverseOnRefund: boolean;
+  referralRefereeWelcomePoints?: number;
+  updatedAt?: string;
+  updatedBy?: string | null;
 }
 
 export interface LoyaltyChallengeItem {
@@ -110,6 +178,9 @@ export interface ClubFlashSaleItem {
   title: string;
   description: string;
   coverUrl: string;
+  flashMode?: 'exchange' | 'unlock';
+  pointsCost?: number;
+  cashComplementAmount?: number | null;
   priceLabel: string;
   priceAmount: number | null;
   originalPrice?: number | null;
@@ -143,6 +214,9 @@ export interface LoyaltyRule {
   label: string;
   description: string;
   points: number;
+  maxPerUser?: number | null;
+  dailyLimit?: number | null;
+  isActive?: boolean;
 }
 
 export interface LoyaltyDashboardData {
@@ -157,11 +231,24 @@ export interface LoyaltyDashboardData {
   spent?: number;
   transactions?: LoyaltyTransactionItem[];
   referralRulePoints: number;
+  referralRefereePoints?: number;
+  referralStats?: ReferralStats;
   referrals: LoyaltyReferral[];
+  rewards?: LoyaltyRewardItem[];
+  redemptions?: LoyaltyRedemptionItem[];
+  flashClaims?: Array<{
+    id: string;
+    flashSaleId: string;
+    flashSaleTitle?: string;
+    claimCode: string;
+    pointsSpent?: number;
+    createdAt: string;
+  }>;
   challenges: LoyaltyChallengeItem[];
   surprises: ClubSurpriseItem[];
   flashSales: ClubFlashSaleItem[];
   rules: LoyaltyRule[];
+  policy?: LoyaltyPolicySettings;
 }
 
 export const isSafeMediaUrl = (url?: string | null): boolean => {

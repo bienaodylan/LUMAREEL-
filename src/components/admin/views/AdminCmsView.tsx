@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Image as ImageIcon, CreditCard, Home, Loader2, CheckCircle2, ExternalLink } from 'lucide-react';
+import { Save, Image as ImageIcon, CreditCard, Home, Loader2, CheckCircle2, ExternalLink, Lock } from 'lucide-react';
 import { apiFetchJson, emitStoreSync } from '../../../lib/apiClient';
 import { useApp } from '../../../context/AppContext';
 import { MediaPickerModal } from '../MediaPickerModal';
@@ -47,7 +47,7 @@ interface AdminCmsViewProps {
 }
 
 export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
-  const { setCurrentPage } = useApp();
+  const { setCurrentPage, openAdminSection } = useApp();
   const [tab, setTab] = useState<'homepage' | 'black_card'>('black_card');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -101,13 +101,14 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
     if (!blackCard) return;
     setSaving(true);
     try {
+      const { priceAmount: _ignoredPrice, ...cmsContentOnly } = blackCard;
       const data = await apiFetchJson<{ success: boolean; blackCard: BlackCardCmsConfig }>('/api/admin/cms/black-card', {
         method: 'PUT',
-        body: JSON.stringify(blackCard),
+        body: JSON.stringify(cmsContentOnly),
       });
       setBlackCard(data.blackCard);
       emitStoreSync('cms_black_card');
-      showToast('Expérience LUMAREEL Black Card publiée en direct sur le Store.', 'success');
+      showToast('Contenu LUMARÉEL Black Card publié en direct (le tarif officiel reste verrouillé).', 'success');
     } catch (err: any) {
       showToast(err.message || 'Échec de l’enregistrement.', 'error');
     } finally {
@@ -336,16 +337,23 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-[10px] uppercase tracking-wider text-neutral-400 mb-1.5">
-                  Prix de la carte
+                  Tarif officiel (Lecture seule · Géré dans Adhésions)
                 </label>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={blackCard.priceAmount}
-                  onChange={(e) => setBlackCard({ ...blackCard, priceAmount: Number(e.target.value) })}
-                  className="w-full bg-[#161616] border border-white/10 rounded-xl px-4 py-2.5 text-xs font-agrandir-bold text-white"
-                />
+                <div className="w-full bg-[#121212] border border-white/10 rounded-xl px-4 py-2.5 text-xs font-mono text-white flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-neutral-400" />
+                    <span>
+                      {Number(blackCard.priceAmount || 50000).toLocaleString('fr-FR')} {blackCard.currency || 'FCFA'}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openAdminSection('membership')}
+                    className="text-[10px] uppercase tracking-wider text-neutral-300 hover:text-white underline cursor-pointer"
+                  >
+                    Régler
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="block text-[10px] uppercase tracking-wider text-neutral-400 mb-1.5">
@@ -353,9 +361,9 @@ export const AdminCmsView: React.FC<AdminCmsViewProps> = ({ showToast }) => {
                 </label>
                 <input
                   type="text"
+                  disabled
                   value={blackCard.currency}
-                  onChange={(e) => setBlackCard({ ...blackCard, currency: e.target.value })}
-                  className="w-full bg-[#161616] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white"
+                  className="w-full bg-[#121212] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-neutral-400 cursor-not-allowed"
                 />
               </div>
               <div>

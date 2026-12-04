@@ -33,6 +33,15 @@ import { useApp } from '../../../context/AppContext';
 import { MediaPickerModal } from '../MediaPickerModal';
 import { SurpriseRevealStage } from '../../rewards/SurpriseRevealStage';
 import type { SurpriseRevealStyle } from '../../rewards/types';
+import {
+  AdminLoyaltyKpis,
+  AdminLoyaltyPolicy,
+  AdminLoyaltyRedemptionRow,
+  AdminLoyaltyRewardRow,
+  AdminLoyaltySecurityReport,
+  AdminLoyaltyTxRow,
+  AdminRewardsGovernancePanel,
+} from './AdminRewardsGovernancePanel';
 
 interface LoyaltyRule {
   key: string;
@@ -41,6 +50,7 @@ interface LoyaltyRule {
   points: number;
   validationTrigger: string;
   maxPerUser: number | null;
+  dailyLimit?: number | null;
   isActive: boolean;
 }
 
@@ -120,6 +130,9 @@ interface ClubFlashSaleItem {
   title: string;
   description: string;
   coverUrl: string;
+  flashMode?: 'exchange' | 'unlock';
+  pointsCost?: number;
+  cashComplementAmount?: number | null;
   priceLabel: string;
   priceAmount: number | null;
   originalPrice?: number | null;
@@ -198,10 +211,14 @@ interface NotificationSettingRow {
 }
 
 type AdminLoyaltyTab =
+  | 'dashboard'
+  | 'rules_policy'
+  | 'rewards_catalog'
+  | 'flash_sales'
   | 'challenges'
   | 'referral'
   | 'surprises'
-  | 'flash_sales'
+  | 'security_audit'
   | 'manual_award'
   | 'notifications';
 
@@ -240,11 +257,23 @@ const isExpiredIso = (endsAt?: string | null): boolean => {
 
 export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast }) => {
   const { setCurrentPage, events } = useApp();
-  const [tab, setTab] = useState<AdminLoyaltyTab>('challenges');
+  const [tab, setTab] = useState<AdminLoyaltyTab>('dashboard');
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
+  const [kpis, setKpis] = useState<AdminLoyaltyKpis | null>(null);
   const [rules, setRules] = useState<LoyaltyRule[]>([]);
+  const [rewards, setRewards] = useState<AdminLoyaltyRewardRow[]>([]);
+  const [redemptions, setRedemptions] = useState<AdminLoyaltyRedemptionRow[]>([]);
+  const [transactions, setTransactions] = useState<AdminLoyaltyTxRow[]>([]);
+  const [securityReport, setSecurityReport] = useState<AdminLoyaltySecurityReport | null>(null);
+  const [policy, setPolicy] = useState<AdminLoyaltyPolicy>({
+    pointsExpire: false,
+    expirationMonths: null,
+    cashConvertible: false,
+    transferable: false,
+    autoReverseOnRefund: true,
+  });
   const [challenges, setChallenges] = useState<LoyaltyChallenge[]>([]);
   const [challengeValidations, setChallengeValidations] = useState<LoyaltyChallengeValidation[]>([]);
   const [surprises, setSurprises] = useState<ClubSurpriseItem[]>([]);
@@ -324,6 +353,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
   const [flTitle, setFlTitle] = useState('');
   const [flDescription, setFlDescription] = useState('');
   const [flCover, setFlCover] = useState('');
+  const [flFlashMode, setFlFlashMode] = useState<'exchange' | 'unlock'>('unlock');
+  const [flPointsCost, setFlPointsCost] = useState('0');
+  const [flCashComplement, setFlCashComplement] = useState('');
   const [flPriceLabel, setFlPriceLabel] = useState('');
   const [flPriceAmount, setFlPriceAmount] = useState('');
   const [flOriginalPrice, setFlOriginalPrice] = useState('');
@@ -378,16 +410,28 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     try {
       const overview = await apiFetchJson<{
         success: boolean;
+        kpis?: AdminLoyaltyKpis;
         rules: LoyaltyRule[];
+        rewards?: AdminLoyaltyRewardRow[];
+        redemptions?: AdminLoyaltyRedemptionRow[];
+        transactions?: AdminLoyaltyTxRow[];
+        securityReport?: AdminLoyaltySecurityReport;
+        policy?: AdminLoyaltyPolicy;
         challenges: LoyaltyChallenge[];
         challengeValidations: LoyaltyChallengeValidation[];
         surprises: ClubSurpriseItem[];
         flashSales: ClubFlashSaleItem[];
         referrals: LoyaltyReferral[];
         members: MemberBalanceRow[];
-      }>('/api/admin/loyalty/overview');
+      }>('/api/admin/loyalty/overview', { requireAdminKey: true });
 
+      if (overview.kpis) setKpis(overview.kpis);
       setRules(overview.rules || []);
+      setRewards(overview.rewards || []);
+      setRedemptions(overview.redemptions || []);
+      setTransactions(overview.transactions || []);
+      if (overview.securityReport) setSecurityReport(overview.securityReport);
+      if (overview.policy) setPolicy(overview.policy);
       setChallenges(overview.challenges || []);
       setChallengeValidations(overview.challengeValidations || []);
       setSurprises(overview.surprises || []);
@@ -1060,6 +1104,9 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlTitle('');
     setFlDescription('');
     setFlCover('');
+    setFlFlashMode('unlock');
+    setFlPointsCost('0');
+    setFlCashComplement('');
     setFlPriceLabel('');
     setFlPriceAmount('');
     setFlOriginalPrice('');
@@ -1088,6 +1135,13 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
     setFlTitle(item.title);
     setFlDescription(item.description);
     setFlCover(item.coverUrl);
+    setFlFlashMode(item.flashMode === 'exchange' ? 'exchange' : 'unlock');
+    setFlPointsCost(String(item.pointsCost ?? 0));
+    setFlCashComplement(
+      item.cashComplementAmount !== null && item.cashComplementAmount !== undefined
+        ? String(item.cashComplementAmount)
+        : ''
+    );
     setFlPriceLabel(item.priceLabel);
     setFlPriceAmount(
       item.promotionalPrice !== null && item.promotionalPrice !== undefined
@@ -1175,10 +1229,16 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             title: flTitle.trim(),
             description: flDescription.trim(),
             coverUrl: effectiveCover,
+            flashMode: flFlashMode,
+            pointsCost: Math.max(0, Math.round(Number(flPointsCost) || 0)),
+            cashComplementAmount:
+              flFlashMode === 'unlock' && flCashComplement.trim() !== '' && Number.isFinite(Number(flCashComplement))
+                ? Math.max(0, Math.round(Number(flCashComplement)))
+                : null,
             priceLabel: effectivePriceLabel,
-            priceAmount: parsedPromoPrice,
+            priceAmount: flFlashMode === 'exchange' ? null : parsedPromoPrice,
             originalPrice: parsedOriginalPrice,
-            promotionalPrice: parsedPromoPrice,
+            promotionalPrice: flFlashMode === 'exchange' ? null : parsedPromoPrice,
             discountType: flDiscountType,
             discountValue: parsedDiscountValue,
             currency: flCurrency.trim() || 'FCFA',
@@ -1336,10 +1396,14 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
       {/* Pillar & Management Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
         {[
+          { id: 'dashboard' as const, label: 'Tableau de bord', icon: Sparkles },
+          { id: 'rules_policy' as const, label: 'Règles & Politique', icon: Sliders },
+          { id: 'rewards_catalog' as const, label: 'Catalogue Rewards', icon: Gift },
+          { id: 'flash_sales' as const, label: 'Flash Rewards', icon: Zap },
           { id: 'challenges' as const, label: 'Défis', icon: Target },
           { id: 'referral' as const, label: 'Parrainage', icon: Users },
           { id: 'surprises' as const, label: 'Surprises', icon: Gift },
-          { id: 'flash_sales' as const, label: 'Ventes flash', icon: Zap },
+          { id: 'security_audit' as const, label: 'Sécurité & Ledger', icon: ShieldAlert },
           { id: 'manual_award' as const, label: 'Attribuer des points', icon: Award },
           { id: 'notifications' as const, label: 'Notifications', icon: Bell },
         ].map((item) => {
@@ -1350,7 +1414,7 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
                 active
                   ? 'bg-white text-black'
                   : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
@@ -1366,10 +1430,31 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#8a8a8a] text-xs">
           <Loader2 className="w-5 h-5 animate-spin" />
-          <span>Chargement du module Gift Points &amp; Parrainage…</span>
+          <span>Chargement du module LUMARÉEL REWARDS…</span>
         </div>
       ) : (
         <>
+          {(tab === 'dashboard' ||
+            tab === 'rules_policy' ||
+            tab === 'rewards_catalog' ||
+            tab === 'security_audit') && (
+            <AdminRewardsGovernancePanel
+              mode={tab}
+              kpis={kpis}
+              rules={rules}
+              setRules={setRules}
+              rewards={rewards}
+              redemptions={redemptions}
+              transactions={transactions}
+              policy={policy}
+              setPolicy={setPolicy}
+              securityReport={securityReport}
+              members={members}
+              onRefresh={loadOverview}
+              showToast={showToast}
+            />
+          )}
+
           {/* ==================== TAB 1: DÉFIS ==================== */}
           {tab === 'challenges' && (
             <div className="space-y-6">
@@ -2909,6 +2994,48 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
                     placeholder="Détails de l’offre temporaire."
                     className="w-full rounded-md border border-white/10 bg-[#141414] px-3 py-2 text-xs text-white placeholder:text-[#666] focus:border-white/30 focus:outline-none resize-none"
                   />
+                </div>
+
+                {/* Mode Flash Rewards (Mode A : Échange en points / Mode B : Déblocage + Tarif préférentiel) */}
+                <div className="rounded-md border border-white/15 bg-[#141414] p-3.5 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">Mode Flash Rewards</label>
+                      <select
+                        value={flFlashMode}
+                        onChange={(e) => setFlFlashMode(e.target.value as 'exchange' | 'unlock')}
+                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
+                      >
+                        <option value="exchange">Mode A · Échange 100% points</option>
+                        <option value="unlock">Mode B · Déblocage points + tarif</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">Coût en Gift Points</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={flPointsCost}
+                        onChange={(e) => setFlPointsCost(e.target.value)}
+                        placeholder="200"
+                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs font-mono text-white"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-medium text-[#b5b5b5]">
+                        Complément ({flCurrency})
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        disabled={flFlashMode === 'exchange'}
+                        value={flFlashMode === 'exchange' ? '' : flCashComplement}
+                        onChange={(e) => setFlCashComplement(e.target.value)}
+                        placeholder={flFlashMode === 'exchange' ? '0 (Mode A)' : 'Ex: 10000'}
+                        className="w-full rounded-md border border-white/10 bg-black px-3 py-2 text-xs font-mono text-white disabled:opacity-45"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 {/* Concert & Catégorie de billet liée */}

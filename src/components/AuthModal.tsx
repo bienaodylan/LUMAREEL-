@@ -39,7 +39,7 @@ import {
   auditPasswordSecurity,
   runRegistrationSecurityAudit,
 } from '../utils/authSecurityAudit';
-import { isSuperAdminEmail } from '../utils/adminAccess';
+import { normalizeAccountRole } from '../utils/adminAccess';
 
 function buildEffectiveUser(params: {
   id?: string;
@@ -51,13 +51,13 @@ function buildEffectiveUser(params: {
   username?: string;
 }): User {
   const cleanEmail = params.email.trim().toLowerCase();
-  const isSuperAdmin = isSuperAdminEmail(cleanEmail);
+  const normalizedRole = normalizeAccountRole(params.role, cleanEmail);
   return {
     id: params.id || '',
     email: cleanEmail,
     name: params.username || params.name.trim() || cleanEmail.split('@')[0] || 'Membre LUMAREEL',
     username: params.username || params.name.trim() || cleanEmail.split('@')[0] || 'membre',
-    role: isSuperAdmin ? 'super_admin' : params.role || 'customer',
+    role: normalizedRole,
     emailVerified: Boolean(params.emailVerified),
     createdAt: params.createdAt || new Date().toISOString(),
   };

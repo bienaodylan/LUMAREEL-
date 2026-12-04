@@ -175,14 +175,66 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method === 'POST' || req.method === 'PUT') {
     const auth = await requireRole(req, ['super_admin']);
-    if (!auth.ok) return res.status(auth.status).json({success:false,error:auth.error});
+    if (!auth.ok) return res.status(auth.status).json({ success: false, error: auth.error });
     const event = req.body;
     if (!event || !event.id) {
       return res.status(400).json({ success: false, error: 'Données d’événement invalides.' });
     }
 
+    const incomingCategories = Array.isArray(event.categories) ? event.categories : [];
+    for (const cat of incomingCategories) {
+      const priceNum = Number(cat?.price);
+      if (!Number.isFinite(priceNum) || priceNum < 500 || priceNum > 5000000 || Math.abs(priceNum - Math.round(priceNum)) > 0.001) {
+        return res.status(400).json({
+          success: false,
+          error: `Tarif invalide pour « ${String(cat?.name || 'Catégorie')} » : montant entier requis entre 500 et 5 000 000 FCFA.`,
+        });
+      }
+      cat.price = Math.round(priceNum);
+    }
+
+    const priceAuth = event.priceChangeAuthorization;
+    const priceReason = String(priceAuth?.reason || '').trim();
+    const isPriceAuthorized = Boolean(priceAuth?.confirmed === true && priceReason.length >= 5);
+
     try {
       if (auth.db) {
+        const { data: existingRow } = await auth.db
+          .from('events')
+          .select('id,title,categories')
+          .eq('id', event.id)
+          .maybeSingle();
+
+        const existingCategories = Array.isArray(existingRow?.categories) ? existingRow.categories : [];
+        const priceDiffs: Array<{ label: string; oldPrice: number; newPrice: number; deltaPercent: number }> = [];
+        if (existingRow && existingCategories.length > 0) {
+          const byId = new Map<string, any>(existingCategories.map((c: any) => [String(c.id), c]));
+          incomingCategories.forEach((cat: any, idx: number) => {
+            const prev = (cat?.id && byId.get(String(cat.id))) || existingCategories[idx];
+            if (!prev) return;
+            const oldP = Math.round(Number(prev.price || 0));
+            const newP = Math.round(Number(cat.price || 0));
+            if (oldP !== newP) {
+              const deltaPercent = oldP > 0 ? Number((((newP - oldP) / oldP) * 100).toFixed(2)) : 0;
+              priceDiffs.push({
+                label: String(cat.name || prev.name || `Catégorie ${idx + 1}`),
+                oldPrice: oldP,
+                newPrice: newP,
+                deltaPercent,
+              });
+            }
+          });
+        }
+
+        if (priceDiffs.length > 0 && !isPriceAuthorized) {
+          return res.status(409).json({
+            success: false,
+            code: 'PRICE_CHANGE_LOCKED',
+            error: 'Modification tarifaire verrouillée. Déverrouillez la grille tarifaire et renseignez un motif pour modifier un prix.',
+            diffs: priceDiffs,
+          });
+        }
+
         const dbRow = {
           id: event.id,
           slug: event.slug,
@@ -208,11 +260,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           genre: '',
           platform_fee_percent: event.platformFeePercent || 0,
           infoline: event.infoline || '+225 01 53 508 210',
-          categories: event.categories || [],
+          categories: incomingCategories,
           updated_at: new Date().toISOString(),
         };
-        const {error}=await auth.db.from('events').upsert(dbRow,{onConflict:'id'});
-        if(error) throw error;
+        const { error } = await auth.db.from('events').upsert(dbRow, { onConflict: 'id' });
+        if (error) throw error;
+
+        if (priceDiffs.length > 0) {
+          const auditRows = priceDiffs.map((d) => ({
+            entity_type: 'event_ticket',
+            entity_id: String(event.id),
+            item_label: `${String(event.title || event.id)} · ${d.label}`,
+            old_price: d.oldPrice,
+            new_price: d.newPrice,
+            currency: 'FCFA',
+            delta_percent: d.deltaPercent,
+            reason: priceReason,
+            actor_email: String(auth.user.email || 'admin@lumareel.com'),
+          }));
+          await auth.db.from('price_change_audit_logs').insert(auditRows).then(() => undefined, () => undefined);
+        }
       }
     } catch (e) {
       console.warn('Supabase upsert failed in /api/events:', e);

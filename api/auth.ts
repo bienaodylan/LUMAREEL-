@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { applyCors, isSupabasePublicConfigured, isSupabaseServiceConfigured, publicDb, serviceDb } from './_lib/supabase.js';
+import { applyCors, isSupabasePublicConfigured, isSupabaseServiceConfigured, normalizeServerRole, publicDb, serviceDb } from './_lib/supabase.js';
 import { validateRealEmail, canonicalizeEmail } from './_lib/emailValidator.js';
 import { isResendConfigured, sendRegistrationVerificationEmail } from './_lib/emailService.js';
 import {
@@ -393,7 +393,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data: byId } = await adminDb
         .from('users')
         .select('id,email,name,username,role,created_at')
-        .eq('id', data.user.id)
+        .or(`id.eq.${data.user.id},email.ilike.${cleanEmail}`)
+        .limit(1)
         .maybeSingle();
       profile = byId || null;
     }
@@ -402,7 +403,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       String(profile?.username || data.user.user_metadata?.username || cleanEmail.split('@')[0])
         .trim()
         .toLowerCase();
-    const assignedRole = isAdminEmail(cleanEmail) ? 'super_admin' : profile?.role || 'customer';
+    const assignedRole = normalizeServerRole(
+      profile?.role || (data.user.user_metadata?.role as string | undefined),
+      cleanEmail
+    );
 
     if (!profile) {
       await adminDb.from('users').upsert(
@@ -417,8 +421,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         },
         { onConflict: 'id' }
       );
-    } else if (isAdminEmail(cleanEmail) && profile.role !== 'super_admin') {
-      await adminDb.from('users').update({ role: 'super_admin', email_verified: true }).eq('id', data.user.id);
+    } else if (assignedRole === 'super_admin' && profile.role !== 'super_admin') {
+      await adminDb
+        .from('users')
+        .update({ role: 'super_admin', email_verified: true, updated_at: new Date().toISOString() })
+        .eq('id', profile.id || data.user.id);
     }
 
     return res.status(200).json({

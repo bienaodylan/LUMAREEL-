@@ -58,6 +58,14 @@
       "destination": "/api/club?route=admin-session-key"
     },
     {
+      "source": "/api/admin/users/:id/role",
+      "destination": "/api/admin/users?id=:id"
+    },
+    {
+      "source": "/api/admin/price-audit",
+      "destination": "/api/club?route=admin-price-audit"
+    },
+    {
       "source": "/api/admin/overview",
       "destination": "/api/club?route=admin-dashboard-overview"
     },
@@ -202,8 +210,24 @@
       "destination": "/api/club?route=admin-notification-setting&id=:sectionKey"
     },
     {
+      "source": "/api/member/loyalty/redeem",
+      "destination": "/api/club?route=member-redeem"
+    },
+    {
       "source": "/api/admin/loyalty/rules/:key",
       "destination": "/api/club?route=admin-rule&id=:key"
+    },
+    {
+      "source": "/api/admin/loyalty/adjust",
+      "destination": "/api/club?route=admin-loyalty-adjust"
+    },
+    {
+      "source": "/api/admin/loyalty/reconcile",
+      "destination": "/api/club?route=admin-loyalty-reconcile"
+    },
+    {
+      "source": "/api/admin/loyalty/policy",
+      "destination": "/api/club?route=admin-loyalty-policy"
     },
     {
       "source": "/api/admin/loyalty/referrals/:id/status",

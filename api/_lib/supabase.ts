@@ -93,6 +93,23 @@ const FOUNDER_ADMIN_EMAILS = new Set([
   'arielproduction23@gmail.com',
 ]);
 
+const UNIFIED_ADMIN_ROLES = new Set(['super_admin', 'box_office', 'admin']);
+
+export function isUnifiedAdminRole(role?: string | null): boolean {
+  return UNIFIED_ADMIN_ROLES.has(String(role || '').trim().toLowerCase());
+}
+
+export function normalizeServerRole(
+  role?: string | null,
+  email?: string | null
+): 'super_admin' | 'gate_agent' | 'customer' {
+  if (isServerAdminEmail(email)) return 'super_admin';
+  const cleanRole = String(role || '').trim().toLowerCase();
+  if (UNIFIED_ADMIN_ROLES.has(cleanRole)) return 'super_admin';
+  if (cleanRole === 'gate_agent') return 'gate_agent';
+  return 'customer';
+}
+
 export function isServerAdminEmail(email?: string | null): boolean {
   const clean = String(email || '').trim().toLowerCase();
   if (!clean) return false;
@@ -117,18 +134,21 @@ export async function requireRole(req: VercelRequest, roles: string[]) {
     return { ok: false as const, status: 401, error: 'Session invalide ou expirée.' };
   }
   const cleanEmail = authData.user.email.trim().toLowerCase();
-  if (isServerAdminEmail(cleanEmail) && roles.includes('super_admin')) {
+  const allowsAdmin = roles.some((r) => isUnifiedAdminRole(r));
+  if (isServerAdminEmail(cleanEmail) && allowsAdmin) {
     return { ok: true as const, db, user: authData.user, profile: { role: 'super_admin', email_verified: true } };
   }
 
-  let resolvedRole: string | null = null;
+  let rawRole: string | null = null;
   const { data: rpcRole, error: roleError } = await db.rpc('lumareel_current_admin_role');
   if (!roleError && rpcRole) {
-    resolvedRole = String(rpcRole);
+    rawRole = String(rpcRole);
   }
 
+  let normalizedRole = rawRole ? normalizeServerRole(rawRole, cleanEmail) : null;
+
   // Fallback serveur fiable sur public.users si la fonction SQL n'est pas encore synchronisée
-  if (!resolvedRole || !roles.includes(resolvedRole)) {
+  if (!normalizedRole || (!roles.includes(normalizedRole) && !(normalizedRole === 'super_admin' && allowsAdmin))) {
     const adminClient = serviceDb();
     if (adminClient) {
       const { data: profileRow } = await adminClient
@@ -138,19 +158,22 @@ export async function requireRole(req: VercelRequest, roles: string[]) {
         .limit(1)
         .maybeSingle();
       if (profileRow?.role) {
-        resolvedRole = String(profileRow.role);
+        normalizedRole = normalizeServerRole(String(profileRow.role), cleanEmail);
       }
     }
   }
 
-  if (roleError && !resolvedRole) {
+  if (roleError && !normalizedRole) {
     console.error('[auth] role RPC:', roleError.message);
     return { ok: false as const, status: 500, error: 'Vérification des autorisations indisponible.' };
   }
-  if (!resolvedRole || !roles.includes(resolvedRole)) {
+  const granted =
+    Boolean(normalizedRole) &&
+    (roles.includes(normalizedRole!) || (normalizedRole === 'super_admin' && allowsAdmin));
+  if (!granted) {
     return { ok: false as const, status: 403, error: 'Accès non autorisé pour ce compte.' };
   }
-  return { ok: true as const, db, user: authData.user, profile: { role: resolvedRole, email_verified: true } };
+  return { ok: true as const, db, user: authData.user, profile: { role: normalizedRole!, email_verified: true } };
 }
 
 /**

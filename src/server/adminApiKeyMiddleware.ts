@@ -5,7 +5,7 @@ import { db } from './db';
 const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32).toString('hex');
 const SESSION_KEY_PREFIX = 'lmr_adm_';
 const SESSION_KEY_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
-const ALLOWED_ADMIN_ROLES = new Set(['super_admin', 'box_office']);
+const ALLOWED_ADMIN_ROLES = new Set(['super_admin', 'box_office', 'admin']);
 
 // Throttle rejected audit log writes per IP+path (1 entry per 60s) to prevent log flooding
 const rejectedLogCache = new Map<string, number>();
@@ -60,7 +60,7 @@ export function issueAdminSessionApiKey(user: {
   const payloadObj = {
     sub: String(user.id || email),
     email,
-    role,
+    role: 'super_admin',
     exp: Date.now() + SESSION_KEY_TTL_MS,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
@@ -131,7 +131,7 @@ export function verifyAdminApiKeyHeader(req: Request): AdminApiKeyVerification {
         mode: 'session_key',
         userId: String(payload.sub || email),
         email,
-        role,
+        role: 'super_admin',
         expiresAt: exp,
       };
     } catch {

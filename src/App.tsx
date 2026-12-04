@@ -36,6 +36,7 @@ import { isActiveBlackCard, saveStoredMemberCard } from './utils/memberCardStora
 import { lockBodyScroll, scrollWindowToTop } from './utils/scrollLock';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, AlertCircle, Info } from 'lucide-react';
+import { isSuperAdminUser } from './utils/adminAccess';
 
 const MainApp: React.FC = () => {
   const { currentPage, setCurrentPage, checkoutEvent, setCheckoutEvent, isAuthModalOpen, toast, showToast, refreshCustomerOrders, refreshEvents, language } = useApp();
@@ -407,7 +408,7 @@ const AdminEmergencyAccess: React.FC<{ error: Error }> = ({ error }) => {
 
   // Aucune interface d'administration ni d'impression ne doit être exposée
   // aux visiteurs ou aux membres lorsqu'une erreur survient dans l'application.
-  if (currentUser?.role !== 'super_admin') {
+  if (!isSuperAdminUser(currentUser)) {
     return (
       <div className="min-h-screen w-full bg-[#FBFBFD] text-[#111111] dark:bg-black dark:text-white flex items-center justify-center px-6 font-agrandir-regular">
         <div className="w-full max-w-md text-center space-y-4">

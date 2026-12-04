@@ -18,7 +18,7 @@ import {
 import { SupportedLanguage, getTranslation } from '../i18n/translations';
 import { generateReferralCode } from '../utils/communityStorage';
 import { clearStoredMemberCard } from '../utils/memberCardStorage';
-import { isSuperAdminEmail } from '../utils/adminAccess';
+import { isSuperAdminEmail, normalizeAccountRole } from '../utils/adminAccess';
 
 export type AppTheme = 'light' | 'dark';
 
@@ -54,7 +54,14 @@ export type PageView =
   | 'news'
   | 'not_found';
 
-export type RewardsSubSection = 'hub' | 'points' | 'challenges' | 'referral' | 'surprises' | 'flash_sales';
+export type RewardsSubSection =
+  | 'hub'
+  | 'points'
+  | 'rewards'
+  | 'challenges'
+  | 'referral'
+  | 'surprises'
+  | 'flash_sales';
 
 export interface BackstageRouteState {
   videoId: string | null;
@@ -376,10 +383,11 @@ function parseUrlToRoute(pathname: string, search: string): ParsedUrlRoute {
     const sub = segments[1]?.toLowerCase();
     if (!sub) return { page: 'rewards', rewardsSubSection: head === 'parrainage' ? 'referral' : 'hub' };
     if (sub === 'gift-points' || sub === 'solde' || sub === 'points') return { page: 'rewards', rewardsSubSection: 'points' };
+    if (sub === 'catalogue' || sub === 'rewards' || sub === 'recompenses') return { page: 'rewards', rewardsSubSection: 'rewards' };
     if (sub === 'defis' || sub === 'challenges') return { page: 'rewards', rewardsSubSection: 'challenges' };
     if (sub === 'parrainage' || sub === 'referral') return { page: 'rewards', rewardsSubSection: 'referral' };
     if (sub === 'surprises') return { page: 'rewards', rewardsSubSection: 'surprises' };
-    if (sub === 'ventes-flash' || sub === 'flash-sales') return { page: 'rewards', rewardsSubSection: 'flash_sales' };
+    if (sub === 'ventes-flash' || sub === 'flash-sales' || sub === 'flash-rewards') return { page: 'rewards', rewardsSubSection: 'flash_sales' };
     return { page: 'not_found' };
   }
 
@@ -522,6 +530,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const pathMap: Record<RewardsSubSection, string> = {
         hub: '/privileges',
         points: '/privileges/gift-points',
+        rewards: '/privileges/rewards',
         challenges: '/privileges/defis',
         referral: '/privileges/parrainage',
         surprises: '/privileges/surprises',
@@ -754,15 +763,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         item.type === 'flash_sale'
       ) {
         const sub: RewardsSubSection =
-          params.section === 'challenges' || item.type === 'challenge'
-            ? 'challenges'
-            : params.section === 'surprises' || item.type === 'surprise'
-              ? 'surprises'
-              : params.section === 'flash_sales' || target === 'flash_drops' || item.type === 'flash_sale'
-                ? 'flash_sales'
-                : params.section === 'referral' || item.type === 'referral'
-                  ? 'referral'
-                  : 'hub';
+          params.section === 'rewards'
+            ? 'rewards'
+            : params.section === 'points'
+              ? 'points'
+              : params.section === 'challenges' || item.type === 'challenge'
+                ? 'challenges'
+                : params.section === 'surprises' || item.type === 'surprise'
+                  ? 'surprises'
+                  : params.section === 'flash_sales' || target === 'flash_drops' || item.type === 'flash_sale'
+                    ? 'flash_sales'
+                    : params.section === 'referral' || item.type === 'referral'
+                      ? 'referral'
+                      : 'hub';
         setCurrentPageState('rewards');
         setRewardsSubSection(sub);
         return;
@@ -962,13 +975,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     orders: 10000,    // 10 secondes pour les commandes du compte
   };
 
-  // Session utilisateur persistante (chargée depuis localStorage avec repli dynamique)
+  // Session utilisateur persistante (chargée depuis localStorage avec normalisation unifiée des rôles admin)
   const [currentUser, setCurrentUserState] = useState<User | null>(() => {
     const saved = readLocal<User | null>(STORAGE_KEYS.CURRENT_USER, null);
     if (!saved) return null;
     const savedEmail = String(saved.email || '').trim().toLowerCase();
-    const isFounderAdmin = isSuperAdminEmail(savedEmail);
-    return { ...saved, role: isFounderAdmin ? 'super_admin' : 'customer' };
+    const normalizedRole = normalizeAccountRole(saved.role, savedEmail);
+    return { ...saved, role: normalizedRole };
   });
 
   // Capture ?ref=CODE immediately on mount so it survives OAuth redirects & navigation
@@ -1027,7 +1040,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           .maybeSingle();
         if (!active) return;
 
-        const role = isSuperAdmin ? 'super_admin' : profile?.role || 'customer';
+        const role = normalizeAccountRole(
+          profile?.role || (authUser.user_metadata?.role as string | undefined),
+          email
+        );
         const emailBase = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 14) || 'membre';
         const generatedUsername = emailBase + '_' + authUser.id.slice(0, 5).toLowerCase();
         const username = profile?.username || (authUser.user_metadata?.username as string) || generatedUsername;
@@ -1040,7 +1056,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               meta.name ||
               meta.full_name ||
               username ||
-              (isSuperAdmin ? 'Dylan B.' : email.split('@')[0])
+              (email === 'bienaodylan428@gmail.com' ? 'Dylan B.' : email.split('@')[0])
           ).trim();
         const avatarUrl =
           (typeof profile?.avatar_url === 'string' && profile.avatar_url.trim()) ||
@@ -1226,10 +1242,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               birthDate: data.user.birthDate || null,
               avatarUrl: data.user.avatarUrl ?? null,
               username: data.user.username || effectiveDisplayName,
-              role:
-                isSuperAdminEmail(data.user.email)
-                  ? 'super_admin'
-                  : data.user.role || 'customer',
+              role: normalizeAccountRole(data.user.role, data.user.email),
               emailVerified: Boolean(data.user.emailVerified ?? true),
               createdAt: data.user.createdAt || new Date().toISOString(),
             };
@@ -1449,9 +1462,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (response.ok) {
         const payload = await response.json().catch(() => ({}));
         confirmedEvent = (payload?.event as ConcertEvent) || updatedEvent;
-      } else if (!isSupabaseConfigured) {
+      } else {
         const payload = await response.json().catch(() => ({}));
-        throw new Error(payload?.error || `API événements : HTTP ${response.status}`);
+        if (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 409 || !isSupabaseConfigured) {
+          throw new Error(payload?.error || `API événements : HTTP ${response.status}`);
+        }
       }
 
       // 2. Miroir optionnel vers Supabase (non bloquant si Express a confirmé)

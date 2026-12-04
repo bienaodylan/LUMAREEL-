@@ -29,7 +29,17 @@ import {
   Package,
   Plus,
   Activity,
+  Lock,
+  Unlock,
 } from 'lucide-react';
+import {
+  PriceAuditEntry,
+  computePriceDeltaPercent,
+  isValidPriceChangeReason,
+  preventNumberInputArrowStep,
+  preventNumberInputScroll,
+  validateRegulatedPrice,
+} from '../../../utils/priceRegulation';
 
 type AdminMembershipSubTab = 'overview' | 'members' | 'reader' | 'editions' | 'benefits';
 
@@ -139,6 +149,10 @@ export const AdminMembershipView: React.FC = () => {
   const [actionReason, setActionReason] = useState('');
   const [physicalTrackingInput, setPhysicalTrackingInput] = useState('');
   const [planDrafts, setPlanDrafts] = useState<Record<string, { price: string; currency: string }>>({});
+  const [unlockedPlanIds, setUnlockedPlanIds] = useState<Record<string, boolean>>({});
+  const [planReasons, setPlanReasons] = useState<Record<string, string>>({});
+  const [planConfirmed, setPlanConfirmed] = useState<Record<string, boolean>>({});
+  const [priceAuditLogs, setPriceAuditLogs] = useState<PriceAuditEntry[]>([]);
   const [savingPlanId, setSavingPlanId] = useState<string | null>(null);
   const [verifyingOrderRef, setVerifyingOrderRef] = useState<string | null>(null);
   const [issuingOrderId, setIssuingOrderId] = useState<string | null>(null);
@@ -238,6 +252,18 @@ export const AdminMembershipView: React.FC = () => {
       if (benefitsRes.ok && benefitsData?.success) {
         setBenefits(benefitsData.benefits || []);
       }
+      try {
+        const auditRes = await fetch('/api/admin/price-audit', {
+          credentials: 'include',
+          headers: authHeaders,
+        });
+        const auditData = await auditRes.json().catch(() => null);
+        if (auditRes.ok && auditData?.success && Array.isArray(auditData.logs)) {
+          setPriceAuditLogs(auditData.logs);
+        }
+      } catch {
+        // non-blocking audit log fetch
+      }
     } catch (err: any) {
       console.error('Error fetching admin membership data:', err);
       setLoadError(err?.message || 'Erreur réseau lors du chargement des adhésions Black Card.');
@@ -262,10 +288,27 @@ export const AdminMembershipView: React.FC = () => {
 
   const handleSavePlanPrice = async (plan: MembershipPlan) => {
     const draft = planDrafts[plan.id];
-    const parsedPrice = Number(draft?.price);
-    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-      showToast('Veuillez saisir un prix valide supérieur à 0.', 'error');
+    const check = validateRegulatedPrice(draft?.price);
+    if (!check.valid) {
+      showToast(check.error || 'Veuillez saisir un tarif valide (500 à 5 000 000 FCFA).', 'error');
       return;
+    }
+    const parsedPrice = check.normalizedPrice;
+    const priceChanged = parsedPrice !== Math.round(Number(plan.price || 0));
+    const reason = (planReasons[plan.id] || '').trim();
+    if (priceChanged) {
+      if (!unlockedPlanIds[plan.id]) {
+        showToast('Déverrouillez d’abord la modification tarifaire.', 'error');
+        return;
+      }
+      if (!isValidPriceChangeReason(reason)) {
+        showToast('Un motif explicite (minimum 5 caractères) est obligatoire.', 'error');
+        return;
+      }
+      if (!planConfirmed[plan.id]) {
+        showToast('Veuillez confirmer la modification du tarif avant d’enregistrer.', 'error');
+        return;
+      }
     }
     const nextCurrency = (draft?.currency || plan.currency || 'FCFA').trim() || 'FCFA';
     try {
@@ -275,14 +318,22 @@ export const AdminMembershipView: React.FC = () => {
         method: 'PUT',
         credentials: 'include',
         headers,
-        body: JSON.stringify({ price: Math.round(parsedPrice), currency: nextCurrency }),
+        body: JSON.stringify({
+          price: parsedPrice,
+          currency: nextCurrency,
+          priceChangeAuthorized: priceChanged,
+          priceChangeReason: priceChanged ? reason : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Erreur lors de la mise à jour du tarif.');
+      setUnlockedPlanIds((prev) => ({ ...prev, [plan.id]: false }));
+      setPlanReasons((prev) => ({ ...prev, [plan.id]: '' }));
+      setPlanConfirmed((prev) => ({ ...prev, [plan.id]: false }));
       emitStoreSync('membership');
       emitStoreSync('cms_black_card');
       showToast(
-        `Tarif Black Card mis à jour : ${Math.round(parsedPrice).toLocaleString('fr-FR')} ${nextCurrency}`,
+        `Tarif Black Card mis à jour et audité : ${parsedPrice.toLocaleString('fr-FR')} ${nextCurrency}`,
         'success'
       );
       await fetchDashboardData();
@@ -2524,30 +2575,58 @@ export const AdminMembershipView: React.FC = () => {
                     <p className="text-xs text-neutral-400 font-light">{p.description}</p>
 
                     <div className="p-3.5 rounded-xl bg-black/70 border border-white/10 space-y-3">
-                      <span className="block text-[10px] uppercase tracking-widest text-neutral-400">
-                        Administrer le tarif Black Card
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] uppercase tracking-widest text-neutral-400">
+                          Tarif Black Card (Verrouillé par défaut)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUnlockedPlanIds((prev) => ({ ...prev, [p.id]: !prev[p.id] }))
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider border cursor-pointer ${
+                            unlockedPlanIds[p.id]
+                              ? 'border-amber-400/50 bg-amber-400/15 text-amber-200'
+                              : 'border-white/15 bg-white/5 text-white hover:border-white/35'
+                          }`}
+                        >
+                          {unlockedPlanIds[p.id] ? (
+                            <Unlock className="w-3 h-3" />
+                          ) : (
+                            <Lock className="w-3 h-3" />
+                          )}
+                          <span>{unlockedPlanIds[p.id] ? 'Déverrouillé' : 'Modifier le tarif'}</span>
+                        </button>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div className="sm:col-span-2">
-                          <label className="block text-[10px] text-neutral-500 mb-1">Prix</label>
+                          <label className="block text-[10px] text-neutral-500 mb-1">
+                            Prix (FCFA)
+                          </label>
                           <input
                             type="number"
-                            min={1}
-                            step={1}
+                            min={500}
+                            max={5000000}
+                            step={500}
+                            disabled={!unlockedPlanIds[p.id]}
                             value={draft.price}
+                            onWheel={preventNumberInputScroll}
+                            onKeyDown={preventNumberInputArrowStep}
                             onChange={(e) =>
                               setPlanDrafts((prev) => ({
                                 ...prev,
                                 [p.id]: { ...draft, price: e.target.value },
                               }))
                             }
-                            className="w-full bg-[#161616] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-white/40"
+                            className="w-full bg-[#161616] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-white/40 disabled:opacity-55 disabled:cursor-not-allowed"
                           />
                         </div>
                         <div>
                           <label className="block text-[10px] text-neutral-500 mb-1">Devise</label>
                           <input
                             type="text"
+                            disabled={!unlockedPlanIds[p.id]}
                             value={draft.currency}
                             onChange={(e) =>
                               setPlanDrafts((prev) => ({
@@ -2555,15 +2634,48 @@ export const AdminMembershipView: React.FC = () => {
                                 [p.id]: { ...draft, currency: e.target.value },
                               }))
                             }
-                            className="w-full bg-[#161616] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-white/40"
+                            className="w-full bg-[#161616] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-white/40 disabled:opacity-55"
                           />
                         </div>
                       </div>
+
+                      {unlockedPlanIds[p.id] &&
+                        Math.round(Number(draft.price || 0)) !== Math.round(Number(p.price || 0)) && (
+                          <div className="rounded-lg border border-amber-400/35 bg-amber-500/10 p-3 space-y-2 text-xs">
+                            <p className="font-mono text-amber-200 tabular-nums">
+                              {p.price.toLocaleString('fr-FR')} →{' '}
+                              {Math.round(Number(draft.price || 0)).toLocaleString('fr-FR')} {draft.currency} (
+                              {computePriceDeltaPercent(p.price, Math.round(Number(draft.price || 0))) > 0 ? '+' : ''}
+                              {computePriceDeltaPercent(p.price, Math.round(Number(draft.price || 0)))}%)
+                            </p>
+                            <input
+                              type="text"
+                              value={planReasons[p.id] || ''}
+                              onChange={(e) =>
+                                setPlanReasons((prev) => ({ ...prev, [p.id]: e.target.value }))
+                              }
+                              placeholder="Motif officiel obligatoire (min. 5 caractères)..."
+                              className="w-full bg-black/70 border border-white/20 rounded-lg px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-white"
+                            />
+                            <label className="flex items-center gap-2 text-[11px] text-white cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(planConfirmed[p.id])}
+                                onChange={(e) =>
+                                  setPlanConfirmed((prev) => ({ ...prev, [p.id]: e.target.checked }))
+                                }
+                                className="w-3.5 h-3.5 accent-white"
+                              />
+                              <span>Confirmer la modification tarifaire auditée</span>
+                            </label>
+                          </div>
+                        )}
+
                       <button
                         type="button"
-                        disabled={isSaving}
+                        disabled={isSaving || !unlockedPlanIds[p.id]}
                         onClick={() => handleSavePlanPrice(p)}
-                        className="w-full py-2.5 px-4 rounded-lg bg-white text-black text-xs font-agrandir-bold uppercase tracking-wider hover:bg-neutral-200 transition-colors disabled:opacity-50 cursor-pointer"
+                        className="w-full py-2.5 px-4 rounded-lg bg-white text-black text-xs font-agrandir-bold uppercase tracking-wider hover:bg-neutral-200 transition-colors disabled:opacity-40 cursor-pointer"
                       >
                         {isSaving ? 'Enregistrement...' : 'Enregistrer le tarif'}
                       </button>
@@ -2577,6 +2689,49 @@ export const AdminMembershipView: React.FC = () => {
                 );
               })}
             </div>
+          </div>
+
+          {/* Historique des modifications tarifaires (audit réglementé) */}
+          <div className="rounded-2xl border border-white/10 bg-[#0c0c0c] overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-white" />
+                <h3 className="text-xs font-agrandir-bold uppercase tracking-wider text-white">
+                  Historique des modifications tarifaires
+                </h3>
+              </div>
+              <span className="font-mono text-xs text-neutral-400">{priceAuditLogs.length}</span>
+            </div>
+            {priceAuditLogs.length === 0 ? (
+              <p className="px-4 py-6 text-center text-xs text-neutral-500">
+                Aucune modification tarifaire enregistrée pour le moment.
+              </p>
+            ) : (
+              <div className="divide-y divide-white/5 max-h-64 overflow-y-auto">
+                {priceAuditLogs.slice(0, 20).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-white truncate">
+                        {entry.itemLabel}{' '}
+                        <span className="font-mono text-neutral-300 tabular-nums">
+                          ({entry.oldPrice.toLocaleString('fr-FR')} → {entry.newPrice.toLocaleString('fr-FR')}{' '}
+                          {entry.currency})
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-neutral-400 truncate">
+                        Motif : {entry.reason} · par {entry.actorEmail}
+                      </p>
+                    </div>
+                    <span className="font-mono text-[10px] text-neutral-500 shrink-0">
+                      {entry.createdAt ? new Date(entry.createdAt).toLocaleString('fr-FR') : '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

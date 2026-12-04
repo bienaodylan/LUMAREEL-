@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { User } from '../../../types';
 import { apiFetchJson, emitStoreSync } from '../../../lib/apiClient';
+import { useApp } from '../../../context/AppContext';
+import { isSuperAdminEmail, isSuperAdminUser } from '../../../utils/adminAccess';
 import {
   Shield,
+  ShieldOff,
   Trash2,
   Users,
   RefreshCw,
@@ -49,10 +52,12 @@ interface AdminUsersViewProps {
 }
 
 export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => {
+  const { currentUser } = useApp();
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [purging, setPurging] = useState(false);
   const [purgingInvalid, setPurgingInvalid] = useState(false);
@@ -95,6 +100,34 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
       showToast(err?.message || 'Erreur lors de la suppression.', 'error');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleToggleAdminRole = async (user: AdminUserRow, nextRole: 'super_admin' | 'customer') => {
+    setRoleBusyId(user.id);
+    try {
+      const res = await apiFetchJson<{ success: boolean; user?: AdminUserRow; error?: string }>(
+        `/api/admin/users/${encodeURIComponent(user.id)}/role`,
+        {
+          method: 'PATCH',
+          requireAdminKey: true,
+          body: JSON.stringify({ role: nextRole }),
+        }
+      );
+      if (res?.success) {
+        setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, role: nextRole } : u)));
+        emitStoreSync('user_role_updated');
+        showToast(
+          nextRole === 'super_admin'
+            ? `${user.email} dispose désormais d’un accès administrateur complet.`
+            : `Accès administrateur retiré pour ${user.email}.`,
+          'success'
+        );
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Impossible de modifier le rôle de cet utilisateur.', 'error');
+    } finally {
+      setRoleBusyId(null);
     }
   };
 
@@ -532,8 +565,14 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
         ) : (
           <div className="divide-y divide-white/10">
             {filteredUsers.map((u) => {
-              const isSuperAdmin = u.role === 'super_admin';
+              const isSuperAdmin = isSuperAdminUser(u);
+              const isFounder = isSuperAdminEmail(u.email);
+              const isSelf =
+                Boolean(currentUser?.email) &&
+                String(currentUser?.email || '').toLowerCase() === String(u.email || '').toLowerCase();
+              const isAgent = u.role === 'gate_agent';
               const isInvalid = u.emailValid === false;
+              const canManageRole = !isFounder && !isSelf && !isAgent;
               return (
                 <div
                   key={u.id}
@@ -545,31 +584,36 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
                         @{u.username || u.name}
                       </span>
                       {isSuperAdmin ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-black text-[10px] font-agrandir-extrabold uppercase tracking-wider">
-                          <Shield className="w-3 h-3" />
-                          Administrateur
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-white">
+                          <Shield className="w-3 h-3 text-[#D4AF37]" />
+                          <span>Administrateur · Accès complet</span>
+                        </span>
+                      ) : isAgent ? (
+                        <span className="text-[11px] font-medium text-neutral-300">
+                          Agent ACCESS · Limité
                         </span>
                       ) : (
-                        <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-neutral-300 text-[10px] font-agrandir-semibold uppercase tracking-wider">
+                        <span className="text-[11px] text-neutral-400">
                           Membre
                         </span>
                       )}
+                      <span aria-hidden="true" className="text-neutral-600">·</span>
                       {isInvalid ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-agrandir-bold uppercase tracking-wider">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300">
                           <ShieldAlert className="w-3 h-3" />
                           E-mail invalide
                         </span>
                       ) : u.hasPlaceholderData ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-agrandir-bold uppercase tracking-wider">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300">
                           <AlertTriangle className="w-3 h-3" />
                           Données fictives
                         </span>
                       ) : !u.emailVerified ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-agrandir-bold uppercase tracking-wider">
+                        <span className="text-[11px] font-medium text-amber-300">
                           Non vérifié
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-agrandir-semibold">
+                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
                           <CheckCircle2 className="w-3 h-3" />
                           Vérifié
                         </span>
@@ -586,16 +630,37 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({ showToast }) => 
                     ) : null}
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-[11px] text-neutral-500">
+                  <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                    <span className="text-[11px] text-neutral-500 tabular-nums">
                       {u.createdAt ? new Date(u.createdAt).toLocaleDateString('fr-FR') : ''}
                     </span>
+                    {canManageRole && (
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleAdminRole(u, isSuperAdmin ? 'customer' : 'super_admin')}
+                        disabled={roleBusyId === u.id}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors ${
+                          isSuperAdmin
+                            ? 'bg-white/5 hover:bg-white/10 border-white/15 text-neutral-200'
+                            : 'bg-white text-black hover:bg-neutral-200 border-white'
+                        }`}
+                      >
+                        {roleBusyId === u.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : isSuperAdmin ? (
+                          <ShieldOff className="w-3.5 h-3.5" />
+                        ) : (
+                          <Shield className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isSuperAdmin ? 'Retirer admin' : 'Nommer admin'}</span>
+                      </button>
+                    )}
                     {!isSuperAdmin && (
                       <button
                         type="button"
                         onClick={() => void handleDeleteUser(u)}
                         disabled={busyId === u.id}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-xs font-agrandir-semibold text-rose-300 cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-xs font-medium text-rose-300 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>{busyId === u.id ? 'Suppression…' : 'Supprimer'}</span>

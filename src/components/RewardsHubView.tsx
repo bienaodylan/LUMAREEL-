@@ -5,8 +5,10 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Gift,
   History,
   Shield,
+  Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { isSuperAdminUser } from '../utils/adminAccess';
@@ -22,6 +24,7 @@ import { QuizFlowView } from './rewards/QuizFlowView';
 import { SecretSurpriseView } from './rewards/SecretSurpriseView';
 import { ReferralView } from './rewards/ReferralView';
 import { FlashSalesView } from './rewards/FlashSalesView';
+import { RewardsCatalogView } from './rewards/RewardsCatalogView';
 
 export type { RewardsTab };
 
@@ -35,6 +38,7 @@ interface RewardsHubViewProps {
 const mapInitialSection = (section?: LoyaltySection, tab?: string): LoyaltySection => {
   if (section) return section;
   if (tab === 'points') return 'points';
+  if (tab === 'rewards' || tab === 'exchange') return 'rewards';
   if (tab === 'challenges') return 'challenges';
   if (tab === 'referral' || tab === 'referrals') return 'referral';
   if (tab === 'surprises') return 'surprises';
@@ -77,7 +81,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
         ? rewardsSubSection
         : mapInitialSection(initialSection, initialTab)
   );
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [claimingFlashId, setClaimingFlashId] = useState<string | null>(null);
@@ -165,23 +169,30 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     [setCheckoutEvent, setCheckoutFlashOffer]
   );
 
-  const handleClaimStandaloneFlash = async (offerId: string) => {
+  const handleClaimStandaloneFlash = async (offerId: string, idempotencyKey?: string) => {
     setClaimingFlashId(offerId);
     try {
       const res = await apiFetchJson<{
         success: boolean;
         alreadyClaimed?: boolean;
+        balance?: number;
         claim?: { claimCode: string };
       }>(`/api/member/loyalty/flash-sales/${encodeURIComponent(offerId)}/claim`, {
         method: 'POST',
+        body: JSON.stringify({
+          idempotencyKey: idempotencyKey || `flash-${offerId}-${Date.now()}`,
+        }),
       });
+      if (typeof res?.balance === 'number') {
+        handleBalanceUpdate(res.balance);
+      }
       await loadDashboard();
       const code = res?.claim?.claimCode;
       showToast(
         code
           ? isEn
-            ? `Offer reserved (${code}).`
-            : `Offre réservée (${code}).`
+            ? `Flash Reward unlocked (${code}).`
+            : `Flash Reward débloquée (${code}).`
           : isEn
             ? 'Offer reserved.'
             : 'Offre réservée.',
@@ -260,10 +271,14 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     );
   }, [data?.flashSales]);
 
+  const rewards = data?.rewards ?? [];
+  const redemptions = data?.redemptions ?? [];
   const surprises = data?.surprises ?? [];
   const referrals = data?.referrals ?? [];
+  const referralStats = data?.referralStats;
   const transactions = data?.transactions ?? [];
   const rules = data?.rules ?? [];
+  const policy = data?.policy;
   const balance = data?.balance ?? 0;
   const earned = data?.earned ?? balance;
   const spent = data?.spent ?? 0;
@@ -276,6 +291,21 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
       month: 'short',
       year: 'numeric',
     });
+  };
+
+  const formatTxTypeLabel = (type?: string) => {
+    switch (type) {
+      case 'credit':
+        return isEn ? 'Credit' : 'Crédit';
+      case 'debit':
+        return isEn ? 'Redemption' : 'Échange';
+      case 'reversal':
+        return isEn ? 'Reversal' : 'Annulation';
+      case 'adjustment':
+        return isEn ? 'Adjustment' : 'Régularisation';
+      default:
+        return isEn ? 'Movement' : 'Mouvement';
+    }
   };
 
   const exploreCards: Array<{
@@ -303,7 +333,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
     },
     {
       id: 'flash_sales',
-      title: isEn ? 'Flash Sales' : 'Ventes Flash',
+      title: isEn ? 'Flash Rewards' : 'Flash Rewards',
       imageUrl: '/assets/privileges/card-ventes-flash.png',
       badge: noveltyBadges.flash_sales,
     },
@@ -311,7 +341,12 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
 
   const isHubView = activeSection === 'hub' && !standaloneFlashMode;
 
-  // État non connecté
+  const primarySpaces: Array<{ id: LoyaltySection; label: string }> = [
+    { id: 'points', label: 'Gift Points' },
+    { id: 'rewards', label: 'Rewards' },
+    { id: 'flash_sales', label: 'Flash Rewards' },
+  ];
+
   if (!currentUser) {
     return (
       <div className="min-h-[calc(100dvh-7.5rem)] md:min-h-[calc(100dvh-5rem)] w-full bg-black text-white flex items-center justify-center px-5 py-16 font-agrandir-regular">
@@ -343,9 +378,35 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
       }`}
     >
       <div className={isHubView ? 'w-full' : 'max-w-[960px] mx-auto'}>
+        {/* Barre de navigation interne des 3 espaces LUMARÉEL REWARDS (hors Hub) */}
+        {!isHubView && !standaloneFlashMode && (
+          <nav
+            aria-label="LUMARÉEL REWARDS"
+            className="max-w-2xl mx-auto mb-7 grid grid-cols-3 border border-black/12 dark:border-white/12 rounded-full p-1 bg-white dark:bg-[#0B0B0B]"
+          >
+            {primarySpaces.map((tab) => {
+              const active = activeSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => openSection(tab.id)}
+                  className={`min-h-[38px] rounded-full text-xs transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold'
+                      : 'text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white font-agrandir-semibold'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
         <AnimatePresence mode="wait">
           {/* ================================================================= */}
-          {/* PAGE PRINCIPALE : LES PRIVILÈGES — DESIGN EXACT DE LA MAQUETTE    */}
+          {/* PAGE PRINCIPALE : LES PRIVILÈGES — DESIGN STUDIO MONOCHROME      */}
           {/* ================================================================= */}
           {isHubView && (
             <motion.div
@@ -356,9 +417,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
               transition={{ duration: 0.2 }}
               className="relative max-w-[540px] mx-auto px-5 pt-4 sm:pt-8 overflow-x-clip"
             >
-              {/* HERO STUDIO SOMBRE — BOÎTE NOIRE MATTE SUR PIÉDESTAL */}
               <div className="relative pt-1 pb-6 sm:pb-8">
-                {/* Visuel studio droit intégré dans le fond noir */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none select-none absolute -top-4 -right-5 w-[64%] sm:w-[58%] max-w-[300px] aspect-square overflow-hidden"
@@ -369,12 +428,10 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                     draggable={false}
                     className="w-full h-full object-cover object-center"
                   />
-                  {/* Fondu fluide gauche et bas vers noir pur */}
                   <div className="absolute inset-0 bg-gradient-to-r from-black via-black/35 to-transparent" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/25" />
                 </div>
 
-                {/* Barre top : retour circulaire + accès gestion super admin */}
                 <div className="relative z-10 flex items-center justify-between gap-3">
                   <button
                     type="button"
@@ -397,10 +454,9 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                   )}
                 </div>
 
-                {/* Titre CLUB LUMARÉEL / Les Privilèges */}
                 <div className="relative z-10 mt-14 sm:mt-16 space-y-1.5 max-w-[68%]">
                   <p className="text-[11px] uppercase tracking-[0.24em] text-white/60 font-agrandir-semibold">
-                    CLUB LUMARÉEL
+                    LUMARÉEL REWARDS
                   </p>
                   <h1 className="font-agrandir-extrabold text-[2.15rem] sm:text-[2.75rem] tracking-tight leading-[1.03] text-white">
                     {isEn ? 'Privileges' : 'Les Privilèges'}
@@ -408,7 +464,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                 </div>
               </div>
 
-              {/* CAPSULE SOLDE GIFT POINTS — IDENTIQUE À LA MAQUETTE */}
+              {/* CAPSULE SOLDE GIFT POINTS */}
               <div className="relative z-10 mt-2">
                 <button
                   type="button"
@@ -443,11 +499,10 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                   </span>
                 </button>
 
-                {/* JUSTE EN BAS DU SOLDE — SANS CASES : GAGNER / PARRAINAGE / UTILISER */}
                 <div className="mt-5 px-2 grid grid-cols-3 text-center">
                   <div>
                     <p className="text-[11px] text-white/55">
-                      {isEn ? 'Earned' : 'Gagner'}
+                      {isEn ? 'Earned' : 'Gagnés'}
                     </p>
                     <p className="mt-1 font-agrandir-extrabold text-base sm:text-lg text-white tabular-nums leading-none">
                       {loading && !data ? '—' : earned.toLocaleString('fr-FR')}
@@ -463,17 +518,48 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                   </div>
                   <div>
                     <p className="text-[11px] text-white/55">
-                      {isEn ? 'Used' : 'Utiliser'}
+                      {isEn ? 'Used' : 'Échangés'}
                     </p>
                     <p className="mt-1 font-agrandir-extrabold text-base sm:text-lg text-white tabular-nums leading-none">
                       {loading && !data ? '—' : spent.toLocaleString('fr-FR')}
                     </p>
                   </div>
                 </div>
+
+                {/* CARTE ACCÈS DIRECT CATALOGUE REWARDS */}
+                <button
+                  type="button"
+                  onClick={() => openSection('rewards')}
+                  className="group mt-6 w-full rounded-[20px] bg-[#0D0D0D] hover:bg-[#141414] border border-white/15 hover:border-white/30 px-4 py-4 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center shrink-0">
+                      <Gift className="w-4 h-4" strokeWidth={1.8} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-[0.2em] text-white/55 font-agrandir-semibold">
+                        {isEn ? 'Redeem Gift Points' : 'Échanger vos Gift Points'}
+                      </p>
+                      <p className="font-agrandir-extrabold text-base text-white truncate">
+                        {isEn ? 'Rewards Catalog' : 'Catalogue Rewards'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {rewards.length > 0 && (
+                      <span className="text-xs text-white/60 tabular-nums">
+                        {rewards.length}
+                      </span>
+                    )}
+                    <span className="w-8 h-8 rounded-full bg-white/[0.08] group-hover:bg-white/[0.16] flex items-center justify-center text-white">
+                      <ChevronRight className="w-4 h-4" strokeWidth={1.9} />
+                    </span>
+                  </div>
+                </button>
               </div>
 
-              {/* EXPLORE — GRILLE 2 × 2 STUDIO MONOCHROME EXACTE */}
-              <section aria-label="Explore" className="relative z-10 mt-8 space-y-4">
+              {/* EXPLORE — GRILLE 2 × 2 STUDIO MONOCHROME */}
+              <section aria-label="Explore" className="relative z-10 mt-7 space-y-4">
                 <h2 className="font-agrandir-extrabold text-[1.45rem] sm:text-2xl tracking-tight text-white leading-none">
                   Explore
                 </h2>
@@ -486,28 +572,22 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                       onClick={() => openSection(card.id)}
                       className="group relative aspect-[1.22/1] sm:aspect-[1.24/1] w-full rounded-[22px] bg-[#090909] border border-white/14 hover:border-white/30 overflow-hidden text-left transition-all duration-200 active:scale-[0.98] cursor-pointer select-none"
                     >
-                      {/* Artwork 3D monochrome studio */}
                       <img
                         src={card.imageUrl}
                         alt={card.title}
                         draggable={false}
                         className="absolute inset-x-0 top-0 w-full h-[80%] object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
                       />
-
-                      {/* Dégradé sombre en bas pour la lisibilité nette du titre + flèche */}
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050505] via-[#050505]/45 via-35% to-transparent"
                       />
-
-                      {/* Badge discret si nouveauté */}
                       {card.badge && card.badge > 0 ? (
                         <span className="absolute top-3 right-3 z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-white text-black text-[10px] font-agrandir-extrabold inline-flex items-center justify-center tabular-nums">
                           {card.badge > 99 ? '99+' : card.badge}
                         </span>
                       ) : null}
 
-                      {/* Pied de carte : Titre à gauche, chevron circulaire à droite */}
                       <div className="absolute inset-x-0 bottom-0 z-10 px-3.5 sm:px-4 pb-3 sm:pb-3.5 pt-2 flex items-center justify-between gap-2">
                         <span className="font-agrandir-semibold text-[15px] sm:text-[17px] tracking-tight text-white leading-tight truncate">
                           {card.title}
@@ -524,7 +604,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* VUE DÉTAIL GIFT POINTS (OUVERTE EN CLIQUANT SUR LA CAPSULE SOLDE) */}
+          {/* ESPACE 1 : GIFT POINTS (SOLDE, LEDGER, BARÈME, PARRAINAGE)        */}
           {/* ================================================================= */}
           {activeSection === 'points' && !standaloneFlashMode && (
             <motion.div
@@ -563,7 +643,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                   <div className="flex items-center gap-6 text-xs">
                     <div>
                       <p className="text-[10px] uppercase tracking-[0.18em] text-black/45 dark:text-white/45">
-                        {isEn ? 'Earned' : 'Gagner'}
+                        {isEn ? 'Earned' : 'Gagnés'}
                       </p>
                       <p className="mt-1 font-agrandir-extrabold text-base tabular-nums">
                         {earned.toLocaleString('fr-FR')} GP
@@ -571,7 +651,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                     </div>
                     <div>
                       <p className="text-[10px] uppercase tracking-[0.18em] text-black/45 dark:text-white/45">
-                        {isEn ? 'Used' : 'Utiliser'}
+                        {isEn ? 'Used' : 'Échangés'}
                       </p>
                       <p className="mt-1 font-agrandir-extrabold text-base tabular-nums">
                         {spent.toLocaleString('fr-FR')} GP
@@ -579,35 +659,34 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {/* Actions rapides */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => openSection('rewards')}
+                    className="min-h-[44px] px-5 rounded-full bg-[#111111] text-white dark:bg-white dark:text-black font-agrandir-extrabold text-xs uppercase tracking-[0.12em] inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 transition-opacity"
+                  >
+                    <Gift className="w-4 h-4" strokeWidth={1.8} />
+                    <span>{isEn ? 'Explore Rewards' : 'Utiliser mes points'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openSection('referral')}
+                    className="min-h-[44px] px-5 rounded-full border border-black/18 dark:border-white/18 font-agrandir-semibold text-xs uppercase tracking-[0.12em] inline-flex items-center justify-center gap-2 cursor-pointer hover:border-black dark:hover:border-white transition-colors"
+                  >
+                    <Users className="w-4 h-4" strokeWidth={1.7} />
+                    <span>
+                      {isEn ? 'Referrals' : 'Parrainage'}
+                      {referralStats
+                        ? ` (${referralStats.validated}/${referralStats.totalInvited ?? referralStats.total ?? 0})`
+                        : ''}
+                    </span>
+                  </button>
+                </div>
               </header>
 
-              {rules.length > 0 && (
-                <section className="space-y-3">
-                  <h2 className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45 font-agrandir-semibold">
-                    {isEn ? 'How to earn Gift Points' : 'Barème'}
-                  </h2>
-                  <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
-                    {rules.map((rule) => (
-                      <div key={rule.key} className="py-4 flex items-center justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className="text-sm font-agrandir-semibold text-[#111111] dark:text-white">
-                            {rule.label}
-                          </p>
-                          {rule.description && (
-                            <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                              {rule.description}
-                            </p>
-                          )}
-                        </div>
-                        <span className="text-sm font-agrandir-extrabold tabular-nums shrink-0">
-                          +{rule.points.toLocaleString('fr-FR')} GP
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
+              {/* HISTORIQUE DES TRANSACTIONS (POINTS LEDGER) */}
               <section className="space-y-3">
                 <button
                   type="button"
@@ -617,7 +696,10 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                 >
                   <span className="inline-flex items-center gap-2">
                     <History className="w-4 h-4 opacity-70" strokeWidth={1.6} />
-                    <span>{isEn ? 'Activity history' : 'Historique'}</span>
+                    <span>
+                      {isEn ? 'Points Ledger history' : 'Historique complet des transactions'} (
+                      {transactions.length})
+                    </span>
                   </span>
                   {historyOpen ? (
                     <ChevronUp className="w-4 h-4 opacity-55" />
@@ -638,7 +720,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                       <div className="rounded-[16px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0B0B0B] px-5 py-3">
                         {transactions.length === 0 ? (
                           <p className="text-xs text-black/50 dark:text-white/50 py-4 text-center">
-                            {isEn ? 'No activity yet.' : 'Aucun mouvement enregistré.'}
+                            {isEn ? 'No validated transaction yet.' : 'Aucune transaction validée.'}
                           </p>
                         ) : (
                           <div className="divide-y divide-black/8 dark:divide-white/8">
@@ -654,7 +736,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                                       {tx.reason}
                                     </p>
                                     <p className="text-[11px] text-black/45 dark:text-white/45 mt-0.5">
-                                      {formatTxDate(tx.createdAt)}
+                                      {formatTxTypeLabel(tx.transactionType)} · {formatTxDate(tx.createdAt)}
                                     </p>
                                   </div>
                                   <span
@@ -679,11 +761,96 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
                   )}
                 </AnimatePresence>
               </section>
+
+              {/* BARÈME OFFICIEL */}
+              {rules.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45 font-agrandir-semibold">
+                    {isEn ? 'Official earning scale' : 'Comment gagner des points'}
+                  </h2>
+                  <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
+                    {rules.map((rule) => (
+                      <div key={rule.key} className="py-4 flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="text-sm font-agrandir-semibold text-[#111111] dark:text-white">
+                            {rule.label}
+                          </p>
+                          {rule.description && (
+                            <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                              {rule.description}
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-sm font-agrandir-extrabold tabular-nums shrink-0">
+                          +{rule.points.toLocaleString('fr-FR')} GP
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* POLITIQUE OFFICIELLE DES POINTS */}
+              <section className="rounded-[16px] border border-black/10 dark:border-white/10 p-4 text-[11px] text-black/55 dark:text-white/55 space-y-1.5">
+                <p className="uppercase tracking-[0.18em] font-agrandir-semibold text-black/70 dark:text-white/70">
+                  {isEn ? 'Gift Points policy' : 'Politique Gift Points'}
+                </p>
+                <p>
+                  {policy?.pointsExpire
+                    ? isEn
+                      ? `Points expire after ${policy.expirationMonths || 12} months.`
+                      : `Validité des points : ${policy.expirationMonths || 12} mois.`
+                    : isEn
+                      ? 'Points do not expire.'
+                      : 'Les Gift Points n’expirent pas.'}{' '}
+                  {policy?.cashConvertible
+                    ? ''
+                    : isEn
+                      ? 'Non-convertible to cash.'
+                      : 'Non convertibles en argent.'}{' '}
+                  {policy?.transferable
+                    ? ''
+                    : isEn
+                      ? 'Non-transferable between accounts.'
+                      : 'Non transférables entre comptes.'}{' '}
+                  {policy?.autoReverseOnRefund !== false
+                    ? isEn
+                      ? 'Order refunds automatically reverse credited points.'
+                      : 'En cas de remboursement, les points associés sont automatiquement régularisés.'
+                    : ''}
+                </p>
+              </section>
             </motion.div>
           )}
 
           {/* ================================================================= */}
-          {/* 1. DÉFIS                                                          */}
+          {/* ESPACE 2 : CATALOGUE REWARDS                                      */}
+          {/* ================================================================= */}
+          {activeSection === 'rewards' && !standaloneFlashMode && (
+            <motion.div
+              key="rewards"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="max-w-3xl mx-auto"
+            >
+              <RewardsCatalogView
+                rewards={rewards}
+                redemptions={redemptions}
+                balance={balance}
+                loading={loading}
+                isEn={isEn}
+                onBack={() => openSection('hub')}
+                onRefresh={loadDashboard}
+                onBalanceUpdate={handleBalanceUpdate}
+                showToast={showToast}
+              />
+            </motion.div>
+          )}
+
+          {/* ================================================================= */}
+          {/* DÉFIS                                                             */}
           {/* ================================================================= */}
           {activeSection === 'challenges' && !standaloneFlashMode && (
             <motion.div
@@ -709,7 +876,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* 2. PARRAINAGE                                                     */}
+          {/* PARRAINAGE                                                        */}
           {/* ================================================================= */}
           {activeSection === 'referral' && !standaloneFlashMode && (
             <motion.div
@@ -723,7 +890,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
               <ReferralView
                 referralCode={referralCode}
                 referralUrl={referralUrl}
-                referralRulePoints={data?.referralRulePoints ?? 0}
+                referralRulePoints={data?.referralRulePoints ?? 150}
                 referrals={referrals}
                 balance={balance}
                 isEn={isEn}
@@ -738,7 +905,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* 3. SURPRISES                                                      */}
+          {/* SURPRISES                                                         */}
           {/* ================================================================= */}
           {activeSection === 'surprises' && !standaloneFlashMode && (
             <motion.div
@@ -763,7 +930,7 @@ export const RewardsHubView: React.FC<RewardsHubViewProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* 4. VENTES FLASH                                                   */}
+          {/* ESPACE 3 : FLASH REWARDS & VENTES FLASH                           */}
           {/* ================================================================= */}
           {(activeSection === 'flash_sales' || standaloneFlashMode) && (
             <motion.div

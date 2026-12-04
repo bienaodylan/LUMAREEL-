@@ -1200,34 +1200,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
-      // Débit de test réel limité aux comptes fondateurs autorisés.
-      // Tous les autres clients conservent les tarifs réels de la commande / de la carte.
-      const founderEmail = String(auth?.user?.email || '').trim().toLowerCase();
-      const isFounderPaymentTest = new Set([
-        'bienaodylan428@gmail.com',
-        'arielproduction23@gmail.com',
-      ]).has(founderEmail);
-
       let membershipPlanPrice = 50000;
-      if (kind === 'membership_card' && !isFounderPaymentTest && db) {
+      if (kind === 'membership_card' && db) {
         const planQuery = planId
           ? db.from('membership_plans').select('price').eq('id', planId).maybeSingle()
           : db.from('membership_plans').select('price').eq('status', 'active').order('created_at', { ascending: true }).limit(1).maybeSingle();
         const { data: activePlan } = await planQuery;
-        if (activePlan && Number(activePlan.price) > 0) {
+        if (activePlan && Number(activePlan.price) >= 500) {
           membershipPlanPrice = Math.round(Number(activePlan.price));
+        } else {
+          const { data: cmsRow } = await db
+            .from('site_cms_content')
+            .select('content')
+            .eq('content_key', 'black_card')
+            .maybeSingle();
+          const cmsPrice = Number(cmsRow?.content?.priceAmount || 0);
+          if (Number.isFinite(cmsPrice) && cmsPrice >= 500) {
+            membershipPlanPrice = Math.round(cmsPrice);
+          }
         }
       }
 
-      const amount = isFounderPaymentTest
-        ? (safeChannel === 'moov_money' ? 100 : 50)
-        : kind === 'membership_card'
+      if (kind !== 'membership_card' && !ticketOrderRow) {
+        return res.status(400).json({
+          success: false,
+          error: 'Commande billetterie introuvable côté serveur. Paiement bloqué par sécurité tarifaire.',
+        });
+      }
+
+      const amount =
+        kind === 'membership_card'
           ? membershipPlanPrice
-          : ticketOrderRow
-            ? Number(ticketOrderRow.total_amount || 0)
-            : Number(body.amount || 0);
-      if (!Number.isFinite(amount) || amount <= 0) {
-        return res.status(400).json({ success: false, error: 'Montant de paiement invalide.' });
+          : Math.round(Number(ticketOrderRow?.total_amount || 0));
+      if (!Number.isFinite(amount) || amount < 500) {
+        return res.status(400).json({ success: false, error: 'Montant de paiement invalide ou hors barème réglementé.' });
       }
 
       const reference =

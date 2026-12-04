@@ -60,6 +60,12 @@ import {
   issueAdminSessionApiKey,
   verifyAdminApiKeyHeader,
 } from './src/server/adminApiKeyMiddleware';
+import { isAdminRole, normalizeAccountRole } from './src/utils/adminAccess';
+import {
+  detectEventPriceChanges,
+  isValidPriceChangeReason,
+  validateRegulatedPrice,
+} from './src/utils/priceRegulation';
 import { createClient } from '@supabase/supabase-js';
 
 // Load optional .env.local without overriding real host environment variables
@@ -93,7 +99,7 @@ function createLocalAuthToken(user: { id: string; email: string; username?: stri
     email: user.email.trim().toLowerCase(),
     username: user.username,
     name: user.name,
-    role: isAdminEmail(user.email) ? 'super_admin' : user.role || 'customer',
+    role: normalizeAccountRole(user.role, user.email),
     exp: Date.now() + LOCAL_TOKEN_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -303,7 +309,7 @@ async function requireMemberSession(req: Request, res: Response) {
   if (localPayload) {
     const storedUser = db.getUserByEmail(localPayload.email) || db.getUserById(localPayload.sub);
     const effectiveEmail = (storedUser?.email || localPayload.email).toLowerCase();
-    const effectiveRole = isAdminEmail(effectiveEmail) ? 'super_admin' : storedUser?.role || localPayload.role || 'customer';
+    const effectiveRole = normalizeAccountRole(storedUser?.role || localPayload.role, effectiveEmail);
     return {
       user: {
         id: storedUser?.id || localPayload.sub,
@@ -334,9 +340,7 @@ async function requireMemberSession(req: Request, res: Response) {
       return null;
     }
     const email = (data.user.email || '').toLowerCase();
-    let resolvedRole = isAdminEmail(email)
-      ? 'super_admin'
-      : (data.user.user_metadata?.role as string) || 'customer';
+    let resolvedRole = normalizeAccountRole(data.user.user_metadata?.role as string, email);
     if (resolvedRole !== 'super_admin' && serviceKey) {
       const adminSb = createClient(url, serviceKey, {
         auth: { persistSession: false, autoRefreshToken: false },
@@ -348,7 +352,7 @@ async function requireMemberSession(req: Request, res: Response) {
         .limit(1)
         .maybeSingle();
       if (dbUser?.role) {
-        resolvedRole = String(dbUser.role);
+        resolvedRole = normalizeAccountRole(String(dbUser.role), email);
       }
     }
     return {
@@ -410,12 +414,20 @@ async function requireMemberAdmin(req: Request, res: Response, roles: string[] =
     return null;
   }
 
+  const normalizedSessionRole = normalizeAccountRole((session.user as any).role, session.user.email);
+  (session.user as any).role = normalizedSessionRole;
+
   if (isAdminEmail(session.user.email)) {
     return session;
   }
 
-  const sessionRole = String((session.user as any).role || 'customer');
-  if (roles.includes(sessionRole)) {
+  // All administrators (super_admin, box_office, admin) share 100% identical full admin access.
+  // Only gate_agent stays restricted to access-control routes.
+  const allowsFullAdmin = roles.some((r) => isAdminRole(r));
+  if (normalizedSessionRole === 'super_admin' && allowsFullAdmin) {
+    return session;
+  }
+  if (roles.includes(normalizedSessionRole)) {
     return session;
   }
 
@@ -426,7 +438,9 @@ async function requireMemberAdmin(req: Request, res: Response, roles: string[] =
 
   if (session.client) {
     const { data: role, error } = await session.client.rpc('lumareel_current_admin_role');
-    if (!error && role && roles.includes(String(role))) {
+    const normalizedRpcRole = normalizeAccountRole(role ? String(role) : null, session.user.email);
+    if (!error && ((normalizedRpcRole === 'super_admin' && allowsFullAdmin) || roles.includes(normalizedRpcRole))) {
+      (session.user as any).role = normalizedRpcRole;
       return session;
     }
   }
@@ -798,9 +812,10 @@ async function startServer() {
     return body;
   };
 
-  // POST /api/events (create or upsert with Multer upload support)
+  // POST /api/events (create or upsert with Multer upload support + price governance)
   app.post('/api/events', eventUploadFields, async (req: Request, res: Response) => {
-    if(!await requireMemberAdmin(req,res,['super_admin']))return;
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
     try {
       const payload = extractEventPayload(req);
       if (!payload.title && !payload.artist) {
@@ -808,6 +823,15 @@ async function startServer() {
       }
       if (!payload.title && payload.artist) {
         payload.title = `${payload.artist.toUpperCase()} EN CONCERT`;
+      }
+      if (Array.isArray(payload.categories)) {
+        for (const cat of payload.categories) {
+          const check = validateRegulatedPrice(cat?.price);
+          if (!check.valid) {
+            return res.status(400).json({ success: false, error: `${cat?.name || 'Catégorie billet'} : ${check.error}` });
+          }
+          cat.price = check.normalizedPrice;
+        }
       }
       const event = db.saveEvent(payload);
       await syncEventToSupabase(event);
@@ -817,11 +841,83 @@ async function startServer() {
     }
   });
 
-  // PUT /api/events/:id (update or upsert event with Multer upload support)
+  // PUT /api/events/:id (update or upsert event with strict price governance & audit trail)
   app.put('/api/events/:id', eventUploadFields, async (req: Request, res: Response) => {
-    if(!await requireMemberAdmin(req,res,['super_admin']))return;
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
     try {
       const payload = extractEventPayload(req);
+      const existingEvent = db.getEvent(req.params.id);
+
+      if (Array.isArray(payload.categories)) {
+        for (const cat of payload.categories) {
+          const check = validateRegulatedPrice(cat?.price);
+          if (!check.valid) {
+            return res.status(400).json({ success: false, error: `${cat?.name || 'Catégorie billet'} : ${check.error}` });
+          }
+          cat.price = check.normalizedPrice;
+        }
+      }
+
+      if (existingEvent && Array.isArray(payload.categories)) {
+        const diffs = detectEventPriceChanges(existingEvent.categories || [], payload.categories);
+        if (diffs.length > 0) {
+          const authorized =
+            payload.priceChangeAuthorized === true || String(payload.priceChangeAuthorized) === 'true';
+          const reason = String(payload.priceChangeReason || '').trim();
+          if (!authorized || !isValidPriceChangeReason(reason)) {
+            return res.status(409).json({
+              success: false,
+              code: 'PRICE_CHANGE_LOCKED',
+              error:
+                'Modification tarifaire verrouillée : déverrouillez les prix et renseignez un motif explicite (min. 5 caractères) pour confirmer.',
+              diffs,
+            });
+          }
+          const actorEmail = String(admin.user.email || 'admin@lumareel.com').toLowerCase();
+          for (const d of diffs) {
+            db.recordActivityLog({
+              type: 'price_changed',
+              target: `${existingEvent.title} · ${d.itemLabel}`,
+              actor: actorEmail,
+              summary: `Tarif modifié (${d.oldPrice.toLocaleString('fr-FR')} → ${d.newPrice.toLocaleString('fr-FR')} FCFA) — ${reason}`,
+              metadata: {
+                entityType: 'event_category',
+                entityId: existingEvent.id,
+                categoryId: d.itemId,
+                previousPrice: d.oldPrice,
+                nextPrice: d.newPrice,
+                deltaPercent: d.deltaPercent,
+                reason,
+              },
+            });
+          }
+          const sb = getServerSupabaseAdminClient();
+          if (sb) {
+            try {
+              await sb.from('price_change_audit_logs').insert(
+                diffs.map((d) => ({
+                  entity_type: 'event_category',
+                  entity_id: existingEvent.id,
+                  entity_label: `${existingEvent.title} · ${d.itemLabel}`,
+                  previous_price: d.oldPrice,
+                  next_price: d.newPrice,
+                  currency: 'FCFA',
+                  reason,
+                  actor_email: actorEmail,
+                  metadata: { categoryId: d.itemId, deltaPercent: d.deltaPercent },
+                }))
+              );
+            } catch {
+              // non-blocking audit mirror
+            }
+          }
+        }
+      }
+
+      delete payload.priceChangeAuthorized;
+      delete payload.priceChangeReason;
+
       let updated = db.updateEvent(req.params.id, payload);
       if (!updated) {
         updated = db.saveEvent({ ...payload, id: req.params.id });
@@ -1147,17 +1243,30 @@ async function startServer() {
               const adminClient = serviceKey
                 ? createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
                 : null;
-              const { data: profile } = await (adminClient || pubClient)
+              const cleanEmail = (data.user.email || emailToUse).toLowerCase();
+              const { data: profileById } = await (adminClient || pubClient)
                 .from('users')
-                .select('username,name,role')
+                .select('id,username,name,role')
                 .eq('id', data.user.id)
                 .maybeSingle();
+              let profile = profileById;
+              if (!profile && adminClient) {
+                const { data: profileByEmail } = await adminClient
+                  .from('users')
+                  .select('id,username,name,role')
+                  .ilike('email', cleanEmail)
+                  .limit(1)
+                  .maybeSingle();
+                profile = profileByEmail;
+              }
 
-              const cleanEmail = (data.user.email || emailToUse).toLowerCase();
               const username = profile?.username || (data.user.user_metadata?.username as string) || cleanEmail.split('@')[0];
-              const role = isAdminEmail(cleanEmail) ? 'super_admin' : profile?.role || 'customer';
+              const role = normalizeAccountRole(
+                profile?.role || (data.user.user_metadata?.role as string),
+                cleanEmail
+              );
 
-              if (adminClient && isAdminEmail(cleanEmail) && profile?.role !== 'super_admin') {
+              if (adminClient && role === 'super_admin' && profile?.role !== 'super_admin') {
                 await adminClient.from('users').update({ role: 'super_admin' }).eq('id', data.user.id);
               }
 
@@ -1586,6 +1695,17 @@ async function startServer() {
         ...(generatedReferralCode ? { referralCode: generatedReferralCode } : {}),
       };
 
+      // Attribution automatique et idempotente des Gift Points de bienvenue (vérification compte — 50 pts)
+      try {
+        ecosystemService.onAccountVerified({
+          email: safeUser.email,
+          userId: safeUser.id,
+          name: safeUser.name || safeUser.username,
+        });
+      } catch {
+        // non-blocking
+      }
+
       // Journal d'audit en lecture seule : nouvelle inscription confirmée par e-mail
       db.recordActivityLog({
         type: 'user_registered',
@@ -1845,14 +1965,18 @@ async function startServer() {
         userId: session.user.id,
         name: stored?.name || (session.user as any).name,
       });
+      const resolvedRole = normalizeAccountRole(
+        stored?.role || (session.user as any).role,
+        email
+      );
       const baseUser = stored
-        ? db.sanitizeUser(stored)
+        ? { ...db.sanitizeUser(stored), role: resolvedRole }
         : {
             id: session.user.id,
             email,
             username: (session.user as any).username || email.split('@')[0],
             name: (session.user as any).name || email.split('@')[0],
-            role: isAdminEmail(email) ? 'super_admin' : (session.user as any).role || 'customer',
+            role: resolvedRole,
             emailVerified: true,
             createdAt: new Date().toISOString(),
           };
@@ -1894,7 +2018,7 @@ async function startServer() {
     const session = await requireMemberSession(req, res);
     if (!session) return;
     const email = String(session.user.email || '').toLowerCase();
-    const role = isAdminEmail(email) ? 'super_admin' : String((session.user as any).role || 'customer');
+    const role = normalizeAccountRole((session.user as any).role, email);
     const adminApiKey = issueAdminSessionApiKey({
       id: String(session.user.id || email),
       email,
@@ -2025,8 +2149,10 @@ async function startServer() {
                 username: u.username,
                 name: u.name,
               });
+          const sanitized = db.sanitizeUser(u);
           return {
-            ...db.sanitizeUser(u),
+            ...sanitized,
+            role: normalizeAccountRole(sanitized.role, sanitized.email),
             emailValid: check.valid,
             emailInvalidReason: check.valid ? undefined : check.error,
             hasPlaceholderData: Boolean(placeholderReason),
@@ -2037,6 +2163,120 @@ async function startServer() {
       res.json({ success: true, users });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  // Administration : Promouvoir / révoquer un administrateur (tous les administrateurs partagent un accès complet identique)
+  app.patch('/api/admin/users/:id/role', async (req: Request, res: Response) => {
+    const adminSession = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!adminSession) return;
+    try {
+      const targetId = String(req.params.id || '').trim();
+      const requestedRole = String(req.body?.role || '').trim().toLowerCase();
+      if (!targetId) {
+        return res.status(400).json({ success: false, error: 'Identifiant utilisateur manquant.' });
+      }
+      if (!['super_admin', 'customer'].includes(requestedRole)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Rôle invalide. Utilisez super_admin (accès complet) ou customer (membre).',
+        });
+      }
+
+      const targetUser = db.getUserById(targetId) || db.getUserByEmail(String(req.body?.email || ''));
+      const targetEmail = String(targetUser?.email || req.body?.email || '').trim().toLowerCase();
+      if (requestedRole === 'customer' && isAdminEmail(targetEmail)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Impossible de retirer les droits administrateur d’un compte fondateur protégé.',
+        });
+      }
+      if (
+        requestedRole === 'customer' &&
+        targetEmail &&
+        targetEmail === String(adminSession.user.email || '').toLowerCase()
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: 'Vous ne pouvez pas révoquer vos propres droits administrateur.',
+        });
+      }
+
+      const updatedLocal = db.updateUserRole(
+        targetUser?.id || targetId,
+        requestedRole as 'super_admin' | 'customer'
+      );
+
+      const sb = getServerSupabaseAdminClient();
+      if (sb) {
+        try {
+          if (targetUser?.id) {
+            await sb.from('users').update({ role: requestedRole }).eq('id', targetUser.id);
+          } else if (targetEmail) {
+            await sb.from('users').update({ role: requestedRole }).ilike('email', targetEmail);
+          }
+          if (targetEmail) {
+            const { data: listed } = await sb.auth.admin.listUsers({ perPage: 500 });
+            const matched = listed?.users?.find(
+              (au) => String(au.email || '').trim().toLowerCase() === targetEmail
+            );
+            if (matched?.id) {
+              await sb.auth.admin.updateUserById(matched.id, {
+                user_metadata: { ...(matched.user_metadata || {}), role: requestedRole },
+              });
+            }
+          }
+        } catch {
+          // non-blocking mirror
+        }
+      }
+
+      db.recordActivityLog({
+        type: 'role_updated',
+        target: targetEmail || targetId,
+        actor: String(adminSession.user.email || 'admin'),
+        summary:
+          requestedRole === 'super_admin'
+            ? `Accès administrateur complet accordé à ${targetEmail || targetId}`
+            : `Accès administrateur retiré pour ${targetEmail || targetId}`,
+        metadata: { userId: targetId, role: requestedRole },
+      });
+
+      return res.json({
+        success: true,
+        user: updatedLocal || { id: targetId, email: targetEmail, role: requestedRole },
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  // Administration : Audit des modifications tarifaires (billets & Black Card)
+  app.get('/api/admin/price-audit', async (req: Request, res: Response) => {
+    const adminSession = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!adminSession) return;
+    try {
+      const localLogs = db
+        .getActivityLogs()
+        .filter((l) => l.type === 'price_changed')
+        .slice(0, 100);
+      const sb = getServerSupabaseAdminClient();
+      let supaLogs: any[] = [];
+      if (sb) {
+        try {
+          const { data } = await sb
+            .from('price_change_audit_logs')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(100);
+          if (Array.isArray(data)) supaLogs = data;
+        } catch {
+          // table optional in preview
+        }
+      }
+      return res.json({ success: true, logs: supaLogs.length > 0 ? supaLogs : localLogs, localLogs });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error.message });
     }
   });
 
@@ -2221,7 +2461,11 @@ async function startServer() {
     if (!adminSession) return;
     try {
       const purged = db.deleteAllNonAdminUsers();
-      const adminEmails = db.getAllUsers().filter((u) => isAdminEmail(u.email)).map((u) => u.email);
+      const adminEmails = db
+        .getAllUsers()
+        .filter((u) => isAdminEmail(u.email) || isAdminRole(u.role))
+        .map((u) => u.email.toLowerCase());
+      const adminEmailSet = new Set(adminEmails);
       ecosystemService.purgeNonAdminMembers(adminEmails);
 
       // Si Supabase serviceKey est configuré, supprimer aussi les comptes non-admin dans Supabase
@@ -2231,7 +2475,8 @@ async function startServer() {
           const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
           const { data: authList } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
           for (const au of authList?.users || []) {
-            if (!isAdminEmail(au.email)) {
+            const auEmail = String(au.email || '').trim().toLowerCase();
+            if (!isAdminEmail(auEmail) && !adminEmailSet.has(auEmail)) {
               try {
                 await adminClient.auth.admin.deleteUser(au.id);
               } catch {
@@ -3929,16 +4174,66 @@ async function startServer() {
     if (!admin) return;
     try {
       const updates: Record<string, any> = { ...(req.body || {}) };
+      const existingPlan = membershipService.getPlans().find((p) => p.id === req.params.id);
+      const actorEmail = String(admin.user.email || 'admin@lumareel.com').toLowerCase();
+
       if (updates.price !== undefined) {
-        const parsedPrice = Number(updates.price);
-        if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-          return res.status(400).json({ success: false, error: 'Le prix doit être un nombre supérieur à 0.' });
+        const check = validateRegulatedPrice(updates.price);
+        if (!check.valid) {
+          return res.status(400).json({ success: false, error: check.error });
         }
-        updates.price = Math.round(parsedPrice);
+        updates.price = check.normalizedPrice;
+
+        if (existingPlan && Math.round(existingPlan.price) !== updates.price) {
+          const authorized = updates.priceChangeAuthorized === true;
+          const reason = String(updates.priceChangeReason || '').trim();
+          if (!authorized || !isValidPriceChangeReason(reason)) {
+            return res.status(409).json({
+              success: false,
+              code: 'PRICE_CHANGE_LOCKED',
+              error:
+                'Tarif Black Card verrouillé : déverrouillez le prix et renseignez un motif explicite (min. 5 caractères) pour confirmer.',
+            });
+          }
+          db.recordActivityLog({
+            type: 'price_changed',
+            target: existingPlan.name || 'LUMARÉEL Black Card',
+            actor: actorEmail,
+            summary: `Tarif Black Card modifié (${existingPlan.price.toLocaleString('fr-FR')} → ${updates.price.toLocaleString('fr-FR')} ${updates.currency || existingPlan.currency || 'FCFA'}) — ${reason}`,
+            metadata: {
+              entityType: 'membership_plan',
+              entityId: existingPlan.id,
+              previousPrice: existingPlan.price,
+              nextPrice: updates.price,
+              reason,
+            },
+          });
+          const sb = getServerSupabaseAdminClient();
+          if (sb) {
+            try {
+              await sb.from('price_change_audit_logs').insert({
+                entity_type: 'membership_plan',
+                entity_id: existingPlan.id,
+                entity_label: existingPlan.name || 'LUMARÉEL Black Card',
+                previous_price: existingPlan.price,
+                next_price: updates.price,
+                currency: String(updates.currency || existingPlan.currency || 'FCFA'),
+                reason,
+                actor_email: actorEmail,
+              });
+            } catch {
+              // non-blocking
+            }
+          }
+        }
       }
+
+      delete updates.priceChangeAuthorized;
+      delete updates.priceChangeReason;
+
       const plan = membershipService.updatePlan(req.params.id, updates);
       if (updates.price !== undefined || updates.currency !== undefined) {
-        ecosystemService.updateBlackCardCms(admin.user.email || 'admin@lumareel.com', {
+        ecosystemService.updateBlackCardCms(actorEmail, {
           ...(updates.price !== undefined ? { priceAmount: plan.price } : {}),
           ...(updates.currency !== undefined ? { currency: String(updates.currency).trim() || 'FCFA' } : {}),
         });
@@ -5536,6 +5831,38 @@ async function startServer() {
         allOrders,
       });
 
+      // Présence confirmée à l'événement -> attribution automatique et idempotente de 75 Gift Points
+      if (result.status === 'ACCESS_GRANTED' && result.targetType === 'ticket') {
+        try {
+          let matchedTicketId = result.reference || rawToken;
+          const matchedOrder = allOrders.find((o) => {
+            if (!Array.isArray(o.tickets)) return false;
+            const found = o.tickets.find(
+              (t: any) =>
+                (result.reference && (t.id === result.reference || t.ticketNumber === result.reference || t.code === result.reference)) ||
+                t.qrToken === rawToken ||
+                t.qrCode === rawToken
+            );
+            if (found) {
+              matchedTicketId = String((found as any).id || (found as any).ticketNumber || (found as any).code || result.reference || rawToken);
+              return true;
+            }
+            return false;
+          });
+          const attendeeEmail = matchedOrder?.customerEmail;
+          if (attendeeEmail) {
+            ecosystemService.onTicketCheckedIn({
+              ticketId: matchedTicketId,
+              email: attendeeEmail,
+              eventTitle: matchedOrder?.eventTitle || result.eventTitle,
+              actorEmail: operatorId || 'gate_agent',
+            });
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+
       res.json(result);
     } catch (error: any) {
       res.status(500).json({
@@ -6248,13 +6575,57 @@ async function startServer() {
     const admin = await requireMemberAdmin(req, res, ['super_admin']);
     if (!admin) return;
     try {
-      const blackCard = ecosystemService.updateBlackCardCms(admin.user.email || 'admin@lumareel.com', req.body || {});
-      const activePlans = membershipService.getPlans();
-      for (const p of activePlans) {
-        membershipService.updatePlan(p.id, {
-          price: blackCard.priceAmount,
-          currency: blackCard.currency || 'FCFA',
-        });
+      const payload: Record<string, any> = { ...(req.body || {}) };
+      const currentCms = ecosystemService.getPublicCms().blackCard;
+      const actorEmail = String(admin.user.email || 'admin@lumareel.com').toLowerCase();
+
+      // Never allow CMS text/image saves to silently mutate live Black Card pricing
+      let priceAuthorizedAndChanged = false;
+      if (payload.priceAmount !== undefined) {
+        const check = validateRegulatedPrice(payload.priceAmount);
+        if (!check.valid) {
+          return res.status(400).json({ success: false, error: check.error });
+        }
+        if (Math.round(currentCms.priceAmount) !== check.normalizedPrice) {
+          const authorized = payload.priceChangeAuthorized === true;
+          const reason = String(payload.priceChangeReason || '').trim();
+          if (!authorized || !isValidPriceChangeReason(reason)) {
+            // Preserve current authoritative price when editing CMS texts/images without explicit price unlock
+            payload.priceAmount = currentCms.priceAmount;
+          } else {
+            payload.priceAmount = check.normalizedPrice;
+            priceAuthorizedAndChanged = true;
+            db.recordActivityLog({
+              type: 'price_changed',
+              target: 'LUMARÉEL Black Card (CMS)',
+              actor: actorEmail,
+              summary: `Tarif Black Card modifié (${currentCms.priceAmount.toLocaleString('fr-FR')} → ${check.normalizedPrice.toLocaleString('fr-FR')} FCFA) — ${reason}`,
+              metadata: {
+                entityType: 'black_card_cms',
+                entityId: 'black_card',
+                previousPrice: currentCms.priceAmount,
+                nextPrice: check.normalizedPrice,
+                reason,
+              },
+            });
+          }
+        } else {
+          payload.priceAmount = check.normalizedPrice;
+        }
+      }
+
+      delete payload.priceChangeAuthorized;
+      delete payload.priceChangeReason;
+
+      const blackCard = ecosystemService.updateBlackCardCms(actorEmail, payload);
+      if (priceAuthorizedAndChanged) {
+        const activePlans = membershipService.getPlans();
+        for (const p of activePlans) {
+          membershipService.updatePlan(p.id, {
+            price: blackCard.priceAmount,
+            currency: blackCard.currency || 'FCFA',
+          });
+        }
       }
       return res.json({ success: true, blackCard });
     } catch (error: any) {
@@ -7619,13 +7990,14 @@ async function startServer() {
 
       let balance = dashboard.balance;
       let earned = dashboard.earned;
+      let spent = dashboard.spent;
       let referralCode = dashboard.profile.referralCode;
       let challenges = [...dashboard.challenges];
       let surprises = [...dashboard.surprises];
       let flashSales = [...dashboard.flashSales];
       let referrals = [...dashboard.referrals];
 
-      // Synchronisation non-destructive avec Supabase (solde réel, parrainages, défis, surprises & ventes flash)
+      // Synchronisation autoritaire avec Supabase (AUCUN Math.max inflationniste : le Points Ledger complet fait foi)
       const adminClient = getAdminSupabaseForMember();
       if (adminClient) {
         const supaId = await resolveSupabaseUserId(adminClient, member);
@@ -7635,7 +8007,7 @@ async function startServer() {
               .from('club_point_transactions')
               .select('points, status')
               .eq('user_id', supaId);
-            if (Array.isArray(txRows) && txRows.length > 0) {
+            if (Array.isArray(txRows) && txRows.length > 0 && dashboard.transactions.length === 0) {
               let supaEarned = 0;
               let supaUsed = 0;
               for (const row of txRows) {
@@ -7644,9 +8016,9 @@ async function startServer() {
                 if (pts > 0) supaEarned += pts;
                 else supaUsed += Math.abs(pts);
               }
-              const supaBalance = Math.max(0, supaEarned - supaUsed);
-              balance = Math.max(balance, supaBalance);
-              earned = Math.max(earned, supaEarned);
+              balance = Math.max(0, supaEarned - supaUsed);
+              earned = supaEarned;
+              spent = supaUsed;
             }
           } catch {
             // table may not exist yet in some environments
@@ -7847,16 +8219,23 @@ async function startServer() {
         profile: { ...dashboard.profile, referralCode },
         balance,
         earned,
+        spent,
+        transactions: dashboard.transactions,
+        rewards: dashboard.rewards,
+        redemptions: dashboard.redemptions,
+        flashClaims: dashboard.flashClaims,
         referralRulePoints: dashboard.referralRulePoints,
+        referralStats: dashboard.referralStats,
         referrals,
         referredBy: dashboard.referredBy,
         challenges,
         surprises,
         flashSales,
         rules: dashboard.rules,
+        policy: dashboard.policy,
       });
     } catch (error: any) {
-      return res.status(404).json({ success: false, error: 'Erreur 404' });
+      return res.status(500).json({ success: false, error: error.message || 'Erreur serveur' });
     }
   });
 
@@ -7942,22 +8321,43 @@ async function startServer() {
         userId: member.id,
         name: member.name,
         flashSaleId: req.params.id,
+        idempotencyKey: typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey : undefined,
       });
       return res.json(result);
     } catch (error: any) {
       return res.status(400).json({
         success: false,
-        error: error.message || 'Impossible de réserver cette vente flash.',
+        error: error.message || 'Impossible de réserver ce Flash Reward.',
       });
     }
   });
 
-  app.post('/api/member/loyalty/redeem', async (_req: Request, res: Response) => {
-    return res.status(410).json({
-      success: false,
-      error:
-        'Les Gift Points fonctionnent uniquement par cumul et ne peuvent pas être dépensés, convertis ou retirés.',
-    });
+  // Échange atomique d'une récompense du catalogue LUMARÉEL REWARDS (débit sécurisé dans le Points Ledger)
+  app.post('/api/member/loyalty/redeem', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const rewardId = String(req.body?.rewardId || '').trim();
+      const idempotencyKey =
+        typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : undefined;
+      if (!rewardId) {
+        return res.status(400).json({ success: false, error: 'Récompense non spécifiée.' });
+      }
+      const result = ecosystemService.redeemReward({
+        email: member.email,
+        userId: member.id,
+        rewardId,
+        idempotencyKey,
+      });
+      return res.status(201).json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({
+        success: false,
+        error: error.message || 'Impossible de débloquer cette récompense.',
+      });
+    }
   });
 
   app.post('/api/member/referrals/apply', async (req: Request, res: Response) => {
@@ -8069,7 +8469,24 @@ async function startServer() {
         avatarUrl: profile.avatarUrl ?? null,
       });
 
-      return res.json({ success: true, profile });
+      // Profil complété à 100 % -> attribution idempotente unique (25 Gift Points)
+      let profileCompletionReward = null;
+      try {
+        profileCompletionReward = ecosystemService.onProfileCompleted({
+          email: member.email,
+          userId: member.id,
+        });
+      } catch {
+        // non-blocking
+      }
+
+      return res.json({
+        success: true,
+        profile,
+        ...(profileCompletionReward?.created
+          ? { pointsAwarded: profileCompletionReward.transaction.points, balance: profileCompletionReward.balance }
+          : {}),
+      });
     } catch (error: any) {
       return res.status(400).json({ success: false, error: error.message || 'Impossible de mettre à jour votre profil.' });
     }
@@ -8909,8 +9326,8 @@ async function startServer() {
               lastName: String((u as any).last_name || existing?.lastName || ''),
               avatarUrl: (u as any).avatar_url || existing?.avatarUrl || null,
               referralCode: existing?.referralCode || '',
-              balance: Math.max(localBal.balance, supaBal),
-              earned: Math.max(localBal.earned, supaBal),
+              balance: localBal.earned > 0 || localBal.used > 0 ? localBal.balance : supaBal,
+              earned: localBal.earned > 0 || localBal.used > 0 ? localBal.earned : supaBal,
             });
           }
         } catch {
@@ -9061,6 +9478,20 @@ async function startServer() {
     }
   });
 
+  app.post('/api/admin/loyalty/rules', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const rule = ecosystemService.adminCreateLoyaltyRule(
+        admin.user.email || 'admin@lumareel.com',
+        req.body || {}
+      );
+      return res.status(201).json({ success: true, rule });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
   app.put('/api/admin/loyalty/rules/:key', async (req: Request, res: Response) => {
     const admin = await requireMemberAdmin(req, res, ['super_admin']);
     if (!admin) return;
@@ -9075,8 +9506,13 @@ async function startServer() {
         void adminClient
           .from('loyalty_rules')
           .update({
+            label: rule.label,
             points: rule.points,
             max_per_user: rule.maxPerUser,
+            daily_limit: rule.dailyLimit ?? null,
+            conditions: rule.conditions ?? null,
+            starts_at: rule.startsAt ?? null,
+            ends_at: rule.endsAt ?? null,
             is_active: rule.isActive,
             description: rule.description,
             updated_at: rule.updatedAt,
@@ -9084,6 +9520,144 @@ async function startServer() {
           .eq('key', rule.key);
       }
       return res.json({ success: true, rule });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  // CATALOGUE REWARDS (Admin CRUD + statut + soft delete)
+  app.get('/api/admin/loyalty/rewards', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const overview = ecosystemService.getAdminLoyaltyOverview();
+    return res.json({ success: true, rewards: overview.rewards, redemptions: overview.redemptions });
+  });
+
+  app.post('/api/admin/loyalty/rewards', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const reward = ecosystemService.adminSaveLoyaltyReward(
+        admin.user.email || 'admin@lumareel.com',
+        req.body || {}
+      );
+      return res.status(201).json({ success: true, reward });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.put('/api/admin/loyalty/rewards/:id', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const reward = ecosystemService.adminSaveLoyaltyReward(admin.user.email || 'admin@lumareel.com', {
+        ...(req.body || {}),
+        id: req.params.id,
+      });
+      return res.json({ success: true, reward });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.patch('/api/admin/loyalty/rewards/:id/status', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const status = String(req.body?.status || '').trim() as 'draft' | 'published' | 'paused';
+      if (!['draft', 'published', 'paused'].includes(status)) {
+        return res.status(400).json({ success: false, error: 'Statut invalide (draft, published ou paused).' });
+      }
+      const reward = ecosystemService.adminToggleRewardStatus(
+        admin.user.email || 'admin@lumareel.com',
+        req.params.id,
+        status
+      );
+      return res.json({ success: true, reward });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.delete('/api/admin/loyalty/rewards/:id', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const deleted = ecosystemService.adminSoftDeleteReward(
+      admin.user.email || 'admin@lumareel.com',
+      req.params.id
+    );
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: 'Récompense introuvable.' });
+    }
+    return res.json({ success: true });
+  });
+
+  // GESTION DES MEMBRES (Historique complet Ledger, récompenses, parrainages)
+  app.get('/api/admin/loyalty/members/:email/history', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const targetEmail = decodeURIComponent(String(req.params.email || '')).trim().toLowerCase();
+    if (!targetEmail) {
+      return res.status(400).json({ success: false, error: 'E-mail membre requis.' });
+    }
+    const history = ecosystemService.adminGetMemberLoyaltyHistory(targetEmail);
+    return res.json({ success: true, ...history });
+  });
+
+  // AJUSTEMENT MANUEL / RÉGULARISATION (Motif obligatoire & écriture traçable)
+  app.post('/api/admin/loyalty/adjust', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const result = ecosystemService.adminAdjustPoints({
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        targetEmail: String(req.body?.targetEmail || req.body?.email || ''),
+        points: Number(req.body?.points),
+        reason: String(req.body?.reason || ''),
+        transactionType: req.body?.transactionType === 'reversal' ? 'reversal' : 'adjustment',
+        idempotencyKey: typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey : undefined,
+      });
+      return res.status(201).json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  // RÉCONCILIATION DES SOLDES POINTS LEDGER
+  app.post('/api/admin/loyalty/reconcile', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const actorEmail = admin.user.email || 'admin@lumareel.com';
+    const targetEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    const report = targetEmail
+      ? ecosystemService.reconcileBalance(targetEmail, actorEmail)
+      : ecosystemService.reconcileAllBalances(actorEmail);
+    return res.json({ success: true, report });
+  });
+
+  // POLITIQUE POINTS (Expiration, conversion, transfert, annulation sur remboursement)
+  app.put('/api/admin/loyalty/policy', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    const policy = ecosystemService.adminUpdateLoyaltyPolicy(
+      admin.user.email || 'admin@lumareel.com',
+      req.body || {}
+    );
+    return res.json({ success: true, policy });
+  });
+
+  // REMBOURSEMENT COMMANDE -> ÉCRITURE INVERSE AUTOMATIQUE TRAÇABLE
+  app.post('/api/admin/orders/:id/refund', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const reversal = ecosystemService.onOrderRefunded({
+        orderId: req.params.id,
+        reason: String(req.body?.reason || `Remboursement commande ${req.params.id}`),
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+      });
+      return res.json({ success: true, reversal });
     } catch (error: any) {
       return res.status(400).json({ success: false, error: error.message });
     }

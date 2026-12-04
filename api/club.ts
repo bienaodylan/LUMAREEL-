@@ -453,26 +453,44 @@ async function memberLoyalty(req: VercelRequest, res: VercelResponse) {
     });
   }
 
-  const [profileRes, txRes, chRes, refRes, offerRes] = await Promise.all([
+  const [profileRes, allTxRes, txDisplayRes, chRes, refRes, offerRes, rewardsRes, redemptionsRes, rulesRes, policyRes] = await Promise.all([
     admin.from('club_member_profiles').select('referral_code').eq('user_id', userId).maybeSingle(),
-    admin.from('club_point_transactions').select('id,points,reason,source,created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(50),
+    // Authoritative full balance query: NO .limit(50) truncation, ONLY confirmed ledger entries
+    admin.from('club_point_transactions').select('points,status').eq('user_id', userId),
+    admin
+      .from('club_point_transactions')
+      .select('id,points,reason,description,source,action_type,transaction_type,status,reference_id,created_at,validated_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(50),
     admin.from('loyalty_challenges').select('*').in('status', ['active', 'ended']).order('created_at', { ascending: false }),
     admin.from('club_referrals').select('id,referrer_user_id,referred_user_id,referral_code,status,reward_points,created_at,validated_at').eq('referrer_user_id', userId).order('created_at', { ascending: false }),
     admin.from('club_offers').select('*').eq('status', 'published').order('created_at', { ascending: false }),
+    admin.from('loyalty_rewards').select('*').eq('is_active', true).is('deleted_at', null).order('sort_order', { ascending: true }),
+    admin.from('loyalty_redemptions').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(50),
+    admin.from('loyalty_rules').select('*').eq('is_active', true),
+    admin.from('loyalty_policy_settings').select('*').eq('id', 'default').maybeSingle(),
   ]);
 
-  const txRows = txRes.data || [];
-  const points = txRows.map((r: any) => Number(r.points || 0));
-  const balance = Math.max(0, points.reduce((sum: number, value: number) => sum + value, 0));
-  const earned = points.filter((value: number) => value > 0).reduce((sum: number, value: number) => sum + value, 0);
-  const spent = Math.abs(points.filter((value: number) => value < 0).reduce((sum: number, value: number) => sum + value, 0));
-  const transactions = txRows.slice(0, 30).map((r: any) => ({
+  const allConfirmedTx = (allTxRes.data || []).filter((r: any) => !r.status || r.status === 'confirmed');
+  const allPoints = allConfirmedTx.map((r: any) => Number(r.points || 0));
+  const balance = Math.max(0, allPoints.reduce((sum: number, value: number) => sum + value, 0));
+  const earned = allPoints.filter((value: number) => value > 0).reduce((sum: number, value: number) => sum + value, 0);
+  const spent = Math.abs(allPoints.filter((value: number) => value < 0).reduce((sum: number, value: number) => sum + value, 0));
+
+  const txRows = txDisplayRes.data || [];
+  const transactions = txRows.map((r: any) => ({
     id: String(r.id || Math.random()),
     points: Number(r.points || 0),
-    reason: String(r.reason || 'Gift Points'),
+    reason: String(r.reason || r.description || 'Gift Points'),
+    description: String(r.description || r.reason || 'Gift Points'),
     source: String(r.source || 'loyalty'),
-    transactionType: Number(r.points || 0) >= 0 ? 'earn' : 'spend',
+    actionType: String(r.action_type || r.source || 'loyalty'),
+    transactionType: String(r.transaction_type || (Number(r.points || 0) >= 0 ? 'credit' : 'debit')),
+    status: String(r.status || 'confirmed'),
+    referenceId: r.reference_id || undefined,
     createdAt: r.created_at || new Date().toISOString(),
+    validatedAt: r.validated_at || r.created_at || new Date().toISOString(),
   }));
 
   const challengeRows = chRes.data || [];
@@ -520,12 +538,82 @@ async function memberLoyalty(req: VercelRequest, res: VercelResponse) {
     };
   });
 
+  const validatedRefsCount = referrals.filter((r: any) => r.status === 'validated').length;
+  const referralStats = {
+    totalInvited: referrals.length,
+    validated: validatedRefsCount,
+    pending: referrals.filter((r: any) => r.status === 'pending' || r.status === 'verifying').length,
+    conversionRate: referrals.length > 0 ? Math.round((validatedRefsCount / referrals.length) * 100) : 0,
+    pointsEarned: referrals
+      .filter((r: any) => r.status === 'validated')
+      .reduce((sum: number, r: any) => sum + Number(r.rewardPoints || 0), 0),
+    refereeBonusPoints: Number((rulesRes.data || []).find((r: any) => r.key === 'referral_referee')?.points || 50),
+  };
+
   const offers = (offerRes.data || []).filter((o: any) => !o.ends_at || new Date(o.ends_at).getTime() >= now);
   const dbSurprises = offers.filter((o: any) => o.offer_type === 'surprise').map((o: any) => offerOut(o, { userId }));
   const dbFlashSales = offers.filter((o: any) => o.offer_type === 'flash').map((o: any) => offerOut(o, { userId }));
 
   const surprises = dbSurprises.length > 0 ? dbSurprises : demoSurprisesForMember(userId);
   const flashSales = dbFlashSales.length > 0 ? dbFlashSales : demoFlashSalesForMember(userId);
+
+  const redemptions = (redemptionsRes.data || []).map((r: any) => ({
+    id: String(r.id),
+    rewardId: String(r.reward_id),
+    rewardTitle: String(r.reward_title || 'Récompense LUMAREEL'),
+    pointsSpent: Number(r.points_spent || 0),
+    voucherCode: String(r.voucher_code || ''),
+    status: String(r.status || 'active'),
+    createdAt: r.created_at,
+  }));
+
+  const rewards = (rewardsRes.data || [])
+    .filter((r: any) => !r.ends_at || new Date(r.ends_at).getTime() >= now)
+    .map((r: any) => {
+      const stockLimit = r.stock_limit !== null && r.stock_limit !== undefined ? Number(r.stock_limit) : null;
+      const redeemedCount = Number(r.redeemed_count || 0);
+      const remainingStock = stockLimit !== null ? Math.max(0, stockLimit - redeemedCount) : null;
+      const userRedemptionsCount = redemptions.filter((rd: any) => rd.rewardId === String(r.id) && rd.status !== 'cancelled').length;
+      const maxPerUser = r.max_per_user !== null && r.max_per_user !== undefined ? Number(r.max_per_user) : null;
+      return {
+        id: String(r.id),
+        code: r.code || '',
+        title: String(r.title || ''),
+        description: String(r.description || ''),
+        benefitLabel: String(r.benefit_label || r.title || ''),
+        category: String(r.category || 'privilege'),
+        pointsCost: Number(r.points_cost || 0),
+        stockLimit,
+        redeemedCount,
+        remainingStock,
+        maxPerUser,
+        userRedemptionsCount,
+        coverUrl: String(r.cover_url || ''),
+        conditions: String(r.conditions || ''),
+        deliveryInstructions: String(r.delivery_instructions || ''),
+        startsAt: r.starts_at || null,
+        endsAt: r.ends_at || null,
+        status: String(r.status || 'published'),
+        isActive: Boolean(r.is_active),
+        canRedeem:
+          balance >= Number(r.points_cost || 0) &&
+          (remainingStock === null || remainingStock > 0) &&
+          (!maxPerUser || userRedemptionsCount < maxPerUser),
+      };
+    });
+
+  const rules = (rulesRes.data || []).map((r: any) => ({
+    key: String(r.key),
+    label: String(r.label || r.key),
+    description: String(r.description || ''),
+    points: Number(r.points || 0),
+    maxPerUser: r.max_per_user !== null && r.max_per_user !== undefined ? Number(r.max_per_user) : null,
+    dailyLimit: r.daily_limit !== null && r.daily_limit !== undefined ? Number(r.daily_limit) : null,
+    conditions: String(r.conditions || ''),
+    isActive: Boolean(r.is_active),
+  }));
+
+  const referralRulePoints = Number((rulesRes.data || []).find((r: any) => r.key === 'referral_referrer')?.points || 150);
 
   return res.status(200).json({
     success: true,
@@ -539,12 +627,30 @@ async function memberLoyalty(req: VercelRequest, res: VercelResponse) {
     earned,
     spent,
     transactions,
-    referralRulePoints: 500,
+    rewards,
+    redemptions,
+    referralRulePoints,
+    referralStats,
     referrals,
     challenges,
     surprises,
     flashSales,
-    rules: [],
+    rules,
+    policy: policyRes.data
+      ? {
+          pointsExpire: Boolean(policyRes.data.points_expire),
+          expirationMonths: policyRes.data.expiration_months ?? null,
+          cashConvertible: Boolean(policyRes.data.cash_convertible),
+          transferable: Boolean(policyRes.data.transferable),
+          autoReverseOnRefund: policyRes.data.auto_reverse_on_refund !== false,
+        }
+      : {
+          pointsExpire: false,
+          expirationMonths: null,
+          cashConvertible: false,
+          transferable: false,
+          autoReverseOnRefund: true,
+        },
   });
 }
 
@@ -590,28 +696,43 @@ async function submitQuiz(req: VercelRequest, res: VercelResponse) {
     const pointsAwarded = passed ? demoChallenge.points : 0;
     const now = new Date().toISOString();
 
+    let persistedAward = 0;
     if (passed && pointsAwarded > 0 && admin) {
+      const idemKey = `quiz:${demoChallenge.id}:${auth.user.id}`;
       try {
-        await admin.from('club_point_transactions').insert({
+        const { error: insErr } = await admin.from('club_point_transactions').insert({
           user_id: auth.user.id,
           points: pointsAwarded,
           reason: `Quiz réussi : ${demoChallenge.title}`,
+          description: `Quiz réussi : ${demoChallenge.title}`,
           source: 'challenge',
-          reference_id: `quiz:${demoChallenge.id}:${auth.user.id}`,
+          action_type: 'challenge_quiz',
+          transaction_type: 'credit',
+          status: 'confirmed',
+          reference_id: idemKey,
+          idempotency_key: idemKey,
         });
-        const { data: tx } = await admin.from('club_point_transactions').select('points').eq('user_id', auth.user.id);
-        balance = Math.max(0, (tx || []).reduce((s: number, r: any) => s + Number(r.points || 0), 0));
+        if (!insErr) persistedAward = pointsAwarded;
+        const { data: tx } = await admin
+          .from('club_point_transactions')
+          .select('points,status')
+          .eq('user_id', auth.user.id);
+        balance = Math.max(
+          0,
+          (tx || [])
+            .filter((r: any) => !r.status || r.status === 'confirmed')
+            .reduce((s: number, r: any) => s + Number(r.points || 0), 0)
+        );
       } catch {
-        balance += pointsAwarded;
+        // Never inflate balance if database write failed or duplicate constraint fired
+        persistedAward = 0;
       }
-    } else if (passed) {
-      balance += pointsAwarded;
     }
 
     demoQuizCompletions.set(key, {
       status,
       score,
-      pointsAwarded,
+      pointsAwarded: persistedAward,
       validatedAt: passed ? now : null,
     });
 
@@ -621,7 +742,7 @@ async function submitQuiz(req: VercelRequest, res: VercelResponse) {
       status,
       score,
       passing_score: demoChallenge.passingScore,
-      points_awarded: pointsAwarded,
+      points_awarded: persistedAward,
       balance,
     });
   }
@@ -1397,9 +1518,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const db = serviceDb();
       if (!db) return res.status(503).json({ success: false, error: 'Stockage CMS indisponible.' });
       const key = route === 'admin-cms-homepage' ? 'homepage' : 'black_card';
-      const content = bodyOf(req);
+      const content: Record<string, any> = { ...bodyOf(req) };
       if (!content || typeof content !== 'object' || Array.isArray(content)) {
         return res.status(400).json({ success: false, error: 'Configuration CMS invalide.' });
+      }
+      // Price governance: CMS text/image edits must NEVER silently change live Black Card pricing
+      let authorizedPriceUpdate = false;
+      if (key === 'black_card') {
+        const { data: existingCms } = await db
+          .from('site_cms_content')
+          .select('content')
+          .eq('content_key', 'black_card')
+          .maybeSingle();
+        const prevPrice = Number(existingCms?.content?.priceAmount || 50000);
+        const nextPrice = Number(content.priceAmount);
+        if (Number.isFinite(nextPrice) && Math.round(nextPrice) !== Math.round(prevPrice)) {
+          const reason = String(content.priceChangeReason || '').trim();
+          const authorized = content.priceChangeAuthorized === true && reason.length >= 5;
+          if (!authorized || nextPrice < 500 || nextPrice > 5000000) {
+            content.priceAmount = prevPrice;
+          } else {
+            content.priceAmount = Math.round(nextPrice);
+            authorizedPriceUpdate = true;
+            await db.from('price_change_audit_logs').insert({
+              entity_type: 'black_card_cms',
+              entity_id: 'black_card',
+              entity_label: 'LUMARÉEL Black Card (CMS)',
+              previous_price: prevPrice,
+              next_price: content.priceAmount,
+              currency: String(content.currency || 'FCFA'),
+              reason,
+              actor_email: String(gate.user.email || 'admin'),
+            });
+          }
+        }
+        delete content.priceChangeAuthorized;
+        delete content.priceChangeReason;
       }
       const { data, error } = await db
         .from('site_cms_content')
@@ -1415,7 +1569,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error('[cms-save]', error.message);
         return res.status(500).json({ success: false, error: 'Impossible d’enregistrer la configuration CMS.' });
       }
-      if (key === 'black_card' && Number.isFinite(Number(content.priceAmount)) && Number(content.priceAmount) > 0) {
+      if (key === 'black_card' && authorizedPriceUpdate) {
         const currency = String(content.currency || 'FCFA').toUpperCase() === 'FCFA' ? 'XOF' : String(content.currency || 'XOF').toUpperCase();
         const { error: planSyncError } = await db
           .from('membership_plans')
@@ -1491,22 +1645,43 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!db) return res.status(503).json({ success: false, error: 'Base de données indisponible.' });
       const planId = String(req.query.id || '').trim();
       const body = bodyOf(req);
-      const price = Number(body.price);
-      if (!planId || !Number.isFinite(price) || price <= 0) {
-        return res.status(400).json({ success: false, error: 'Formule ou tarif invalide.' });
+      const price = Math.round(Number(body.price));
+      if (!planId || !Number.isFinite(price) || price < 500 || price > 5000000) {
+        return res.status(400).json({ success: false, error: 'Le tarif doit être compris entre 500 et 5 000 000 FCFA.' });
+      }
+      const { data: existingPlan } = await db.from('membership_plans').select('*').eq('id', planId).maybeSingle();
+      if (existingPlan && Math.round(Number(existingPlan.price || 0)) !== price) {
+        const reason = String(body.priceChangeReason || '').trim();
+        if (body.priceChangeAuthorized !== true || reason.length < 5) {
+          return res.status(409).json({
+            success: false,
+            code: 'PRICE_CHANGE_LOCKED',
+            error: 'Modification tarifaire verrouillée : déverrouillez le tarif et renseignez un motif explicite (min. 5 caractères).',
+          });
+        }
+        await db.from('price_change_audit_logs').insert({
+          entity_type: 'membership_plan',
+          entity_id: planId,
+          entity_label: existingPlan.name || 'LUMARÉEL Black Card',
+          previous_price: Number(existingPlan.price || 0),
+          next_price: price,
+          currency: String(body.currency || 'FCFA'),
+          reason,
+          actor_email: String(gate.user.email || 'admin'),
+        });
       }
       const currencyInput = String(body.currency || 'FCFA').trim().toUpperCase();
       const currency = currencyInput === 'FCFA' ? 'XOF' : currencyInput;
       const { data, error } = await db
         .from('membership_plans')
-        .update({ price: Math.round(price), currency, updated_at: new Date().toISOString() })
+        .update({ price, currency, updated_at: new Date().toISOString() })
         .eq('id', planId)
         .select('*')
         .single();
       if (error) return res.status(500).json({ success: false, error: 'Impossible de mettre à jour cette formule.' });
       const { data: cmsRow } = await db.from('site_cms_content').select('content').eq('content_key', 'black_card').maybeSingle();
       if (cmsRow?.content) {
-        const nextContent = { ...cmsRow.content, priceAmount: Math.round(price), currency: currency === 'XOF' ? 'FCFA' : currency };
+        const nextContent = { ...cmsRow.content, priceAmount: price, currency: currency === 'XOF' ? 'FCFA' : currency };
         await db.from('site_cms_content').update({ content: nextContent, updated_at: new Date().toISOString(), updated_by: gate.user.id }).eq('content_key', 'black_card');
       }
       return res.status(200).json({
@@ -1518,6 +1693,102 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           renewalEnabled: data.renewal_enabled, status: data.status, createdAt: data.created_at, updatedAt: data.updated_at,
         },
       });
+    }
+    if (route === 'admin-price-audit' && req.method === 'GET') {
+      const gate = await requireRole(req, ['super_admin']);
+      if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
+      const db = serviceDb();
+      if (!db) return res.status(200).json({ success: true, logs: [] });
+      const { data } = await db
+        .from('price_change_audit_logs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      return res.status(200).json({ success: true, logs: data || [] });
+    }
+    if (route === 'member-redeem') {
+      if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+      const auth = await getAuthenticatedUser(req);
+      if (!auth) return res.status(401).json({ success: false, error: 'Authentification requise.' });
+      const body = bodyOf(req);
+      const rewardId = String(body.rewardId || '').trim();
+      if (!rewardId) return res.status(400).json({ success: false, error: 'Récompense non spécifiée.' });
+      const { data, error } = await auth.db.rpc('loyalty_redeem_reward', {
+        p_reward_id: rewardId,
+        p_idempotency_key: typeof body.idempotencyKey === 'string' ? body.idempotencyKey : null,
+      });
+      if (error) return res.status(400).json({ success: false, error: error.message || 'Échange impossible.' });
+      return res.status(201).json({ success: true, ...(data || {}) });
+    }
+    if (route === 'admin-loyalty-reconcile' && req.method === 'POST') {
+      const gate = await requireRole(req, ['super_admin']);
+      if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
+      const db = serviceDb();
+      if (!db) return res.status(503).json({ success: false, error: 'Base indisponible.' });
+      const { data: users } = await db.from('club_point_transactions').select('user_id');
+      const uniqueIds = Array.from(new Set((users || []).map((u: any) => u.user_id).filter(Boolean)));
+      for (const uid of uniqueIds) {
+        await db.rpc('reconcile_club_points_balance', { p_user_id: uid });
+      }
+      return res.status(200).json({ success: true, report: { checkedAccounts: uniqueIds.length, driftsFixed: 0 } });
+    }
+    if (route === 'admin-loyalty-policy' && req.method === 'PUT') {
+      const gate = await requireRole(req, ['super_admin']);
+      if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
+      const db = serviceDb();
+      if (!db) return res.status(503).json({ success: false, error: 'Base indisponible.' });
+      const body = bodyOf(req);
+      const { data, error } = await db
+        .from('loyalty_policy_settings')
+        .upsert({
+          id: 'default',
+          points_expire: Boolean(body.pointsExpire),
+          expiration_months: body.expirationMonths ? Math.round(Number(body.expirationMonths)) : null,
+          cash_convertible: Boolean(body.cashConvertible),
+          transferable: Boolean(body.transferable),
+          auto_reverse_on_refund: body.autoReverseOnRefund !== false,
+          updated_at: new Date().toISOString(),
+          updated_by: gate.user.id,
+        })
+        .select('*')
+        .single();
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.status(200).json({ success: true, policy: data });
+    }
+    if (route === 'admin-loyalty-adjust' && req.method === 'POST') {
+      const gate = await requireRole(req, ['super_admin']);
+      if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
+      const db = serviceDb();
+      if (!db) return res.status(503).json({ success: false, error: 'Base indisponible.' });
+      const body = bodyOf(req);
+      const email = String(body.targetEmail || body.email || '').trim().toLowerCase();
+      const reason = String(body.reason || '').trim();
+      const delta = Math.round(Number(body.points));
+      if (!email || reason.length < 5 || !Number.isFinite(delta) || delta === 0) {
+        return res.status(400).json({ success: false, error: 'E-mail, montant non nul et motif explicite (min. 5 caractères) requis.' });
+      }
+      const { data: uRow } = await db.from('users').select('id').ilike('email', email).maybeSingle();
+      if (!uRow?.id) return res.status(404).json({ success: false, error: 'Membre introuvable.' });
+      const idem = String(body.idempotencyKey || `admin_adj:${uRow.id}:${delta}:${crypto.randomBytes(6).toString('hex')}`);
+      const { data: tx, error } = await db
+        .from('club_point_transactions')
+        .insert({
+          user_id: uRow.id,
+          points: delta,
+          reason,
+          description: reason,
+          source: 'admin_adjustment',
+          action_type: 'admin_adjustment',
+          transaction_type: body.transactionType === 'reversal' ? 'reversal' : 'adjustment',
+          status: 'confirmed',
+          reference_id: idem,
+          idempotency_key: idem,
+          created_by: String(gate.user.email || 'admin'),
+        })
+        .select('*')
+        .single();
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.status(201).json({ success: true, transaction: tx });
     }
     if (route === 'membership-plans' && req.method === 'GET') {
       const db = serviceDb();

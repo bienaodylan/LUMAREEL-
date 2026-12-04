@@ -13,7 +13,6 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { isSuperAdminEmail } from '../utils/adminAccess';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { MembershipCard, MembershipPlan } from '../types';
 import { isActiveBlackCard, saveStoredMemberCard } from '../utils/memberCardStorage';
@@ -146,10 +145,7 @@ export const LumareelCardOrderPage: React.FC<LumareelCardOrderPageProps> = ({
 
   const frontImageUrl = orderContext?.frontImageUrl || CARD_FRONT_IMG;
   const backImageUrl = orderContext?.backImageUrl || CARD_BACK_IMG;
-  const isFounderPaymentTest = isSuperAdminEmail(currentUser?.email);
-  const priceAmount = isFounderPaymentTest
-    ? (paymentMethod === 'moov_money' ? 100 : 50)
-    : orderContext?.priceAmount ?? orderContext?.plan?.price ?? 50000;
+  const priceAmount = orderContext?.priceAmount ?? orderContext?.plan?.price ?? 50000;
   const currency = orderContext?.currency || orderContext?.plan?.currency || 'FCFA';
   const formattedPrice = `${Number(priceAmount).toLocaleString(isEn ? 'en-US' : 'fr-FR')} ${currency}`;
   const benefits =

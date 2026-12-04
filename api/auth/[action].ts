@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { publicDb, serviceDb, methodNotAllowed } from '../_lib/supabase.js';
+import { publicDb, serviceDb, methodNotAllowed, normalizeServerRole } from '../_lib/supabase.js';
 import { validateRealEmail, canonicalizeEmail } from '../_lib/emailValidator.js';
 import { isResendConfigured, sendPasswordResetEmail, sendRegistrationVerificationEmail } from '../_lib/emailService.js';
 import {
@@ -416,14 +416,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const admin = serviceDb();
       const { data: profile } = await (admin || db)
         .from('users')
-        .select('username,name,role')
-        .eq('id', data.user.id)
+        .select('id,username,name,role')
+        .or(`id.eq.${data.user.id},email.ilike.${email}`)
+        .limit(1)
         .maybeSingle();
       const username = profile?.username || data.user.user_metadata?.username || email.split('@')[0];
-      const assignedRole = isAdminEmail(email) ? 'super_admin' : profile?.role || 'customer';
+      const assignedRole = normalizeServerRole(
+        profile?.role || (data.user.user_metadata?.role as string | undefined),
+        email
+      );
 
-      if (admin && isAdminEmail(email) && profile?.role !== 'super_admin') {
-        await admin.from('users').update({ role: 'super_admin' }).eq('id', data.user.id);
+      if (admin) {
+        if (!profile) {
+          await admin.from('users').upsert(
+            {
+              id: data.user.id,
+              email,
+              name: String(data.user.user_metadata?.name || username),
+              username,
+              role: assignedRole,
+              email_verified: true,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'id' }
+          );
+        } else if (assignedRole === 'super_admin' && profile.role !== 'super_admin') {
+          await admin
+            .from('users')
+            .update({ role: 'super_admin', email_verified: true, updated_at: new Date().toISOString() })
+            .eq('id', profile.id || data.user.id);
+        }
       }
 
       return res.status(200).json({

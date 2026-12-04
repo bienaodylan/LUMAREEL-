@@ -97,21 +97,56 @@ export interface SouvenirCollection {
   updatedAt: string;
 }
 
+export type LoyaltyRuleKey =
+  | 'account_verified'
+  | 'profile_completed'
+  | 'first_ticket_purchase'
+  | 'additional_ticket_purchase'
+  | 'event_attendance'
+  | 'official_poll'
+  | 'artist_suggestion_approved'
+  | 'referral_referrer'
+  | 'referral_referee'
+  | 'black_card_purchase'
+  | 'community_participation'
+  // Legacy keys kept for backward compatibility
+  | 'ticket_purchase_standard'
+  | 'ticket_purchase_vip'
+  | 'black_card_activation'
+  | 'concert_attendance'
+  | string;
+
 export interface LoyaltyRule {
-  key:
-    | 'referral_referrer'
-    | 'referral_referee'
-    | 'ticket_purchase_standard'
-    | 'ticket_purchase_vip'
-    | 'black_card_activation'
-    | 'concert_attendance';
+  key: LoyaltyRuleKey;
   label: string;
   description: string;
   points: number;
   validationTrigger: string;
   maxPerUser: number | null;
+  dailyLimit?: number | null;
+  conditions?: string;
+  startsAt?: string | null;
+  endsAt?: string | null;
   isActive: boolean;
   updatedAt: string;
+}
+
+export interface LoyaltyPolicySettings {
+  pointsExpire: boolean;
+  expirationMonths: number | null;
+  cashConvertible: boolean;
+  transferable: boolean;
+  autoReverseOnRefund: boolean;
+  updatedAt: string;
+}
+
+export interface LoyaltyAnomalyEvent {
+  id: string;
+  type: 'duplicate_attempt' | 'self_referral_attempt' | 'balance_drift' | 'high_velocity' | 'fraud_attempt';
+  userEmail: string;
+  detail: string;
+  referenceId?: string;
+  createdAt: string;
 }
 
 export interface LoyaltyCampaign {
@@ -131,14 +166,22 @@ export interface LoyaltyCampaign {
 
 export interface LoyaltyReward {
   id: string;
+  code?: string;
   title: string;
   description: string;
   benefitLabel: string;
+  category?: string;
   pointsCost: number;
   stockLimit: number | null;
   redeemedCount: number;
+  maxPerUser?: number | null;
   coverUrl: string;
   conditions: string;
+  deliveryInstructions?: string;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  status?: 'draft' | 'published' | 'paused' | 'deleted';
+  deletedAt?: string | null;
   isActive: boolean;
   sortOrder: number;
   createdAt: string;
@@ -149,14 +192,19 @@ export interface LoyaltyTransaction {
   userKey: string; // normalized lowercase email or Supabase UID
   userId?: string;
   userEmail: string;
-  points: number; // positive earn/bonus, negative redeem
-  transactionType: 'earn' | 'redeem' | 'bonus' | 'adjustment' | 'reversal';
+  points: number; // positive credit/earn/bonus, negative debit/redeem/reversal
+  transactionType: 'credit' | 'debit' | 'reversal' | 'adjustment' | 'earn' | 'redeem' | 'bonus';
+  actionType?: string;
   status: 'pending' | 'confirmed' | 'cancelled';
   reason: string;
+  description?: string;
   source: string;
   triggerRef: string;
   idempotencyKey: string;
   campaignId?: string;
+  reversesTransactionId?: string | null;
+  createdBy?: string;
+  validatedAt?: string | null;
   metadata?: Record<string, unknown>;
   createdAt: string;
 }
@@ -278,6 +326,9 @@ export interface ClubFlashSaleItem {
   title: string;
   description: string;
   coverUrl: string;
+  flashMode?: 'exchange' | 'unlock';
+  pointsCost?: number;
+  cashComplementAmount?: number;
   priceLabel: string;
   priceAmount: number | null;
   originalPrice?: number | null;
@@ -311,6 +362,10 @@ export interface FlashSaleClaimRecord {
   userEmail: string;
   userName: string;
   claimCode: string;
+  flashMode?: 'exchange' | 'unlock';
+  pointsSpent?: number;
+  cashComplementAmount?: number;
+  transactionId?: string | null;
   orderReference?: string;
   quantity?: number;
   claimedAt: string;
@@ -519,6 +574,10 @@ interface EcosystemStore {
   loyaltyTransactions: LoyaltyTransaction[];
   loyaltyReferrals: LoyaltyReferral[];
   loyaltyRedemptions: LoyaltyRedemption[];
+  loyaltyPolicy?: LoyaltyPolicySettings;
+  loyaltyMaterializedBalances?: Record<string, { balance: number; earned: number; used: number; updatedAt: string }>;
+  loyaltyAnomalies?: LoyaltyAnomalyEvent[];
+  rewardsLedgerVersion?: number;
   memberProfiles: MemberProfileRecord[];
   notifications: MemberNotification[];
   notificationBroadcastSettings: NotificationBroadcastSetting[];
@@ -529,6 +588,21 @@ interface EcosystemStore {
 
 function normalizeEmail(email: string): string {
   return String(email || '').trim().toLowerCase();
+}
+
+function canonicalizeEmail(email: string): string {
+  const norm = normalizeEmail(email);
+  const at = norm.indexOf('@');
+  if (at <= 0) return norm;
+  let local = norm.slice(0, at);
+  let domain = norm.slice(at + 1);
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  const plus = local.indexOf('+');
+  if (plus > 0) local = local.slice(0, plus);
+  if (domain === 'gmail.com') {
+    local = local.replace(/\./g, '');
+  }
+  return `${local}@${domain}`;
 }
 
 function makeSlug(input: string): string {
@@ -863,7 +937,7 @@ function createDefaultStore(): EcosystemStore {
       available: true,
       frontImageUrl: '/assets/aistudio/IMG_6112_896cf3ce.png',
       backImageUrl: '/assets/aistudio/IMG_6111_952dcd49.png',
-      priceAmount: 50,
+      priceAmount: 50000,
       currency: 'FCFA',
       validityLabelFr: '12 mois',
       validityLabelEn: '12 months',
@@ -937,62 +1011,134 @@ function createDefaultStore(): EcosystemStore {
     backstageGalleries: {},
     loyaltyRules: [
       {
+        key: 'account_verified',
+        label: 'Création et vérification du compte',
+        description: 'Crédité une seule fois après vérification effective de votre adresse e-mail.',
+        points: 50,
+        validationTrigger: 'account_verified',
+        maxPerUser: 1,
+        dailyLimit: 1,
+        conditions: '1 fois par compte vérifié.',
+        isActive: true,
+        updatedAt: now,
+      },
+      {
+        key: 'profile_completed',
+        label: 'Profil complété à 100 %',
+        description: 'Crédité une seule fois lorsque nom, téléphone, ville et bio sont renseignés.',
+        points: 25,
+        validationTrigger: 'profile_completed',
+        maxPerUser: 1,
+        dailyLimit: 1,
+        conditions: '1 fois par compte complet.',
+        isActive: true,
+        updatedAt: now,
+      },
+      {
+        key: 'first_ticket_purchase',
+        label: 'Premier achat de billet confirmé',
+        description: 'Crédité automatiquement après confirmation serveur de votre premier paiement de billet.',
+        points: 100,
+        validationTrigger: 'first_paid_order',
+        maxPerUser: 1,
+        dailyLimit: 1,
+        conditions: 'Paiement confirmé côté serveur. Réversible en cas de remboursement.',
+        isActive: true,
+        updatedAt: now,
+      },
+      {
+        key: 'additional_ticket_purchase',
+        label: 'Achat supplémentaire',
+        description: 'Crédité pour chaque commande de billet supplémentaire confirmée côté serveur.',
+        points: 20,
+        validationTrigger: 'completed_order',
+        maxPerUser: null,
+        dailyLimit: 5,
+        conditions: 'Paiement confirmé uniquement. Maximum 5 commandes primées par jour.',
+        isActive: true,
+        updatedAt: now,
+      },
+      {
+        key: 'event_attendance',
+        label: 'Présence confirmée à un événement',
+        description: 'Crédité automatiquement lors du scan validé de votre billet à l’entrée.',
+        points: 75,
+        validationTrigger: 'ticket_checkin',
+        maxPerUser: null,
+        dailyLimit: 3,
+        conditions: 'Scan officiel validé par un agent LUMAREEL ACCESS. 1 fois par billet.',
+        isActive: true,
+        updatedAt: now,
+      },
+      {
+        key: 'official_poll',
+        label: 'Participation à un sondage officiel',
+        description: 'Crédité une fois par sondage officiel validé dans l’espace Club.',
+        points: 10,
+        validationTrigger: 'poll_vote',
+        maxPerUser: null,
+        dailyLimit: 3,
+        conditions: '1 récompense par sondage officiel.',
+        isActive: true,
+        updatedAt: now,
+      },
+      {
+        key: 'artist_suggestion_approved',
+        label: 'Suggestion d’un artiste retenue',
+        description: 'Crédité lorsque votre proposition d’artiste est validée par l’équipe LUMAREEL.',
+        points: 50,
+        validationTrigger: 'suggestion_approved',
+        maxPerUser: null,
+        dailyLimit: 2,
+        conditions: 'Validation explicite par un administrateur.',
+        isActive: true,
+        updatedAt: now,
+      },
+      {
         key: 'referral_referrer',
         label: 'Parrainage validé (Parrain)',
-        description: 'Crédité automatiquement dès le premier achat billet ou activation LUMAREEL Black Card du filleul.',
-        points: 500,
+        description: 'Crédité automatiquement dès le premier achat confirmé côté serveur du filleul.',
+        points: 150,
         validationTrigger: 'first_paid_order_or_card',
         maxPerUser: 50,
+        dailyLimit: 5,
+        conditions: 'Auto-parrainage interdit. 1 seule récompense par filleul converti.',
         isActive: true,
         updatedAt: now,
       },
       {
         key: 'referral_referee',
         label: 'Bienvenue parrainage (Filleul)',
-        description: 'Bonus de bienvenue crédité automatiquement au filleul lors de son premier achat validé.',
-        points: 150,
+        description: 'Crédité au filleul lors de son premier achat confirmé avec un code parrain.',
+        points: 50,
         validationTrigger: 'first_paid_order_or_card',
         maxPerUser: 1,
+        dailyLimit: 1,
+        conditions: '1 seule fois par nouveau membre parrainé après premier paiement confirmé.',
         isActive: true,
         updatedAt: now,
       },
       {
-        key: 'ticket_purchase_standard',
-        label: 'Achat billet standard',
-        description: 'Points crédités automatiquement par billet standard confirmé.',
-        points: 100,
-        validationTrigger: 'completed_order',
-        maxPerUser: null,
-        isActive: true,
-        updatedAt: now,
-      },
-      {
-        key: 'ticket_purchase_vip',
-        label: 'Achat billet VIP',
-        description: 'Points crédités automatiquement par billet VIP confirmé.',
-        points: 250,
-        validationTrigger: 'completed_order',
-        maxPerUser: null,
-        isActive: true,
-        updatedAt: now,
-      },
-      {
-        key: 'black_card_activation',
-        label: 'Activation LUMAREEL Black Card',
-        description: 'Crédité automatiquement lors de l’activation de votre LUMAREEL Black Card.',
-        points: 500,
+        key: 'black_card_purchase',
+        label: 'Achat d’une Black Card',
+        description: 'Crédité automatiquement après activation confirmée de votre LUMAREEL Black Card.',
+        points: 300,
         validationTrigger: 'black_card_active',
         maxPerUser: 1,
+        dailyLimit: 1,
+        conditions: 'Paiement Black Card confirmé côté serveur.',
         isActive: true,
         updatedAt: now,
       },
       {
-        key: 'concert_attendance',
-        label: 'Présence confirmée au concert',
-        description: 'Points crédités lors de la validation de votre billet au contrôle.',
-        points: 150,
-        validationTrigger: 'ticket_checkin',
+        key: 'community_participation',
+        label: 'Participation communautaire validée',
+        description: 'Crédité pour une contribution communautaire validée par LUMAREEL.',
+        points: 20,
+        validationTrigger: 'community_validated',
         maxPerUser: null,
+        dailyLimit: 2,
+        conditions: 'Validation serveur ou équipe éditoriale.',
         isActive: true,
         updatedAt: now,
       },
@@ -1000,20 +1146,131 @@ function createDefaultStore(): EcosystemStore {
     loyaltyCampaigns: [
       {
         id: 'camp_summer_ref_2026',
-        title: 'Saison Concerts 2026 · Parrainage accéléré',
+        title: 'Saison Concerts 2026 · Parrainage LUMAREEL',
         description: 'Invitez vos proches sur LUMAREEL : chaque premier billet validé débloque vos Gift Points automatiquement.',
         ruleKey: 'referral_referrer',
-        bonusPoints: 100,
+        bonusPoints: 0,
         multiplier: 1,
         maxClaims: 500,
         claimsCount: 0,
         startsAt: now,
         endsAt: '2026-12-31T23:59:59.000Z',
-        isActive: true,
+        isActive: false,
         createdAt: now,
       },
     ],
-    loyaltyRewards: [],
+    loyaltyRewards: [
+      {
+        id: 'rew_early_access',
+        code: 'EARLY_ACCESS_SALES',
+        title: 'Accès anticipé aux ventes',
+        description: 'Accédez à la billetterie officielle 24h avant l’ouverture au grand public sur le prochain concert LUMAREEL.',
+        benefitLabel: 'Prévente prioritaire 24h',
+        category: 'access',
+        pointsCost: 300,
+        stockLimit: 200,
+        redeemedCount: 0,
+        maxPerUser: 3,
+        coverUrl: '/media-assets/concert_memories_crowd_1795735706315.jpg',
+        conditions: 'Valable sur les prochaines ouvertures de billetterie LUMAREEL. Non convertible en espèces.',
+        deliveryInstructions: 'Votre code d’accès anticipé apparaît immédiatement dans Mes récompenses et par notification.',
+        startsAt: null,
+        endsAt: null,
+        status: 'published',
+        deletedAt: null,
+        isActive: true,
+        sortOrder: 1,
+        createdAt: now,
+      },
+      {
+        id: 'rew_backstage_pass',
+        code: 'BACKSTAGE_ONE_SHOT',
+        title: 'Accès Backstage ponctuel',
+        description: 'Vivez les coulisses exclusives d’un concert LUMAREEL avec un laissez-passer Backstage ponctuel.',
+        benefitLabel: 'Pass Backstage 1 concert',
+        category: 'backstage',
+        pointsCost: 500,
+        stockLimit: 50,
+        redeemedCount: 0,
+        maxPerUser: 2,
+        coverUrl: '/media-assets/backstage_artist_dressing_1795857144421.jpg',
+        conditions: 'Requiert un billet valide pour l’événement concerné. Soumis aux places disponibles.',
+        deliveryInstructions: 'Présentez votre code voucher au comptoir LUMAREEL Accueil VIP le soir du concert.',
+        startsAt: null,
+        endsAt: null,
+        status: 'published',
+        deletedAt: null,
+        isActive: true,
+        sortOrder: 2,
+        createdAt: now,
+      },
+      {
+        id: 'rew_vip_upgrade',
+        code: 'VIP_UPGRADE',
+        title: 'Surclassement VIP',
+        description: 'Passez de votre catégorie standard vers l’espace VIP sur l’un de nos prochains événements sélectionnés.',
+        benefitLabel: 'Upgrade zone VIP',
+        category: 'vip',
+        pointsCost: 1000,
+        stockLimit: 30,
+        redeemedCount: 0,
+        maxPerUser: 2,
+        coverUrl: '/media-assets/backstage_stage_beams_1795857146120.jpg',
+        conditions: 'Applicable sur un billet confirmé avant l’événement selon disponibilité VIP.',
+        deliveryInstructions: 'Notre conciergerie active le surclassement sur présentation de votre code privilège.',
+        startsAt: null,
+        endsAt: null,
+        status: 'published',
+        deletedAt: null,
+        isActive: true,
+        sortOrder: 3,
+        createdAt: now,
+      },
+      {
+        id: 'rew_surprise_box',
+        code: 'SURPRISE_BOX',
+        title: 'Coffret surprise',
+        description: 'Recevez un coffret édition limitée LUMAREEL réunissant pièces exclusives et attentions partenaires.',
+        benefitLabel: 'Coffret collector LUMAREEL',
+        category: 'merch',
+        pointsCost: 1500,
+        stockLimit: 25,
+        redeemedCount: 0,
+        maxPerUser: 1,
+        coverUrl: '/assets/aistudio/IMG_6112_896cf3ce.png',
+        conditions: 'Remise en main propre à Abidjan ou sur un événement LUMAREEL.',
+        deliveryInstructions: 'L’équipe LUMAREEL vous contacte sous 48h avec votre code voucher pour organiser la remise.',
+        startsAt: null,
+        endsAt: null,
+        status: 'published',
+        deletedAt: null,
+        isActive: true,
+        sortOrder: 4,
+        createdAt: now,
+      },
+      {
+        id: 'rew_meet_greet',
+        code: 'MEET_AND_GREET',
+        title: 'Expérience Meet & Greet',
+        description: 'Rencontrez un artiste invité en privé avant ou après le show, avec photo officielle signée LUMAREEL.',
+        benefitLabel: 'Rencontre artiste privée',
+        category: 'experience',
+        pointsCost: 3000,
+        stockLimit: 10,
+        redeemedCount: 0,
+        maxPerUser: 1,
+        coverUrl: '/media-assets/backstage_stage_beams_1795857146120.jpg',
+        conditions: 'Places ultra-limitées. Valable sur les dates participantes avec billet confirmé.',
+        deliveryInstructions: 'Accueil dédié par la direction LUMAREEL sur présentation du voucher et pièce d’identité.',
+        startsAt: null,
+        endsAt: null,
+        status: 'published',
+        deletedAt: null,
+        isActive: true,
+        sortOrder: 5,
+        createdAt: now,
+      },
+    ],
     loyaltyChallenges: [
       {
         id: 'chl_quiz_lumareel_live_1',
@@ -1289,6 +1546,17 @@ function createDefaultStore(): EcosystemStore {
         updatedAt: now,
       },
     ],
+    loyaltyPolicy: {
+      pointsExpire: false,
+      expirationMonths: null,
+      cashConvertible: false,
+      transferable: false,
+      autoReverseOnRefund: true,
+      updatedAt: now,
+    },
+    loyaltyMaterializedBalances: {},
+    loyaltyAnomalies: [],
+    rewardsLedgerVersion: 2,
     memberSectionReads: {},
     supportRequests: [],
     auditLogs: [],
@@ -1311,23 +1579,75 @@ class EcosystemService {
         const raw = fs.readFileSync(STORE_PATH, 'utf8');
         const parsed = JSON.parse(raw);
         const defaults = createDefaultStore();
+        const migratedV2 = Number(parsed.rewardsLedgerVersion || 0) >= 2;
+        const mergedRules: LoyaltyRule[] = migratedV2 && Array.isArray(parsed.loyaltyRules) && parsed.loyaltyRules.length > 0
+          ? [
+              ...parsed.loyaltyRules,
+              ...defaults.loyaltyRules.filter(
+                (defRule) => !parsed.loyaltyRules.some((r: LoyaltyRule) => r.key === defRule.key)
+              ),
+            ]
+          : defaults.loyaltyRules;
+
+        const existingRewards: LoyaltyReward[] = Array.isArray(parsed.loyaltyRewards)
+          ? parsed.loyaltyRewards.map((r: LoyaltyReward) => ({
+              ...r,
+              status: r.status || (r.isActive ? 'published' : 'paused'),
+            }))
+          : [];
+
+        const mergedRewards: LoyaltyReward[] =
+          existingRewards.length > 0
+            ? migratedV2
+              ? existingRewards
+              : [
+                  ...defaults.loyaltyRewards.filter(
+                    (defRew) => !existingRewards.some((r) => r.id === defRew.id || r.code === defRew.code)
+                  ),
+                  ...existingRewards,
+                ]
+            : defaults.loyaltyRewards;
+
+        const mergedCampaigns: LoyaltyCampaign[] = Array.isArray(parsed.loyaltyCampaigns)
+          ? parsed.loyaltyCampaigns.map((c: LoyaltyCampaign) =>
+              !migratedV2 && c.id === 'camp_summer_ref_2026'
+                ? { ...c, bonusPoints: 0, multiplier: 1 }
+                : c
+            )
+          : defaults.loyaltyCampaigns;
+
+        const loadedBlackCardPrice = Number(parsed.blackCardCms?.priceAmount);
+        const safeBlackCardPrice =
+          Number.isFinite(loadedBlackCardPrice) && loadedBlackCardPrice >= 500
+            ? loadedBlackCardPrice
+            : defaults.blackCardCms.priceAmount;
+
         return {
           ...defaults,
           ...parsed,
+          rewardsLedgerVersion: 2,
           homepageCms: { ...defaults.homepageCms, ...(parsed.homepageCms || {}) },
           blackCardCms: {
             ...defaults.blackCardCms,
             ...(parsed.blackCardCms || {}),
+            priceAmount: safeBlackCardPrice,
             benefits:
               Array.isArray(parsed.blackCardCms?.benefits) && parsed.blackCardCms.benefits.length === 7
                 ? parsed.blackCardCms.benefits
                 : defaults.blackCardCms.benefits,
           },
-          loyaltyRules:
-            Array.isArray(parsed.loyaltyRules) && parsed.loyaltyRules.length > 0
-              ? parsed.loyaltyRules
-              : defaults.loyaltyRules,
-          loyaltyRewards: Array.isArray(parsed.loyaltyRewards) ? parsed.loyaltyRewards : [],
+          loyaltyRules: mergedRules,
+          loyaltyCampaigns: mergedCampaigns,
+          loyaltyRewards: mergedRewards,
+          loyaltyPolicy: {
+            ...defaults.loyaltyPolicy!,
+            ...(parsed.loyaltyPolicy || {}),
+          },
+          loyaltyMaterializedBalances:
+            parsed.loyaltyMaterializedBalances && typeof parsed.loyaltyMaterializedBalances === 'object'
+              ? parsed.loyaltyMaterializedBalances
+              : {},
+          loyaltyAnomalies: Array.isArray(parsed.loyaltyAnomalies) ? parsed.loyaltyAnomalies : [],
           loyaltyChallenges:
             Array.isArray(parsed.loyaltyChallenges) && parsed.loyaltyChallenges.length > 0
               ? parsed.loyaltyChallenges
@@ -1887,8 +2207,70 @@ class EcosystemService {
   }
 
   // ============================================================================
-  // AUTONOMOUS GIFT POINTS TRANSACTIONAL ENGINE
+  // AUTONOMOUS GIFT POINTS LEDGER ENGINE (IMMUTABLE, IDEMPOTENT & RECONCILABLE)
   // ============================================================================
+  public getLoyaltyPolicy(): LoyaltyPolicySettings {
+    if (!this.store.loyaltyPolicy) {
+      this.store.loyaltyPolicy = {
+        pointsExpire: false,
+        expirationMonths: null,
+        cashConvertible: false,
+        transferable: false,
+        autoReverseOnRefund: true,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    return this.store.loyaltyPolicy;
+  }
+
+  public adminUpdateLoyaltyPolicy(
+    actorEmail: string,
+    patch: Partial<LoyaltyPolicySettings>
+  ): LoyaltyPolicySettings {
+    const current = this.getLoyaltyPolicy();
+    const updated: LoyaltyPolicySettings = {
+      pointsExpire: typeof patch.pointsExpire === 'boolean' ? patch.pointsExpire : current.pointsExpire,
+      expirationMonths:
+        patch.expirationMonths === null
+          ? null
+          : typeof patch.expirationMonths === 'number' && Number.isFinite(patch.expirationMonths) && patch.expirationMonths > 0
+          ? Math.round(patch.expirationMonths)
+          : current.expirationMonths,
+      cashConvertible:
+        typeof patch.cashConvertible === 'boolean' ? patch.cashConvertible : current.cashConvertible,
+      transferable: typeof patch.transferable === 'boolean' ? patch.transferable : current.transferable,
+      autoReverseOnRefund:
+        typeof patch.autoReverseOnRefund === 'boolean'
+          ? patch.autoReverseOnRefund
+          : current.autoReverseOnRefund,
+      updatedAt: new Date().toISOString(),
+    };
+    this.store.loyaltyPolicy = updated;
+    this.recordAudit(actorEmail, 'update_loyalty_policy', 'loyalty_policy', 'default', updated as unknown as Record<string, unknown>);
+    this.persist();
+    return updated;
+  }
+
+  private recordAnomaly(
+    type: LoyaltyAnomalyEvent['type'],
+    userEmail: string,
+    detail: string,
+    referenceId?: string
+  ) {
+    if (!Array.isArray(this.store.loyaltyAnomalies)) this.store.loyaltyAnomalies = [];
+    this.store.loyaltyAnomalies.unshift({
+      id: `ano_${crypto.randomBytes(5).toString('hex')}`,
+      type,
+      userEmail: normalizeEmail(userEmail),
+      detail: detail.slice(0, 300),
+      referenceId,
+      createdAt: new Date().toISOString(),
+    });
+    if (this.store.loyaltyAnomalies.length > 500) {
+      this.store.loyaltyAnomalies = this.store.loyaltyAnomalies.slice(0, 500);
+    }
+  }
+
   public computeBalance(email: string): { balance: number; earned: number; used: number } {
     const key = normalizeEmail(email);
     let earned = 0;
@@ -1899,6 +2281,72 @@ class EcosystemService {
       else used += Math.abs(tx.points);
     }
     return { balance: Math.max(0, earned - used), earned, used };
+  }
+
+  private syncMaterializedBalance(email: string): { balance: number; earned: number; used: number } {
+    const key = normalizeEmail(email);
+    const computed = this.computeBalance(key);
+    if (!this.store.loyaltyMaterializedBalances || typeof this.store.loyaltyMaterializedBalances !== 'object') {
+      this.store.loyaltyMaterializedBalances = {};
+    }
+    this.store.loyaltyMaterializedBalances[key] = {
+      ...computed,
+      updatedAt: new Date().toISOString(),
+    };
+    return computed;
+  }
+
+  public reconcileBalance(email: string, actorEmail = 'system') {
+    const key = normalizeEmail(email);
+    const ledger = this.computeBalance(key);
+    const prev = this.store.loyaltyMaterializedBalances?.[key];
+    const previousBalance = prev ? prev.balance : ledger.balance;
+    const drift = ledger.balance - previousBalance;
+    this.syncMaterializedBalance(key);
+    if (drift !== 0) {
+      this.recordAnomaly(
+        'balance_drift',
+        key,
+        `Écart de solde réconcilié automatiquement (${previousBalance} → ${ledger.balance} GP, delta ${drift}).`
+      );
+      this.recordAudit(actorEmail, 'reconcile_points_balance', 'loyalty_balance', key, {
+        previousBalance,
+        reconciledBalance: ledger.balance,
+        drift,
+      });
+    }
+    this.persist();
+    return {
+      email: key,
+      previousBalance,
+      reconciledBalance: ledger.balance,
+      earned: ledger.earned,
+      used: ledger.used,
+      drift,
+    };
+  }
+
+  public reconcileAllBalances(actorEmail = 'system') {
+    const keys = new Set<string>();
+    for (const m of this.store.memberProfiles) {
+      if (m.userKey) keys.add(m.userKey);
+    }
+    for (const tx of this.store.loyaltyTransactions) {
+      if (tx.userKey) keys.add(tx.userKey);
+    }
+    const results: Array<{ email: string; previousBalance: number; reconciledBalance: number; drift: number }> = [];
+    let driftsFixed = 0;
+    for (const k of keys) {
+      const r = this.reconcileBalance(k, actorEmail);
+      if (r.drift !== 0) driftsFixed += 1;
+      results.push({
+        email: r.email,
+        previousBalance: r.previousBalance,
+        reconciledBalance: r.reconciledBalance,
+        drift: r.drift,
+      });
+    }
+    return { checkedAccounts: results.length, driftsFixed, results };
   }
 
   private getActiveCampaignForRule(ruleKey: LoyaltyRule['key']): LoyaltyCampaign | null {
@@ -1914,6 +2362,157 @@ class EcosystemService {
     );
   }
 
+  private isRuleWithinLimits(email: string, rule: LoyaltyRule): { ok: boolean; reason?: string } {
+    const nowMs = Date.now();
+    if (!rule.isActive) return { ok: false, reason: 'Règle inactive.' };
+    if (rule.startsAt && new Date(rule.startsAt).getTime() > nowMs) {
+      return { ok: false, reason: 'Règle non encore active.' };
+    }
+    if (rule.endsAt && new Date(rule.endsAt).getTime() < nowMs) {
+      return { ok: false, reason: 'Règle expirée.' };
+    }
+
+    const key = normalizeEmail(email);
+    const matchingTxs = this.store.loyaltyTransactions.filter(
+      (t) =>
+        t.userKey === key &&
+        t.status === 'confirmed' &&
+        t.points > 0 &&
+        (t.actionType === rule.key || t.source === rule.key)
+    );
+
+    if (typeof rule.maxPerUser === 'number' && rule.maxPerUser > 0 && matchingTxs.length >= rule.maxPerUser) {
+      return { ok: false, reason: `Limite globale atteinte (${rule.maxPerUser}x max).` };
+    }
+
+    if (typeof rule.dailyLimit === 'number' && rule.dailyLimit > 0) {
+      const todayPrefix = new Date().toISOString().slice(0, 10);
+      const todayCount = matchingTxs.filter((t) => t.createdAt.slice(0, 10) === todayPrefix).length;
+      if (todayCount >= rule.dailyLimit) {
+        return { ok: false, reason: `Limite journalière atteinte (${rule.dailyLimit}/jour).` };
+      }
+    }
+
+    return { ok: true };
+  }
+
+  public postLedgerEntry(params: {
+    email: string;
+    userId?: string;
+    points: number; // positive for credit, negative for debit/reversal, signed for adjustment
+    transactionType: 'credit' | 'debit' | 'reversal' | 'adjustment' | 'earn' | 'redeem' | 'bonus';
+    actionType: string;
+    reason: string;
+    description?: string;
+    source: string;
+    triggerRef: string;
+    idempotencyKey: string;
+    campaignId?: string;
+    reversesTransactionId?: string | null;
+    createdBy?: string;
+    metadata?: Record<string, unknown>;
+    notify?: boolean;
+  }): { created: boolean; duplicate: boolean; transaction: LoyaltyTransaction; balance: number } {
+    const email = normalizeEmail(params.email);
+    const signedPoints = Math.round(Number(params.points));
+    if (!email || !Number.isFinite(signedPoints) || signedPoints === 0) {
+      throw new Error('Paramètres de mouvement Gift Points invalides.');
+    }
+    const cleanIdem = String(params.idempotencyKey || '').trim();
+    if (!cleanIdem) {
+      throw new Error('Clé d’idempotence obligatoire pour toute opération du Points Ledger.');
+    }
+
+    const existing = this.store.loyaltyTransactions.find((t) => t.idempotencyKey === cleanIdem);
+    if (existing) {
+      this.recordAnomaly(
+        'duplicate_attempt',
+        email,
+        `Tentative de crédit/débit dupliqué bloquée par idempotence (${params.actionType}).`,
+        cleanIdem
+      );
+      this.persist();
+      return {
+        created: false,
+        duplicate: true,
+        transaction: existing,
+        balance: this.computeBalance(email).balance,
+      };
+    }
+
+    this.ensureMemberProfile({ email, userId: params.userId });
+
+    // Strict non-negative balance enforcement for debits
+    if (
+      (params.transactionType === 'debit' || params.transactionType === 'redeem') &&
+      signedPoints < 0
+    ) {
+      const current = this.computeBalance(email);
+      if (current.balance < Math.abs(signedPoints)) {
+        throw new Error(
+          `Solde insuffisant (${current.balance} GP disponibles pour ${Math.abs(signedPoints)} GP requis).`
+        );
+      }
+    }
+
+    const now = new Date().toISOString();
+    const tx: LoyaltyTransaction = {
+      id: `ptx_${crypto.randomBytes(6).toString('hex')}`,
+      userKey: email,
+      userId: params.userId,
+      userEmail: email,
+      points: signedPoints,
+      transactionType: params.transactionType,
+      actionType: params.actionType,
+      status: 'confirmed',
+      reason: params.reason,
+      description: params.description || params.reason,
+      source: params.source,
+      triggerRef: params.triggerRef,
+      idempotencyKey: cleanIdem,
+      campaignId: params.campaignId,
+      reversesTransactionId: params.reversesTransactionId || null,
+      createdBy: params.createdBy || 'system',
+      validatedAt: now,
+      metadata: params.metadata,
+      createdAt: now,
+    };
+
+    this.store.loyaltyTransactions.unshift(tx);
+    const updatedBalance = this.syncMaterializedBalance(email);
+
+    // High-velocity anomaly watch (> 8 credits in 10 minutes)
+    if (signedPoints > 0) {
+      const tenMinAgo = Date.now() - 10 * 60 * 1000;
+      const recentCredits = this.store.loyaltyTransactions.filter(
+        (t) => t.userKey === email && t.points > 0 && new Date(t.createdAt).getTime() >= tenMinAgo
+      ).length;
+      if (recentCredits > 8) {
+        this.recordAnomaly(
+          'high_velocity',
+          email,
+          `Activité inhabituelle détectée : ${recentCredits} crédits en moins de 10 minutes.`,
+          tx.id
+        );
+      }
+    }
+
+    if (params.notify !== false && signedPoints > 0) {
+      this.pushNotification({
+        email,
+        type: 'points',
+        title: `+${tx.points} Gift Points crédités`,
+        body: tx.reason,
+        linkPage: 'rewards',
+        dedupKey: `ledger_credit:${tx.id}`,
+        metadata: { transactionId: tx.id, points: tx.points, actionType: tx.actionType },
+      });
+    }
+
+    this.persist();
+    return { created: true, duplicate: false, transaction: tx, balance: updatedBalance.balance };
+  }
+
   public awardPoints(params: {
     email: string;
     userId?: string;
@@ -1923,66 +2522,144 @@ class EcosystemService {
     triggerRef: string;
     idempotencyKey: string;
     transactionType?: LoyaltyTransaction['transactionType'];
+    actionType?: string;
+    createdBy?: string;
     campaignId?: string;
     metadata?: Record<string, unknown>;
     notify?: boolean;
-  }): { created: boolean; transaction: LoyaltyTransaction } {
-    const email = normalizeEmail(params.email);
-    if (!email || !Number.isFinite(params.points) || params.points <= 0) {
+  }): { created: boolean; duplicate?: boolean; transaction: LoyaltyTransaction; balance: number } {
+    if (!Number.isFinite(params.points) || params.points <= 0) {
       throw new Error('Paramètres de crédit Gift Points invalides.');
     }
-    const existing = this.store.loyaltyTransactions.find((t) => t.idempotencyKey === params.idempotencyKey);
-    if (existing) {
-      return { created: false, transaction: existing };
-    }
-    this.ensureMemberProfile({ email, userId: params.userId });
-    const tx: LoyaltyTransaction = {
-      id: `ptx_${crypto.randomBytes(6).toString('hex')}`,
-      userKey: email,
+    return this.postLedgerEntry({
+      email: params.email,
       userId: params.userId,
-      userEmail: email,
       points: Math.round(params.points),
-      transactionType: params.transactionType || 'earn',
-      status: 'confirmed',
+      transactionType: params.transactionType || 'credit',
+      actionType: params.actionType || params.source,
       reason: params.reason,
+      description: params.reason,
       source: params.source,
       triggerRef: params.triggerRef,
       idempotencyKey: params.idempotencyKey,
       campaignId: params.campaignId,
+      createdBy: params.createdBy || 'system',
       metadata: params.metadata,
-      createdAt: new Date().toISOString(),
-    };
-    this.store.loyaltyTransactions.unshift(tx);
-
-    if (params.notify !== false) {
-      this.pushNotification({
-        email,
-        type: 'points',
-        title: `+${tx.points} Gift Points crédités`,
-        body: tx.reason,
-        linkPage: 'rewards',
-        metadata: { transactionId: tx.id, points: tx.points },
-      });
-    }
-
-    this.persist();
-    return { created: true, transaction: tx };
+      notify: params.notify,
+    });
   }
 
-  public redeemReward(params: { email: string; userId?: string; rewardId: string }): {
+  public reverseTransaction(params: {
+    originalTransactionId: string;
+    reason: string;
+    actorEmail?: string;
+    idempotencyKey?: string;
+  }): { created: boolean; transaction: LoyaltyTransaction; balance: number } {
+    const orig = this.store.loyaltyTransactions.find((t) => t.id === params.originalTransactionId);
+    if (!orig) {
+      throw new Error('Transaction d’origine introuvable pour régularisation inverse.');
+    }
+    if (orig.points <= 0) {
+      throw new Error('Seule une transaction créditrice peut faire l’objet d’une annulation inverse.');
+    }
+    const cleanReason = String(params.reason || '').trim();
+    if (cleanReason.length < 4) {
+      throw new Error('Un motif explicite est requis pour créer une écriture inverse.');
+    }
+    const idem = params.idempotencyKey || `reversal:${orig.id}`;
+    const res = this.postLedgerEntry({
+      email: orig.userEmail,
+      userId: orig.userId,
+      points: -Math.abs(orig.points),
+      transactionType: 'reversal',
+      actionType: `reversal:${orig.actionType || orig.source}`,
+      reason: cleanReason,
+      description: `Annulation inverse de ${orig.id} — ${cleanReason}`,
+      source: 'refund_reversal',
+      triggerRef: orig.triggerRef || orig.id,
+      idempotencyKey: idem,
+      reversesTransactionId: orig.id,
+      createdBy: params.actorEmail || 'system',
+      metadata: {
+        reversedTransactionId: orig.id,
+        originalIdempotencyKey: orig.idempotencyKey,
+        reason: cleanReason,
+      },
+      notify: false,
+    });
+    if (res.created && params.actorEmail) {
+      this.recordAudit(params.actorEmail, 'reverse_loyalty_transaction', 'loyalty_transaction', res.transaction.id, {
+        originalTransactionId: orig.id,
+        points: res.transaction.points,
+        reason: cleanReason,
+      });
+    }
+    return { created: res.created, transaction: res.transaction, balance: res.balance };
+  }
+
+  public redeemReward(params: {
+    email: string;
+    userId?: string;
+    rewardId: string;
+    idempotencyKey?: string;
+  }): {
     redemption: LoyaltyRedemption;
     balance: number;
+    duplicate?: boolean;
   } {
     const email = normalizeEmail(params.email);
     if (!email) throw new Error('Authentification requise.');
     this.ensureMemberProfile({ email, userId: params.userId });
 
-    const reward = this.store.loyaltyRewards.find((r) => r.id === params.rewardId && r.isActive);
+    // Check explicit client idempotency key first to protect against concurrent double-click
+    const explicitIdem = String(params.idempotencyKey || '').trim();
+    if (explicitIdem) {
+      const existingTx = this.store.loyaltyTransactions.find((t) => t.idempotencyKey === explicitIdem);
+      if (existingTx) {
+        const existingRed = this.store.loyaltyRedemptions.find((r) => r.transactionId === existingTx.id);
+        if (existingRed) {
+          return {
+            redemption: existingRed,
+            balance: this.computeBalance(email).balance,
+            duplicate: true,
+          };
+        }
+      }
+    }
+
+    const reward = this.store.loyaltyRewards.find(
+      (r) =>
+        r.id === params.rewardId &&
+        r.isActive &&
+        r.status !== 'deleted' &&
+        r.status !== 'draft' &&
+        r.status !== 'paused' &&
+        !r.deletedAt
+    );
     if (!reward) {
       throw new Error('Récompense introuvable ou indisponible.');
     }
+
+    const nowMs = Date.now();
+    if (reward.startsAt && new Date(reward.startsAt).getTime() > nowMs) {
+      throw new Error('Cette récompense n’est pas encore ouverte à l’échange.');
+    }
+    if (reward.endsAt && new Date(reward.endsAt).getTime() < nowMs) {
+      throw new Error('Cette récompense a expiré.');
+    }
     if (reward.stockLimit !== null && reward.redeemedCount >= reward.stockLimit) {
       throw new Error('Cette récompense est actuellement épuisée.');
+    }
+
+    if (typeof reward.maxPerUser === 'number' && reward.maxPerUser > 0) {
+      const userRedemptionsCount = this.store.loyaltyRedemptions.filter(
+        (r) => r.userKey === email && r.rewardId === reward.id && r.status !== 'cancelled'
+      ).length;
+      if (userRedemptionsCount >= reward.maxPerUser) {
+        throw new Error(
+          `Limite atteinte : vous pouvez obtenir cette récompense au maximum ${reward.maxPerUser} fois.`
+        );
+      }
     }
 
     const summary = this.computeBalance(email);
@@ -1993,21 +2670,23 @@ class EcosystemService {
     }
 
     const voucherCode = `LMR-GIFT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-    const tx: LoyaltyTransaction = {
-      id: `ptx_${crypto.randomBytes(6).toString('hex')}`,
-      userKey: email,
+    const idempotencyKey = explicitIdem || `redeem:${email}:${reward.id}:${voucherCode}`;
+
+    const ledgerRes = this.postLedgerEntry({
+      email,
       userId: params.userId,
-      userEmail: email,
       points: -reward.pointsCost,
-      transactionType: 'redeem',
-      status: 'confirmed',
+      transactionType: 'debit',
+      actionType: 'reward_redemption',
       reason: `Récompense débloquée : ${reward.title}`,
+      description: `Échange catalogue Rewards · ${reward.title} (${voucherCode})`,
       source: 'reward_redemption',
       triggerRef: voucherCode,
-      idempotencyKey: `redeem:${email}:${voucherCode}`,
-      metadata: { rewardId: reward.id, voucherCode },
-      createdAt: new Date().toISOString(),
-    };
+      idempotencyKey,
+      createdBy: email,
+      metadata: { rewardId: reward.id, rewardCode: reward.code, voucherCode },
+      notify: false,
+    });
 
     const redemption: LoyaltyRedemption = {
       id: `red_${crypto.randomBytes(6).toString('hex')}`,
@@ -2018,12 +2697,11 @@ class EcosystemService {
       pointsSpent: reward.pointsCost,
       voucherCode,
       status: 'active',
-      transactionId: tx.id,
+      transactionId: ledgerRes.transaction.id,
       createdAt: new Date().toISOString(),
     };
 
     reward.redeemedCount += 1;
-    this.store.loyaltyTransactions.unshift(tx);
     this.store.loyaltyRedemptions.unshift(redemption);
 
     this.pushNotification({
@@ -2032,18 +2710,19 @@ class EcosystemService {
       title: `Récompense débloquée · ${reward.benefitLabel || reward.title}`,
       body: `Code privilège : ${voucherCode} (${reward.pointsCost} GP utilisés).`,
       linkPage: 'rewards',
+      dedupKey: `reward_redeem:${redemption.id}`,
       metadata: { voucherCode, rewardId: reward.id },
     });
 
     this.persist();
     return {
       redemption,
-      balance: this.computeBalance(email).balance,
+      balance: ledgerRes.balance,
     };
   }
 
   // ============================================================================
-  // AUTOMATED REFERRAL ENGINE (ANTI-ABUSE + VALIDATION HOOKS)
+  // AUTOMATED REFERRAL ENGINE (ANTI-ABUSE, CANONICAL DEDUP & VALIDATION HOOKS)
   // ============================================================================
   public applyReferralCode(params: {
     refereeEmail: string;
@@ -2052,6 +2731,7 @@ class EcosystemService {
     referralCode: string;
   }): { applied: boolean; referral?: LoyaltyReferral; message: string } {
     const refereeEmail = normalizeEmail(params.refereeEmail);
+    const refereeCanonical = canonicalizeEmail(refereeEmail);
     const cleanCode = String(params.referralCode || '').trim().toUpperCase();
     if (!refereeEmail) {
       throw new Error('Compte utilisateur requis.');
@@ -2066,8 +2746,10 @@ class EcosystemService {
       name: params.refereeName,
     });
 
-    // Block duplicate signup / multiple referrals for same referee
-    const existingForReferee = this.store.loyaltyReferrals.find((r) => r.refereeKey === refereeEmail);
+    // Block duplicate signup / multiple referrals for same referee (exact OR canonical alias)
+    const existingForReferee = this.store.loyaltyReferrals.find(
+      (r) => r.refereeKey === refereeEmail || canonicalizeEmail(r.refereeEmail) === refereeCanonical
+    );
     if (existingForReferee) {
       return {
         applied: false,
@@ -2081,12 +2763,20 @@ class EcosystemService {
       throw new Error('Code de parrainage introuvable.');
     }
 
-    // Strict self-referral prevention (same email, same userId, or same referral code)
+    // Strict self-referral prevention (same email, canonical alias, same userId, or same referral code)
     if (
       referrerProfile.userKey === refereeEmail ||
+      canonicalizeEmail(referrerProfile.email) === refereeCanonical ||
       (params.refereeUserId && referrerProfile.userId && referrerProfile.userId === params.refereeUserId) ||
       referrerProfile.referralCode === refereeProfile.referralCode
     ) {
+      this.recordAnomaly(
+        'self_referral_attempt',
+        refereeEmail,
+        `Tentative d’auto-parrainage bloquée avec le code ${cleanCode} (parrain: ${referrerProfile.email}).`,
+        cleanCode
+      );
+      this.persist();
       throw new Error('L’auto-parrainage est strictement interdit.');
     }
 
@@ -2102,9 +2792,9 @@ class EcosystemService {
     }
 
     const campaign = this.getActiveCampaignForRule('referral_referrer');
-    const basePoints = referrerRule?.isActive ? referrerRule.points : 500;
+    const basePoints = referrerRule?.isActive ? referrerRule.points : 150;
     const expectedReward = Math.round(basePoints * (campaign?.multiplier || 1) + (campaign?.bonusPoints || 0));
-    const refereeBonus = refereeRule?.isActive ? refereeRule.points : 0;
+    const refereeBonus = refereeRule?.isActive ? refereeRule.points : 50;
 
     const referral: LoyaltyReferral = {
       id: `ref_${crypto.randomBytes(6).toString('hex')}`,
@@ -2127,7 +2817,7 @@ class EcosystemService {
       email: referrerProfile.email,
       type: 'referral',
       title: 'Nouvel invité inscrit via votre lien',
-      body: `${refereeProfile.name} vient de rejoindre LUMAREEL. Vos ${expectedReward} Gift Points seront crédités automatiquement dès son premier achat qualifiant.`,
+      body: `${refereeProfile.name} vient de rejoindre LUMAREEL. Vos ${expectedReward} Gift Points seront crédités automatiquement dès son premier achat confirmé.`,
       linkPage: 'rewards',
       linkParams: { section: 'referral' },
       dedupKey: `ref_signup:${referral.id}`,
@@ -2138,7 +2828,7 @@ class EcosystemService {
     return {
       applied: true,
       referral,
-      message: 'Code de parrainage enregistré. Il sera validé automatiquement après votre premier billet ou votre LUMAREEL Black Card.',
+      message: 'Code de parrainage enregistré. Les points seront validés automatiquement après confirmation serveur de votre premier achat.',
     };
   }
 
@@ -2151,12 +2841,18 @@ class EcosystemService {
     const pending = this.store.loyaltyReferrals.find((r) => r.refereeKey === key && r.status === 'pending');
     if (!pending) return null;
 
-    // Anti-abuse check: block if same order/card ref already validated another referral
+    // Anti-abuse check: block if same order/card ref already validated another referral or self-referral slipped in
     if (
+      canonicalizeEmail(pending.referrerEmail) === canonicalizeEmail(pending.refereeEmail) ||
       this.store.loyaltyReferrals.some(
         (r) => r.qualifyingEventRef === params.qualifyingEventRef && r.status === 'validated'
       )
     ) {
+      return null;
+    }
+
+    // One single reward per referee (never validate twice)
+    if (this.store.loyaltyReferrals.some((r) => r.refereeKey === key && r.status === 'validated')) {
       return null;
     }
 
@@ -2176,7 +2872,7 @@ class EcosystemService {
     }
 
     const campaign = this.getActiveCampaignForRule('referral_referrer');
-    const basePoints = referrerRule?.points ?? 500;
+    const basePoints = referrerRule?.points ?? 150;
     const finalPoints = Math.round(basePoints * (campaign?.multiplier || 1) + (campaign?.bonusPoints || 0));
 
     pending.status = 'validated';
@@ -2194,29 +2890,81 @@ class EcosystemService {
       reason:
         params.triggerType === 'black_card'
           ? `Parrainage validé · ${pending.refereeName} a activé sa LUMAREEL Black Card`
-          : `Parrainage validé · Premier concert de ${pending.refereeName}`,
+          : `Parrainage validé · Premier achat confirmé de ${pending.refereeName}`,
       source: 'referral',
+      actionType: 'referral_referrer',
       triggerRef: pending.id,
       idempotencyKey: `referral_referrer:${pending.id}`,
       campaignId: campaign?.id,
       notify: true,
     });
 
-    if (pending.refereeBonusPoints > 0) {
+    const refereeRule = this.store.loyaltyRules.find((r) => r.key === 'referral_referee');
+    const welcomePts = refereeRule?.isActive ? refereeRule.points : pending.refereeBonusPoints;
+    if (welcomePts > 0) {
       this.awardPoints({
         email: pending.refereeEmail,
-        points: pending.refereeBonusPoints,
+        points: welcomePts,
         reason: 'Bonus de bienvenue parrainage validé',
         source: 'referral_welcome',
+        actionType: 'referral_referee',
         triggerRef: pending.id,
         idempotencyKey: `referral_referee:${pending.id}`,
-        transactionType: 'bonus',
+        transactionType: 'credit',
         notify: true,
       });
     }
 
     this.persist();
     return pending;
+  }
+
+  // ============================================================================
+  // OFFICIAL PHASE 3 AUTOMATED ACTION TRIGGERS (SERVER-SIDE & IDEMPOTENT ONLY)
+  // ============================================================================
+  public onAccountVerified(params: { email: string; userId?: string; name?: string }) {
+    const email = normalizeEmail(params.email);
+    if (!email) return null;
+    this.ensureMemberProfile({ email, userId: params.userId, name: params.name });
+    const rule = this.store.loyaltyRules.find((r) => r.key === 'account_verified');
+    if (!rule || rule.points <= 0 || !this.isRuleWithinLimits(email, rule).ok) return null;
+    return this.awardPoints({
+      email,
+      userId: params.userId,
+      points: rule.points,
+      reason: 'Création et vérification du compte LUMAREEL',
+      source: 'account_verified',
+      actionType: 'account_verified',
+      triggerRef: params.userId || email,
+      idempotencyKey: `account_verified:${email}`,
+      notify: true,
+    });
+  }
+
+  public onProfileCompleted(params: { email: string; userId?: string }) {
+    const email = normalizeEmail(params.email);
+    if (!email) return null;
+    const profile = this.ensureMemberProfile({ email, userId: params.userId });
+    const isComplete =
+      Boolean(String(profile.name || profile.displayName || '').trim()) &&
+      Boolean(String(profile.phone || '').trim()) &&
+      Boolean(String(profile.city || '').trim()) &&
+      Boolean(String(profile.bio || '').trim());
+    if (!isComplete) return null;
+
+    const rule = this.store.loyaltyRules.find((r) => r.key === 'profile_completed');
+    if (!rule || rule.points <= 0 || !this.isRuleWithinLimits(email, rule).ok) return null;
+    return this.awardPoints({
+      email,
+      userId: params.userId,
+      points: rule.points,
+      reason: 'Profil membre complété à 100 %',
+      source: 'profile_completed',
+      actionType: 'profile_completed',
+      triggerRef: email,
+      idempotencyKey: `profile_completed:${email}`,
+      notify: true,
+    });
   }
 
   public onOrderCompleted(params: {
@@ -2228,33 +2976,179 @@ class EcosystemService {
     eventTitle?: string;
   }) {
     const email = normalizeEmail(params.customerEmail);
-    if (!email) return;
+    if (!email || !params.orderId) return null;
     this.ensureMemberProfile({ email, name: params.customerName });
 
-    const isVip = /vip|gold|prestige|carré/i.test(String(params.categoryName || ''));
-    const ruleKey: LoyaltyRule['key'] = isVip ? 'ticket_purchase_vip' : 'ticket_purchase_standard';
-    const rule = this.store.loyaltyRules.find((r) => r.key === ruleKey && r.isActive);
+    // Determine whether this is the member's FIRST confirmed ticket purchase or an additional purchase
+    const hasPriorTicketCredit = this.store.loyaltyTransactions.some(
+      (t) =>
+        t.userKey === email &&
+        t.status === 'confirmed' &&
+        t.points > 0 &&
+        (t.actionType === 'first_ticket_purchase' ||
+          t.actionType === 'additional_ticket_purchase' ||
+          t.source === 'ticket_purchase') &&
+        t.triggerRef !== params.orderId
+    );
 
+    const ruleKey: LoyaltyRule['key'] = hasPriorTicketCredit
+      ? 'additional_ticket_purchase'
+      : 'first_ticket_purchase';
+    const rule = this.store.loyaltyRules.find((r) => r.key === ruleKey);
+
+    let awardResult = null;
     if (rule && rule.points > 0) {
-      const qty = Math.max(1, Number(params.quantity || 1));
-      const campaign = this.getActiveCampaignForRule(ruleKey);
-      const pts = Math.round(rule.points * qty * (campaign?.multiplier || 1) + (campaign?.bonusPoints || 0));
-      this.awardPoints({
-        email,
-        points: pts,
-        reason: `Achat ${qty} billet${qty > 1 ? 's' : ''} · ${params.eventTitle || 'Concert LUMAREEL'}`,
-        source: 'ticket_purchase',
-        triggerRef: params.orderId,
-        idempotencyKey: `ticket_order:${params.orderId}`,
-        campaignId: campaign?.id,
-        notify: true,
-      });
+      const check = this.isRuleWithinLimits(email, rule);
+      const idempotencyKey = `ticket_purchase:${params.orderId}`;
+      const alreadyExists = this.store.loyaltyTransactions.some((t) => t.idempotencyKey === idempotencyKey);
+      if (check.ok || alreadyExists) {
+        const campaign = this.getActiveCampaignForRule(ruleKey);
+        const pts = Math.round(rule.points * (campaign?.multiplier || 1) + (campaign?.bonusPoints || 0));
+        awardResult = this.awardPoints({
+          email,
+          points: pts,
+          reason: hasPriorTicketCredit
+            ? `Achat supplémentaire confirmé · ${params.eventTitle || 'Concert LUMAREEL'}`
+            : `Premier achat de billet confirmé · ${params.eventTitle || 'Concert LUMAREEL'}`,
+          source: 'ticket_purchase',
+          actionType: ruleKey,
+          triggerRef: params.orderId,
+          idempotencyKey,
+          campaignId: campaign?.id,
+          notify: true,
+        });
+      }
     }
 
     this.validatePendingReferralForUser({
       refereeEmail: email,
       qualifyingEventRef: `order:${params.orderId}`,
       triggerType: 'ticket_order',
+    });
+
+    return awardResult;
+  }
+
+  public onOrderRefunded(params: {
+    orderId: string;
+    customerEmail?: string;
+    reason?: string;
+    actorEmail?: string;
+  }) {
+    const policy = this.getLoyaltyPolicy();
+    if (!policy.autoReverseOnRefund) return null;
+
+    const cleanOrderId = String(params.orderId || '').trim();
+    if (!cleanOrderId) return null;
+
+    const orig = this.store.loyaltyTransactions.find(
+      (t) =>
+        (t.idempotencyKey === `ticket_purchase:${cleanOrderId}` ||
+          t.idempotencyKey === `ticket_order:${cleanOrderId}` ||
+          (t.source === 'ticket_purchase' && t.triggerRef === cleanOrderId)) &&
+        t.points > 0
+    );
+    if (!orig) return null;
+
+    return this.reverseTransaction({
+      originalTransactionId: orig.id,
+      reason: params.reason || `Remboursement / annulation de la commande ${cleanOrderId}`,
+      actorEmail: params.actorEmail || 'system',
+      idempotencyKey: `refund_reversal:order:${cleanOrderId}`,
+    });
+  }
+
+  public onTicketCheckedIn(params: {
+    ticketId: string;
+    email: string;
+    eventTitle?: string;
+    actorEmail?: string;
+  }) {
+    const email = normalizeEmail(params.email);
+    const ticketId = String(params.ticketId || '').trim();
+    if (!email || !ticketId) return null;
+    this.ensureMemberProfile({ email });
+
+    const rule = this.store.loyaltyRules.find((r) => r.key === 'event_attendance');
+    if (!rule || rule.points <= 0 || !this.isRuleWithinLimits(email, rule).ok) return null;
+
+    return this.awardPoints({
+      email,
+      points: rule.points,
+      reason: `Présence confirmée · ${params.eventTitle || 'Événement LUMAREEL'}`,
+      source: 'event_attendance',
+      actionType: 'event_attendance',
+      triggerRef: ticketId,
+      idempotencyKey: `event_attendance:${ticketId}`,
+      createdBy: params.actorEmail || 'gate_agent',
+      notify: true,
+    });
+  }
+
+  public onPollParticipated(params: { pollId: string; email: string; userId?: string; title?: string }) {
+    const email = normalizeEmail(params.email);
+    const pollId = String(params.pollId || '').trim();
+    if (!email || !pollId) return null;
+    const rule = this.store.loyaltyRules.find((r) => r.key === 'official_poll');
+    if (!rule || rule.points <= 0 || !this.isRuleWithinLimits(email, rule).ok) return null;
+    return this.awardPoints({
+      email,
+      userId: params.userId,
+      points: rule.points,
+      reason: `Participation au sondage officiel${params.title ? ` · ${params.title}` : ''}`,
+      source: 'official_poll',
+      actionType: 'official_poll',
+      triggerRef: pollId,
+      idempotencyKey: `official_poll:${pollId}:${email}`,
+      notify: true,
+    });
+  }
+
+  public onSuggestionApproved(params: {
+    suggestionId: string;
+    email: string;
+    artistName?: string;
+    actorEmail?: string;
+  }) {
+    const email = normalizeEmail(params.email);
+    const suggestionId = String(params.suggestionId || '').trim();
+    if (!email || !suggestionId) return null;
+    const rule = this.store.loyaltyRules.find((r) => r.key === 'artist_suggestion_approved');
+    if (!rule || rule.points <= 0 || !this.isRuleWithinLimits(email, rule).ok) return null;
+    return this.awardPoints({
+      email,
+      points: rule.points,
+      reason: `Suggestion d’artiste retenue${params.artistName ? ` · ${params.artistName}` : ''}`,
+      source: 'artist_suggestion_approved',
+      actionType: 'artist_suggestion_approved',
+      triggerRef: suggestionId,
+      idempotencyKey: `suggestion_approved:${suggestionId}`,
+      createdBy: params.actorEmail || 'admin',
+      notify: true,
+    });
+  }
+
+  public onCommunityParticipationValidated(params: {
+    referenceId: string;
+    email: string;
+    label?: string;
+    actorEmail?: string;
+  }) {
+    const email = normalizeEmail(params.email);
+    const refId = String(params.referenceId || '').trim();
+    if (!email || !refId) return null;
+    const rule = this.store.loyaltyRules.find((r) => r.key === 'community_participation');
+    if (!rule || rule.points <= 0 || !this.isRuleWithinLimits(email, rule).ok) return null;
+    return this.awardPoints({
+      email,
+      points: rule.points,
+      reason: params.label || 'Participation communautaire validée LUMAREEL',
+      source: 'community_participation',
+      actionType: 'community_participation',
+      triggerRef: refId,
+      idempotencyKey: `community_participation:${refId}:${email}`,
+      createdBy: params.actorEmail || 'admin',
+      notify: true,
     });
   }
 
@@ -2268,18 +3162,21 @@ class EcosystemService {
     if (!email) return;
     this.ensureMemberProfile({ email, name: params.name, userId: params.userId });
 
-    const rule = this.store.loyaltyRules.find((r) => r.key === 'black_card_activation' && r.isActive);
-    if (rule && rule.points > 0) {
-      const campaign = this.getActiveCampaignForRule('black_card_activation');
+    const rule =
+      this.store.loyaltyRules.find((r) => r.key === 'black_card_purchase' && r.isActive) ||
+      this.store.loyaltyRules.find((r) => r.key === 'black_card_activation' && r.isActive);
+    if (rule && rule.points > 0 && this.isRuleWithinLimits(email, rule).ok) {
+      const campaign = this.getActiveCampaignForRule(rule.key);
       const pts = Math.round(rule.points * (campaign?.multiplier || 1) + (campaign?.bonusPoints || 0));
       this.awardPoints({
         email,
         userId: params.userId,
         points: pts,
-        reason: `Activation LUMAREEL Black Card (${params.cardNumber})`,
-        source: 'black_card_activation',
+        reason: `Achat et activation LUMAREEL Black Card (${params.cardNumber})`,
+        source: 'black_card_purchase',
+        actionType: 'black_card_purchase',
         triggerRef: params.cardNumber,
-        idempotencyKey: `black_card:${params.cardNumber}`,
+        idempotencyKey: `black_card_purchase:${params.cardNumber}`,
         campaignId: campaign?.id,
         notify: true,
       });
@@ -2423,15 +3320,66 @@ class EcosystemService {
     const transactions = (this.store.loyaltyTransactions || [])
       .filter((tx) => tx.userKey === key)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, 30)
+      .slice(0, 50)
       .map((tx) => ({
         id: tx.id,
         points: tx.points,
         reason: tx.reason,
+        description: tx.description || tx.reason,
         source: tx.source,
+        actionType: tx.actionType || tx.source,
         transactionType: tx.transactionType,
+        status: tx.status,
+        referenceId: tx.triggerRef,
         createdAt: tx.createdAt,
+        validatedAt: tx.validatedAt || tx.createdAt,
       }));
+
+    const userRedemptions = (this.store.loyaltyRedemptions || [])
+      .filter((r) => r.userKey === key)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const rewards = (this.store.loyaltyRewards || [])
+      .filter(
+        (r) =>
+          r.isActive &&
+          r.status !== 'deleted' &&
+          r.status !== 'draft' &&
+          r.status !== 'paused' &&
+          !r.deletedAt
+      )
+      .filter((r) => !r.endsAt || new Date(r.endsAt).getTime() >= nowMs)
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+      .map((r) => {
+        const remainingStock =
+          typeof r.stockLimit === 'number' && r.stockLimit > 0
+            ? Math.max(0, r.stockLimit - Number(r.redeemedCount || 0))
+            : null;
+        const userRedemptionsCount = userRedemptions.filter(
+          (red) => red.rewardId === r.id && red.status !== 'cancelled'
+        ).length;
+        return {
+          ...r,
+          remainingStock,
+          userRedemptionsCount,
+          canRedeem:
+            summary.balance >= r.pointsCost &&
+            (remainingStock === null || remainingStock > 0) &&
+            (!r.maxPerUser || userRedemptionsCount < r.maxPerUser),
+        };
+      });
+
+    const validatedReferralsCount = referrals.filter((r) => r.status === 'validated').length;
+    const referralStats = {
+      totalInvited: referrals.length,
+      validated: validatedReferralsCount,
+      pending: referrals.filter((r) => r.status === 'pending' || r.status === 'verifying').length,
+      conversionRate: referrals.length > 0 ? Math.round((validatedReferralsCount / referrals.length) * 100) : 0,
+      pointsEarned: referrals
+        .filter((r) => r.status === 'validated')
+        .reduce((sum, r) => sum + Number(r.rewardPoints || 0), 0),
+      refereeBonusPoints: rules.find((r) => r.key === 'referral_referee')?.points ?? 50,
+    };
 
     return {
       profile,
@@ -2439,13 +3387,18 @@ class EcosystemService {
       earned: summary.earned,
       spent: summary.used,
       transactions,
+      rewards,
+      redemptions: userRedemptions,
+      flashClaims: userClaims,
       referralRulePoints,
+      referralStats,
       referrals,
       referredBy,
       challenges,
       surprises,
       flashSales,
       rules,
+      policy: this.getLoyaltyPolicy(),
     };
   }
 
@@ -2860,20 +3813,21 @@ class EcosystemService {
     userId?: string;
     name?: string;
     flashSaleId: string;
+    idempotencyKey?: string;
   }) {
     if (!Array.isArray(this.store.clubFlashSales)) this.store.clubFlashSales = [];
     if (!Array.isArray(this.store.flashSaleClaims)) this.store.flashSaleClaims = [];
 
     const offer = this.store.clubFlashSales.find((f) => f.id === params.flashSaleId);
     if (!offer || offer.status !== 'published') {
-      throw new Error('Cette vente flash n’est plus disponible.');
+      throw new Error('Cette offre Flash Reward n’est plus disponible.');
     }
     const nowMs = Date.now();
     if (offer.startsAt && new Date(offer.startsAt).getTime() > nowMs) {
-      throw new Error('Cette vente flash n’a pas encore commencé.');
+      throw new Error('Cette offre Flash Reward n’a pas encore commencé.');
     }
     if (offer.endsAt && new Date(offer.endsAt).getTime() < nowMs) {
-      throw new Error('Cette vente flash est terminée.');
+      throw new Error('Cette offre Flash Reward est terminée.');
     }
 
     const profile = this.ensureMemberProfile({
@@ -2883,25 +3837,69 @@ class EcosystemService {
     });
     const key = profile.userKey;
 
-    const existing = this.store.flashSaleClaims.find(
-      (c) => c.flashSaleId === offer.id && c.userKey === key
-    );
     const stockLimit =
       typeof offer.stockLimit === 'number' && offer.stockLimit > 0 ? offer.stockLimit : null;
-    if (existing) {
+    const maxPerUser =
+      typeof offer.maxPerUser === 'number' && offer.maxPerUser > 0 ? offer.maxPerUser : 1;
+
+    const userClaimsForOffer = this.store.flashSaleClaims.filter(
+      (c) => c.flashSaleId === offer.id && c.userKey === key
+    );
+    if (userClaimsForOffer.length >= maxPerUser) {
       const remainingStock =
         stockLimit !== null ? Math.max(0, stockLimit - Number(offer.claimedCount || 0)) : null;
       return {
         success: true,
         alreadyClaimed: true,
-        claim: existing,
+        claim: userClaimsForOffer[0],
         remainingStock,
+        balance: this.computeBalance(key).balance,
       };
     }
 
     const currentClaimed = Math.max(0, Number(offer.claimedCount || 0));
     if (stockLimit !== null && currentClaimed >= stockLimit) {
-      throw new Error('Épuisé — le billet en vente flash a déjà été réservé.');
+      throw new Error('Épuisé — tout le stock de ce Flash Reward a déjà été attribué.');
+    }
+
+    const flashMode: 'exchange' | 'unlock' = offer.flashMode === 'unlock' ? 'unlock' : 'exchange';
+    const pointsCost = Math.max(0, Math.round(Number(offer.pointsCost || 0)));
+    const cashComplementAmount = Math.max(
+      0,
+      Math.round(Number(offer.cashComplementAmount ?? offer.promotionalPrice ?? offer.priceAmount ?? 0))
+    );
+
+    const claimCode = `FLASH-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    let txId: string | null = null;
+    if (pointsCost > 0) {
+      const idem =
+        String(params.idempotencyKey || '').trim() ||
+        `flash_claim:${offer.id}:${key}:${userClaimsForOffer.length + 1}`;
+      const ledgerRes = this.postLedgerEntry({
+        email: profile.email,
+        userId: profile.userId,
+        points: -pointsCost,
+        transactionType: 'debit',
+        actionType: flashMode === 'unlock' ? 'flash_reward_unlock' : 'flash_reward_exchange',
+        reason:
+          flashMode === 'unlock'
+            ? `Flash Reward débloqué (Mode B) : ${offer.title}`
+            : `Flash Reward obtenu (Mode A) : ${offer.title}`,
+        description: `${offer.title} · Code ${claimCode}`,
+        source: 'flash_reward',
+        triggerRef: offer.id,
+        idempotencyKey: idem,
+        createdBy: profile.email,
+        metadata: {
+          flashSaleId: offer.id,
+          flashMode,
+          pointsCost,
+          cashComplementAmount: flashMode === 'unlock' ? cashComplementAmount : 0,
+          claimCode,
+        },
+        notify: false,
+      });
+      txId = ledgerRes.transaction.id;
     }
 
     offer.claimedCount = currentClaimed + 1;
@@ -2911,10 +3909,29 @@ class EcosystemService {
       userKey: key,
       userEmail: profile.email,
       userName: profile.displayName || profile.name || profile.email.split('@')[0],
-      claimCode: `FLASH-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+      claimCode,
+      flashMode,
+      pointsSpent: pointsCost,
+      cashComplementAmount: flashMode === 'unlock' ? cashComplementAmount : 0,
+      transactionId: txId,
+      quantity: 1,
       claimedAt: new Date().toISOString(),
     };
     this.store.flashSaleClaims.unshift(claim);
+
+    this.pushNotification({
+      email: profile.email,
+      type: 'flash_sale',
+      title: `Flash Reward confirmé · ${offer.title}`,
+      body:
+        flashMode === 'unlock' && cashComplementAmount > 0
+          ? `Offre débloquée (${pointsCost} GP). Complément préférentiel : ${cashComplementAmount.toLocaleString('fr-FR')} ${offer.currency || 'FCFA'}. Code : ${claimCode}.`
+          : `Récompense flash réservée${pointsCost > 0 ? ` (${pointsCost} GP)` : ''}. Code : ${claimCode}.`,
+      linkPage: 'rewards',
+      dedupKey: `flash_claim:${claim.id}`,
+      metadata: { flashSaleId: offer.id, claimCode },
+    });
+
     this.persist();
 
     const remainingStock = stockLimit !== null ? Math.max(0, stockLimit - offer.claimedCount) : null;
@@ -2923,6 +3940,7 @@ class EcosystemService {
       alreadyClaimed: false,
       claim,
       remainingStock,
+      balance: this.computeBalance(key).balance,
     };
   }
 
@@ -3203,6 +4221,35 @@ class EcosystemService {
     return false;
   }
 
+  public getLoyaltySecurityReport() {
+    const anomalies = (this.store.loyaltyAnomalies || []).slice(0, 100);
+    const adjustments = (this.store.loyaltyTransactions || [])
+      .filter((t) => t.transactionType === 'adjustment' || t.transactionType === 'reversal' || t.source === 'admin_manual')
+      .slice(0, 60);
+
+    // Check any balance drift without mutating
+    const driftedAccounts: Array<{ email: string; ledgerBalance: number; materializedBalance: number; drift: number }> = [];
+    const matMap = this.store.loyaltyMaterializedBalances || {};
+    for (const [email, mat] of Object.entries(matMap)) {
+      const ledger = this.computeBalance(email);
+      if (ledger.balance !== mat.balance) {
+        driftedAccounts.push({
+          email,
+          ledgerBalance: ledger.balance,
+          materializedBalance: mat.balance,
+          drift: ledger.balance - mat.balance,
+        });
+      }
+    }
+
+    return {
+      anomaliesCount: anomalies.length + driftedAccounts.length,
+      anomalies,
+      driftedAccounts,
+      recentAdjustments: adjustments,
+    };
+  }
+
   public getAdminLoyaltyOverview() {
     const members = this.store.memberProfiles.map((m) => {
       const bal = this.computeBalance(m.email);
@@ -3210,39 +4257,172 @@ class EcosystemService {
       const validatedReferrals = this.store.loyaltyReferrals.filter(
         (r) => r.referrerKey === m.userKey && r.status === 'validated'
       ).length;
+      const redemptionsCount = (this.store.loyaltyRedemptions || []).filter((r) => r.userKey === m.userKey).length;
       return {
         ...m,
         ...bal,
         referralsCount,
         validatedReferrals,
+        redemptionsCount,
       };
     });
 
+    let totalDistributed = 0;
+    let totalRedeemed = 0;
+    const rewardedUsers = new Set<string>();
+    for (const tx of this.store.loyaltyTransactions || []) {
+      if (tx.status !== 'confirmed') continue;
+      if (tx.points > 0) {
+        totalDistributed += tx.points;
+        rewardedUsers.add(tx.userKey);
+      } else {
+        totalRedeemed += Math.abs(tx.points);
+      }
+    }
+    const pointsInCirculation = members.reduce((sum, m) => sum + m.balance, 0);
+    const totalReferrals = this.store.loyaltyReferrals.length;
+    const validatedReferralsTotal = this.store.loyaltyReferrals.filter((r) => r.status === 'validated').length;
+    const referralConversionRate =
+      totalReferrals > 0 ? Math.round((validatedReferralsTotal / totalReferrals) * 100) : 0;
+
+    const securityReport = this.getLoyaltySecurityReport();
+    const popularRewards = [...(this.store.loyaltyRewards || [])]
+      .filter((r) => r.status !== 'deleted' && !r.deletedAt)
+      .sort((a, b) => (b.redeemedCount || 0) - (a.redeemedCount || 0))
+      .slice(0, 5)
+      .map((r) => ({
+        id: r.id,
+        title: r.title,
+        pointsCost: r.pointsCost,
+        redeemedCount: r.redeemedCount,
+        stockLimit: r.stockLimit,
+      }));
+
     return {
+      kpis: {
+        totalDistributed,
+        totalRedeemed,
+        pointsInCirculation,
+        rewardedMembersCount: rewardedUsers.size,
+        popularRewards,
+        anomaliesCount: securityReport.anomaliesCount,
+        referralConversionRate,
+        totalRedemptions: (this.store.loyaltyRedemptions || []).length,
+        totalFlashClaims: (this.store.flashSaleClaims || []).length,
+      },
       rules: this.store.loyaltyRules,
       campaigns: this.store.loyaltyCampaigns,
+      rewards: (this.store.loyaltyRewards || []).filter((r) => r.status !== 'deleted' && !r.deletedAt),
+      redemptions: (this.store.loyaltyRedemptions || []).slice(0, 150),
       challenges: this.store.loyaltyChallenges || [],
       challengeValidations: (this.store.loyaltyChallengeValidations || []).slice(0, 150),
       surprises: this.store.clubSurprises || [],
       flashSales: this.store.clubFlashSales || [],
+      flashClaims: (this.store.flashSaleClaims || []).slice(0, 150),
       referrals: this.store.loyaltyReferrals,
+      transactions: (this.store.loyaltyTransactions || []).slice(0, 150),
+      securityReport,
+      policy: this.getLoyaltyPolicy(),
       members,
     };
+  }
+
+  public adminGetMemberLoyaltyHistory(targetEmail: string) {
+    const key = normalizeEmail(targetEmail);
+    const profile = this.store.memberProfiles.find((m) => m.userKey === key) || null;
+    const summary = this.computeBalance(key);
+    const transactions = (this.store.loyaltyTransactions || [])
+      .filter((t) => t.userKey === key)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const redemptions = (this.store.loyaltyRedemptions || []).filter((r) => r.userKey === key);
+    const flashClaims = (this.store.flashSaleClaims || []).filter((f) => f.userKey === key);
+    const referrals = (this.store.loyaltyReferrals || []).filter(
+      (r) => r.referrerKey === key || r.refereeKey === key
+    );
+    return {
+      profile,
+      ...summary,
+      transactions,
+      redemptions,
+      flashClaims,
+      referrals,
+    };
+  }
+
+  public adminCreateLoyaltyRule(
+    actorEmail: string,
+    input: Partial<LoyaltyRule> & { key: string; label: string; points: number }
+  ): LoyaltyRule {
+    const cleanKey = makeSlug(input.key).replace(/-/g, '_');
+    if (!cleanKey) throw new Error('Clé de règle invalide.');
+    if (this.store.loyaltyRules.some((r) => r.key === cleanKey)) {
+      throw new Error('Une règle avec cette clé existe déjà.');
+    }
+    const label = String(input.label || '').trim();
+    if (!label) throw new Error('Le libellé de la règle est requis.');
+    const points = Math.max(0, Math.round(Number(input.points || 0)));
+    const created: LoyaltyRule = {
+      key: cleanKey,
+      label: label.slice(0, 120),
+      description: String(input.description || '').trim().slice(0, 400),
+      points,
+      validationTrigger: String(input.validationTrigger || 'custom_validated').trim(),
+      maxPerUser:
+        input.maxPerUser === null || input.maxPerUser === undefined || input.maxPerUser === ('' as any)
+          ? null
+          : Math.max(1, Math.round(Number(input.maxPerUser))),
+      dailyLimit:
+        input.dailyLimit === null || input.dailyLimit === undefined || input.dailyLimit === ('' as any)
+          ? null
+          : Math.max(1, Math.round(Number(input.dailyLimit))),
+      conditions: String(input.conditions || '').trim().slice(0, 300),
+      startsAt: input.startsAt || null,
+      endsAt: input.endsAt || null,
+      isActive: input.isActive !== false,
+      updatedAt: new Date().toISOString(),
+    };
+    this.store.loyaltyRules.push(created);
+    this.recordAudit(actorEmail, 'create_loyalty_rule', 'loyalty_rule', cleanKey, {
+      label: created.label,
+      points: created.points,
+    });
+    this.persist();
+    return created;
   }
 
   public adminUpdateLoyaltyRule(actorEmail: string, key: LoyaltyRule['key'], patch: Partial<LoyaltyRule>): LoyaltyRule {
     const rule = this.store.loyaltyRules.find((r) => r.key === key);
     if (!rule) throw new Error('Règle introuvable.');
+    if (typeof patch.label === 'string' && patch.label.trim()) {
+      rule.label = patch.label.trim().slice(0, 120);
+    }
     if (patch.points !== undefined && Number.isFinite(Number(patch.points)) && Number(patch.points) >= 0) {
       rule.points = Math.round(Number(patch.points));
     }
     if (patch.maxPerUser !== undefined) {
-      rule.maxPerUser = patch.maxPerUser === null || patch.maxPerUser === ('' as any) ? null : Math.max(1, Number(patch.maxPerUser));
+      rule.maxPerUser =
+        patch.maxPerUser === null || patch.maxPerUser === ('' as any)
+          ? null
+          : Math.max(1, Math.round(Number(patch.maxPerUser)));
     }
+    if (patch.dailyLimit !== undefined) {
+      rule.dailyLimit =
+        patch.dailyLimit === null || patch.dailyLimit === ('' as any)
+          ? null
+          : Math.max(1, Math.round(Number(patch.dailyLimit)));
+    }
+    if (typeof patch.conditions === 'string') rule.conditions = patch.conditions.trim().slice(0, 300);
+    if (patch.startsAt !== undefined) rule.startsAt = patch.startsAt || null;
+    if (patch.endsAt !== undefined) rule.endsAt = patch.endsAt || null;
     if (typeof patch.isActive === 'boolean') rule.isActive = patch.isActive;
     if (typeof patch.description === 'string') rule.description = patch.description.trim();
     rule.updatedAt = new Date().toISOString();
-    this.recordAudit(actorEmail, 'update_loyalty_rule', 'loyalty_rule', key, { points: rule.points, isActive: rule.isActive });
+    this.recordAudit(actorEmail, 'update_loyalty_rule', 'loyalty_rule', key, {
+      points: rule.points,
+      isActive: rule.isActive,
+      dailyLimit: rule.dailyLimit,
+      maxPerUser: rule.maxPerUser,
+    });
     this.persist();
     return rule;
   }
@@ -3250,39 +4430,184 @@ class EcosystemService {
   public adminSaveLoyaltyReward(actorEmail: string, input: Partial<LoyaltyReward> & { id?: string }): LoyaltyReward {
     const existing = input.id ? this.store.loyaltyRewards.find((r) => r.id === input.id) : undefined;
     if (existing) {
-      if (input.title) existing.title = input.title.trim();
-      if (input.description !== undefined) existing.description = input.description.trim();
-      if (input.benefitLabel !== undefined) existing.benefitLabel = input.benefitLabel.trim();
-      if (input.pointsCost !== undefined && Number(input.pointsCost) > 0) existing.pointsCost = Math.round(Number(input.pointsCost));
-      if (input.stockLimit !== undefined) existing.stockLimit = input.stockLimit === null ? null : Math.max(1, Number(input.stockLimit));
-      if (input.coverUrl !== undefined) existing.coverUrl = input.coverUrl.trim();
-      if (input.conditions !== undefined) existing.conditions = input.conditions.trim();
-      if (typeof input.isActive === 'boolean') existing.isActive = input.isActive;
-      this.recordAudit(actorEmail, 'update_loyalty_reward', 'loyalty_reward', existing.id, { title: existing.title, pointsCost: existing.pointsCost });
+      if (input.title) existing.title = input.title.trim().slice(0, 120);
+      if (input.code !== undefined) existing.code = String(input.code || '').trim().toUpperCase().slice(0, 48);
+      if (input.category !== undefined) existing.category = String(input.category || 'privilege').trim().slice(0, 40);
+      if (input.description !== undefined) existing.description = input.description.trim().slice(0, 800);
+      if (input.benefitLabel !== undefined) existing.benefitLabel = input.benefitLabel.trim().slice(0, 120);
+      if (input.pointsCost !== undefined && Number(input.pointsCost) > 0) {
+        existing.pointsCost = Math.round(Number(input.pointsCost));
+      }
+      if (input.stockLimit !== undefined) {
+        existing.stockLimit =
+          input.stockLimit === null || input.stockLimit === ('' as any)
+            ? null
+            : Math.max(1, Math.round(Number(input.stockLimit)));
+      }
+      if (input.maxPerUser !== undefined) {
+        existing.maxPerUser =
+          input.maxPerUser === null || input.maxPerUser === ('' as any)
+            ? null
+            : Math.max(1, Math.round(Number(input.maxPerUser)));
+      }
+      if (input.coverUrl !== undefined) existing.coverUrl = input.coverUrl.trim().slice(0, 600);
+      if (input.conditions !== undefined) existing.conditions = input.conditions.trim().slice(0, 400);
+      if (input.deliveryInstructions !== undefined) {
+        existing.deliveryInstructions = input.deliveryInstructions.trim().slice(0, 400);
+      }
+      if (input.startsAt !== undefined) existing.startsAt = input.startsAt || null;
+      if (input.endsAt !== undefined) existing.endsAt = input.endsAt || null;
+      if (input.status && ['draft', 'published', 'paused', 'deleted'].includes(input.status)) {
+        existing.status = input.status;
+        existing.isActive = input.status === 'published';
+      } else if (typeof input.isActive === 'boolean') {
+        existing.isActive = input.isActive;
+        existing.status = input.isActive ? 'published' : 'paused';
+      }
+      this.recordAudit(actorEmail, 'update_loyalty_reward', 'loyalty_reward', existing.id, {
+        title: existing.title,
+        pointsCost: existing.pointsCost,
+        status: existing.status,
+      });
       this.persist();
       return existing;
     }
     if (!input.title || !input.pointsCost || Number(input.pointsCost) <= 0) {
       throw new Error('Titre et coût en Gift Points requis.');
     }
+    const status =
+      input.status && ['draft', 'published', 'paused'].includes(input.status)
+        ? input.status
+        : input.isActive === false
+        ? 'paused'
+        : 'published';
     const created: LoyaltyReward = {
       id: `rew_${crypto.randomBytes(5).toString('hex')}`,
-      title: input.title.trim(),
-      description: String(input.description || '').trim(),
-      benefitLabel: String(input.benefitLabel || '').trim(),
+      code:
+        String(input.code || '')
+          .trim()
+          .toUpperCase()
+          .slice(0, 48) || `REW_${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+      title: input.title.trim().slice(0, 120),
+      description: String(input.description || '').trim().slice(0, 800),
+      benefitLabel: String(input.benefitLabel || input.title).trim().slice(0, 120),
+      category: String(input.category || 'privilege').trim().slice(0, 40),
       pointsCost: Math.round(Number(input.pointsCost)),
-      stockLimit: input.stockLimit ? Math.max(1, Number(input.stockLimit)) : null,
+      stockLimit:
+        input.stockLimit && Number(input.stockLimit) > 0 ? Math.max(1, Math.round(Number(input.stockLimit))) : null,
       redeemedCount: 0,
-      coverUrl: String(input.coverUrl || '').trim(),
-      conditions: String(input.conditions || '').trim(),
-      isActive: input.isActive !== false,
+      maxPerUser:
+        input.maxPerUser && Number(input.maxPerUser) > 0 ? Math.max(1, Math.round(Number(input.maxPerUser))) : null,
+      coverUrl: String(input.coverUrl || '').trim().slice(0, 600),
+      conditions: String(input.conditions || '').trim().slice(0, 400),
+      deliveryInstructions: String(input.deliveryInstructions || '').trim().slice(0, 400),
+      startsAt: input.startsAt || null,
+      endsAt: input.endsAt || null,
+      status,
+      deletedAt: null,
+      isActive: status === 'published',
       sortOrder: this.store.loyaltyRewards.length + 1,
       createdAt: new Date().toISOString(),
     };
     this.store.loyaltyRewards.push(created);
-    this.recordAudit(actorEmail, 'create_loyalty_reward', 'loyalty_reward', created.id, { title: created.title });
+    this.recordAudit(actorEmail, 'create_loyalty_reward', 'loyalty_reward', created.id, {
+      title: created.title,
+      pointsCost: created.pointsCost,
+    });
     this.persist();
     return created;
+  }
+
+  public adminToggleRewardStatus(
+    actorEmail: string,
+    rewardId: string,
+    status: 'draft' | 'published' | 'paused'
+  ): LoyaltyReward {
+    const reward = this.store.loyaltyRewards.find((r) => r.id === rewardId && !r.deletedAt);
+    if (!reward) throw new Error('Récompense introuvable.');
+    reward.status = status;
+    reward.isActive = status === 'published';
+    this.recordAudit(actorEmail, 'toggle_loyalty_reward_status', 'loyalty_reward', reward.id, { status });
+    this.persist();
+    return reward;
+  }
+
+  public adminSoftDeleteReward(actorEmail: string, rewardId: string): boolean {
+    const reward = this.store.loyaltyRewards.find((r) => r.id === rewardId && !r.deletedAt);
+    if (!reward) return false;
+    reward.status = 'deleted';
+    reward.isActive = false;
+    reward.deletedAt = new Date().toISOString();
+    this.recordAudit(actorEmail, 'soft_delete_loyalty_reward', 'loyalty_reward', reward.id, {
+      title: reward.title,
+    });
+    this.persist();
+    return true;
+  }
+
+  public adminAdjustPoints(params: {
+    actorEmail: string;
+    targetEmail: string;
+    points: number; // positive or negative signed adjustment
+    reason: string;
+    transactionType?: 'adjustment' | 'reversal';
+    idempotencyKey?: string;
+  }) {
+    const targetEmail = normalizeEmail(params.targetEmail);
+    if (!targetEmail || !targetEmail.includes('@')) {
+      throw new Error('Adresse e-mail du membre invalide.');
+    }
+    const cleanReason = String(params.reason || '').trim();
+    if (cleanReason.length < 5) {
+      throw new Error('Un motif explicite (minimum 5 caractères) est obligatoire pour tout ajustement.');
+    }
+    const delta = Math.round(Number(params.points));
+    if (!Number.isFinite(delta) || delta === 0 || Math.abs(delta) > 1000000) {
+      throw new Error('Montant d’ajustement invalide (non nul, max ±1 000 000 GP).');
+    }
+
+    const current = this.computeBalance(targetEmail);
+    if (delta < 0 && current.balance + delta < 0) {
+      throw new Error(
+        `Impossible de débiter ${Math.abs(delta)} GP : le solde actuel du membre est de ${current.balance} GP.`
+      );
+    }
+
+    const idem =
+      String(params.idempotencyKey || '').trim() ||
+      `admin_adj:${targetEmail}:${delta}:${crypto.randomBytes(6).toString('hex')}`;
+
+    const res = this.postLedgerEntry({
+      email: targetEmail,
+      points: delta,
+      transactionType: params.transactionType === 'reversal' ? 'reversal' : 'adjustment',
+      actionType: 'admin_adjustment',
+      reason: cleanReason.slice(0, 240),
+      description: `Ajustement administrateur par ${normalizeEmail(params.actorEmail)} — ${cleanReason}`,
+      source: 'admin_adjustment',
+      triggerRef: idem,
+      idempotencyKey: idem,
+      createdBy: normalizeEmail(params.actorEmail),
+      metadata: {
+        actorEmail: normalizeEmail(params.actorEmail),
+        reason: cleanReason,
+        previousBalance: current.balance,
+      },
+      notify: delta > 0,
+    });
+
+    this.recordAudit(params.actorEmail, 'admin_adjust_points', 'loyalty_transaction', res.transaction.id, {
+      targetEmail,
+      delta,
+      reason: cleanReason,
+      newBalance: res.balance,
+    });
+
+    return {
+      created: res.created,
+      transaction: res.transaction,
+      balance: res.balance,
+    };
   }
 
   public adminSaveLoyaltyCampaign(actorEmail: string, input: Partial<LoyaltyCampaign> & { id?: string }): LoyaltyCampaign {
@@ -3766,6 +5091,15 @@ class EcosystemService {
       if (typeof input.title === 'string' && input.title.trim()) existing.title = input.title.trim().slice(0, 120);
       if (typeof input.description === 'string') existing.description = input.description.trim().slice(0, 800);
       if (typeof input.coverUrl === 'string') existing.coverUrl = input.coverUrl.trim().slice(0, 600);
+      if (input.flashMode === 'exchange' || input.flashMode === 'unlock') {
+        existing.flashMode = input.flashMode;
+      }
+      if (input.pointsCost !== undefined) {
+        existing.pointsCost = parseOptionalNum(input.pointsCost, 0) ?? 0;
+      }
+      if (input.cashComplementAmount !== undefined) {
+        existing.cashComplementAmount = parseOptionalNum(input.cashComplementAmount, 0) ?? 0;
+      }
       if (typeof input.priceLabel === 'string') existing.priceLabel = input.priceLabel.trim().slice(0, 120);
       if (input.originalPrice !== undefined) existing.originalPrice = parseOptionalNum(input.originalPrice, 0);
       if (input.discountType === 'percentage' || input.discountType === 'fixed') {
@@ -3824,6 +5158,8 @@ class EcosystemService {
       this.recordAudit(actorEmail, 'update_flash_sale', 'club_flash_sale', existing.id, {
         title: existing.title,
         status: existing.status,
+        flashMode: existing.flashMode || 'exchange',
+        pointsCost: existing.pointsCost || 0,
       });
       this.persist();
       return existing;
@@ -3840,12 +5176,18 @@ class EcosystemService {
     const rawDiscountValue = parseOptionalNum(input.discountValue, 0);
     const rawPromo = parseOptionalNum(input.promotionalPrice ?? input.priceAmount, 0);
     const normalized = normalizeDiscount(discountType, rawDiscountValue, originalPrice, rawPromo);
+    const flashMode: 'exchange' | 'unlock' = input.flashMode === 'unlock' ? 'unlock' : 'exchange';
+    const pointsCost = parseOptionalNum(input.pointsCost, 0) ?? 0;
+    const cashComplementAmount = parseOptionalNum(input.cashComplementAmount, 0) ?? 0;
 
     const created: ClubFlashSaleItem = {
       id: `fls_${crypto.randomBytes(6).toString('hex')}`,
       title: title.slice(0, 120),
       description: String(input.description || '').trim().slice(0, 800),
       coverUrl: String(input.coverUrl || '').trim().slice(0, 600),
+      flashMode,
+      pointsCost,
+      cashComplementAmount,
       priceLabel: String(input.priceLabel || '').trim().slice(0, 120),
       priceAmount: normalized.promotionalPrice,
       originalPrice,
@@ -3859,7 +5201,7 @@ class EcosystemService {
       isFeatured: Boolean(input.isFeatured),
       availabilityLabel: String(input.availabilityLabel || '').trim().slice(0, 120),
       conditions: String(input.conditions || '').trim().slice(0, 400),
-      actionLabel: String(input.actionLabel || 'Acheter').trim().slice(0, 60),
+      actionLabel: String(input.actionLabel || (flashMode === 'unlock' ? 'Débloquer l’offre' : 'Obtenir')).trim().slice(0, 60),
       actionUrl: sanitizeUrl(input.actionUrl),
       eventId: input.eventId ? String(input.eventId).trim() : null,
       ticketCategoryId: input.ticketCategoryId ? String(input.ticketCategoryId).trim() : null,

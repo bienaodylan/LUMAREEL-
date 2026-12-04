@@ -21,11 +21,20 @@ import {
   Sparkles, 
   Eye, 
   ShieldAlert,
-  Printer
+  Printer,
+  Lock,
+  Unlock
 } from 'lucide-react';
 import { uploadAdminImage } from '../../../utils/uploadAdminImage';
 import { ScannerLinkGenerator } from '../ScannerLinkGenerator';
 import { getAuthHeaders } from '../../../lib/apiClient';
+import {
+  detectEventPriceChanges,
+  isValidPriceChangeReason,
+  preventNumberInputArrowStep,
+  preventNumberInputScroll,
+  validateRegulatedPrice,
+} from '../../../utils/priceRegulation';
 
 export type EventSubTab = 'overview' | 'details' | 'media' | 'tickets' | 'orders' | 'analytics' | 'settings';
 
@@ -61,6 +70,12 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [showSendConfirm, setShowSendConfirm] = useState(false);
   const [isSendingTickets, setIsSendingTickets] = useState(false);
+  const [isPriceUnlocked, setIsPriceUnlocked] = useState(false);
+  const [priceChangeReason, setPriceChangeReason] = useState('');
+  const [priceChangeConfirmed, setPriceChangeConfirmed] = useState(false);
+
+  const pendingPriceDiffs = detectEventPriceChanges(event.categories || [], formData.categories || []);
+  const hasPriceChanges = pendingPriceDiffs.length > 0;
 
   // Filter orders for this event
   const eventOrders = orders.filter((o) => o.eventId === event.id || o.eventTitle === event.title);
@@ -95,9 +110,44 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
   // Handle Save
   const handleSave = async () => {
     try {
+      if (hasPriceChanges) {
+        for (const cat of formData.categories || []) {
+          const check = validateRegulatedPrice(cat.price);
+          if (!check.valid) {
+            setCurrentTab('tickets');
+            showToast(`${cat.name} : ${check.error}`, 'error');
+            return;
+          }
+        }
+        if (!isPriceUnlocked) {
+          setCurrentTab('tickets');
+          showToast('Déverrouillez la modification des tarifs avant d’enregistrer un changement de prix.', 'error');
+          return;
+        }
+        if (!isValidPriceChangeReason(priceChangeReason)) {
+          setCurrentTab('tickets');
+          showToast('Un motif explicite (minimum 5 caractères) est obligatoire pour modifier un tarif.', 'error');
+          return;
+        }
+        if (!priceChangeConfirmed) {
+          setCurrentTab('tickets');
+          showToast('Veuillez cocher la case de confirmation tarifaire avant de sauvegarder.', 'error');
+          return;
+        }
+      }
       setIsSaving(true);
-      await onSaveEvent(formData);
+      const payloadToSave = hasPriceChanges
+        ? ({
+            ...formData,
+            priceChangeAuthorized: true,
+            priceChangeReason: priceChangeReason.trim(),
+          } as ConcertEvent)
+        : formData;
+      await onSaveEvent(payloadToSave);
       setIsDirty(false);
+      setIsPriceUnlocked(false);
+      setPriceChangeReason('');
+      setPriceChangeConfirmed(false);
       showToast(`Concert "${formData.artist}" enregistré et mis à jour en direct !`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de la sauvegarde.', 'error');
@@ -761,14 +811,91 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
                 </p>
               </div>
 
-              <button
-                onClick={handleAddCategory}
-                className="self-start sm:self-auto px-4 py-2 rounded-xl bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shadow-lg"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Ajouter une catégorie</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isPriceUnlocked) {
+                      setIsPriceUnlocked(false);
+                      setPriceChangeConfirmed(false);
+                    } else {
+                      setIsPriceUnlocked(true);
+                    }
+                  }}
+                  className={`px-3.5 py-2 rounded-xl border text-xs font-agrandir-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    isPriceUnlocked
+                      ? 'border-amber-400/50 bg-amber-400/15 text-amber-200'
+                      : 'border-white/15 bg-white/5 text-white hover:border-white/35'
+                  }`}
+                >
+                  {isPriceUnlocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                  <span>{isPriceUnlocked ? 'Tarifs déverrouillés' : 'Modifier les tarifs'}</span>
+                </button>
+                <button
+                  onClick={handleAddCategory}
+                  className="self-start sm:self-auto px-4 py-2 rounded-xl bg-white hover:bg-neutral-200 text-black font-agrandir-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shadow-lg"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Ajouter une catégorie</span>
+                </button>
+              </div>
             </div>
+
+            {!isPriceUnlocked && (
+              <div className="rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-xs text-neutral-300 flex items-center gap-2.5">
+                <Lock className="w-4 h-4 text-neutral-400 shrink-0" />
+                <span>
+                  Les tarifs des billets sont verrouillés par défaut pour empêcher toute augmentation involontaire. Cliquez sur « Modifier les tarifs » pour effectuer un changement contrôlé et audité.
+                </span>
+              </div>
+            )}
+
+            {hasPriceChanges && (
+              <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 p-4 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-agrandir-extrabold uppercase tracking-wider text-amber-200">
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>Contrôle obligatoire des modifications tarifaires</span>
+                </div>
+                <div className="space-y-1.5 text-xs">
+                  {pendingPriceDiffs.map((diff) => (
+                    <div
+                      key={diff.itemId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-black/45 px-3 py-2 border border-white/10"
+                    >
+                      <span className="font-agrandir-bold text-white">{diff.itemLabel}</span>
+                      <span className="font-mono text-amber-200 tabular-nums">
+                        {diff.oldPrice.toLocaleString('fr-FR')} → {diff.newPrice.toLocaleString('fr-FR')} FCFA (
+                        {diff.deltaPercent > 0 ? '+' : ''}
+                        {diff.deltaPercent}%)
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-2">
+                  <label className="block text-[10px] font-agrandir-semibold uppercase tracking-wider text-amber-100/90">
+                    Motif officiel de la modification (obligatoire, min. 5 caractères)
+                  </label>
+                  <input
+                    type="text"
+                    value={priceChangeReason}
+                    onChange={(e) => setPriceChangeReason(e.target.value)}
+                    placeholder="Ex : Passage en tarif Phase 2 validé par la direction"
+                    className="w-full bg-black/70 border border-white/20 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-white"
+                  />
+                  <label className="flex items-center gap-2 text-xs text-white cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={priceChangeConfirmed}
+                      onChange={(e) => setPriceChangeConfirmed(e.target.checked)}
+                      className="w-4 h-4 accent-white"
+                    />
+                    <span>
+                      Je confirme cette modification tarifaire et son enregistrement dans le journal d’audit.
+                    </span>
+                  </label>
+                </div>
+              </div>
+            )}
 
           <div className="space-y-4">
             {formData.categories.map((cat, idx) => {
@@ -811,14 +938,19 @@ export const AdminEventWorkspace: React.FC<AdminEventWorkspaceProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-[10px] font-agrandir-semibold uppercase text-[#888] mb-1">
-                        Prix Unitaire (FCFA)
+                        Prix Unitaire (FCFA) {!isPriceUnlocked ? '· Verrouillé' : ''}
                       </label>
                       <input
                         type="number"
-                        min={0}
+                        min={500}
+                        max={5000000}
+                        step={500}
+                        disabled={!isPriceUnlocked}
                         value={cat.price}
+                        onWheel={preventNumberInputScroll}
+                        onKeyDown={preventNumberInputArrowStep}
                         onChange={(e) => handleCategoryChange(cat.id, 'price', Number(e.target.value))}
-                        className="w-full bg-[#181818] border border-white/15 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-white"
+                        className="w-full bg-[#181818] border border-white/15 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-white disabled:opacity-55 disabled:cursor-not-allowed"
                       />
                     </div>
 
