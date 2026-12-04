@@ -311,15 +311,19 @@ CREATE TABLE IF NOT EXISTS public.surprise_audit_logs (
 CREATE TABLE IF NOT EXISTS public.points_reconciliation_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   run_code text NOT NULL UNIQUE,
-  mode text NOT NULL DEFAULT 'read_only_audit' CHECK (mode IN ('read_only_audit', 'regularization')),
-  status text NOT NULL DEFAULT 'audit_ready' CHECK (
-    status IN ('audit_ready', 'pending_approval', 'partially_applied', 'applied', 'cancelled')
+  mode text NOT NULL DEFAULT 'read_only' CHECK (mode IN ('read_only', 'read_only_audit', 'regularized', 'regularization')),
+  status text NOT NULL DEFAULT 'read_only_audit' CHECK (
+    status IN ('read_only_audit', 'audit_ready', 'pending_validation', 'pending_approval', 'partially_applied', 'applied', 'cancelled')
   ),
   accounts_audited integer NOT NULL DEFAULT 0,
   anomalies_found integer NOT NULL DEFAULT 0,
-  created_by text NOT NULL,
+  unverifiable_found integer NOT NULL DEFAULT 0,
+  total_delta_points integer NOT NULL DEFAULT 0,
+  initiated_by text NOT NULL DEFAULT 'system',
+  created_by text NOT NULL DEFAULT 'system',
   approved_by text,
   approved_at timestamptz,
+  report_summary jsonb NOT NULL DEFAULT '{}'::jsonb,
   report_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
