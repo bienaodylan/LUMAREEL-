@@ -302,6 +302,130 @@
       "destination": "/api/payments?route=transfer-ticket"
     },
     {
+      "source": "/api/loyalty/me",
+      "destination": "/api/club?route=member-loyalty"
+    },
+    {
+      "source": "/api/admin/reconciliation/overview",
+      "destination": "/api/club?route=reconciliation-overview"
+    },
+    {
+      "source": "/api/admin/reconciliation/audit",
+      "destination": "/api/club?route=reconciliation-audit"
+    },
+    {
+      "source": "/api/admin/reconciliation/:runId/items/:itemId/decide",
+      "destination": "/api/club?route=reconciliation-item-decide&runId=:runId&itemId=:itemId"
+    },
+    {
+      "source": "/api/admin/reconciliation/:runId/apply",
+      "destination": "/api/club?route=reconciliation-apply&runId=:runId"
+    },
+    {
+      "source": "/api/admin/surprises/overview",
+      "destination": "/api/club?route=surprises-overview"
+    },
+    {
+      "source": "/api/admin/surprises/catalog",
+      "destination": "/api/club?route=surprises-catalog"
+    },
+    {
+      "source": "/api/admin/surprises/catalog/:id",
+      "destination": "/api/club?route=surprises-catalog-item&id=:id"
+    },
+    {
+      "source": "/api/admin/surprises/budget",
+      "destination": "/api/club?route=surprises-budget"
+    },
+    {
+      "source": "/api/admin/surprises/rules",
+      "destination": "/api/club?route=surprises-rules"
+    },
+    {
+      "source": "/api/admin/surprises/rules/:id",
+      "destination": "/api/club?route=surprises-rule-item&id=:id"
+    },
+    {
+      "source": "/api/admin/surprises/run-automatic",
+      "destination": "/api/club?route=surprises-run-auto"
+    },
+    {
+      "source": "/api/admin/surprises/campaigns/targeted",
+      "destination": "/api/club?route=surprises-targeted"
+    },
+    {
+      "source": "/api/admin/surprises/campaigns/random",
+      "destination": "/api/club?route=surprises-random"
+    },
+    {
+      "source": "/api/admin/surprises/campaigns/:id/verify-legal",
+      "destination": "/api/club?route=surprises-verify-legal&id=:id"
+    },
+    {
+      "source": "/api/admin/surprises/campaigns/:id/decide",
+      "destination": "/api/club?route=surprises-decide&id=:id"
+    },
+    {
+      "source": "/api/admin/surprises/assign-manual",
+      "destination": "/api/club?route=surprises-manual"
+    },
+    {
+      "source": "/api/admin/surprises/entitlements/:id/fulfill",
+      "destination": "/api/club?route=surprises-fulfill&id=:id"
+    },
+    {
+      "source": "/api/member/surprises",
+      "destination": "/api/club?route=member-surprises"
+    },
+    {
+      "source": "/api/member/surprises/:id/reveal",
+      "destination": "/api/club?route=member-surprise-reveal&id=:id"
+    },
+    {
+      "source": "/api/member/surprises/:id/redeem",
+      "destination": "/api/club?route=member-surprise-redeem&id=:id"
+    },
+    {
+      "source": "/api/admin/rewards-automation/overview",
+      "destination": "/api/club?route=rewards-automation-overview"
+    },
+    {
+      "source": "/api/admin/rewards-automation/zero-reset",
+      "destination": "/api/club?route=rewards-automation-zero-reset"
+    },
+    {
+      "source": "/api/admin/rewards-automation/run",
+      "destination": "/api/club?route=rewards-automation-run"
+    },
+    {
+      "source": "/api/admin/rewards-automation/rules",
+      "destination": "/api/club?route=rewards-automation-rules"
+    },
+    {
+      "source": "/api/admin/rewards-automation/rules/:id",
+      "destination": "/api/club?route=rewards-automation-rules&id=:id"
+    },
+    {
+      "source": "/api/admin/rewards-automation/campaigns",
+      "destination": "/api/club?route=rewards-automation-campaigns"
+    },
+    {
+      "source": "/api/admin/rewards-automation/approvals/:id/decide",
+      "destination": "/api/club?route=rewards-automation-approval-decide&id=:id"
+    },
+    {
+      "source": "/api/admin/rewards-automation/legacy-vouchers/:id/decide",
+      "destination": "/api/club?route=rewards-automation-legacy-decide&id=:id"
+    },
+    {
+      "source": "/api/admin/rewards-automation/entitlements/:id/fulfillment",
+      "destination": "/api/club?route=rewards-automation-fulfillment&id=:id"
+    },
+    {
+      "source": "/api/admin/rewards-automation/budgets",
+      "destination": "/api/club?route=rewards-automation-budgets"
+    },
+    {
       "source": "/((?!api/|assets/|uploads/).*)",
       "destination": "/index.html"
     }

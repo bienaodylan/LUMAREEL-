@@ -1,5 +1,61 @@
 [
   {
+    "id": "log_a73b39f35a12",
+    "type": "admin_auth_blocked",
+    "timestamp": "2026-12-04T12:52:58.746Z",
+    "target": "GET /api/admin/rewards-automation/overview",
+    "actor": "IP 127.0.0.1",
+    "summary": "Requête admin bloquée (x-admin-api-key manquant) sur GET /api/admin/rewards-automation/overview",
+    "metadata": {
+      "securityGuard": "x-admin-api-key",
+      "reason": "missing",
+      "method": "GET",
+      "path": "/api/admin/rewards-automation/overview"
+    }
+  },
+  {
+    "id": "log_499553c9e26e",
+    "type": "admin_auth_blocked",
+    "timestamp": "2026-12-04T12:52:58.727Z",
+    "target": "GET /api/admin/surprises/overview",
+    "actor": "IP 127.0.0.1",
+    "summary": "Requête admin bloquée (x-admin-api-key manquant) sur GET /api/admin/surprises/overview",
+    "metadata": {
+      "securityGuard": "x-admin-api-key",
+      "reason": "missing",
+      "method": "GET",
+      "path": "/api/admin/surprises/overview"
+    }
+  },
+  {
+    "id": "log_0211061214e1",
+    "type": "admin_auth_blocked",
+    "timestamp": "2026-12-04T12:52:58.709Z",
+    "target": "GET /api/admin/reconciliation/overview",
+    "actor": "IP 127.0.0.1",
+    "summary": "Requête admin bloquée (x-admin-api-key manquant) sur GET /api/admin/reconciliation/overview",
+    "metadata": {
+      "securityGuard": "x-admin-api-key",
+      "reason": "missing",
+      "method": "GET",
+      "path": "/api/admin/reconciliation/overview"
+    }
+  },
+  {
+    "id": "log_4119ea44be7c",
+    "type": "admin_auth_blocked",
+    "timestamp": "2026-12-04T12:42:53.973Z",
+    "target": "GET /api/admin/reconciliation/overview",
+    "actor": "IP 127.0.0.1",
+    "summary": "Requête admin bloquée (x-admin-api-key manquant) sur GET /api/admin/reconciliation/overview",
+    "metadata": {
+      "securityGuard": "x-admin-api-key",
+      "reason": "missing",
+      "method": "GET",
+      "path": "/api/admin/reconciliation/overview"
+    }
+  },
+  {
     "id": "log_5dfde84750f4",
     "type": "ticket_purchased",
     "timestamp": "2026-12-04T11:48:09.169Z",

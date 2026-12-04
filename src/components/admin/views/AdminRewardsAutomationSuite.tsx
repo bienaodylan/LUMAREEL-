@@ -289,6 +289,9 @@ export const AdminRewardsAutomationSuite: React.FC<AdminRewardsAutomationSuitePr
   // Decision note map
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
 
+  const showToastRef = React.useRef(showToast);
+  showToastRef.current = showToast;
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
@@ -297,11 +300,11 @@ export const AdminRewardsAutomationSuite: React.FC<AdminRewardsAutomationSuitePr
         setData(res);
       }
     } catch (err: any) {
-      showToast(err?.message || 'Impossible de charger le moteur Rewards Automation.', 'error');
+      showToastRef.current(err?.message || 'Impossible de charger le moteur Rewards Automation.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, []);
 
   useEffect(() => {
     void loadOverview();

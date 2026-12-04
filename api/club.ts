@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
 import { applyCors, getAuthenticatedUser, methodNotAllowed, requireRole, serviceDb } from './_lib/supabase.js';
+import { handleRewardsAndSurpriseRoutes } from './_lib/rewardsAndSurpriseRouter.js';
 
 type Json = Record<string, any>;
 
@@ -1839,6 +1840,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }));
       }
       return res.status(200).json({ success: true, benefits });
+    }
+
+    if (await handleRewardsAndSurpriseRoutes(route, req, res)) {
+      return;
     }
 
     return res.status(404).json({ success: false, error: 'Route Club introuvable.' });

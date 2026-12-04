@@ -182,15 +182,6 @@ export const AdminMembershipView: React.FC = () => {
 
   useEffect(() => {
     fetchDashboardData();
-    const refreshIfVisible = () => {
-      if (document.visibilityState === 'visible') fetchDashboardData(true);
-    };
-    const intervalId = window.setInterval(refreshIfVisible, 15000);
-    document.addEventListener('visibilitychange', refreshIfVisible);
-    return () => {
-      window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', refreshIfVisible);
-    };
   }, []);
 
   useEffect(() => {

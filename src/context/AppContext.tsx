@@ -1200,9 +1200,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       else if (active) clearStaleLocalUser();
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') return;
       if (session?.user?.id) void syncUser(session.user.id);
-      else if (active) clearStaleLocalUser();
+      else if (event === 'SIGNED_OUT' && active) clearStaleLocalUser();
     });
 
     return () => {
@@ -1323,10 +1324,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentPage('home');
   };
 
-  const showToast = (message: string, type: 'info' | 'success' | 'error' = 'info') => {
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = useCallback((message: string, type: 'info' | 'success' | 'error' = 'info') => {
     setToast({ message, type });
-    setTimeout(() => setToast(null), 4500);
-  };
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 4500);
+  }, []);
 
   const toggleFavoriteEvent = useCallback((eventId: string) => {
     setFavoriteEventIds((prev) => {
@@ -1359,7 +1367,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const fetchTask = async () => {
-      setIsLoadingEvents(true);
+      if (events.length === 0) setIsLoadingEvents(true);
       try {
         // 1. Source prioritaire : API Express (base synchronisée en direct avec l'Administration)
         const loadedFromBackend = await fetchEventsFromBackend();
@@ -2222,9 +2230,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshPlatformSettings();
   }, [refreshEvents, refreshArchives, refreshPlatformSettings]);
 
-  // Synchronisation en direct multi-onglets (Lien externe <-> Aperçu Google AI Studio)
+  // Synchronisation en direct multi-onglets uniquement sur événement explicite (sans polling intempestif)
   useEffect(() => {
-    // 1. BroadcastChannel inter-onglets (synchronisation instantanée < 50ms)
     let bc: BroadcastChannel | null = null;
     try {
       if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
@@ -2239,7 +2246,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch {}
 
-    // 1b. Same-tab Store <-> Admin live sync custom event
     const onStoreSyncEvent = () => {
       refreshEvents(true);
       refreshArchives(true);
@@ -2247,32 +2253,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     window.addEventListener('lumareel-store-sync', onStoreSyncEvent);
 
-    // 2. Focus & Visibilité (rechargement automatique quand l'onglet redevient actif)
-    const onWindowFocusOrVisible = () => {
-      if (document.visibilityState === 'visible') {
-        refreshEvents(true);
-        refreshArchives(true);
-        refreshPlatformSettings(true);
-      }
-    };
-
-    window.addEventListener('focus', onWindowFocusOrVisible);
-    document.addEventListener('visibilitychange', onWindowFocusOrVisible);
-
-    // 3. Polling en arrière-plan toutes les 3.5 secondes pour synchronisation en parallèle automatique
-    const pollInterval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        refreshEvents();
-        refreshPlatformSettings();
-      }
-    }, 3500);
-
     return () => {
       if (bc) bc.close();
       window.removeEventListener('lumareel-store-sync', onStoreSyncEvent);
-      window.removeEventListener('focus', onWindowFocusOrVisible);
-      document.removeEventListener('visibilitychange', onWindowFocusOrVisible);
-      clearInterval(pollInterval);
     };
   }, [refreshEvents, refreshArchives, refreshPlatformSettings]);
 
@@ -2285,27 +2268,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     void refreshNoveltyBadges();
   }, [currentUser?.id, refreshCustomerOrders, refreshNoveltyBadges]);
-
-  // Rafraîchissement régulier des badges de nouveauté réels
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshNoveltyBadges();
-      }
-    };
-    window.addEventListener('focus', onVisible);
-    document.addEventListener('visibilitychange', onVisible);
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void refreshNoveltyBadges();
-      }
-    }, 30000);
-    return () => {
-      window.removeEventListener('focus', onVisible);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.clearInterval(interval);
-    };
-  }, [refreshNoveltyBadges]);
 
   return (
     <AppContext.Provider

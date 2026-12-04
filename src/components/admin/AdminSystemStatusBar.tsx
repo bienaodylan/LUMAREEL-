@@ -29,8 +29,6 @@ interface SystemHeartbeatSnapshot {
   checks: HeartbeatCheck[];
 }
 
-const HEARTBEAT_INTERVAL_MS = 15000;
-
 export const AdminSystemStatusBar: React.FC = () => {
   const [snapshot, setSnapshot] = useState<SystemHeartbeatSnapshot | null>(null);
   const [isChecking, setIsChecking] = useState<boolean>(false);
@@ -212,22 +210,14 @@ export const AdminSystemStatusBar: React.FC = () => {
 
   useEffect(() => {
     void runHeartbeat();
-    const intervalId = window.setInterval(() => {
-      void runHeartbeat();
-    }, HEARTBEAT_INTERVAL_MS);
 
-    const onVisibilityOrOnline = () => {
-      if (document.visibilityState === 'visible') {
-        void runHeartbeat();
-      }
+    const onOnline = () => {
+      void runHeartbeat();
     };
-    window.addEventListener('online', onVisibilityOrOnline);
-    document.addEventListener('visibilitychange', onVisibilityOrOnline);
+    window.addEventListener('online', onOnline);
 
     return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener('online', onVisibilityOrOnline);
-      document.removeEventListener('visibilitychange', onVisibilityOrOnline);
+      window.removeEventListener('online', onOnline);
     };
   }, [runHeartbeat]);
 

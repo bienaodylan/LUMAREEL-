@@ -150,6 +150,9 @@ export const AdminReconciliationSuite: React.FC<AdminReconciliationSuiteProps> =
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
 
+  const showToastRef = React.useRef(showToast);
+  showToastRef.current = showToast;
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
@@ -158,16 +161,16 @@ export const AdminReconciliationSuite: React.FC<AdminReconciliationSuiteProps> =
       );
       if (res?.success && Array.isArray(res.runs)) {
         setRuns(res.runs);
-        if (!selectedRunId && res.latestRun) {
-          setSelectedRunId(res.latestRun.id);
+        if (res.latestRun) {
+          setSelectedRunId((prev) => prev || res.latestRun!.id);
         }
       }
     } catch (err: any) {
-      showToast(err?.message || 'Erreur lors du chargement de la réconciliation.', 'error');
+      showToastRef.current(err?.message || 'Erreur lors du chargement de la réconciliation.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [selectedRunId, showToast]);
+  }, []);
 
   useEffect(() => {
     void loadOverview();

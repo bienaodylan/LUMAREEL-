@@ -255,6 +255,9 @@ export const AdminSurpriseManagementSuite: React.FC<AdminSurpriseManagementSuite
   // Validation decision notes
   const [campNotes, setCampNotes] = useState<Record<string, string>>({});
 
+  const showToastRef = React.useRef(showToast);
+  showToastRef.current = showToast;
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
@@ -263,17 +266,19 @@ export const AdminSurpriseManagementSuite: React.FC<AdminSurpriseManagementSuite
         setData(res);
         setBudgetCapInput(String(res.budget.globalMonthlyBudgetFcfa));
         const firstCat = res.catalog[0]?.id || '';
-        if (!tgtSurpriseId && firstCat) setTgtSurpriseId(firstCat);
-        if (!rndSurpriseId && firstCat) setRndSurpriseId(firstCat);
-        if (!manSurpriseId && firstCat) setManSurpriseId(firstCat);
-        if (!ruleSurpriseId && firstCat) setRuleSurpriseId(firstCat);
+        if (firstCat) {
+          setTgtSurpriseId((prev) => prev || firstCat);
+          setRndSurpriseId((prev) => prev || firstCat);
+          setManSurpriseId((prev) => prev || firstCat);
+          setRuleSurpriseId((prev) => prev || firstCat);
+        }
       }
     } catch (err: any) {
-      showToast(err?.message || 'Erreur lors du chargement du Surprise Engine.', 'error');
+      showToastRef.current(err?.message || 'Erreur lors du chargement du Surprise Engine.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [manSurpriseId, rndSurpriseId, ruleSurpriseId, showToast, tgtSurpriseId]);
+  }, []);
 
   useEffect(() => {
     void loadOverview();
