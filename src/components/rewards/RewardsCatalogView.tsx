@@ -1,7 +1,42 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Check, Copy, Gift, Loader2, Lock } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Check, Copy, Gift, Loader2, Lock, Package, Tag } from 'lucide-react';
 import { apiFetchJson } from '../../lib/apiClient';
 import { LoyaltyRedemptionItem, LoyaltyRewardItem } from './types';
+
+interface MemberWalletCoupon {
+  id: string;
+  code: string;
+  title: string;
+  discountType: 'percentage' | 'fixed';
+  discountValue: number;
+  maxDiscountFcfa: number;
+  allowStacking: boolean;
+  status: string;
+  expiresAt: string | null;
+}
+
+interface MemberWalletEntitlement {
+  id: string;
+  code: string;
+  entitlementType: string;
+  benefitCategory: 'A' | 'B' | 'C';
+  title: string;
+  description: string;
+  status: string;
+  fulfillmentStatus?: string | null;
+  remainingUses: number;
+  maxUses: number;
+  linkedOrderId?: string | null;
+  expiresAt: string | null;
+}
+
+interface MemberWalletPayload {
+  success: boolean;
+  backstageUnlockedByEntitlement: boolean;
+  coupons: MemberWalletCoupon[];
+  entitlements: MemberWalletEntitlement[];
+  pendingProposals: Array<{ id: string; title: string; benefitCategory: string; createdAt: string }>;
+}
 
 interface RewardsCatalogViewProps {
   rewards: LoyaltyRewardItem[];
@@ -41,6 +76,21 @@ export const RewardsCatalogView: React.FC<RewardsCatalogViewProps> = ({
   const [redeemingId, setRedeemingId] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [latestVoucher, setLatestVoucher] = useState<{ title: string; code: string } | null>(null);
+  const [wallet, setWallet] = useState<MemberWalletPayload | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void apiFetchJson<MemberWalletPayload>('/api/member/rewards-wallet')
+      .then((res) => {
+        if (active && res?.success) setWallet(res);
+      })
+      .catch(() => {
+        // silent fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, [balance, redemptions.length]);
 
   const handleCopy = async (code: string) => {
     try {
@@ -394,6 +444,121 @@ export const RewardsCatalogView: React.FC<RewardsCatalogViewProps> = ({
                 </button>
               </div>
             ))}
+          </div>
+        )}
+      </section>
+
+      {/* Mes coupons fidélité */}
+      <section className="space-y-3 pt-2">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45 font-agrandir-semibold inline-flex items-center gap-1.5">
+            <Tag className="w-3.5 h-3.5" />
+            <span>{isEn ? 'My loyalty coupons' : 'Mes coupons fidélité'}</span>
+          </h2>
+          <span className="text-xs text-black/45 dark:text-white/45 tabular-nums">
+            {wallet?.coupons?.length || 0}
+          </span>
+        </div>
+
+        {!wallet || wallet.coupons.length === 0 ? (
+          <div className="rounded-[16px] border border-black/10 dark:border-white/10 px-5 py-6 text-center text-xs text-black/50 dark:text-white/50">
+            {isEn
+              ? 'Approved nominative discount coupons will appear here and can be applied directly at checkout.'
+              : 'Vos coupons nominatifs approuvés apparaîtront ici et pourront être utilisés directement dans la billetterie.'}
+          </div>
+        ) : (
+          <div className="rounded-[16px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0B0B0B] divide-y divide-black/8 dark:divide-white/8">
+            {wallet.coupons.map((cpn) => (
+              <div
+                key={cpn.id}
+                className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-agrandir-semibold text-sm truncate">{cpn.title}</p>
+                  <p className="text-[11px] text-black/50 dark:text-white/50 tabular-nums">
+                    {cpn.discountType === 'percentage'
+                      ? `-${cpn.discountValue}% (max ${cpn.maxDiscountFcfa.toLocaleString('fr-FR')} FCFA)`
+                      : `-${cpn.discountValue.toLocaleString('fr-FR')} FCFA`}{' '}
+                    · {cpn.allowStacking ? (isEn ? 'Stackable' : 'Cumulable') : (isEn ? 'Non-stackable' : 'Non cumulable Vente Flash')}
+                    {cpn.expiresAt ? ` · Exp. ${formatDate(cpn.expiresAt)}` : ''} ·{' '}
+                    <span className="uppercase">{cpn.status}</span>
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(cpn.code)}
+                  className="self-start sm:self-center px-3.5 py-1.5 rounded-full border border-black/15 dark:border-white/15 font-mono text-xs inline-flex items-center gap-1.5 cursor-pointer hover:border-black/40 dark:hover:border-white/40 transition-colors shrink-0"
+                >
+                  <span>{cpn.code}</span>
+                  {copiedCode === cpn.code ? (
+                    <Check className="w-3 h-3" strokeWidth={2} />
+                  ) : (
+                    <Copy className="w-3 h-3 opacity-70" strokeWidth={1.7} />
+                  )}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Mes droits & avantages individuels (Entitlements + suivi cadeaux physiques) */}
+      <section className="space-y-3 pt-2">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/45 font-agrandir-semibold inline-flex items-center gap-1.5">
+            <Package className="w-3.5 h-3.5" />
+            <span>{isEn ? 'My privileges & entitlements' : 'Mes droits & privilèges actifs'}</span>
+          </h2>
+          <span className="text-xs text-black/45 dark:text-white/45 tabular-nums">
+            {(wallet?.entitlements?.length || 0) + (wallet?.pendingProposals?.length || 0)}
+          </span>
+        </div>
+
+        {!wallet || (wallet.entitlements.length === 0 && wallet.pendingProposals.length === 0) ? (
+          <div className="rounded-[16px] border border-black/10 dark:border-white/10 px-5 py-6 text-center text-xs text-black/50 dark:text-white/50">
+            {isEn
+              ? 'Early access, Backstage unlocks, VIP upgrades, free tickets and physical gifts will be tracked here.'
+              : 'Vos accès anticipés, déblocages Backstage, billets offerts, surclassements VIP et cadeaux physiques apparaîtront ici.'}
+          </div>
+        ) : (
+          <div className="rounded-[16px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#0B0B0B] divide-y divide-black/8 dark:divide-white/8">
+            {wallet.pendingProposals.map((p) => (
+              <div key={p.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-agrandir-semibold text-sm">{p.title}</p>
+                  <p className="text-[11px] text-black/50 dark:text-white/50">
+                    {isEn ? 'Pending administrative approval' : 'En attente de validation administrative'}
+                  </p>
+                </div>
+                <span className="font-mono text-[10px] uppercase text-black/55 dark:text-white/55">
+                  {isEn ? 'Pending' : 'En attente'}
+                </span>
+              </div>
+            ))}
+            {wallet.entitlements
+              .filter((e) => e.entitlementType !== 'coupon')
+              .map((ent) => (
+                <div
+                  key={ent.id}
+                  className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-agrandir-semibold text-sm truncate">{ent.title}</p>
+                    <p className="text-[11px] text-black/50 dark:text-white/50">
+                      {ent.description}
+                    </p>
+                    <p className="text-[11px] text-black/45 dark:text-white/45 font-mono tabular-nums">
+                      Code : {ent.code} · {ent.remainingUses}/{ent.maxUses} usage(s)
+                      {ent.fulfillmentStatus ? ` · Remise : ${ent.fulfillmentStatus}` : ''}
+                      {ent.expiresAt ? ` · Exp. ${formatDate(ent.expiresAt)}` : ''}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[10px] uppercase text-black/65 dark:text-white/65 shrink-0">
+                    {ent.status}
+                  </span>
+                </div>
+              ))}
           </div>
         )}
       </section>

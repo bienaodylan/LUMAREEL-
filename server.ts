@@ -13,6 +13,7 @@ import { membershipService } from './src/server/membershipService';
 import { jekopayService, JekoPayChannel } from './src/server/jekopayService';
 import { lumareelTvService } from './src/server/tvService';
 import { ecosystemService } from './src/server/ecosystemService';
+import { rewardsAutomationService } from './src/server/rewardsAutomationService';
 import {
   getResendFromAddress,
   isDeliverableEmailAddress,
@@ -2544,6 +2545,7 @@ async function startServer() {
         paymentProvider,
         eventSnapshot,
         flashSaleId,
+        couponCode,
       } = req.body;
       if (!customerEmail || !eventId || (!categoryId && (!Array.isArray(items) || items.length === 0))) {
         return res.status(400).json({ success: false, error: 'Données de commande incomplètes.' });
@@ -2559,17 +2561,18 @@ async function startServer() {
           }
         | undefined;
 
+      const rawItemsForPricing =
+        Array.isArray(items) && items.length > 0
+          ? items.filter((i: any) => i && i.categoryId && Number(i.quantity) > 0)
+          : [{ categoryId: String(categoryId), quantity: Number(quantity || 1) }];
+
       if (flashSaleId && String(flashSaleId).trim()) {
         const targetEvent = db.getEvent(String(eventId)) || eventSnapshot;
-        const rawItems =
-          Array.isArray(items) && items.length > 0
-            ? items.filter((i: any) => i && i.categoryId && Number(i.quantity) > 0)
-            : [{ categoryId: String(categoryId), quantity: Number(quantity || 1) }];
 
         const resolvedFlash = ecosystemService.resolveFlashSaleForOrder({
           flashSaleId: String(flashSaleId).trim(),
           eventId: String(eventId),
-          items: rawItems.map((i: any) => ({
+          items: rawItemsForPricing.map((i: any) => ({
             categoryId: String(i.categoryId),
             quantity: Math.max(1, Math.round(Number(i.quantity || 1))),
           })),
@@ -2587,6 +2590,52 @@ async function startServer() {
         };
       }
 
+      // Validation serveur stricte du coupon fidélité (ne fait jamais confiance au total frontend)
+      let couponPricing:
+        | {
+            couponId: string;
+            couponCode: string;
+            discountAmount: number;
+          }
+        | undefined;
+      const cleanCouponCode = typeof couponCode === 'string' ? couponCode.trim().toUpperCase() : '';
+      let serverSubtotalFcfa = 0;
+      const officialEvent = db.getEvent(String(eventId));
+      if (officialEvent) {
+        for (const item of rawItemsForPricing) {
+          const cat = officialEvent.categories.find((c) => c.id === String(item.categoryId));
+          if (!cat) continue;
+          const isFlashLine =
+            Boolean(flashSalePricing) && flashSalePricing!.categoryId === cat.id;
+          const unit = isFlashLine
+            ? Math.max(0, Math.round(flashSalePricing!.promotionalUnitPrice))
+            : cat.price;
+          serverSubtotalFcfa += unit * Math.max(1, Math.round(Number(item.quantity || 1)));
+        }
+      }
+
+      if (cleanCouponCode) {
+        const couponCheck = rewardsAutomationService.validateCouponForCheckout({
+          code: cleanCouponCode,
+          memberEmail: String(customerEmail),
+          eventId: String(eventId),
+          categoryIds: rawItemsForPricing.map((i: any) => String(i.categoryId)),
+          subtotalFcfa: serverSubtotalFcfa,
+          hasFlashSale: Boolean(flashSalePricing),
+        });
+        if (!couponCheck.valid || !couponCheck.coupon) {
+          return res.status(400).json({
+            success: false,
+            error: couponCheck.error || 'Coupon fidélité invalide.',
+          });
+        }
+        couponPricing = {
+          couponId: couponCheck.coupon.id,
+          couponCode: couponCheck.coupon.code,
+          discountAmount: couponCheck.discountAmount,
+        };
+      }
+
       const result = db.createPendingOrder({
         customerId: customerId || 'guest',
         customerName: customerName || 'Invité',
@@ -2599,11 +2648,33 @@ async function startServer() {
         items,
         eventSnapshot,
         flashSalePricing,
+        couponPricing,
       });
 
       if (!result.success) {
         return res.status(400).json(result);
       }
+
+      // Réservation atomique du coupon pendant le paiement en attente
+      if (result.order && cleanCouponCode && couponPricing) {
+        try {
+          rewardsAutomationService.reserveCouponForOrder({
+            code: cleanCouponCode,
+            memberEmail: String(customerEmail),
+            orderId: result.order.id,
+            eventId: String(eventId),
+            categoryIds: rawItemsForPricing.map((i: any) => String(i.categoryId)),
+            subtotalFcfa: serverSubtotalFcfa,
+            hasFlashSale: Boolean(flashSalePricing),
+          });
+        } catch (reserveErr: any) {
+          return res.status(409).json({
+            success: false,
+            error: reserveErr?.message || 'Ce coupon vient d’être réservé ou n’est plus disponible.',
+          });
+        }
+      }
+
       if (result.order) {
         void syncOrderAndTicketsToSupabase(result.order, []);
       }
@@ -2644,6 +2715,8 @@ async function startServer() {
               orderReference: confirmed.order.reference,
             });
           }
+          // Consommation définitive du coupon fidélité réservé sur cette commande
+          rewardsAutomationService.consumeReservedCouponForOrder(confirmed.order.id);
           ecosystemService.onOrderCompleted({
             customerEmail: confirmed.order.customerEmail,
             customerName: confirmed.order.customerName,
@@ -2955,6 +3028,13 @@ async function startServer() {
       let fulfillment: any = null;
       if (tx.status === 'SUCCESS') {
         fulfillment = fulfillJekoPayTransaction(tx.reference, tx.providerTransactionId || tx.reference);
+      } else if (['FAILED', 'CANCELLED', 'EXPIRED'].includes(String(tx.status))) {
+        if (tx.kind === 'ticket_order' && tx.orderId) {
+          rewardsAutomationService.releaseReservedCouponForOrder(
+            tx.orderId,
+            `Paiement JekoPay ${tx.status} (${tx.reference})`
+          );
+        }
       }
 
       return res.json({
@@ -3021,6 +3101,16 @@ async function startServer() {
       const updated = await jekopayService.updateTransactionStatus(lookupKey, normalizedStatus, providerTxId);
       if (updated && normalizedStatus === 'SUCCESS') {
         fulfillJekoPayTransaction(updated.reference, providerTxId || updated.reference);
+      } else if (
+        updated &&
+        updated.kind === 'ticket_order' &&
+        updated.orderId &&
+        ['FAILED', 'CANCELLED', 'EXPIRED'].includes(String(normalizedStatus))
+      ) {
+        rewardsAutomationService.releaseReservedCouponForOrder(
+          updated.orderId,
+          `Webhook JekoPay ${normalizedStatus} (${updated.reference})`
+        );
       }
 
       return res.status(200).json({ received: true, status: normalizedStatus });
@@ -3084,6 +3174,18 @@ async function startServer() {
       }
 
       const entitlement = lumareelTvService.evaluateUserEntitlement(verifiedEmail);
+      const backstageRewardCheck = rewardsAutomationService.hasActiveBackstageEntitlement(verifiedEmail);
+      if (!entitlement.hasAccess && backstageRewardCheck.hasAccess && backstageRewardCheck.entitlement) {
+        entitlement.hasAccess = true;
+        entitlement.source = 'tv_pass';
+        entitlement.maxTier = 'tv_pass';
+        (entitlement as any).rewardEntitlement = {
+          id: backstageRewardCheck.entitlement.id,
+          code: backstageRewardCheck.entitlement.code,
+          title: backstageRewardCheck.entitlement.title,
+          expiresAt: backstageRewardCheck.entitlement.expiresAt,
+        };
+      }
       if (!isTokenVerified && entitlement.cardAccess.cardNumber) {
         entitlement.cardAccess.cardNumber = `****-${entitlement.cardAccess.cardNumber.slice(-4)}`;
       }
@@ -8372,6 +8474,88 @@ async function startServer() {
     }
   });
 
+  // Portefeuille avantages, droits (entitlements) et coupons strictement limité au membre connecté
+  app.get('/api/member/rewards-wallet', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const requestedEmail = typeof req.query.email === 'string' ? req.query.email : undefined;
+      const wallet = rewardsAutomationService.getMemberRewardsWallet(member.email, requestedEmail);
+      return res.json({ success: true, ...wallet });
+    } catch (error: any) {
+      const isForbidden = String(error?.message || '').toLowerCase().includes('accès refusé');
+      return res.status(isForbidden ? 403 : 400).json({
+        success: false,
+        error: error?.message || 'Impossible de charger votre portefeuille avantages.',
+      });
+    }
+  });
+
+  // Validation temps réel d'un coupon fidélité dans le tunnel billetterie (calcul serveur uniquement)
+  app.post('/api/member/coupons/validate', async (req: Request, res: Response) => {
+    try {
+      const member = await resolveVerifiedMember(req);
+      const email = member?.email || String(req.body?.email || '').trim().toLowerCase();
+      if (!email) {
+        return res.status(401).json({ success: false, error: 'Connectez-vous pour appliquer un coupon fidélité.' });
+      }
+      const code = String(req.body?.code || '').trim().toUpperCase();
+      const eventId = String(req.body?.eventId || '').trim();
+      const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+      const hasFlashSale = Boolean(req.body?.hasFlashSale);
+      const officialEvent = db.getEvent(eventId);
+      if (!officialEvent) {
+        return res.status(404).json({ success: false, error: 'Événement introuvable côté serveur.' });
+      }
+      let subtotalFcfa = 0;
+      const categoryIds: string[] = [];
+      for (const item of rawItems) {
+        const cat = officialEvent.categories.find((c) => c.id === String(item.categoryId));
+        const qty = Math.max(0, Math.round(Number(item.quantity || 0)));
+        if (cat && qty > 0) {
+          categoryIds.push(cat.id);
+          subtotalFcfa += cat.price * qty;
+        }
+      }
+      const check = rewardsAutomationService.validateCouponForCheckout({
+        code,
+        memberEmail: email,
+        eventId,
+        categoryIds,
+        subtotalFcfa,
+        hasFlashSale,
+      });
+      if (!check.valid || !check.coupon) {
+        return res.status(400).json({
+          success: false,
+          valid: false,
+          error: check.error || 'Coupon non applicable.',
+        });
+      }
+      return res.json({
+        success: true,
+        valid: true,
+        coupon: {
+          id: check.coupon.id,
+          code: check.coupon.code,
+          title: check.coupon.title,
+          discountType: check.coupon.discountType,
+          discountValue: check.coupon.discountValue,
+          maxDiscountFcfa: check.coupon.maxDiscountFcfa,
+          allowStacking: check.coupon.allowStacking,
+          expiresAt: check.coupon.expiresAt,
+        },
+        subtotalFcfa,
+        discountAmount: check.discountAmount,
+        finalTotal: check.finalTotal,
+      });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Erreur de validation coupon.' });
+    }
+  });
+
   app.post('/api/member/referrals/apply', async (req: Request, res: Response) => {
     const member = await resolveVerifiedMember(req);
     if (!member) {
@@ -9970,6 +10154,167 @@ async function startServer() {
       return res.status(404).json({ success: false, error: 'Parrainage modifiable introuvable.' });
     }
     return res.json({ success: true, referral });
+  });
+
+  // --- ADMIN REWARDS AUTOMATION, ZERO-RESET, BUDGETS, APPROVALS & ENTITLEMENTS ---
+  app.get('/api/admin/rewards-automation/overview', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    return res.json({
+      success: true,
+      ...rewardsAutomationService.getAdminOverview(),
+    });
+  });
+
+  app.post('/api/admin/rewards-automation/zero-reset', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const batchKey =
+        String(req.body?.batchKey || '').trim() || `clean_slate_${new Date().toISOString().slice(0, 10)}`;
+      const reason = String(req.body?.reason || '').trim() || 'Remise à zéro initiale propre — LUMARÉEL Rewards';
+      const result = rewardsAutomationService.executeGlobalZeroReset({
+        batchKey,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        reason,
+      });
+      return res.json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Erreur lors de la remise à zéro.' });
+    }
+  });
+
+  app.post('/api/admin/rewards-automation/budgets', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const budget = rewardsAutomationService.saveEventBudget(
+        admin.user.email || 'admin@lumareel.com',
+        req.body || {}
+      );
+      return res.json({ success: true, budget });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible d’enregistrer ce budget.' });
+    }
+  });
+
+  app.post('/api/admin/rewards-automation/rules', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const rule = rewardsAutomationService.saveAutomationRule(
+        admin.user.email || 'admin@lumareel.com',
+        req.body || {}
+      );
+      return res.json({ success: true, rule });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible d’enregistrer cette règle.' });
+    }
+  });
+
+  app.post('/api/admin/rewards-automation/run', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const result = rewardsAutomationService.runAutomationEngine({
+        triggeredBy: admin.user.email || 'admin@lumareel.com',
+        runType: 'manual_scan',
+      });
+      return res.json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Erreur lors de l’analyse automatisée.' });
+    }
+  });
+
+  app.post('/api/admin/rewards-automation/campaigns', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const result = rewardsAutomationService.createCampaignAndSubmitForApproval({
+        ...(req.body || {}),
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+      });
+      return res.status(201).json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de préparer cette campagne.' });
+    }
+  });
+
+  app.post('/api/admin/rewards-automation/approvals/:id/decide', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const decision = req.body?.decision;
+      if (!['approve', 'reject', 'modify', 'request_verification'].includes(decision)) {
+        return res.status(400).json({ success: false, error: 'Décision invalide.' });
+      }
+      const result = rewardsAutomationService.decideApprovalRequest({
+        approvalId: req.params.id,
+        decision,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        note: req.body?.note,
+        modifications: req.body?.modifications,
+      });
+      return res.json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de traiter cette décision.' });
+    }
+  });
+
+  app.post('/api/admin/rewards-automation/legacy-vouchers/:id/decide', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const decision = req.body?.decision;
+      if (!['approve', 'cancel'].includes(decision)) {
+        return res.status(400).json({ success: false, error: 'Décision invalide (approve ou cancel).' });
+      }
+      const redemption = ecosystemService.decideLegacyRedemption({
+        redemptionId: req.params.id,
+        decision,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        note: req.body?.note,
+      });
+      return res.json({ success: true, redemption });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Erreur sur le bon hérité.' });
+    }
+  });
+
+  app.patch('/api/admin/rewards-automation/entitlements/:id/fulfillment', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const entitlement = rewardsAutomationService.updatePhysicalGiftFulfillment({
+        entitlementId: req.params.id,
+        nextStatus: req.body?.status,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        note: req.body?.note,
+      });
+      return res.json({ success: true, entitlement });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de mettre à jour la remise.' });
+    }
+  });
+
+  // Contrôle terrain LUMARÉEL ACCESS (gate_agent + super_admin uniquement pour vérification / remise physique)
+  app.post('/api/access/entitlements/verify', async (req: Request, res: Response) => {
+    const staff = await requireMemberAdmin(req, res, ['super_admin', 'gate_agent']);
+    if (!staff) return;
+    try {
+      const result = rewardsAutomationService.verifyAndConsumeEntitlementAtGate({
+        codeOrId: String(req.body?.code || req.body?.id || '').trim(),
+        actorEmail: staff.user.email || 'agent@lumareel.com',
+        actorRole: staff.user.role,
+        consume: Boolean(req.body?.consume),
+        note: typeof req.body?.note === 'string' ? req.body.note : undefined,
+      });
+      return res.status(result.valid ? 200 : 400).json({ success: result.valid, ...result });
+    } catch (error: any) {
+      return res.status(403).json({ success: false, error: error?.message || 'Accès refusé.' });
+    }
   });
 
   app.get('/api/admin/audit-logs', async (req: Request, res: Response) => {

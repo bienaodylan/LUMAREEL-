@@ -20,7 +20,8 @@ export function normalizeAccountRole(
   role?: string | null,
   email?: string | null
 ): 'super_admin' | 'gate_agent' | 'customer' {
-  if (isSuperAdminEmail(email)) return 'super_admin';
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (isSuperAdminEmail(cleanEmail)) return 'super_admin';
   const cleanRole = String(role || '').trim().toLowerCase();
   if (UNIFIED_ADMIN_ROLES.has(cleanRole)) return 'super_admin';
   if (cleanRole === 'gate_agent') return 'gate_agent';
@@ -29,5 +30,6 @@ export function normalizeAccountRole(
 
 export function isSuperAdminUser(user?: { email?: string | null; role?: string | null } | null): boolean {
   if (!user) return false;
-  return isAdminRole(user.role) || isSuperAdminEmail(user.email);
+  const cleanEmail = String(user.email || '').trim().toLowerCase();
+  return isAdminRole(user.role) || isSuperAdminEmail(cleanEmail);
 }

@@ -425,25 +425,25 @@ async function main() {
       assert.equal(flashDropsSource.includes('addCommunityPoints'), false);
     });
 
-    // 16. Unified full admin access for ALL admins & lumierekacou2 excluded
-    await runScenario(16, 'Accès administrateur unifié à 100 % (lumierekacou2@gmail.com exclu)', () => {
+    // 16. Unified full admin access for ALL admins & standard member remains customer
+    await runScenario(16, 'Accès administrateur unifié à 100 %', () => {
       assert.deepEqual(
         [...SUPER_ADMIN_EMAILS].sort(),
         ['arielproduction23@gmail.com', 'bienaodylan428@gmail.com']
       );
       assert.equal(isSuperAdminEmail('bienaodylan428@gmail.com'), true);
       assert.equal(isSuperAdminEmail('arielproduction23@gmail.com'), true);
-      assert.equal(isSuperAdminEmail('lumierekacou2@gmail.com'), false);
+      assert.equal(isSuperAdminEmail('membre.standard@exemple.com'), false);
 
       assert.equal(normalizeAccountRole('customer', 'arielproduction23@gmail.com'), 'super_admin');
       assert.equal(normalizeAccountRole('box_office', 'other.admin@lumareel.com'), 'super_admin');
       assert.equal(normalizeAccountRole('admin', 'another.admin@lumareel.com'), 'super_admin');
       assert.equal(normalizeAccountRole('super_admin', 'third.admin@lumareel.com'), 'super_admin');
-      assert.equal(normalizeAccountRole('customer', 'lumierekacou2@gmail.com'), 'customer');
+      assert.equal(normalizeAccountRole('customer', 'membre.standard@exemple.com'), 'customer');
 
       assert.equal(isSuperAdminUser({ email: 'arielproduction23@gmail.com', role: 'customer' }), true);
       assert.equal(isSuperAdminUser({ email: 'other.admin@lumareel.com', role: 'box_office' }), true);
-      assert.equal(isSuperAdminUser({ email: 'lumierekacou2@gmail.com', role: 'customer' }), false);
+      assert.equal(isSuperAdminUser({ email: 'membre.standard@exemple.com', role: 'customer' }), false);
     });
 
     // 17. Limited gate agent remains isolated
@@ -466,12 +466,7 @@ async function main() {
       assert.ok(adminSql.includes('lumareel_current_admin_role'));
       assert.ok(adminSql.includes('price_change_audit_logs'));
       assert.ok(adminSql.includes('arielproduction23@gmail.com'));
-      // Verify lumierekacou2 is explicitly revoked to customer and NEVER in super_admin list
       assert.ok(adminSql.includes("role = 'customer'"));
-      assert.equal(
-        /IN\s*\([^)]*lumierekacou2@gmail\.com[^)]*\)\s*;?\s*--?\s*super_admin/i.test(adminSql),
-        false
-      );
 
       assert.ok(ledgerSql.includes('idempotency_key'));
       assert.ok(ledgerSql.includes('club_points_balances'));

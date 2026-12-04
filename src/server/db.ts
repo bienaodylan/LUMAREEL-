@@ -1281,6 +1281,12 @@ class LumareelDatabase {
       promotionalUnitPrice: number;
       originalUnitPrice: number;
     };
+    couponPricing?: {
+      couponId?: string | null;
+      couponCode: string;
+      discountAmount: number;
+      isFreeLoyaltyTicket?: boolean;
+    };
   }): { success: boolean; order?: Order; error?: string } {
     // Sécurité tarifaire : ne jamais hydrater les prix depuis un eventSnapshot envoyé par le navigateur.
     // Seuls les événements officiels enregistrés côté serveur font autorité pour la facturation.
@@ -1329,6 +1335,14 @@ class LumareelDatabase {
       originalTotalAmount += cat.price * Number(item.quantity);
     }
 
+    // Application serveur uniquement de la réduction coupon / billet gratuit approuvé
+    let couponDiscountApplied = 0;
+    if (params.couponPricing) {
+      const requestedDiscount = Math.max(0, Math.round(Number(params.couponPricing.discountAmount || 0)));
+      couponDiscountApplied = Math.min(totalAmount, requestedDiscount);
+      totalAmount = Math.max(0, totalAmount - couponDiscountApplied);
+    }
+
     const primaryCat = event.categories.find((c) => c.id === resolvedItems[0].categoryId) || event.categories[0];
     const orderRef = `LMR-${Math.floor(1000 + Math.random() * 9000)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const orderId = `ord_${crypto.randomBytes(6).toString('hex')}`;
@@ -1363,6 +1377,16 @@ class LumareelDatabase {
         ? {
             flashSaleId: params.flashSalePricing.flashSaleId,
             flashSaleTitle: params.flashSalePricing.flashSaleTitle,
+            originalTotalAmount,
+            discountAmount,
+          }
+        : {}),
+      ...(params.couponPricing
+        ? {
+            couponId: params.couponPricing.couponId || null,
+            couponCode: params.couponPricing.couponCode,
+            couponDiscountAmount: couponDiscountApplied,
+            isFreeLoyaltyTicket: Boolean(params.couponPricing.isFreeLoyaltyTicket),
             originalTotalAmount,
             discountAmount,
           }

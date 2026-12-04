@@ -1,0 +1,148 @@
+{
+  "zeroResetReports": [],
+  "budgets": [
+    {
+      "id": "bud_global_default",
+      "eventId": null,
+      "label": "Budget Promotionnel Global LUMARÉEL Rewards",
+      "currency": "FCFA",
+      "totalBudgetFcfa": 250000,
+      "reservedBudgetFcfa": 0,
+      "consumedBudgetFcfa": 0,
+      "maxCouponAmountFcfa": 10000,
+      "maxDiscountPercent": 15,
+      "maxCouponsTotal": 50,
+      "issuedCouponsCount": 0,
+      "maxCouponsPerMember": 1,
+      "allowedEventIds": [],
+      "eligibleCategoryIds": [],
+      "allowStacking": false,
+      "startsAt": null,
+      "endsAt": null,
+      "isActive": true,
+      "createdBy": "system",
+      "createdAt": "2026-12-04T10:14:32.393Z",
+      "updatedAt": "2026-12-04T10:14:32.393Z"
+    }
+  ],
+  "automationRules": [
+    {
+      "id": "arule_cat_a_backstage_3",
+      "code": "cat_a_backstage_3_events",
+      "name": "Accès Backstage après 3 événements",
+      "description": "Catégorie A — Débloque automatiquement un accès Backstage (30 jours) dès 3 présences vérifiées.",
+      "triggerType": "event_attendance",
+      "benefitCategory": "A",
+      "entitlementType": "backstage_access",
+      "conditions": {
+        "minAttendedEvents": 3
+      },
+      "rewardPayload": {
+        "title": "Accès Backstage Privilège (30 jours)",
+        "description": "Accès complet aux vidéos et coulisses LUMARÉEL Backstage pendant 30 jours.",
+        "durationDays": 30,
+        "stockLimit": 500,
+        "grantedCount": 0
+      },
+      "autoExecute": true,
+      "cooldownDays": 90,
+      "maxPerMember": 2,
+      "allowedEventIds": [],
+      "isActive": true,
+      "updatedBy": "system",
+      "createdAt": "2026-12-04T10:14:32.393Z",
+      "updatedAt": "2026-12-04T10:14:32.393Z"
+    },
+    {
+      "id": "arule_cat_a_early_access",
+      "code": "cat_a_early_access_loyal",
+      "name": "Accès anticipé billetterie (2 commandes)",
+      "description": "Catégorie A — Attribue automatiquement un droit d’accès anticipé dès 2 commandes confirmées.",
+      "triggerType": "order_confirmed",
+      "benefitCategory": "A",
+      "entitlementType": "early_access",
+      "conditions": {
+        "minConfirmedOrders": 2
+      },
+      "rewardPayload": {
+        "title": "Accès Anticipé Billetterie LUMARÉEL",
+        "description": "Accès prioritaire 24h avant l’ouverture publique des prochains événements.",
+        "durationDays": 60,
+        "stockLimit": 1000,
+        "grantedCount": 0
+      },
+      "autoExecute": true,
+      "cooldownDays": 60,
+      "maxPerMember": 3,
+      "allowedEventIds": [],
+      "isActive": true,
+      "updatedBy": "system",
+      "createdAt": "2026-12-04T10:14:32.393Z",
+      "updatedAt": "2026-12-04T10:14:32.393Z"
+    },
+    {
+      "id": "arule_cat_b_reactivation_10",
+      "code": "cat_b_reactivation_coupon_10pct",
+      "name": "Coupon réactivation inactifs (-10 %)",
+      "description": "Catégorie B — Détecte les membres inactifs (>45 jours) et soumet un coupon -10 % à validation admin.",
+      "triggerType": "inactivity_scan",
+      "benefitCategory": "B",
+      "entitlementType": "coupon",
+      "conditions": {
+        "inactiveDaysMin": 45,
+        "minConfirmedOrders": 1
+      },
+      "rewardPayload": {
+        "title": "Coupon Réactivation -10 %",
+        "description": "Valable sur un billet éligible, non cumulable avec les Ventes Flash.",
+        "durationDays": 21,
+        "discountType": "percentage",
+        "discountValue": 10,
+        "maxDiscountFcfa": 5000,
+        "allowStacking": false
+      },
+      "autoExecute": false,
+      "cooldownDays": 90,
+      "maxPerMember": 1,
+      "allowedEventIds": [],
+      "isActive": true,
+      "updatedBy": "system",
+      "createdAt": "2026-12-04T10:14:32.393Z",
+      "updatedAt": "2026-12-04T10:14:32.393Z"
+    },
+    {
+      "id": "arule_cat_c_vip_upgrade",
+      "code": "cat_c_vip_upgrade_top_loyal",
+      "name": "Proposition Surclassement VIP (Top Fidèles)",
+      "description": "Catégorie C — Prépare une proposition de surclassement VIP à valider manuellement dès 5 commandes.",
+      "triggerType": "milestone_scan",
+      "benefitCategory": "C",
+      "entitlementType": "vip_upgrade",
+      "conditions": {
+        "minConfirmedOrders": 5
+      },
+      "rewardPayload": {
+        "title": "Surclassement VIP Nominatif",
+        "description": "Accès zone VIP vérifiable au contrôle d’entrée (validation admin requise).",
+        "durationDays": 90
+      },
+      "autoExecute": false,
+      "cooldownDays": 180,
+      "maxPerMember": 1,
+      "allowedEventIds": [],
+      "isActive": true,
+      "updatedBy": "system",
+      "createdAt": "2026-12-04T10:14:32.393Z",
+      "updatedAt": "2026-12-04T10:14:32.393Z"
+    }
+  ],
+  "segments": [],
+  "recommendations": [],
+  "campaigns": [],
+  "approvalRequests": [],
+  "coupons": [],
+  "entitlements": [],
+  "entitlementUsages": [],
+  "automationRuns": [],
+  "sentNotificationKeys": []
+}

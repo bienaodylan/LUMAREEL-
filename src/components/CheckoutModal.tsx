@@ -241,6 +241,16 @@ export const CheckoutModal: React.FC = () => {
   const [issuedTickets, setIssuedTickets] = useState<Ticket[]>([]);
   const [showEmailPreview, setShowEmailPreview] = useState<boolean>(false);
 
+  // Coupon fidélité LUMARÉEL Rewards (validé exclusivement côté serveur)
+  const [couponInput, setCouponInput] = useState<string>('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    title: string;
+    discountAmount: number;
+  } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [validatingCoupon, setValidatingCoupon] = useState<boolean>(false);
+
   const activeFlashOffer =
     checkoutEvent && checkoutFlashOffer && checkoutFlashOffer.eventId === checkoutEvent.id
       ? checkoutFlashOffer
@@ -308,6 +318,9 @@ export const CheckoutModal: React.FC = () => {
     setStep(1);
     setJekopayTx(null);
     setPendingOrderRef('');
+    setCouponInput('');
+    setAppliedCoupon(null);
+    setCouponError(null);
   };
 
   const applyConfirmedOrder = (order: Order, tickets: Ticket[]) => {
@@ -434,11 +447,58 @@ export const CheckoutModal: React.FC = () => {
     const q = quantities[cat.id] || 0;
     return sum + cat.price * q;
   }, 0);
-  const finalTotalAmount = categories.reduce((sum, cat) => {
+  const subtotalAfterFlash = categories.reduce((sum, cat) => {
     const q = quantities[cat.id] || 0;
     return sum + getEffectiveCategoryPrice(cat).unitPrice * q;
   }, 0);
-  const flashSavingsAmount = Math.max(0, originalTotalAmount - finalTotalAmount);
+  const flashSavingsAmount = Math.max(0, originalTotalAmount - subtotalAfterFlash);
+  const couponSavingsAmount = appliedCoupon ? Math.min(subtotalAfterFlash, appliedCoupon.discountAmount) : 0;
+  const finalTotalAmount = Math.max(0, subtotalAfterFlash - couponSavingsAmount);
+
+  const handleApplyCoupon = async () => {
+    const cleanCode = couponInput.trim().toUpperCase();
+    if (!cleanCode || !checkoutEvent) return;
+    setCouponError(null);
+    setValidatingCoupon(true);
+    try {
+      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
+      const selectedItems = Object.entries(quantities)
+        .filter(([, q]) => (q || 0) > 0)
+        .map(([categoryId, quantity]) => ({ categoryId, quantity }));
+      const res = await fetch('/api/member/coupons/validate', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          code: cleanCode,
+          email: (customerEmail || currentUser?.email || '').trim().toLowerCase(),
+          eventId: checkoutEvent.id,
+          items: selectedItems,
+          hasFlashSale: Boolean(activeFlashOffer),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.valid) {
+        setAppliedCoupon(null);
+        setCouponError(data?.error || (isEn ? 'Invalid coupon code.' : 'Code coupon invalide ou non éligible.'));
+        return;
+      }
+      setAppliedCoupon({
+        code: data.coupon.code,
+        title: data.coupon.title,
+        discountAmount: Number(data.discountAmount || 0),
+      });
+      showToast(
+        isEn
+          ? `Coupon ${data.coupon.code} applied (-${Number(data.discountAmount || 0).toLocaleString('fr-FR')} FCFA).`
+          : `Coupon ${data.coupon.code} appliqué (-${Number(data.discountAmount || 0).toLocaleString('fr-FR')} FCFA).`,
+        'success'
+      );
+    } catch {
+      setCouponError(isEn ? 'Unable to verify coupon right now.' : 'Impossible de vérifier le coupon pour le moment.');
+    } finally {
+      setValidatingCoupon(false);
+    }
+  };
 
   const formatCountdown = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -677,6 +737,7 @@ export const CheckoutModal: React.FC = () => {
           items: selectedItems,
           paymentProvider: paymentMethod,
           flashSaleId: activeFlashOffer?.flashSaleId || undefined,
+          couponCode: appliedCoupon?.code || undefined,
           eventSnapshot: {
             id: checkoutEvent.id,
             title: checkoutEvent.title,
@@ -1143,6 +1204,59 @@ export const CheckoutModal: React.FC = () => {
                     </span>
                   </div>
                 )}
+
+                {appliedCoupon && couponSavingsAmount > 0 && (
+                  <div className="flex justify-between items-center text-[11px] text-white/80 pt-1">
+                    <span>
+                      {isEn ? 'Loyalty coupon' : 'Coupon fidélité'} ({appliedCoupon.code})
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      -{couponSavingsAmount.toLocaleString('fr-FR')} F CFA
+                    </span>
+                  </div>
+                )}
+
+                {/* Code coupon fidélité LUMARÉEL Rewards */}
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value.toUpperCase());
+                        if (couponError) setCouponError(null);
+                      }}
+                      disabled={Boolean(appliedCoupon) || validatingCoupon}
+                      placeholder={isEn ? 'Loyalty coupon code (e.g. LMR-...)' : 'Code coupon fidélité (ex : LMR-...)'}
+                      className="flex-1 min-w-0 rounded-[7px] border border-white/[0.14] bg-black px-3 py-2 font-mono text-xs text-white placeholder-[#555] focus:border-white/40 focus:outline-none disabled:opacity-60"
+                    />
+                    {appliedCoupon ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedCoupon(null);
+                          setCouponInput('');
+                          setCouponError(null);
+                        }}
+                        className="px-3 py-2 rounded-[7px] border border-white/20 text-[11px] text-white/80 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {isEn ? 'Remove' : 'Retirer'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleApplyCoupon()}
+                        disabled={!couponInput.trim() || validatingCoupon}
+                        className="px-3.5 py-2 rounded-[7px] bg-white text-black text-[11px] font-agrandir-bold uppercase tracking-wider hover:bg-neutral-200 disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {validatingCoupon ? '…' : isEn ? 'Apply' : 'Appliquer'}
+                      </button>
+                    )}
+                  </div>
+                  {couponError && (
+                    <p className="text-[11px] text-red-400">{couponError}</p>
+                  )}
+                </div>
 
                 <div className="pt-3 border-t border-dashed border-white/[0.16] flex justify-between items-baseline">
                   <span className="text-xs font-agrandir-extrabold uppercase tracking-wider text-white">

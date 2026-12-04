@@ -379,7 +379,9 @@ export interface LoyaltyRedemption {
   rewardTitle: string;
   pointsSpent: number;
   voucherCode: string;
-  status: 'active' | 'used' | 'cancelled';
+  status: 'active' | 'used' | 'cancelled' | 'pending_admin_review';
+  reviewNote?: string;
+  pausedByBatchKey?: string;
   transactionId: string;
   createdAt: string;
 }
@@ -5579,6 +5581,139 @@ class EcosystemService {
       return true;
     }
     return false;
+  }
+
+  // --- REWARDS AUTOMATION & ZERO-RESET INTEGRATION HELPERS ---
+  public listAllLoyaltyAccountsForAutomation() {
+    const emailSet = new Set<string>();
+    for (const m of this.store.memberProfiles || []) {
+      if (m.email) emailSet.add(normalizeEmail(m.email));
+    }
+    for (const tx of this.store.loyaltyTransactions || []) {
+      if (tx.userEmail) emailSet.add(normalizeEmail(tx.userEmail));
+    }
+
+    const result: Array<{
+      email: string;
+      userId?: string;
+      name: string;
+      birthDate?: string | null;
+      notificationPreferences: MemberNotificationPreferences;
+      balance: number;
+      earned: number;
+      spent: number;
+      transactionCount: number;
+      attendanceCount: number;
+      referralsCount: number;
+      validatedReferralsCount: number;
+      lastActivityAt: string | null;
+      createdAt: string | null;
+    }> = [];
+
+    for (const email of emailSet) {
+      const profile = this.store.memberProfiles.find((m) => m.userKey === email);
+      const bal = this.computeBalance(email);
+      const txs = (this.store.loyaltyTransactions || []).filter((t) => t.userKey === email);
+      const attendanceCount = txs.filter(
+        (t) =>
+          t.status === 'confirmed' &&
+          (t.actionType === 'event_attendance' ||
+            t.actionType === 'concert_attendance' ||
+            t.source === 'event_attendance' ||
+            t.source === 'concert_attendance')
+      ).length;
+      const referralsCount = (this.store.loyaltyReferrals || []).filter(
+        (r) => r.referrerKey === email
+      ).length;
+      const validatedReferralsCount = (this.store.loyaltyReferrals || []).filter(
+        (r) => r.referrerKey === email && r.status === 'validated'
+      ).length;
+      const latestTx = txs
+        .map((t) => t.createdAt)
+        .filter(Boolean)
+        .sort()
+        .pop();
+
+      result.push({
+        email,
+        userId: profile?.userId,
+        name: profile?.displayName || profile?.name || email.split('@')[0],
+        birthDate: profile?.birthDate || null,
+        notificationPreferences: {
+          ...DEFAULT_MEMBER_NOTIFICATION_PREFERENCES,
+          ...(profile?.notificationPreferences || {}),
+        },
+        balance: bal.balance,
+        earned: bal.earned,
+        spent: bal.used,
+        transactionCount: txs.length,
+        attendanceCount,
+        referralsCount,
+        validatedReferralsCount,
+        lastActivityAt: latestTx || profile?.updatedAt || profile?.createdAt || null,
+        createdAt: profile?.createdAt || null,
+      });
+    }
+
+    return result;
+  }
+
+  public getLegacyRedemptionsPendingReview(): LoyaltyRedemption[] {
+    return (this.store.loyaltyRedemptions || []).filter(
+      (r) => r.status === 'pending_admin_review'
+    );
+  }
+
+  public pauseActiveRedemptionsForZeroReset(batchKey: string): {
+    pausedCount: number;
+    redemptions: LoyaltyRedemption[];
+  } {
+    const paused: LoyaltyRedemption[] = [];
+    for (const r of this.store.loyaltyRedemptions || []) {
+      if (r.status === 'active') {
+        r.status = 'pending_admin_review';
+        r.pausedByBatchKey = batchKey;
+        r.reviewNote = `Mis en révision administrative lors de la remise à zéro (${batchKey})`;
+        paused.push(r);
+      }
+    }
+    if (paused.length > 0) {
+      this.persist();
+    }
+    return { pausedCount: paused.length, redemptions: paused };
+  }
+
+  public decideLegacyRedemption(params: {
+    redemptionId: string;
+    decision: 'approve' | 'cancel';
+    actorEmail: string;
+    note?: string;
+  }): LoyaltyRedemption {
+    const target = (this.store.loyaltyRedemptions || []).find(
+      (r) => r.id === params.redemptionId
+    );
+    if (!target) {
+      throw new Error('Bon hérité introuvable.');
+    }
+    if (target.status !== 'pending_admin_review') {
+      throw new Error(`Ce bon n’est plus en attente de révision (statut actuel : ${target.status}).`);
+    }
+    target.status = params.decision === 'approve' ? 'active' : 'cancelled';
+    target.reviewNote =
+      String(params.note || '').trim() ||
+      (params.decision === 'approve'
+        ? `Validé manuellement par ${params.actorEmail}`
+        : `Annulé par ${params.actorEmail} suite à la remise à zéro`);
+
+    this.recordAudit(
+      params.actorEmail,
+      params.decision === 'approve' ? 'approve_legacy_redemption' : 'cancel_legacy_redemption',
+      'loyalty_redemption',
+      target.id,
+      { voucherCode: target.voucherCode, userEmail: target.userEmail, note: target.reviewNote }
+    );
+    this.persist();
+    return target;
   }
 }
 

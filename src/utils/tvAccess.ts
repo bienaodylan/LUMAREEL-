@@ -324,7 +324,25 @@ export async function fetchTvEntitlement(
   );
   const hasCard = isActiveBlackCard(verifiedCard);
 
+  let hasBackstageRewardEntitlement = false;
   if (!hasCard && !hasSub) {
+    try {
+      const headers = await getAuthHeaders();
+      const walletRes = await fetch('/api/member/rewards-wallet', {
+        headers,
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const walletData = await walletRes.json().catch(() => null);
+      if (walletRes.ok && walletData?.success && walletData?.backstageUnlockedByEntitlement) {
+        hasBackstageRewardEntitlement = true;
+      }
+    } catch {
+      // ignore offline
+    }
+  }
+
+  if (!hasCard && !hasSub && !hasBackstageRewardEntitlement) {
     return { entitlement: { ...EMPTY_TV_ENTITLEMENT, checkedAt }, paymentReady: true };
   }
 

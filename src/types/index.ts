@@ -124,6 +124,10 @@ export interface Order {
   flashSaleTitle?: string | null;
   originalTotalAmount?: number;
   discountAmount?: number;
+  couponId?: string | null;
+  couponCode?: string | null;
+  couponDiscountAmount?: number;
+  isFreeLoyaltyTicket?: boolean;
 }
 
 export interface ActiveFlashCheckoutOffer {

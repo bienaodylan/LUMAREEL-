@@ -42,6 +42,7 @@ import {
   AdminLoyaltyTxRow,
   AdminRewardsGovernancePanel,
 } from './AdminRewardsGovernancePanel';
+import { AdminRewardsAutomationSuite } from './AdminRewardsAutomationSuite';
 
 interface LoyaltyRule {
   key: string;
@@ -215,6 +216,9 @@ type AdminLoyaltyTab =
   | 'rules_policy'
   | 'rewards_catalog'
   | 'flash_sales'
+  | 'rewards_automation'
+  | 'validations_decisions'
+  | 'performance_budget'
   | 'challenges'
   | 'referral'
   | 'surprises'
@@ -1393,38 +1397,123 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
         </div>
       </div>
 
-      {/* Pillar & Management Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
+      {/* 6 Primary Spaces inside Club & Fidélité */}
+      <div className="space-y-3 border-b border-white/10 pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {([
+            {
+              id: 'gift_points_space',
+              label: '1. Gift Points & Parrainage',
+              icon: Sparkles,
+              active: [
+                'dashboard',
+                'rules_policy',
+                'challenges',
+                'referral',
+                'surprises',
+                'security_audit',
+                'manual_award',
+                'notifications',
+              ].includes(tab),
+              targetTab: 'dashboard' as AdminLoyaltyTab,
+            },
+            {
+              id: 'rewards_catalog',
+              label: '2. Rewards & Catalogue',
+              icon: Gift,
+              active: tab === 'rewards_catalog',
+              targetTab: 'rewards_catalog' as AdminLoyaltyTab,
+            },
+            {
+              id: 'flash_sales',
+              label: '3. Flash Rewards',
+              icon: Zap,
+              active: tab === 'flash_sales',
+              targetTab: 'flash_sales' as AdminLoyaltyTab,
+            },
+            {
+              id: 'rewards_automation',
+              label: '4. Rewards Automation',
+              icon: Sliders,
+              active: tab === 'rewards_automation',
+              targetTab: 'rewards_automation' as AdminLoyaltyTab,
+            },
+            {
+              id: 'validations_decisions',
+              label: '5. Validations & Décisions',
+              icon: ShieldAlert,
+              active: tab === 'validations_decisions',
+              targetTab: 'validations_decisions' as AdminLoyaltyTab,
+            },
+            {
+              id: 'performance_budget',
+              label: '6. Performance & Budget',
+              icon: Award,
+              active: tab === 'performance_budget',
+              targetTab: 'performance_budget' as AdminLoyaltyTab,
+            },
+          ]).map((space) => {
+            const Icon = space.icon;
+            return (
+              <button
+                key={space.id}
+                type="button"
+                onClick={() => setTab(space.targetTab)}
+                className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  space.active
+                    ? 'bg-white text-black'
+                    : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{space.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Sub-navigation inside Space 1 (Gift Points & Parrainage) */}
         {[
-          { id: 'dashboard' as const, label: 'Tableau de bord', icon: Sparkles },
-          { id: 'rules_policy' as const, label: 'Règles & Politique', icon: Sliders },
-          { id: 'rewards_catalog' as const, label: 'Catalogue Rewards', icon: Gift },
-          { id: 'flash_sales' as const, label: 'Flash Rewards', icon: Zap },
-          { id: 'challenges' as const, label: 'Défis', icon: Target },
-          { id: 'referral' as const, label: 'Parrainage', icon: Users },
-          { id: 'surprises' as const, label: 'Surprises', icon: Gift },
-          { id: 'security_audit' as const, label: 'Sécurité & Ledger', icon: ShieldAlert },
-          { id: 'manual_award' as const, label: 'Attribuer des points', icon: Award },
-          { id: 'notifications' as const, label: 'Notifications', icon: Bell },
-        ].map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
-                active
-                  ? 'bg-white text-black'
-                  : 'border border-white/10 bg-[#0d0d0d] text-[#a3a3a3] hover:border-white/25 hover:text-white'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
+          'dashboard',
+          'rules_policy',
+          'challenges',
+          'referral',
+          'surprises',
+          'security_audit',
+          'manual_award',
+          'notifications',
+        ].includes(tab) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            {[
+              { id: 'dashboard' as const, label: 'Vue d’ensemble', icon: Sparkles },
+              { id: 'rules_policy' as const, label: 'Barème & Politique', icon: Sliders },
+              { id: 'referral' as const, label: 'Parrainage', icon: Users },
+              { id: 'challenges' as const, label: 'Défis & Quiz', icon: Target },
+              { id: 'surprises' as const, label: 'Surprises', icon: Gift },
+              { id: 'security_audit' as const, label: 'Sécurité & Ledger', icon: ShieldAlert },
+              { id: 'manual_award' as const, label: 'Ajustement / Attribution', icon: Award },
+              { id: 'notifications' as const, label: 'Notifications', icon: Bell },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-[11px] font-medium transition whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'border border-white/30 bg-white/10 text-white'
+                      : 'border border-transparent text-[#8a8a8a] hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -1451,6 +1540,30 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
               securityReport={securityReport}
               members={members}
               onRefresh={loadOverview}
+              showToast={showToast}
+            />
+          )}
+
+          {tab === 'rewards_automation' && (
+            <AdminRewardsAutomationSuite
+              mode="automation"
+              onRefreshParent={loadOverview}
+              showToast={showToast}
+            />
+          )}
+
+          {tab === 'validations_decisions' && (
+            <AdminRewardsAutomationSuite
+              mode="approvals"
+              onRefreshParent={loadOverview}
+              showToast={showToast}
+            />
+          )}
+
+          {tab === 'performance_budget' && (
+            <AdminRewardsAutomationSuite
+              mode="performance"
+              onRefreshParent={loadOverview}
               showToast={showToast}
             />
           )}
