@@ -12,14 +12,47 @@
 -- - Verrouille strictement les politiques RLS (aucune auto-attribution client).
 -- ============================================================================
 
+-- 0. PRÉREQUIS SÉCURISÉS (rend la migration 100% autonome et idempotente)
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM public;
+GRANT USAGE ON SCHEMA private TO anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS public.club_point_transactions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  points integer NOT NULL CHECK (points <> 0),
+  reason text NOT NULL DEFAULT '',
+  source text NOT NULL DEFAULT 'system',
+  reference_id text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- 1. POINTS LEDGER : enrichissement non destructif de public.club_point_transactions
 ALTER TABLE public.club_point_transactions
+  ADD COLUMN IF NOT EXISTS transaction_type text NOT NULL DEFAULT 'credit',
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'confirmed',
+  ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS action_type text,
   ADD COLUMN IF NOT EXISTS idempotency_key text,
   ADD COLUMN IF NOT EXISTS description text,
   ADD COLUMN IF NOT EXISTS validated_at timestamptz,
   ADD COLUMN IF NOT EXISTS created_by text NOT NULL DEFAULT 'system',
   ADD COLUMN IF NOT EXISTS reverses_transaction_id uuid REFERENCES public.club_point_transactions(id) ON DELETE RESTRICT;
+
+-- Contrainte sur status (pending, confirmed, cancelled)
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'club_point_transactions_status_check'
+       AND conrelid = 'public.club_point_transactions'::regclass
+  ) THEN
+    ALTER TABLE public.club_point_transactions
+      ADD CONSTRAINT club_point_transactions_status_check
+      CHECK (status IN ('pending', 'confirmed', 'cancelled'));
+  END IF;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- Étendre transaction_type pour supporter le modèle canonique (credit, debit, reversal, adjustment)
 -- tout en conservant la compatibilité ascendante avec les lignes historiques (earn, redeem, bonus).
@@ -230,6 +263,17 @@ VALUES ('default', false, false, false, true)
 ON CONFLICT (key) DO NOTHING;
 
 -- 4. BARÈME OFFICIEL CONFIGURABLE DES RÉCOMPENSES (PHASE 3)
+CREATE TABLE IF NOT EXISTS public.loyalty_rules (
+  key text PRIMARY KEY,
+  label text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  points integer NOT NULL CHECK (points >= 0),
+  validation_trigger text NOT NULL DEFAULT 'completed_order',
+  max_per_user integer,
+  is_active boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 ALTER TABLE public.loyalty_rules
   ADD COLUMN IF NOT EXISTS daily_limit integer,
   ADD COLUMN IF NOT EXISTS starts_at timestamptz,
@@ -705,13 +749,47 @@ $$;
 
 REVOKE ALL ON FUNCTION private.award_club_suggestion_approved_points() FROM PUBLIC, anon, authenticated;
 
-DROP TRIGGER IF EXISTS club_award_suggestion_approved ON public.club_suggestions;
-CREATE TRIGGER club_award_suggestion_approved
-  AFTER INSERT OR UPDATE OF status ON public.club_suggestions
-  FOR EACH ROW
-  EXECUTE FUNCTION private.award_club_suggestion_approved_points();
+DO $$
+BEGIN
+  IF to_regclass('public.club_suggestions') IS NOT NULL THEN
+    DROP TRIGGER IF EXISTS club_award_suggestion_approved ON public.club_suggestions;
+    CREATE TRIGGER club_award_suggestion_approved
+      AFTER INSERT OR UPDATE OF status ON public.club_suggestions
+      FOR EACH ROW
+      EXECUTE FUNCTION private.award_club_suggestion_approved_points();
+  END IF;
+END $$;
 
 -- 7. CATALOGUE OFFICIEL REWARDS (PHASE 5)
+CREATE TABLE IF NOT EXISTS public.loyalty_rewards (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  benefit_label text NOT NULL DEFAULT '',
+  points_cost integer NOT NULL CHECK (points_cost > 0),
+  stock_limit integer,
+  redeemed_count integer NOT NULL DEFAULT 0,
+  cover_url text,
+  conditions text NOT NULL DEFAULT '',
+  is_active boolean NOT NULL DEFAULT true,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.loyalty_reward_redemptions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  reward_id uuid NOT NULL REFERENCES public.loyalty_rewards(id) ON DELETE RESTRICT,
+  points_spent integer NOT NULL CHECK (points_spent > 0),
+  voucher_code text NOT NULL UNIQUE,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'used', 'cancelled')),
+  transaction_id uuid REFERENCES public.club_point_transactions(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS loyalty_redemptions_user_idx
+  ON public.loyalty_reward_redemptions (user_id, created_at DESC);
+
 ALTER TABLE public.loyalty_rewards
   ADD COLUMN IF NOT EXISTS code text,
   ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'privilege',
@@ -813,7 +891,7 @@ VALUES
     'published',
     50
   )
-ON CONFLICT (code) DO NOTHING;
+ON CONFLICT (code) WHERE code IS NOT NULL DO NOTHING;
 
 -- Mise à niveau atomique & idempotente de loyalty_redeem_reward
 CREATE OR REPLACE FUNCTION public.loyalty_redeem_reward(p_reward_id uuid, p_idempotency_key text DEFAULT NULL)
@@ -920,6 +998,25 @@ REVOKE ALL ON FUNCTION public.loyalty_redeem_reward(uuid, text) FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION public.loyalty_redeem_reward(uuid, text) TO authenticated;
 
 -- 8. FLASH REWARDS — MODE A (ÉCHANGE) & MODE B (DÉBLOCAGE) (PHASE 6)
+CREATE TABLE IF NOT EXISTS public.club_offers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  offer_type text NOT NULL DEFAULT 'flash' CHECK (offer_type IN ('flash', 'surprise')),
+  title text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  cover_path text,
+  benefit_label text,
+  price_amount numeric(12, 2),
+  currency text NOT NULL DEFAULT 'FCFA',
+  conditions text,
+  action_label text,
+  action_url text,
+  starts_at timestamptz,
+  ends_at timestamptz,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 ALTER TABLE public.club_offers
   ADD COLUMN IF NOT EXISTS flash_mode text NOT NULL DEFAULT 'exchange',
   ADD COLUMN IF NOT EXISTS points_cost integer NOT NULL DEFAULT 0,
@@ -948,14 +1045,57 @@ CREATE INDEX IF NOT EXISTS club_flash_reward_claims_offer_idx
   ON public.club_flash_reward_claims (offer_id, created_at DESC);
 
 -- 9. SÉCURITÉ RLS STRICTE — AUCUNE MODIFICATION CLIENT DIRECTE DES SOLDES
+ALTER TABLE public.club_point_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.club_points_balances ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.loyalty_rules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.loyalty_rewards ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.loyalty_reward_redemptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loyalty_policy_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.club_flash_reward_claims ENABLE ROW LEVEL SECURITY;
 
 -- Révoquer les écritures directes sur club_point_transactions depuis anon/authenticated
 REVOKE INSERT, UPDATE, DELETE ON public.club_point_transactions FROM anon, authenticated;
 REVOKE INSERT, UPDATE, DELETE ON public.club_points_balances FROM anon, authenticated;
-GRANT SELECT ON public.club_point_transactions, public.club_points_balances, public.loyalty_policy_settings, public.club_flash_reward_claims TO authenticated;
+GRANT SELECT ON public.club_point_transactions, public.club_points_balances, public.loyalty_rules, public.loyalty_rewards, public.loyalty_reward_redemptions, public.loyalty_policy_settings, public.club_flash_reward_claims TO authenticated;
+
+DROP POLICY IF EXISTS loyalty_rules_public_read ON public.loyalty_rules;
+CREATE POLICY loyalty_rules_public_read
+  ON public.loyalty_rules
+  FOR SELECT TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS loyalty_rules_admin_all ON public.loyalty_rules;
+CREATE POLICY loyalty_rules_admin_all
+  ON public.loyalty_rules
+  FOR ALL TO authenticated
+  USING ((SELECT public.lumareel_current_admin_role()) = 'super_admin')
+  WITH CHECK ((SELECT public.lumareel_current_admin_role()) = 'super_admin');
+
+DROP POLICY IF EXISTS loyalty_rewards_public_read ON public.loyalty_rewards;
+CREATE POLICY loyalty_rewards_public_read
+  ON public.loyalty_rewards
+  FOR SELECT TO anon, authenticated
+  USING ((is_active = true AND deleted_at IS NULL) OR (SELECT public.lumareel_current_admin_role()) = 'super_admin');
+
+DROP POLICY IF EXISTS loyalty_rewards_admin_all ON public.loyalty_rewards;
+CREATE POLICY loyalty_rewards_admin_all
+  ON public.loyalty_rewards
+  FOR ALL TO authenticated
+  USING ((SELECT public.lumareel_current_admin_role()) = 'super_admin')
+  WITH CHECK ((SELECT public.lumareel_current_admin_role()) = 'super_admin');
+
+DROP POLICY IF EXISTS loyalty_redemptions_self_read ON public.loyalty_reward_redemptions;
+CREATE POLICY loyalty_redemptions_self_read
+  ON public.loyalty_reward_redemptions
+  FOR SELECT TO authenticated
+  USING (user_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS loyalty_redemptions_admin_all ON public.loyalty_reward_redemptions;
+CREATE POLICY loyalty_redemptions_admin_all
+  ON public.loyalty_reward_redemptions
+  FOR ALL TO authenticated
+  USING ((SELECT public.lumareel_current_admin_role()) = 'super_admin')
+  WITH CHECK ((SELECT public.lumareel_current_admin_role()) = 'super_admin');
 
 DROP POLICY IF EXISTS club_points_balances_self_read ON public.club_points_balances;
 CREATE POLICY club_points_balances_self_read
