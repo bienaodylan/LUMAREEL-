@@ -51,6 +51,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   const [step, setStep] = useState<ModalStep>('menu');
   const [cameraSupported, setCameraSupported] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
+  const [readingFile, setReadingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -67,6 +68,9 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     origY: 0,
   });
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -76,13 +80,17 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   }, []);
 
   const cleanupSource = useCallback(() => {
-    if (sourceUrl && sourceUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(sourceUrl);
-    }
-    setSourceUrl(null);
+    setSourceUrl((prev) => {
+      if (prev && prev.startsWith('blob:')) {
+        URL.revokeObjectURL(prev);
+      }
+      return null;
+    });
     imageRef.current = null;
-  }, [sourceUrl]);
+  }, []);
 
+  // IMPORTANT : ne dépendre QUE de `isOpen` pour ne jamais réinitialiser l'étape
+  // 'crop' quand le parent se re-rend au retour de la galerie photo.
   useEffect(() => {
     if (!isOpen) {
       stopCamera();
@@ -91,6 +99,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     setStep('menu');
     setError(null);
     setBusy(false);
+    setReadingFile(false);
     setZoom(1);
     setOffset({ x: 0, y: 0 });
 
@@ -115,7 +124,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         stopCamera();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -123,7 +132,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
       unlock();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, stopCamera, onClose]);
+  }, [isOpen, stopCamera]);
 
   useEffect(() => {
     return () => {
@@ -154,8 +163,10 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   const loadImageIntoCropper = useCallback(
     (url: string) => {
       setError(null);
+      setReadingFile(true);
       const img = new Image();
       img.onload = () => {
+        setReadingFile(false);
         if (!img.naturalWidth || !img.naturalHeight) {
           setError(isEn ? 'Unable to read this image.' : 'Impossible de lire cette image.');
           return;
@@ -168,10 +179,11 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
         setStep('crop');
       };
       img.onerror = () => {
+        setReadingFile(false);
         setError(
           isEn
-            ? 'This file could not be loaded as an image.'
-            : 'Ce fichier n’a pas pu être chargé comme une image valide.'
+            ? 'This file could not be loaded as an image. Try JPG, PNG or WebP.'
+            : 'Ce fichier n’a pas pu être chargé comme une image valide. Essayez un fichier JPG, PNG ou WebP.'
         );
       };
       img.src = url;
@@ -185,11 +197,14 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     if (!file) return;
     setError(null);
 
-    if (!ALLOWED_MIMES.has(file.type)) {
+    const mime = (file.type || '').toLowerCase();
+    const isProbablyImage =
+      !mime || mime.startsWith('image/') || ALLOWED_MIMES.has(mime);
+    if (!isProbablyImage) {
       setError(
         isEn
-          ? 'Unsupported format. Please choose a JPG, PNG or WebP image.'
-          : 'Format non pris en charge. Veuillez choisir une image JPG, PNG ou WebP.'
+          ? 'Unsupported format. Please choose an image (JPG, PNG or WebP).'
+          : 'Format non pris en charge. Veuillez choisir une image (JPG, PNG ou WebP).'
       );
       return;
     }
@@ -203,8 +218,26 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     }
 
     cleanupSource();
-    const objectUrl = URL.createObjectURL(file);
-    loadImageIntoCropper(objectUrl);
+    setReadingFile(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) {
+        setReadingFile(false);
+        setError(
+          isEn ? 'Unable to read the selected file.' : 'Impossible de lire la photo sélectionnée.'
+        );
+        return;
+      }
+      loadImageIntoCropper(dataUrl);
+    };
+    reader.onerror = () => {
+      setReadingFile(false);
+      setError(
+        isEn ? 'Unable to read the selected file.' : 'Impossible de lire la photo sélectionnée.'
+      );
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleOpenCamera = async () => {
@@ -375,7 +408,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+        accept="image/*"
         className="hidden"
         onChange={handleFileChange}
       />
@@ -446,11 +479,24 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
               <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
                 <button
                   type="button"
+                  disabled={readingFile}
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full py-3.5 flex items-center gap-3 text-left text-sm font-agrandir-semibold hover:opacity-75 transition-opacity cursor-pointer"
+                  className="w-full py-3.5 flex items-center gap-3 text-left text-sm font-agrandir-semibold hover:opacity-75 transition-opacity disabled:opacity-50 cursor-pointer"
                 >
-                  <ImageIcon className="w-4 h-4 opacity-70" strokeWidth={1.6} />
-                  <span>{isEn ? 'Import a photo' : 'Importer une photo'}</span>
+                  {readingFile ? (
+                    <Loader2 className="w-4 h-4 opacity-70 animate-spin" strokeWidth={1.6} />
+                  ) : (
+                    <ImageIcon className="w-4 h-4 opacity-70" strokeWidth={1.6} />
+                  )}
+                  <span>
+                    {readingFile
+                      ? isEn
+                        ? 'Loading photo…'
+                        : 'Chargement de la photo…'
+                      : isEn
+                        ? 'Import a photo'
+                        : 'Importer une photo'}
+                  </span>
                 </button>
 
                 {cameraSupported && (
@@ -527,26 +573,28 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
                   : 'Déplacez votre photo pour la centrer et ajustez le zoom.'}
               </p>
 
-              {/* Circular interactive crop viewport */}
-              <div
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-                style={{ width: VIEWPORT_SIZE, height: VIEWPORT_SIZE }}
-                className="relative mx-auto rounded-full overflow-hidden bg-black border border-black/20 dark:border-white/25 touch-none cursor-grab active:cursor-grabbing select-none"
-              >
-                <img
-                  src={sourceUrl}
-                  alt=""
-                  draggable={false}
-                  style={{
-                    width: `${renderedWidth}px`,
-                    height: `${renderedHeight}px`,
-                    transform: `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`,
-                  }}
-                  className="absolute left-1/2 top-1/2 max-w-none pointer-events-none"
-                />
+              {/* Circular interactive crop viewport (rond de cadrage) */}
+              <div className="relative mx-auto w-[264px] h-[264px] rounded-xl bg-black/95 flex items-center justify-center overflow-hidden border border-black/15 dark:border-white/15">
+                <div
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                  style={{ width: VIEWPORT_SIZE, height: VIEWPORT_SIZE }}
+                  className="relative rounded-full overflow-hidden bg-black ring-2 ring-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] touch-none cursor-grab active:cursor-grabbing select-none"
+                >
+                  <img
+                    src={sourceUrl}
+                    alt=""
+                    draggable={false}
+                    style={{
+                      width: `${renderedWidth}px`,
+                      height: `${renderedHeight}px`,
+                      transform: `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`,
+                    }}
+                    className="absolute left-1/2 top-1/2 max-w-none pointer-events-none"
+                  />
+                </div>
               </div>
 
               {/* Zoom controls */}

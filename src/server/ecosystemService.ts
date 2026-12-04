@@ -2950,8 +2950,7 @@ class EcosystemService {
     const isComplete =
       Boolean(String(profile.name || profile.displayName || '').trim()) &&
       Boolean(String(profile.phone || '').trim()) &&
-      Boolean(String(profile.city || '').trim()) &&
-      Boolean(String(profile.bio || '').trim());
+      Boolean(String(profile.city || '').trim());
     if (!isComplete) return null;
 
     const rule = this.store.loyaltyRules.find((r) => r.key === 'profile_completed');
@@ -5715,6 +5714,61 @@ class EcosystemService {
     this.persist();
     return target;
   }
+
+  // --- READ-ONLY RECONCILIATION & BREAKDOWN HELPERS ---
+  public getLoyaltySnapshotReadOnly() {
+    return {
+      memberProfiles: [...(this.store.memberProfiles || [])],
+      transactions: [...(this.store.loyaltyTransactions || [])],
+      referrals: [...(this.store.loyaltyReferrals || [])],
+      redemptions: [...(this.store.loyaltyRedemptions || [])],
+      materializedBalances: { ...(this.store.loyaltyMaterializedBalances || {}) },
+    };
+  }
+
+  public computeBalanceBreakdown(email: string): {
+    balance: number;
+    earned: number;
+    spent: number;
+    cancelled: number;
+    pending: number;
+  } {
+    const key = normalizeEmail(email);
+    let earned = 0;
+    let spent = 0;
+    let cancelled = 0;
+    let pending = 0;
+    for (const tx of this.store.loyaltyTransactions || []) {
+      if (tx.userKey !== key) continue;
+      if (tx.status === 'pending') {
+        pending += Math.abs(tx.points);
+        continue;
+      }
+      if (tx.status === 'cancelled') {
+        cancelled += Math.abs(tx.points);
+        continue;
+      }
+      if (tx.status !== 'confirmed') continue;
+      if (tx.points > 0) {
+        earned += tx.points;
+      } else {
+        const abs = Math.abs(tx.points);
+        if (tx.transactionType === 'reversal' || tx.transactionType === 'adjustment') {
+          cancelled += abs;
+        } else {
+          spent += abs;
+        }
+      }
+    }
+    return {
+      balance: Math.max(0, earned - spent - cancelled),
+      earned,
+      spent,
+      cancelled,
+      pending,
+    };
+  }
 }
 
 export const ecosystemService = new EcosystemService();
+

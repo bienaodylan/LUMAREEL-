@@ -43,6 +43,8 @@ import {
   AdminRewardsGovernancePanel,
 } from './AdminRewardsGovernancePanel';
 import { AdminRewardsAutomationSuite } from './AdminRewardsAutomationSuite';
+import { AdminSurpriseManagementSuite } from './AdminSurpriseManagementSuite';
+import { AdminReconciliationSuite } from './AdminReconciliationSuite';
 
 interface LoyaltyRule {
   key: string;
@@ -217,8 +219,10 @@ type AdminLoyaltyTab =
   | 'rewards_catalog'
   | 'flash_sales'
   | 'rewards_automation'
+  | 'surprise_management'
   | 'validations_decisions'
   | 'performance_budget'
+  | 'account_reconciliation'
   | 'challenges'
   | 'referral'
   | 'surprises'
@@ -1439,18 +1443,32 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
               targetTab: 'rewards_automation' as AdminLoyaltyTab,
             },
             {
+              id: 'surprise_management',
+              label: '5. Surprise Management',
+              icon: Sparkles,
+              active: tab === 'surprise_management',
+              targetTab: 'surprise_management' as AdminLoyaltyTab,
+            },
+            {
               id: 'validations_decisions',
-              label: '5. Validations & Décisions',
+              label: '6. Validations & Décisions',
               icon: ShieldAlert,
               active: tab === 'validations_decisions',
               targetTab: 'validations_decisions' as AdminLoyaltyTab,
             },
             {
               id: 'performance_budget',
-              label: '6. Performance & Budget',
+              label: '7. Performance & Budget',
               icon: Award,
               active: tab === 'performance_budget',
               targetTab: 'performance_budget' as AdminLoyaltyTab,
+            },
+            {
+              id: 'account_reconciliation',
+              label: '8. Account Reconciliation',
+              icon: UserCheck,
+              active: tab === 'account_reconciliation',
+              targetTab: 'account_reconciliation' as AdminLoyaltyTab,
             },
           ]).map((space) => {
             const Icon = space.icon;
@@ -1552,6 +1570,13 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
             />
           )}
 
+          {tab === 'surprise_management' && (
+            <AdminSurpriseManagementSuite
+              onRefreshParent={loadOverview}
+              showToast={showToast}
+            />
+          )}
+
           {tab === 'validations_decisions' && (
             <AdminRewardsAutomationSuite
               mode="approvals"
@@ -1563,6 +1588,13 @@ export const AdminLoyaltyView: React.FC<AdminLoyaltyViewProps> = ({ showToast })
           {tab === 'performance_budget' && (
             <AdminRewardsAutomationSuite
               mode="performance"
+              onRefreshParent={loadOverview}
+              showToast={showToast}
+            />
+          )}
+
+          {tab === 'account_reconciliation' && (
+            <AdminReconciliationSuite
               onRefreshParent={loadOverview}
               showToast={showToast}
             />

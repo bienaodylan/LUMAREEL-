@@ -13,11 +13,24 @@ interface LoyaltyReferralItem {
   createdAt: string;
 }
 
+interface LoyaltyTxItem {
+  id: string;
+  points: number;
+  reason: string;
+  source: string;
+  transactionType?: string;
+  status: string;
+  createdAt: string;
+}
+
 interface LoyaltyApiResponse {
   success?: boolean;
   profile?: { referralCode?: string };
   balance: number;
   earned: number;
+  spent?: number;
+  cancelled?: number;
+  transactions?: LoyaltyTxItem[];
   referrals: LoyaltyReferralItem[];
 }
 
@@ -64,6 +77,10 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
   }, [loadLoyalty]);
 
   const balance = loyalty?.balance ?? fallbackBalance;
+  const earned = loyalty?.earned ?? 0;
+  const spent = loyalty?.spent ?? 0;
+  const cancelled = loyalty?.cancelled ?? 0;
+  const transactions = loyalty?.transactions || [];
   const referralCode = loyalty?.profile?.referralCode || fallbackReferralCode || '';
   const referrals = loyalty?.referrals || [];
 
@@ -166,12 +183,77 @@ export const AccountWalletView: React.FC<AccountWalletViewProps> = ({
               </button>
             </div>
 
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-black/10 dark:border-white/10">
+              <div>
+                <p className="text-[11px] text-black/45 dark:text-white/45">
+                  {isEn ? 'Total earned' : 'Total gagné'}
+                </p>
+                <p className="font-agrandir-extrabold text-base tabular-nums mt-0.5">
+                  {earned.toLocaleString('fr-FR')} GP
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-black/45 dark:text-white/45">
+                  {isEn ? 'Total redeemed' : 'Total échangé'}
+                </p>
+                <p className="font-agrandir-extrabold text-base tabular-nums mt-0.5">
+                  {spent.toLocaleString('fr-FR')} GP
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-black/45 dark:text-white/45">
+                  {isEn ? 'Total cancelled' : 'Total annulé'}
+                </p>
+                <p className="font-agrandir-extrabold text-base tabular-nums mt-0.5">
+                  {cancelled.toLocaleString('fr-FR')} GP
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-black/45 dark:text-white/45">
+                  {isEn ? 'Available balance' : 'Solde disponible'}
+                </p>
+                <p className="font-agrandir-extrabold text-base tabular-nums mt-0.5">
+                  {balance.toLocaleString('fr-FR')} GP
+                </p>
+              </div>
+            </div>
+
             <p className="pt-4 border-t border-black/10 dark:border-white/10 text-xs text-black/55 dark:text-white/55 leading-relaxed">
               {isEn
-                ? 'Gift Points are accumulated through validated challenges and eligible referrals on LUMAREEL. They cannot be withdrawn, converted into cash, or transferred.'
-                : 'Les Gift Points s’accumulent grâce aux défis validés et aux parrainages éligibles sur LUMAREEL. Ils ne peuvent ni être retirés, ni convertis en argent, ni transférés.'}
+                ? 'Gift Points are accumulated through validated actions and eligible referrals on LUMAREEL. Historical operations are always preserved and never erased.'
+                : 'Les Gift Points s’accumulent grâce aux actions vérifiées et aux parrainages éligibles sur LUMAREEL. Tout l’historique de vos opérations est conservé de manière transparente.'}
             </p>
           </section>
+
+          {/* Historique transparent des mouvements Gift Points */}
+          {transactions.length > 0 && (
+            <section className="space-y-3">
+              <h3 className="text-[11px] uppercase tracking-[0.16em] font-agrandir-semibold text-black/45 dark:text-white/45">
+                {isEn ? 'Points ledger history' : 'Historique vérifié des Gift Points'}
+              </h3>
+              <div className="divide-y divide-black/10 dark:divide-white/10 border-t border-b border-black/10 dark:border-white/10">
+                {transactions.slice(0, 20).map((tx) => (
+                  <div key={tx.id} className="py-3 flex items-start justify-between gap-4 text-xs">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-agrandir-semibold truncate">{tx.reason}</p>
+                      <p className="text-[11px] text-black/45 dark:text-white/45 tabular-nums">
+                        {formatDate(tx.createdAt)} · {tx.source} · {tx.status}
+                      </p>
+                    </div>
+                    <p
+                      className={`font-agrandir-extrabold tabular-nums shrink-0 ${
+                        tx.points > 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-black/70 dark:text-white/70'
+                      }`}
+                    >
+                      {tx.points > 0 ? `+${tx.points}` : tx.points} GP
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Parrainage */}
           {referralCode && (

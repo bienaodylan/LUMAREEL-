@@ -14,6 +14,8 @@ import { jekopayService, JekoPayChannel } from './src/server/jekopayService';
 import { lumareelTvService } from './src/server/tvService';
 import { ecosystemService } from './src/server/ecosystemService';
 import { rewardsAutomationService } from './src/server/rewardsAutomationService';
+import { surpriseEngineService } from './src/server/surpriseEngineService';
+import { reconciliationService } from './src/server/reconciliationService';
 import {
   getResendFromAddress,
   isDeliverableEmailAddress,
@@ -3175,6 +3177,9 @@ async function startServer() {
 
       const entitlement = lumareelTvService.evaluateUserEntitlement(verifiedEmail);
       const backstageRewardCheck = rewardsAutomationService.hasActiveBackstageEntitlement(verifiedEmail);
+      const hasBackstageSurprise = verifiedEmail
+        ? surpriseEngineService.hasActiveBackstageSurprise(verifiedEmail)
+        : false;
       if (!entitlement.hasAccess && backstageRewardCheck.hasAccess && backstageRewardCheck.entitlement) {
         entitlement.hasAccess = true;
         entitlement.source = 'tv_pass';
@@ -3184,6 +3189,14 @@ async function startServer() {
           code: backstageRewardCheck.entitlement.code,
           title: backstageRewardCheck.entitlement.title,
           expiresAt: backstageRewardCheck.entitlement.expiresAt,
+        };
+      } else if (!entitlement.hasAccess && hasBackstageSurprise) {
+        entitlement.hasAccess = true;
+        entitlement.source = 'tv_pass';
+        entitlement.maxTier = 'tv_pass';
+        (entitlement as any).surpriseEntitlement = {
+          kind: 'backstage_access',
+          label: 'Accès Backstage débloqué par une surprise LUMARÉEL',
         };
       }
       if (!isTokenVerified && entitlement.cardAccess.cardNumber) {
@@ -6570,8 +6583,18 @@ async function startServer() {
         phone: typeof row?.phone === 'string' ? row.phone : typeof meta.phone === 'string' ? meta.phone : baseProfile.phone,
         city: typeof row?.city === 'string' ? row.city : typeof meta.city === 'string' ? meta.city : baseProfile.city,
         birthDate: row?.birth_date !== undefined ? row.birth_date : meta.birth_date !== undefined ? meta.birth_date : baseProfile.birthDate,
-        avatarUrl: row?.avatar_url !== undefined ? row.avatar_url : meta.avatar_url !== undefined ? meta.avatar_url : baseProfile.avatarUrl,
-        avatarPath: row?.avatar_path !== undefined ? row.avatar_path : meta.avatar_path !== undefined ? meta.avatar_path : baseProfile.avatarPath,
+        avatarUrl:
+          (typeof row?.avatar_url === 'string' && row.avatar_url.trim())
+            ? row.avatar_url.trim()
+            : (typeof meta.avatar_url === 'string' && meta.avatar_url.trim())
+              ? meta.avatar_url.trim()
+              : (baseProfile.avatarUrl || null),
+        avatarPath:
+          (typeof row?.avatar_path === 'string' && row.avatar_path.trim())
+            ? row.avatar_path.trim()
+            : (typeof meta.avatar_path === 'string' && meta.avatar_path.trim())
+              ? meta.avatar_path.trim()
+              : (baseProfile.avatarPath || null),
         notificationPreferences:
           (row?.notification_preferences && typeof row.notification_preferences === 'object'
             ? row.notification_preferences
@@ -6630,12 +6653,23 @@ async function startServer() {
         : adminClient.from('users').update(fullUpdate).eq('email', email);
       const { error } = await target;
       if (error) {
-        // Fallback sûr si les nouvelles colonnes SQL n'ont pas encore été appliquées
-        const baseUpdate = { name: profile.displayName || profile.name, updated_at: nowIso };
-        const retry = supaId
-          ? adminClient.from('users').update(baseUpdate).eq('id', supaId)
-          : adminClient.from('users').update(baseUpdate).eq('email', email);
-        await retry;
+        // Fallback 1 : conserver au moins name + avatar_url même si d'autres colonnes manquent
+        const avatarFallbackUpdate = {
+          name: profile.displayName || profile.name,
+          avatar_url: profile.avatarUrl || null,
+          updated_at: nowIso,
+        };
+        const retryAvatar = supaId
+          ? adminClient.from('users').update(avatarFallbackUpdate).eq('id', supaId)
+          : adminClient.from('users').update(avatarFallbackUpdate).eq('email', email);
+        const { error: avatarFallbackErr } = await retryAvatar;
+        if (avatarFallbackErr) {
+          const baseUpdate = { name: profile.displayName || profile.name, updated_at: nowIso };
+          const retry = supaId
+            ? adminClient.from('users').update(baseUpdate).eq('id', supaId)
+            : adminClient.from('users').update(baseUpdate).eq('email', email);
+          await retry;
+        }
       }
     } catch (err) {
       console.warn('[member/profile] public.users update warning:', (err as Error)?.message);
@@ -6667,6 +6701,58 @@ async function startServer() {
         console.warn('[member/profile] auth metadata update warning:', (err as Error)?.message);
       }
     }
+  };
+
+  // Lit le solde réel et autoritaire depuis Supabase (Points Ledger) quand il existe
+  const resolveAuthoritativeMemberLoyalty = async (
+    member: { id?: string; email: string }
+  ): Promise<{ balance: number; earned: number; used: number; fromSupabase: boolean } | null> => {
+    const adminClient = getAdminSupabaseForMember();
+    if (!adminClient) return null;
+    const supaId = await resolveSupabaseUserId(adminClient, member);
+    if (!supaId) return null;
+    try {
+      const { data: txRows } = await adminClient
+        .from('club_point_transactions')
+        .select('points, status')
+        .eq('user_id', supaId);
+      if (Array.isArray(txRows) && txRows.length > 0) {
+        let supaEarned = 0;
+        let supaUsed = 0;
+        for (const row of txRows) {
+          const st = String((row as any).status || 'confirmed').toLowerCase();
+          if (st !== 'confirmed' && st !== 'validated') continue;
+          const pts = Number((row as any).points || 0);
+          if (pts > 0) supaEarned += pts;
+          else supaUsed += Math.abs(pts);
+        }
+        return {
+          balance: Math.max(0, supaEarned - supaUsed),
+          earned: supaEarned,
+          used: supaUsed,
+          fromSupabase: true,
+        };
+      }
+      const { data: balRow } = await adminClient
+        .from('club_points_balances')
+        .select('available_balance, available_points, total_credited, total_debited, lifetime_earned, lifetime_spent')
+        .eq('user_id', supaId)
+        .maybeSingle();
+      if (balRow) {
+        const bal = Number((balRow as any).available_balance ?? (balRow as any).available_points ?? 0);
+        const earned = Number((balRow as any).total_credited ?? (balRow as any).lifetime_earned ?? 0);
+        const used = Number((balRow as any).total_debited ?? (balRow as any).lifetime_spent ?? 0);
+        return {
+          balance: Math.max(0, bal),
+          earned: Math.max(0, earned),
+          used: Math.max(0, used),
+          fromSupabase: true,
+        };
+      }
+    } catch {
+      // non-blocking
+    }
+    return null;
   };
 
   // --- PUBLIC CMS ---
@@ -8112,31 +8198,17 @@ async function startServer() {
       let referrals = [...dashboard.referrals];
 
       // Synchronisation autoritaire avec Supabase (AUCUN Math.max inflationniste : le Points Ledger complet fait foi)
+      const authoritativeLoyalty = await resolveAuthoritativeMemberLoyalty(member);
+      if (authoritativeLoyalty?.fromSupabase) {
+        balance = authoritativeLoyalty.balance;
+        earned = authoritativeLoyalty.earned;
+        spent = authoritativeLoyalty.used;
+      }
+
       const adminClient = getAdminSupabaseForMember();
       if (adminClient) {
         const supaId = await resolveSupabaseUserId(adminClient, member);
         if (supaId) {
-          try {
-            const { data: txRows } = await adminClient
-              .from('club_point_transactions')
-              .select('points, status')
-              .eq('user_id', supaId);
-            if (Array.isArray(txRows) && txRows.length > 0 && dashboard.transactions.length === 0) {
-              let supaEarned = 0;
-              let supaUsed = 0;
-              for (const row of txRows) {
-                if (row.status && row.status !== 'confirmed') continue;
-                const pts = Number(row.points || 0);
-                if (pts > 0) supaEarned += pts;
-                else supaUsed += Math.abs(pts);
-              }
-              balance = Math.max(0, supaEarned - supaUsed);
-              earned = supaEarned;
-              spent = supaUsed;
-            }
-          } catch {
-            // table may not exist yet in some environments
-          }
 
           try {
             const { data: clubProfile } = await adminClient
@@ -8328,12 +8400,19 @@ async function startServer() {
         }
       }
 
+      const localBreakdown = ecosystemService.computeBalanceBreakdown(member.email);
+      const cancelled = authoritativeLoyalty?.fromSupabase
+        ? Math.max(0, earned - spent - balance)
+        : localBreakdown.cancelled;
+      const memberSurprises = surpriseEngineService.getMemberSurprises(member.email);
+
       return res.json({
         success: true,
         profile: { ...dashboard.profile, referralCode },
         balance,
         earned,
         spent,
+        cancelled,
         transactions: dashboard.transactions,
         rewards: dashboard.rewards,
         redemptions: dashboard.redemptions,
@@ -8344,6 +8423,7 @@ async function startServer() {
         referredBy: dashboard.referredBy,
         challenges,
         surprises,
+        memberSurprises,
         flashSales,
         rules: dashboard.rules,
         policy: dashboard.policy,
@@ -8582,7 +8662,15 @@ async function startServer() {
     }
     try {
       const profile = await syncProfileFromSupabase(member);
-      const loyalty = ecosystemService.computeBalance(member.email);
+      const localLoyalty = ecosystemService.computeBalance(member.email);
+      const authoritativeLoyalty = await resolveAuthoritativeMemberLoyalty(member);
+      const loyalty = authoritativeLoyalty?.fromSupabase
+        ? {
+            balance: authoritativeLoyalty.balance,
+            earned: authoritativeLoyalty.earned,
+            used: authoritativeLoyalty.used,
+          }
+        : localLoyalty;
       const card = await resolveActiveBlackCardForMember(member);
       const notifications = ecosystemService.getNotifications(member.email);
       const souvenirs = ecosystemService.getPublicSouvenirsFeed(member.email);
@@ -8672,6 +8760,30 @@ async function startServer() {
           email: member.email,
           userId: member.id,
         });
+        if (profileCompletionReward?.created) {
+          const adminClient = getAdminSupabaseForMember();
+          if (adminClient) {
+            const supaId = await resolveSupabaseUserId(adminClient, member);
+            if (supaId) {
+              try {
+                await adminClient.from('club_point_transactions').insert({
+                  user_id: supaId,
+                  points: profileCompletionReward.transaction.points,
+                  reason: 'Profil membre complété à 100 %',
+                  source: 'profile_completed',
+                  transaction_type: 'credit',
+                  action_type: 'profile_completed',
+                  reference_id: member.email.toLowerCase(),
+                  idempotency_key: `profile_completed:${member.email.toLowerCase()}`,
+                  description: 'Profil membre complété à 100 %',
+                  status: 'confirmed',
+                });
+              } catch {
+                // idempotent / non-blocking
+              }
+            }
+          }
+        }
       } catch {
         // non-blocking
       }
@@ -8740,75 +8852,79 @@ async function startServer() {
       const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
       const existingProfile = await syncProfileFromSupabase(member);
       const adminClient = getAdminSupabaseForMember();
-      if (!adminClient) {
-        return res.status(503).json({
-          success: false,
-          error: 'Le stockage cloud Supabase n’est pas configuré sur le serveur.',
+      const supaId = adminClient
+        ? (await resolveSupabaseUserId(adminClient, member)) || member.id
+        : member.id;
+
+      let publicAvatarUrl: string | null = null;
+      let objectPath: string | null = null;
+
+      if (adminClient && supaId) {
+        const safeFolderId = String(supaId).replace(/[^a-zA-Z0-9_-]/g, '');
+        const candidatePath = `${safeFolderId}/profile-${Date.now()}.${ext}`;
+
+        // S'assure que le bucket avatars existe
+        try {
+          const { data: buckets } = await adminClient.storage.listBuckets();
+          if (!Array.isArray(buckets) || !buckets.some((b) => b.id === 'avatars')) {
+            await adminClient.storage.createBucket('avatars', {
+              public: true,
+              fileSizeLimit: 5 * 1024 * 1024,
+              allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+            });
+          }
+        } catch {
+          // Bucket déjà existant ou géré par migration
+        }
+
+        const { error: uploadError } = await adminClient.storage.from('avatars').upload(candidatePath, buffer, {
+          contentType: mimeType,
+          cacheControl: '3600',
+          upsert: true,
         });
+
+        if (!uploadError) {
+          objectPath = candidatePath;
+          // Supprime l'ancienne photo de profil de l'utilisateur si présente
+          if (existingProfile.avatarPath && existingProfile.avatarPath.startsWith(`${safeFolderId}/`)) {
+            try {
+              await adminClient.storage.from('avatars').remove([existingProfile.avatarPath]);
+            } catch {
+              // Nettoyage best-effort
+            }
+          }
+          const { data: publicUrlData } = adminClient.storage.from('avatars').getPublicUrl(candidatePath);
+          publicAvatarUrl = publicUrlData?.publicUrl || null;
+        } else {
+          console.warn('[member/avatar] Supabase storage upload fallback:', uploadError.message);
+        }
       }
 
-      const supaId = (await resolveSupabaseUserId(adminClient, member)) || member.id;
-      if (!supaId) {
-        return res.status(400).json({
-          success: false,
-          error: 'Identifiant utilisateur introuvable pour le stockage de la photo.',
-        });
-      }
-
-      const safeFolderId = String(supaId).replace(/[^a-zA-Z0-9_-]/g, '');
-      const objectPath = `${safeFolderId}/profile-${Date.now()}.${ext}`;
-
-      // S'assure que le bucket avatars existe
-      try {
-        const { data: buckets } = await adminClient.storage.listBuckets();
-        if (!Array.isArray(buckets) || !buckets.some((b) => b.id === 'avatars')) {
-          await adminClient.storage.createBucket('avatars', {
-            public: true,
-            fileSizeLimit: 5 * 1024 * 1024,
-            allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      // Fallback fiable si le bucket Storage est indisponible : stocke l'image compressée 512x512 en data URL sécurisée
+      if (!publicAvatarUrl) {
+        if (buffer.length > 350 * 1024) {
+          return res.status(502).json({
+            success: false,
+            error: 'Impossible d’enregistrer la photo sur le stockage cloud. Essayez une image plus légère.',
           });
         }
-      } catch {
-        // Bucket déjà existant ou géré par migration
+        publicAvatarUrl = dataUrl;
+        objectPath = null;
       }
-
-      const { error: uploadError } = await adminClient.storage.from('avatars').upload(objectPath, buffer, {
-        contentType: mimeType,
-        cacheControl: '3600',
-        upsert: true,
-      });
-
-      if (uploadError) {
-        return res.status(502).json({
-          success: false,
-          error: uploadError.message || 'Échec de l’envoi de la photo vers le stockage.',
-        });
-      }
-
-      // Supprime l'ancienne photo de profil de l'utilisateur si présente
-      if (existingProfile.avatarPath && existingProfile.avatarPath.startsWith(`${safeFolderId}/`)) {
-        try {
-          await adminClient.storage.from('avatars').remove([existingProfile.avatarPath]);
-        } catch {
-          // Nettoyage best-effort
-        }
-      }
-
-      const { data: publicUrlData } = adminClient.storage.from('avatars').getPublicUrl(objectPath);
-      const publicAvatarUrl = publicUrlData?.publicUrl || null;
 
       const updatedProfile = ecosystemService.updateMemberProfile(member.email, {
-        userId: supaId,
+        userId: supaId || member.id,
         avatarUrl: publicAvatarUrl,
         avatarPath: objectPath,
       });
 
-      await persistProfileToSupabase({ id: supaId, email: member.email }, updatedProfile);
+      await persistProfileToSupabase({ id: supaId || member.id, email: member.email }, updatedProfile);
       db.updateUserDisplayProfile(member.email, { avatarUrl: publicAvatarUrl });
 
       return res.json({
         success: true,
         avatarUrl: publicAvatarUrl,
+        avatarPath: objectPath,
         profile: updatedProfile,
       });
     } catch (error: any) {
@@ -9483,7 +9599,7 @@ async function startServer() {
           }
           const { data: supaUsers } = await queryBuilder;
           const supaIds = (supaUsers || []).map((u: any) => u.id).filter(Boolean);
-          const supaBalanceMap = new Map<string, number>();
+          const supaBalanceMap = new Map<string, { balance: number; earned: number }>();
 
           if (supaIds.length > 0) {
             try {
@@ -9492,10 +9608,14 @@ async function startServer() {
                 .select('user_id, points, status')
                 .in('user_id', supaIds);
               for (const tx of txRows || []) {
-                if ((tx as any).status && (tx as any).status !== 'confirmed') continue;
+                const st = String((tx as any).status || 'confirmed').toLowerCase();
+                if (st !== 'confirmed' && st !== 'validated') continue;
                 const uid = String((tx as any).user_id);
                 const pts = Number((tx as any).points || 0);
-                supaBalanceMap.set(uid, (supaBalanceMap.get(uid) || 0) + pts);
+                const cur = supaBalanceMap.get(uid) || { balance: 0, earned: 0 };
+                cur.balance += pts;
+                if (pts > 0) cur.earned += pts;
+                supaBalanceMap.set(uid, cur);
               }
             } catch {
               // non-blocking
@@ -9506,7 +9626,7 @@ async function startServer() {
             const email = String((u as any).email || '').trim().toLowerCase();
             if (!email) continue;
             const localBal = ecosystemService.computeBalance(email);
-            const supaBal = Math.max(0, supaBalanceMap.get(String((u as any).id)) || 0);
+            const supaEntry = supaBalanceMap.get(String((u as any).id));
             const existing = merged.get(email);
             merged.set(email, {
               userId: String((u as any).id),
@@ -9522,8 +9642,8 @@ async function startServer() {
               lastName: String((u as any).last_name || existing?.lastName || ''),
               avatarUrl: (u as any).avatar_url || existing?.avatarUrl || null,
               referralCode: existing?.referralCode || '',
-              balance: localBal.earned > 0 || localBal.used > 0 ? localBal.balance : supaBal,
-              earned: localBal.earned > 0 || localBal.used > 0 ? localBal.earned : supaBal,
+              balance: supaEntry ? Math.max(0, supaEntry.balance) : localBal.balance,
+              earned: supaEntry ? Math.max(0, supaEntry.earned) : localBal.earned,
             });
           }
         } catch {
@@ -10314,6 +10434,369 @@ async function startServer() {
       return res.status(result.valid ? 200 : 400).json({ success: result.valid, ...result });
     } catch (error: any) {
       return res.status(403).json({ success: false, error: error?.message || 'Accès refusé.' });
+    }
+  });
+
+  // --- LUMARÉEL SURPRISE ENGINE : MEMBER ROUTES ---
+  app.get('/api/member/surprises', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const surprises = surpriseEngineService.getMemberSurprises(member.email);
+      return res.json({
+        success: true,
+        surprises,
+        summary: {
+          total: surprises.length,
+          unrevealed: surprises.filter((s) => s.isMystery && !s.mysteryRevealed && s.status === 'assigned').length,
+          available: surprises.filter((s) => ['assigned', 'revealed', 'reserved', 'partially_used'].includes(s.status)).length,
+          redeemed: surprises.filter((s) => s.status === 'redeemed').length,
+          expired: surprises.filter((s) => s.status === 'expired').length,
+        },
+      });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Impossible de charger vos surprises.' });
+    }
+  });
+
+  app.post('/api/member/surprises/:id/reveal', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const entitlement = surpriseEngineService.revealMemberSurprise({
+        entitlementId: req.params.id,
+        memberEmail: member.email,
+      });
+      return res.json({ success: true, surprise: entitlement });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de révéler cette surprise.' });
+    }
+  });
+
+  app.post('/api/member/surprises/:id/redeem', async (req: Request, res: Response) => {
+    const member = await resolveVerifiedMember(req);
+    if (!member) {
+      return res.status(401).json({ success: false, error: 'Authentification requise.' });
+    }
+    try {
+      const result = surpriseEngineService.redeemSurprise({
+        entitlementId: req.params.id,
+        actorEmail: member.email,
+        actorRole: 'member',
+        channel: 'member_space',
+        note: typeof req.body?.note === 'string' ? req.body.note : 'Activée depuis l’espace membre',
+      });
+      return res.json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible d’utiliser cette surprise.' });
+    }
+  });
+
+  // --- LUMARÉEL SURPRISE ENGINE : ACCESS CONTROL (GATE AGENT + SUPER ADMIN) ---
+  app.get('/api/access/surprises/verify/:code', async (req: Request, res: Response) => {
+    const staff = await requireMemberAdmin(req, res, ['super_admin', 'gate_agent']);
+    if (!staff) return;
+    try {
+      const result = surpriseEngineService.verifySurpriseByCode({
+        code: req.params.code,
+        actorRole: staff.user.role,
+      });
+      return res.status(result.valid ? 200 : 404).json({ success: result.valid, ...result });
+    } catch (error: any) {
+      return res.status(403).json({ success: false, error: error?.message || 'Accès refusé.' });
+    }
+  });
+
+  app.post('/api/access/surprises/:id/fulfill', async (req: Request, res: Response) => {
+    const staff = await requireMemberAdmin(req, res, ['super_admin', 'gate_agent']);
+    if (!staff) return;
+    try {
+      if (req.body?.physicalStatus) {
+        const entitlement = surpriseEngineService.updatePhysicalFulfillment({
+          entitlementId: req.params.id,
+          nextStatus: req.body.physicalStatus,
+          actorEmail: staff.user.email || 'agent@lumareel.com',
+          actorRole: staff.user.role,
+          note: req.body?.note,
+        });
+        return res.json({ success: true, entitlement });
+      }
+      const result = surpriseEngineService.redeemSurprise({
+        entitlementId: req.params.id,
+        actorEmail: staff.user.email || 'agent@lumareel.com',
+        actorRole: staff.user.role,
+        channel: 'gate_access',
+        note: typeof req.body?.note === 'string' ? req.body.note : 'Validée au contrôle ACCESS',
+      });
+      return res.json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Erreur lors de la validation terrain.' });
+    }
+  });
+
+  // --- LUMARÉEL SURPRISE ENGINE : ADMIN ROUTES (SUPER_ADMIN UNIQUEMENT) ---
+  app.get('/api/admin/surprises/overview', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      return res.json({ success: true, ...surpriseEngineService.getAdminOverview() });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Erreur chargement Surprise Engine.' });
+    }
+  });
+
+  app.post('/api/admin/surprises/catalog', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const item = surpriseEngineService.createCatalogItem({
+        ...req.body,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+      });
+      return res.json({ success: true, item });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de créer cette surprise.' });
+    }
+  });
+
+  app.patch('/api/admin/surprises/catalog/:id', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const item = surpriseEngineService.updateCatalogItem({
+        id: req.params.id,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        patch: req.body || {},
+      });
+      return res.json({ success: true, item });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de mettre à jour la surprise.' });
+    }
+  });
+
+  app.patch('/api/admin/surprises/budget', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const budget = surpriseEngineService.updateBudgetConfig({
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        globalMonthlyBudgetFcfa: req.body?.globalMonthlyBudgetFcfa,
+        eventBudgetsFcfa: req.body?.eventBudgetsFcfa,
+      });
+      return res.json({ success: true, budget });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Budget invalide.' });
+    }
+  });
+
+  app.post('/api/admin/surprises/rules', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const rule = surpriseEngineService.createRule({
+        ...req.body,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+      });
+      return res.json({ success: true, rule });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de créer la règle.' });
+    }
+  });
+
+  app.patch('/api/admin/surprises/rules/:id', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const rule = surpriseEngineService.toggleRule({
+        id: req.params.id,
+        isActive: Boolean(req.body?.isActive),
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+      });
+      return res.json({ success: true, rule });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de modifier la règle.' });
+    }
+  });
+
+  app.post('/api/admin/surprises/run-automatic', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const result = surpriseEngineService.runAutomaticDetection({
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+      });
+      return res.json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Erreur lors de la détection automatique.' });
+    }
+  });
+
+  app.post('/api/admin/surprises/campaigns/targeted', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const campaign = surpriseEngineService.createTargetedCampaign({
+        ...req.body,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+      });
+      return res.json({ success: true, campaign });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de créer la campagne ciblée.' });
+    }
+  });
+
+  app.post('/api/admin/surprises/campaigns/random', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const campaign = surpriseEngineService.createRandomDrawCampaign({
+        ...req.body,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+      });
+      return res.json({ success: true, campaign });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible d’exécuter le tirage aléatoire.' });
+    }
+  });
+
+  app.post('/api/admin/surprises/campaigns/:id/verify-legal', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const campaign = surpriseEngineService.verifyRandomDrawLegality({
+        campaignId: req.params.id,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        note: req.body?.note,
+      });
+      return res.json({ success: true, campaign });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Erreur vérification légale.' });
+    }
+  });
+
+  app.post('/api/admin/surprises/campaigns/:id/decide', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const result = surpriseEngineService.decideCampaign({
+        campaignId: req.params.id,
+        decision: req.body?.decision,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        note: req.body?.note,
+      });
+      return res.json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible d’enregistrer cette décision.' });
+    }
+  });
+
+  app.post('/api/admin/surprises/assign-manual', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const issued = surpriseEngineService.assignManualSurprise({
+        ...req.body,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+      });
+      return res.json({ success: true, entitlements: issued });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible d’attribuer la surprise manuellement.' });
+    }
+  });
+
+  app.patch('/api/admin/surprises/entitlements/:id/fulfill', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const entitlement = surpriseEngineService.updatePhysicalFulfillment({
+        entitlementId: req.params.id,
+        nextStatus: req.body?.status,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        note: req.body?.note,
+      });
+      return res.json({ success: true, entitlement });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de mettre à jour le suivi physique.' });
+    }
+  });
+
+  // --- GIFT POINTS & ACCOUNT RECONCILIATION : ADMIN ROUTES (SUPER_ADMIN UNIQUEMENT) ---
+  app.get('/api/admin/reconciliation/overview', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      return res.json({ success: true, ...reconciliationService.getOverview() });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, error: error?.message || 'Erreur chargement réconciliation.' });
+    }
+  });
+
+  app.post('/api/admin/reconciliation/audit', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const adminClient = getAdminSupabaseForMember();
+      const run = await reconciliationService.runReadOnlyAudit({
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        supabaseAdmin: adminClient as any,
+        targetEmails: Array.isArray(req.body?.targetEmails) ? req.body.targetEmails : undefined,
+      });
+      return res.json({ success: true, run });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible de lancer l’audit en lecture seule.' });
+    }
+  });
+
+  app.post('/api/admin/reconciliation/:runId/items/:itemId/decide', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const item = reconciliationService.decideReconciliationItem({
+        runId: req.params.runId,
+        itemId: req.params.itemId,
+        decision: req.body?.decision,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        note: req.body?.note,
+        overrideDelta: typeof req.body?.overrideDelta === 'number' ? req.body.overrideDelta : undefined,
+      });
+      return res.json({ success: true, item });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible d’enregistrer la décision.' });
+    }
+  });
+
+  app.post('/api/admin/reconciliation/:runId/apply', async (req: Request, res: Response) => {
+    const admin = await requireMemberAdmin(req, res, ['super_admin']);
+    if (!admin) return;
+    try {
+      const adminClient = getAdminSupabaseForMember();
+      const result = await reconciliationService.applyApprovedRegularizations({
+        runId: req.params.runId,
+        actorEmail: admin.user.email || 'admin@lumareel.com',
+        actorRole: admin.user.role,
+        supabaseAdmin: adminClient as any,
+      });
+      return res.json({ success: true, ...result });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, error: error?.message || 'Impossible d’appliquer les régularisations.' });
     }
   });
 

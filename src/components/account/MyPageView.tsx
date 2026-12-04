@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Camera, Check, ChevronRight, Loader2 } from 'lucide-react';
 import { AccountSubPageHeader } from './AccountSubPageHeader';
 import { UserAvatar } from './UserAvatar';
@@ -7,6 +7,7 @@ import { MemberProfilePayload } from './types';
 
 interface MyPageViewProps {
   profile: MemberProfilePayload;
+  accountRoleLabel?: string;
   isEn: boolean;
   onBack: () => void;
   onGoToSettings: () => void;
@@ -14,7 +15,6 @@ interface MyPageViewProps {
     displayName: string;
     firstName: string;
     lastName: string;
-    bio: string;
     phone: string;
     birthDate: string | null;
     city: string;
@@ -25,6 +25,7 @@ interface MyPageViewProps {
 
 export const MyPageView: React.FC<MyPageViewProps> = ({
   profile,
+  accountRoleLabel,
   isEn,
   onBack,
   onGoToSettings,
@@ -36,7 +37,6 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [firstName, setFirstName] = useState(profile.firstName || '');
   const [lastName, setLastName] = useState(profile.lastName || '');
-  const [bio, setBio] = useState(profile.bio || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [birthDate, setBirthDate] = useState(profile.birthDate || '');
   const [city, setCity] = useState(profile.city || '');
@@ -46,11 +46,14 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
   const [savedBanner, setSavedBanner] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
 
+  const handleCloseAvatarModal = useCallback(() => {
+    setAvatarModalOpen(false);
+  }, []);
+
   useEffect(() => {
     setDisplayName(profile.displayName || profile.name || '');
     setFirstName(profile.firstName || '');
     setLastName(profile.lastName || '');
-    setBio(profile.bio || '');
     setPhone(profile.phone || '');
     setBirthDate(profile.birthDate || '');
     setCity(profile.city || '');
@@ -59,7 +62,6 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
     profile.name,
     profile.firstName,
     profile.lastName,
-    profile.bio,
     profile.phone,
     profile.birthDate,
     profile.city,
@@ -70,12 +72,11 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
       displayName.trim() !== (profile.displayName || profile.name || '').trim() ||
       firstName.trim() !== (profile.firstName || '').trim() ||
       lastName.trim() !== (profile.lastName || '').trim() ||
-      bio.trim() !== (profile.bio || '').trim() ||
       phone.trim() !== (profile.phone || '').trim() ||
       (birthDate || '') !== (profile.birthDate || '') ||
       city.trim() !== (profile.city || '').trim()
     );
-  }, [displayName, firstName, lastName, bio, phone, birthDate, city, profile]);
+  }, [displayName, firstName, lastName, phone, birthDate, city, profile]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,14 +100,6 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
       );
       return;
     }
-    if (bio.trim().length > 200) {
-      setFormError(
-        isEn
-          ? 'Bio cannot exceed 200 characters.'
-          : 'Votre biographie ne peut pas dépasser 200 caractères.'
-      );
-      return;
-    }
 
     setSaving(true);
     try {
@@ -114,7 +107,6 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
         displayName: cleanName,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        bio: bio.trim(),
         phone: phone.trim(),
         birthDate: birthDate.trim() ? birthDate.trim() : null,
         city: city.trim(),
@@ -166,6 +158,11 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
               {displayName.trim() || profile.name || profile.email}
             </p>
             <p className="text-xs text-black/55 dark:text-white/55 truncate">{profile.email}</p>
+            {accountRoleLabel && (
+              <p className="text-[11px] uppercase tracking-[0.14em] font-agrandir-semibold text-black/45 dark:text-white/45 pt-0.5">
+                {accountRoleLabel}
+              </p>
+            )}
           </div>
         </div>
 
@@ -220,30 +217,6 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder={isEn ? 'Your name on LUMAREEL' : 'Votre nom sur LUMAREEL'}
               className="w-full min-h-[44px] rounded-md border border-black/15 dark:border-white/15 bg-white dark:bg-[#0B0B0B] px-3.5 text-sm outline-none focus:border-black dark:focus:border-white transition-colors"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="mp-bio" className="block text-xs font-agrandir-semibold">
-                {isEn ? 'Short bio (optional)' : 'Biographie courte (facultative)'}
-              </label>
-              <span className="text-[11px] tabular-nums text-black/40 dark:text-white/40">
-                {bio.length}/200
-              </span>
-            </div>
-            <textarea
-              id="mp-bio"
-              rows={3}
-              maxLength={200}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder={
-                isEn
-                  ? 'A few words about you (optional)…'
-                  : 'Présentez-vous en quelques mots si vous le souhaitez…'
-              }
-              className="w-full rounded-md border border-black/15 dark:border-white/15 bg-white dark:bg-[#0B0B0B] px-3.5 py-2.5 text-sm outline-none focus:border-black dark:focus:border-white transition-colors resize-none"
             />
           </div>
         </section>
@@ -381,7 +354,7 @@ export const MyPageView: React.FC<MyPageViewProps> = ({
 
       <AvatarCropperModal
         isOpen={avatarModalOpen}
-        onClose={() => setAvatarModalOpen(false)}
+        onClose={handleCloseAvatarModal}
         currentAvatarUrl={profile.avatarUrl}
         displayName={displayName || profile.name}
         email={profile.email}

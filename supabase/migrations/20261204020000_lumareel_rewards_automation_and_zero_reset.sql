@@ -22,18 +22,20 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE SCHEMA IF NOT EXISTS private;
 
 -- ----------------------------------------------------------------------------
--- 0. Pré-requis minimaux (garantit l'exécution autonome sur toute base)
+-- 0. Pré-requis minimaux & compatibilité ascendante avec les migrations existantes
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.club_point_transactions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL,
+  points integer NOT NULL,
+  reason text NOT NULL DEFAULT '',
+  source text NOT NULL DEFAULT 'system',
   transaction_type text NOT NULL DEFAULT 'credit',
   action_type text NOT NULL DEFAULT 'legacy',
-  points integer NOT NULL,
   reference_id text,
   idempotency_key text,
   description text,
-  status text NOT NULL DEFAULT 'validated',
+  status text NOT NULL DEFAULT 'confirmed',
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_by text,
   validated_at timestamptz,
@@ -41,15 +43,50 @@ CREATE TABLE IF NOT EXISTS public.club_point_transactions (
 );
 
 ALTER TABLE public.club_point_transactions
+  ADD COLUMN IF NOT EXISTS reason text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'system',
   ADD COLUMN IF NOT EXISTS transaction_type text NOT NULL DEFAULT 'credit',
   ADD COLUMN IF NOT EXISTS action_type text NOT NULL DEFAULT 'legacy',
   ADD COLUMN IF NOT EXISTS reference_id text,
   ADD COLUMN IF NOT EXISTS idempotency_key text,
   ADD COLUMN IF NOT EXISTS description text,
-  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'validated',
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'confirmed',
   ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS created_by text,
   ADD COLUMN IF NOT EXISTS validated_at timestamptz;
+
+-- Étendre en toute sécurité les contraintes CHECK existantes sur club_point_transactions
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'club_point_transactions_status_check'
+       AND conrelid = 'public.club_point_transactions'::regclass
+  ) THEN
+    ALTER TABLE public.club_point_transactions
+      DROP CONSTRAINT club_point_transactions_status_check;
+  END IF;
+  ALTER TABLE public.club_point_transactions
+    ADD CONSTRAINT club_point_transactions_status_check
+    CHECK (status IN ('pending', 'confirmed', 'validated', 'cancelled'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'club_point_transactions_transaction_type_check'
+       AND conrelid = 'public.club_point_transactions'::regclass
+  ) THEN
+    ALTER TABLE public.club_point_transactions
+      DROP CONSTRAINT club_point_transactions_transaction_type_check;
+  END IF;
+  ALTER TABLE public.club_point_transactions
+    ADD CONSTRAINT club_point_transactions_transaction_type_check
+    CHECK (transaction_type IN ('credit', 'debit', 'reversal', 'adjustment', 'earn', 'redeem', 'bonus'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS club_point_transactions_idempotency_uidx
   ON public.club_point_transactions (idempotency_key)
@@ -57,25 +94,33 @@ CREATE UNIQUE INDEX IF NOT EXISTS club_point_transactions_idempotency_uidx
 
 CREATE TABLE IF NOT EXISTS public.club_points_balances (
   user_id uuid PRIMARY KEY,
+  available_balance integer NOT NULL DEFAULT 0,
   available_points integer NOT NULL DEFAULT 0,
   pending_points integer NOT NULL DEFAULT 0,
+  total_credited integer NOT NULL DEFAULT 0,
+  total_debited integer NOT NULL DEFAULT 0,
   lifetime_earned integer NOT NULL DEFAULT 0,
   lifetime_spent integer NOT NULL DEFAULT 0,
+  transactions_count integer NOT NULL DEFAULT 0,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.club_points_balances
+  ADD COLUMN IF NOT EXISTS available_balance integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS available_points integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS pending_points integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS total_credited integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS total_debited integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS lifetime_earned integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS lifetime_spent integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS transactions_count integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 CREATE TABLE IF NOT EXISTS public.loyalty_reward_redemptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL,
   reward_id uuid,
-  points_cost integer NOT NULL DEFAULT 0,
+  points_spent integer NOT NULL DEFAULT 0,
   voucher_code text,
   status text NOT NULL DEFAULT 'active',
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -87,6 +132,27 @@ ALTER TABLE public.loyalty_reward_redemptions
   ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active',
   ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
+-- Mettre à jour la contrainte loyalty_reward_redemptions_status_check pour autoriser 'pending_admin_review' et 'expired'
+DO $$
+DECLARE
+  v_conname text;
+BEGIN
+  FOR v_conname IN
+    SELECT conname
+      FROM pg_constraint
+     WHERE conrelid = 'public.loyalty_reward_redemptions'::regclass
+       AND contype = 'c'
+       AND pg_get_constraintdef(oid) ILIKE '%status%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.loyalty_reward_redemptions DROP CONSTRAINT IF EXISTS %I', v_conname);
+  END LOOP;
+
+  ALTER TABLE public.loyalty_reward_redemptions
+    ADD CONSTRAINT loyalty_reward_redemptions_status_check
+    CHECK (status IN ('active', 'used', 'cancelled', 'expired', 'pending_admin_review'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- Normalisation des rôles admin (garantit l'égalité parfaite des super_admin et l'exclusion de gate_agent)
 CREATE OR REPLACE FUNCTION public.lumareel_current_admin_role()
@@ -173,6 +239,7 @@ DECLARE
   v_role text;
   v_rec record;
   v_tx_id uuid;
+  v_idem_key text;
   v_scanned integer := 0;
   v_affected integer := 0;
   v_total_zeroed bigint := 0;
@@ -228,19 +295,19 @@ BEGIN
     ledger_agg AS (
       SELECT
         user_id,
-        coalesce(SUM(CASE WHEN status = 'validated' THEN points ELSE 0 END), 0)::integer AS ledger_balance,
-        coalesce(SUM(CASE WHEN status = 'validated' AND points > 0 THEN points ELSE 0 END), 0)::integer AS earned,
-        coalesce(SUM(CASE WHEN status = 'validated' AND points < 0 THEN ABS(points) ELSE 0 END), 0)::integer AS spent,
+        coalesce(SUM(CASE WHEN status IN ('confirmed', 'validated') THEN points ELSE 0 END), 0)::integer AS ledger_balance,
+        coalesce(SUM(CASE WHEN status IN ('confirmed', 'validated') AND points > 0 THEN points ELSE 0 END), 0)::integer AS earned,
+        coalesce(SUM(CASE WHEN status IN ('confirmed', 'validated') AND points < 0 THEN ABS(points) ELSE 0 END), 0)::integer AS spent,
         COUNT(*)::integer AS tx_count
       FROM public.club_point_transactions
       GROUP BY user_id
     )
     SELECT
       au.user_id,
-      coalesce(la.ledger_balance, cb.available_points, 0)::integer AS effective_balance,
-      coalesce(la.earned, cb.lifetime_earned, 0)::integer AS earned,
-      coalesce(la.spent, cb.lifetime_spent, 0)::integer AS spent,
-      coalesce(la.tx_count, 0)::integer AS tx_count
+      coalesce(la.ledger_balance, cb.available_balance, cb.available_points, 0)::integer AS effective_balance,
+      coalesce(la.earned, cb.total_credited, cb.lifetime_earned, 0)::integer AS earned,
+      coalesce(la.spent, cb.total_debited, cb.lifetime_spent, 0)::integer AS spent,
+      coalesce(la.tx_count, cb.transactions_count, 0)::integer AS tx_count
     FROM all_users au
     LEFT JOIN ledger_agg la ON la.user_id = au.user_id
     LEFT JOIN public.club_points_balances cb ON cb.user_id = au.user_id
@@ -251,38 +318,49 @@ BEGIN
     IF v_rec.effective_balance <> 0 THEN
       v_affected := v_affected + 1;
       v_total_zeroed := v_total_zeroed + ABS(v_rec.effective_balance);
+      v_idem_key := 'zero_reset:' || p_batch_key || ':' || v_rec.user_id::text;
 
-      INSERT INTO public.club_point_transactions (
-        user_id,
-        transaction_type,
-        action_type,
-        points,
-        reference_id,
-        idempotency_key,
-        description,
-        status,
-        metadata,
-        created_by,
-        validated_at
-      ) VALUES (
-        v_rec.user_id,
-        'adjustment',
-        'zero_reset',
-        -v_rec.effective_balance,
-        p_batch_key,
-        'zero_reset:' || p_batch_key || ':' || v_rec.user_id::text,
-        'Régularisation administrative — Remise à zéro initiale (' || p_reason || ')',
-        'validated',
-        jsonb_build_object(
-          'reset_batch_key', p_batch_key,
-          'previous_balance', v_rec.effective_balance,
-          'reason', p_reason
-        ),
-        coalesce(nullif(trim(p_actor_email), ''), 'system'),
-        now()
-      )
-      ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
-      RETURNING id INTO v_tx_id;
+      SELECT id INTO v_tx_id
+      FROM public.club_point_transactions
+      WHERE idempotency_key = v_idem_key
+      LIMIT 1;
+
+      IF v_tx_id IS NULL THEN
+        INSERT INTO public.club_point_transactions (
+          user_id,
+          points,
+          reason,
+          source,
+          transaction_type,
+          action_type,
+          reference_id,
+          idempotency_key,
+          description,
+          status,
+          metadata,
+          created_by,
+          validated_at
+        ) VALUES (
+          v_rec.user_id,
+          -v_rec.effective_balance,
+          'Régularisation administrative — Remise à zéro initiale (' || p_reason || ')',
+          'zero_reset',
+          'adjustment',
+          'zero_reset',
+          p_batch_key,
+          v_idem_key,
+          'Régularisation administrative — Remise à zéro initiale (' || p_reason || ')',
+          'confirmed',
+          jsonb_build_object(
+            'reset_batch_key', p_batch_key,
+            'previous_balance', v_rec.effective_balance,
+            'reason', p_reason
+          ),
+          coalesce(nullif(trim(p_actor_email), ''), 'system'),
+          now()
+        )
+        RETURNING id INTO v_tx_id;
+      END IF;
     END IF;
 
     -- Sauvegarde logique immuable
@@ -293,14 +371,21 @@ BEGIN
     )
     ON CONFLICT (batch_key, user_id) DO NOTHING;
 
-    -- Réconcilier le solde disponible exactement à 0
+    -- Réconcilier le solde disponible exactement à 0 sur toutes les colonnes de solde
     INSERT INTO public.club_points_balances (
-      user_id, available_points, pending_points, lifetime_earned, lifetime_spent, updated_at
+      user_id, available_balance, available_points, pending_points,
+      total_credited, total_debited, lifetime_earned, lifetime_spent,
+      transactions_count, updated_at
     ) VALUES (
-      v_rec.user_id, 0, 0, v_rec.earned, v_rec.spent + GREATEST(v_rec.effective_balance, 0), now()
+      v_rec.user_id, 0, 0, 0,
+      v_rec.earned, v_rec.spent + GREATEST(v_rec.effective_balance, 0),
+      v_rec.earned, v_rec.spent + GREATEST(v_rec.effective_balance, 0),
+      v_rec.tx_count + CASE WHEN v_rec.effective_balance <> 0 THEN 1 ELSE 0 END,
+      now()
     )
     ON CONFLICT (user_id) DO UPDATE
-      SET available_points = 0,
+      SET available_balance = 0,
+          available_points = 0,
           pending_points = 0,
           updated_at = now();
   END LOOP;
@@ -319,7 +404,8 @@ BEGIN
   -- 3. Vérification finale : tous les soldes disponibles doivent être exactement à 0
   SELECT COUNT(*) INTO v_nonzero_remaining
   FROM public.club_points_balances
-  WHERE available_points <> 0;
+  WHERE coalesce(available_balance, 0) <> 0
+     OR coalesce(available_points, 0) <> 0;
 
   UPDATE public.loyalty_zero_reset_reports
   SET accounts_scanned = v_scanned,
@@ -419,7 +505,7 @@ CREATE TABLE IF NOT EXISTS public.loyalty_segments (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS public.loyalty_campaigns (
+CREATE TABLE IF NOT EXISTS public.loyalty_reward_campaigns (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   title text NOT NULL,
   description text NOT NULL DEFAULT '',
@@ -456,7 +542,7 @@ CREATE TABLE IF NOT EXISTS public.loyalty_approval_requests (
   request_type text NOT NULL
     CHECK (request_type IN ('coupon_campaign', 'discount', 'free_ticket', 'vip_upgrade', 'message_campaign', 'exceptional_gift', 'legacy_voucher')),
   benefit_category text NOT NULL CHECK (benefit_category IN ('A', 'B', 'C')),
-  campaign_id uuid REFERENCES public.loyalty_campaigns(id) ON DELETE CASCADE,
+  campaign_id uuid REFERENCES public.loyalty_reward_campaigns(id) ON DELETE CASCADE,
   target_member_email text,
   title text NOT NULL,
   summary text NOT NULL DEFAULT '',
@@ -481,7 +567,7 @@ CREATE TABLE IF NOT EXISTS public.loyalty_approval_requests (
 CREATE TABLE IF NOT EXISTS public.loyalty_coupons (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   code text NOT NULL UNIQUE,
-  campaign_id uuid REFERENCES public.loyalty_campaigns(id) ON DELETE SET NULL,
+  campaign_id uuid REFERENCES public.loyalty_reward_campaigns(id) ON DELETE SET NULL,
   budget_id uuid REFERENCES public.loyalty_event_budgets(id) ON DELETE SET NULL,
   user_id uuid,
   member_email text NOT NULL,
@@ -598,7 +684,7 @@ ALTER TABLE public.loyalty_zero_reset_snapshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loyalty_event_budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loyalty_automation_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loyalty_segments ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.loyalty_campaigns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.loyalty_reward_campaigns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loyalty_approval_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loyalty_coupons ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loyalty_coupon_redemptions ENABLE ROW LEVEL SECURITY;
@@ -616,7 +702,7 @@ DECLARE
     'loyalty_event_budgets',
     'loyalty_automation_rules',
     'loyalty_segments',
-    'loyalty_campaigns',
+    'loyalty_reward_campaigns',
     'loyalty_approval_requests',
     'loyalty_coupons',
     'loyalty_coupon_redemptions',

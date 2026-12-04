@@ -6,6 +6,7 @@ export type AccountSubPage =
   | 'favorites'
   | 'community'
   | 'wallet'
+  | 'surprises'
   | 'notifications'
   | 'settings'
   | 'sales_points'

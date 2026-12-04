@@ -30,7 +30,7 @@
         "price": 10000,
         "currency": "FCFA",
         "quota": 3500,
-        "sold": 0,
+        "sold": 2,
         "description": "Accès Fosse Générale Esplanade plein-pied au pied de la scène.",
         "perks": [
           "Entrée Fosse GP",

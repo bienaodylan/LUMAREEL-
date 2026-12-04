@@ -1,5 +1,149 @@
 [
   {
+    "id": "log_5dfde84750f4",
+    "type": "ticket_purchased",
+    "timestamp": "2026-12-04T11:48:09.169Z",
+    "target": "qa.member.alpha@example.com",
+    "actor": "qa.member.alpha",
+    "summary": "Achat de 1 billet(s) · JEUNE LION EN CONCERT (PASS GP) — 0 FCFA",
+    "metadata": {
+      "orderId": "ord_fbcb250775af",
+      "reference": "LMR-6062-481F",
+      "eventTitle": "JEUNE LION EN CONCERT",
+      "categoryName": "PASS GP",
+      "quantity": 1,
+      "totalAmount": 0,
+      "currency": "FCFA",
+      "paymentProvider": "loyalty_free_ticket"
+    }
+  },
+  {
+    "id": "log_382e380f9ea2",
+    "type": "ticket_purchased",
+    "timestamp": "2026-12-04T11:46:58.930Z",
+    "target": "bob.rewards@test.com",
+    "actor": "bob.rewards",
+    "summary": "Achat de 1 billet(s) · LUMARÉEL Live Abidjan (VIP) — 0 FCFA",
+    "metadata": {
+      "orderId": "ord_2fd459f85aec",
+      "reference": "LMR-4226-5C89",
+      "eventTitle": "LUMARÉEL Live Abidjan",
+      "categoryName": "VIP",
+      "quantity": 1,
+      "totalAmount": 0,
+      "currency": "FCFA",
+      "paymentProvider": "loyalty_free_ticket"
+    }
+  },
+  {
+    "id": "log_fa4448d76366",
+    "type": "ticket_purchased",
+    "timestamp": "2026-12-04T11:46:58.908Z",
+    "target": "alice.rewards@test.com",
+    "actor": "Alice Test",
+    "summary": "Achat de 1 billet(s) · LUMARÉEL Live Abidjan (Standard) — 20 000 FCFA",
+    "metadata": {
+      "orderId": "ord_06f8f1600c7f",
+      "reference": "LMR-4670-D1BF",
+      "eventTitle": "LUMARÉEL Live Abidjan",
+      "categoryName": "Standard",
+      "quantity": 1,
+      "totalAmount": 20000,
+      "currency": "FCFA",
+      "paymentProvider": "jekopay"
+    }
+  },
+  {
+    "id": "log_d86a400b349d",
+    "type": "ticket_purchased",
+    "timestamp": "2026-12-04T11:46:58.894Z",
+    "target": "alice.rewards@test.com",
+    "actor": "Alice Test",
+    "summary": "Achat de 1 billet(s) · LUMARÉEL Live Abidjan (Standard) — 20 000 FCFA",
+    "metadata": {
+      "orderId": "ord_63e410bfdde4",
+      "reference": "LMR-3889-ECC6",
+      "eventTitle": "LUMARÉEL Live Abidjan",
+      "categoryName": "Standard",
+      "quantity": 1,
+      "totalAmount": 20000,
+      "currency": "FCFA",
+      "paymentProvider": "jekopay"
+    }
+  },
+  {
+    "id": "log_baea0e6e2640",
+    "type": "ticket_purchased",
+    "timestamp": "2026-12-04T11:46:47.267Z",
+    "target": "qa.member.alpha@example.com",
+    "actor": "qa.member.alpha",
+    "summary": "Achat de 1 billet(s) · JEUNE LION EN CONCERT (PASS GP) — 0 FCFA",
+    "metadata": {
+      "orderId": "ord_0dfbdcb96fe7",
+      "reference": "LMR-8762-0EDD",
+      "eventTitle": "JEUNE LION EN CONCERT",
+      "categoryName": "PASS GP",
+      "quantity": 1,
+      "totalAmount": 0,
+      "currency": "FCFA",
+      "paymentProvider": "loyalty_free_ticket"
+    }
+  },
+  {
+    "id": "log_e0031de19076",
+    "type": "ticket_purchased",
+    "timestamp": "2026-12-04T11:20:59.105Z",
+    "target": "bob.rewards@test.com",
+    "actor": "bob.rewards",
+    "summary": "Achat de 1 billet(s) · LUMARÉEL Live Abidjan (VIP) — 0 FCFA",
+    "metadata": {
+      "orderId": "ord_96a99daec59d",
+      "reference": "LMR-3024-7635",
+      "eventTitle": "LUMARÉEL Live Abidjan",
+      "categoryName": "VIP",
+      "quantity": 1,
+      "totalAmount": 0,
+      "currency": "FCFA",
+      "paymentProvider": "loyalty_free_ticket"
+    }
+  },
+  {
+    "id": "log_f78d2be8e437",
+    "type": "ticket_purchased",
+    "timestamp": "2026-12-04T11:20:59.079Z",
+    "target": "alice.rewards@test.com",
+    "actor": "Alice Test",
+    "summary": "Achat de 1 billet(s) · LUMARÉEL Live Abidjan (Standard) — 20 000 FCFA",
+    "metadata": {
+      "orderId": "ord_39aa386d5323",
+      "reference": "LMR-9431-4D11",
+      "eventTitle": "LUMARÉEL Live Abidjan",
+      "categoryName": "Standard",
+      "quantity": 1,
+      "totalAmount": 20000,
+      "currency": "FCFA",
+      "paymentProvider": "jekopay"
+    }
+  },
+  {
+    "id": "log_4cbbf5b998fe",
+    "type": "ticket_purchased",
+    "timestamp": "2026-12-04T11:20:59.063Z",
+    "target": "alice.rewards@test.com",
+    "actor": "Alice Test",
+    "summary": "Achat de 1 billet(s) · LUMARÉEL Live Abidjan (Standard) — 20 000 FCFA",
+    "metadata": {
+      "orderId": "ord_0bc07dc1ee23",
+      "reference": "LMR-9658-77E0",
+      "eventTitle": "LUMARÉEL Live Abidjan",
+      "categoryName": "Standard",
+      "quantity": 1,
+      "totalAmount": 20000,
+      "currency": "FCFA",
+      "paymentProvider": "jekopay"
+    }
+  },
+  {
     "id": "log_92f092ad04df",
     "type": "ticket_purchased",
     "timestamp": "2026-12-04T10:23:44.272Z",

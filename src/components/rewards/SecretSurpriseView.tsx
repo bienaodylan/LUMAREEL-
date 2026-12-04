@@ -4,6 +4,7 @@ import { ArrowLeft, Eye, KeyRound, Loader2 } from 'lucide-react';
 import { apiFetchJson } from '../../lib/apiClient';
 import { ClubSurpriseItem, SurpriseRevealStyle, SurpriseRewardType } from './types';
 import { SurpriseRevealStage } from './SurpriseRevealStage';
+import { AccountSurprisesView } from '../account/AccountSurprisesView';
 
 interface SecretSurpriseViewProps {
   surprises: ClubSurpriseItem[];
@@ -325,6 +326,13 @@ export const SecretSurpriseView: React.FC<SecretSurpriseViewProps> = ({
               </button>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* SURPRISES SPONTANÉES ATTRIBUÉES (LUMARÉEL SURPRISE ENGINE) */}
+      {!activeReveal && (
+        <section className="pt-6 border-t border-black/10 dark:border-white/10">
+          <AccountSurprisesView embedded isEn={isEn} />
         </section>
       )}
     </div>

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Bell,
   ChevronRight,
+  Gift,
   Heart,
   HelpCircle,
   Info,
@@ -39,6 +40,7 @@ import { MyPageView } from './account/MyPageView';
 import { AccountFavoritesView } from './account/AccountFavoritesView';
 import { AccountCommunityView } from './account/AccountCommunityView';
 import { AccountWalletView } from './account/AccountWalletView';
+import { AccountSurprisesView } from './account/AccountSurprisesView';
 import { AccountNotificationsView } from './account/AccountNotificationsView';
 import { AccountSettingsView } from './account/AccountSettingsView';
 import { AccountSalesPointsView } from './account/AccountSalesPointsView';
@@ -217,7 +219,6 @@ export const ProfileView: React.FC = () => {
     displayName: string;
     firstName: string;
     lastName: string;
-    bio: string;
     phone: string;
     birthDate: string | null;
     city: string;
@@ -250,7 +251,6 @@ export const ProfileView: React.FC = () => {
         displayName: nextDisplayName,
         firstName: res.profile.firstName ?? updates.firstName,
         lastName: res.profile.lastName ?? updates.lastName,
-        bio: res.profile.bio ?? updates.bio,
         phone: res.profile.phone ?? updates.phone,
         city: res.profile.city ?? updates.city,
         birthDate: res.profile.birthDate ?? updates.birthDate,
@@ -588,6 +588,11 @@ export const ProfileView: React.FC = () => {
       label: isEn ? 'My Wallet' : 'Mon portefeuille',
       icon: Wallet,
     },
+    {
+      id: 'surprises',
+      label: isEn ? 'My Surprises' : 'Mes surprises',
+      icon: Gift,
+    },
   ];
 
   const managementMenu: AccountMenuItem[] = [
@@ -759,6 +764,19 @@ export const ProfileView: React.FC = () => {
         {subPage === 'my_page' && (
           <MyPageView
             profile={resolvedProfile}
+            accountRoleLabel={
+              isSuperAdminUser(currentUser)
+                ? isEn
+                  ? 'Administrator'
+                  : 'Administrateur'
+                : memberCard
+                  ? isEn
+                    ? 'Black Card Member'
+                    : 'Membre Black Card'
+                  : isEn
+                    ? 'LUMARÉEL Member'
+                    : 'Membre LUMARÉEL'
+            }
             isEn={isEn}
             onBack={() => openSubPage('menu')}
             onGoToSettings={() => openSubPage('settings')}
@@ -802,6 +820,15 @@ export const ProfileView: React.FC = () => {
             onBack={() => openSubPage('menu')}
             onOpenRewardsHub={() => setCurrentPage('rewards')}
             onOpenTickets={() => setCurrentPage('client_space')}
+          />
+        )}
+
+        {subPage === 'surprises' && (
+          <AccountSurprisesView
+            isEn={isEn}
+            onBack={() => openSubPage('menu')}
+            onOpenTickets={() => setCurrentPage('client_space')}
+            onOpenBackstage={() => setCurrentPage('backstage')}
           />
         )}
 
