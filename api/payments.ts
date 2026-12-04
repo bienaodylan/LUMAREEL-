@@ -157,21 +157,28 @@ async function resolveJekoStoreId(
 }
 
 function mapCardRowToFrontend(row: any) {
+  const normalizedStatus = row.card_status || 'active';
+  const normalizedPhysical = row.physical_card_status || 'in_production';
   return {
     id: row.id,
     userId: row.user_id,
     editionId: row.edition_id,
     planId: row.plan_id,
+    membershipOrderId: row.membership_order_id || undefined,
     cardNumber: row.card_number,
+    cardSequence: Number(row.card_sequence || 1),
     sequenceNumber: Number(row.card_sequence || 1),
     cardholderName: row.cardholder_name,
     cardholderEmail: row.cardholder_email,
     cardholderPhone: row.cardholder_phone || '',
     tier: 'LUMAREEL Black Card',
-    status: row.card_status || 'active',
+    cardStatus: normalizedStatus,
+    status: normalizedStatus,
     issuedAt: row.issued_at || row.created_at,
+    validFrom: row.valid_from || row.issued_at || row.created_at,
     expiresAt: row.expires_at,
-    physicalStatus: row.physical_card_status || 'in_production',
+    physicalCardStatus: normalizedPhysical,
+    physicalStatus: normalizedPhysical,
     physicalCardTrackingNumber: row.physical_card_tracking_number || '',
     walletBalance: 0,
     currency: 'FCFA',
@@ -199,14 +206,18 @@ function buildPreviewCard(payload: any) {
     editionId: 'ed_founders_2026',
     planId: payload?.planId || 'plan_founders_annual',
     cardNumber,
+    cardSequence: seq,
     sequenceNumber: seq,
     cardholderName,
     cardholderEmail,
     cardholderPhone,
     tier: 'LUMAREEL Black Card',
+    cardStatus: 'active',
     status: 'active',
     issuedAt: now.toISOString(),
+    validFrom: now.toISOString(),
     expiresAt: expires.toISOString(),
+    physicalCardStatus: 'in_production',
     physicalStatus: 'preparing',
     walletBalance: 0,
     currency: 'FCFA',
@@ -799,6 +810,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           cardRow = null;
         }
 
+        if (!cardRow && auth.user.id) {
+          const { data: byUserId } = await db
+            .from('membership_cards')
+            .select('*')
+            .eq('user_id', auth.user.id)
+            .eq('card_status', 'active')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (byUserId && isActiveBlackCardRow(byUserId)) {
+            cardRow = byUserId;
+          }
+        }
+
         // Récupération idempotente : si le paiement a déjà été confirmé et
         // enregistré, mais que l'émission de la carte a échoué ensuite,
         // reconstruire la carte depuis la commande payée au lieu de réafficher
@@ -809,11 +834,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .select('*')
             .in('payment_status', ['pending', 'completed'])
             .order('created_at', { ascending: false })
-            .limit(30);
+            .limit(50);
 
-          const memberOrders = (recentOrders || []).filter((order: any) =>
-            String(order?.metadata?.customerEmail || '').trim().toLowerCase() === lookupEmail
-          );
+          const memberOrders = (recentOrders || []).filter((order: any) => {
+            const metaEmail = String(order?.metadata?.customerEmail || '').trim().toLowerCase();
+            return metaEmail === lookupEmail || (auth.user.id && order?.user_id === auth.user.id);
+          });
 
           // Les retours de paiement ou webhooks peuvent être manqués. À l'ouverture
           // de l'espace carte, re-vérifier côté serveur les commandes en attente
@@ -966,7 +992,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .order('created_at', { ascending: false }),
       ]);
 
-      const cardRow = isActiveBlackCardRow(rawCardRow) ? rawCardRow : null;
+      let cardRow = isActiveBlackCardRow(rawCardRow) ? rawCardRow : null;
+      if (!cardRow && auth.user.id) {
+        const { data: byUserId } = await db
+          .from('membership_cards')
+          .select('*')
+          .eq('user_id', auth.user.id)
+          .eq('card_status', 'active')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (byUserId && isActiveBlackCardRow(byUserId)) {
+          cardRow = byUserId;
+        }
+      }
       const { data: membershipOrder } = cardRow?.membership_order_id
         ? await db.from('membership_orders').select('metadata').eq('id', cardRow.membership_order_id).maybeSingle()
         : { data: null };
@@ -1649,6 +1688,44 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 .limit(1)
                 .maybeSingle();
               cardRow = byEmail || null;
+            }
+          }
+
+          if (!cardRow && orderRow.user_id) {
+            const { data: byUser } = await db
+              .from('membership_cards')
+              .select('*')
+              .eq('user_id', orderRow.user_id)
+              .eq('card_status', 'active')
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            cardRow = byUser || null;
+          }
+
+          if (!cardRow) {
+            const meta = (orderRow.metadata || {}) as Record<string, any>;
+            const metaEmail = String(meta.customerEmail || '').trim().toLowerCase();
+            if (metaEmail) {
+              const recovered = await issueOrGetSupabaseBlackCard(db, {
+                email: metaEmail,
+                name: String(meta.customerName || metaEmail.split('@')[0]),
+                phone: String(meta.customerPhone || ''),
+                userId: orderRow.user_id || undefined,
+                orderReference: String(orderRow.order_reference || refParam),
+                providerTxId: String(orderRow.provider_transaction_id || refParam),
+                amount: Number(orderRow.amount || 0),
+                channel: String(orderRow.payment_provider || 'jekopay'),
+                shippingAddress: meta.shippingAddress || null,
+              });
+              if (recovered?.id) {
+                const { data: recoveredRow } = await db
+                  .from('membership_cards')
+                  .select('*')
+                  .eq('id', recovered.id)
+                  .maybeSingle();
+                cardRow = recoveredRow || null;
+              }
             }
           }
 

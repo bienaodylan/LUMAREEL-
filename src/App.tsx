@@ -126,6 +126,11 @@ const MainApp: React.FC = () => {
               data.fulfillment.card,
               data.fulfillment.card.cardholderEmail || data?.transaction?.customerEmail
             );
+            window.dispatchEvent(
+              new CustomEvent('lumareel:black-card-updated', {
+                detail: { card: data.fulfillment.card },
+              })
+            );
             showToast(
               language === 'en'
                 ? 'Payment confirmed. You are now a LUMAREEL Black Card member.'
@@ -134,6 +139,11 @@ const MainApp: React.FC = () => {
             );
             setCurrentPage('member_card');
           } else if (isCard) {
+            window.dispatchEvent(
+              new CustomEvent('lumareel:black-card-updated', {
+                detail: { card: null },
+              })
+            );
             showToast(
               language === 'en'
                 ? 'Payment confirmed. Finalizing your LUMAREEL Black Card membership.'

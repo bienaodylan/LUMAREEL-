@@ -4253,7 +4253,7 @@ async function startServer() {
     const sb = getServerSupabaseAdminClient();
     if (sb) {
       try {
-        const { data: cardRow } = await sb
+        let { data: cardRow } = await sb
           .from('membership_cards')
           .select('*')
           .ilike('cardholder_email', cleanEmail)
@@ -4261,6 +4261,18 @@ async function startServer() {
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
+
+        if (!cardRow && member.id) {
+          const { data: byUserId } = await sb
+            .from('membership_cards')
+            .select('*')
+            .eq('user_id', member.id)
+            .eq('card_status', 'active')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          cardRow = byUserId || null;
+        }
 
         if (cardRow) {
           const expiresMs = cardRow.expires_at ? Date.parse(String(cardRow.expires_at)) : NaN;

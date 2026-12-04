@@ -80,6 +80,27 @@ export const LumareelMemberCardPage: React.FC = () => {
     loadStatus();
   }, [loadStatus]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onBlackCardUpdated = (event: Event) => {
+      const detailCard = (event as CustomEvent<{ card?: MembershipCard | null }>)?.detail?.card;
+      if (isActiveBlackCard(detailCard)) {
+        saveStoredMemberCard(detailCard, currentUser?.email);
+        setOwnedCard(detailCard);
+        setActiveCardNumber(detailCard.cardNumber);
+        setMembershipStatus('owned');
+        setViewMode('landing');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        void loadStatus(true);
+      }
+    };
+    window.addEventListener('lumareel:black-card-updated', onBlackCardUpdated);
+    return () => {
+      window.removeEventListener('lumareel:black-card-updated', onBlackCardUpdated);
+    };
+  }, [currentUser?.email, loadStatus]);
+
   const handleCardIssued = (card: MembershipCard) => {
     if (!isActiveBlackCard(card)) {
       clearStoredMemberCard();

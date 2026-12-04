@@ -15,7 +15,12 @@ interface StoredMemberCardRecord {
  */
 export function isActiveBlackCard(card?: MembershipCard | null): card is MembershipCard {
   if (!card || !card.cardNumber) return false;
-  if (String(card.cardStatus || '').toLowerCase() !== 'active') return false;
+  const rawStatus = String(
+    card.cardStatus || (card as unknown as { status?: string })?.status || ''
+  )
+    .trim()
+    .toLowerCase();
+  if (rawStatus !== 'active') return false;
   if (card.expiresAt) {
     const expiresMs = Date.parse(card.expiresAt);
     if (!Number.isNaN(expiresMs) && expiresMs <= Date.now()) return false;
@@ -34,8 +39,12 @@ export function saveStoredMemberCard(
       clearStoredMemberCard();
       return;
     }
+    const normalizedCard: MembershipCard = {
+      ...card,
+      cardStatus: 'active',
+    };
     const record: StoredMemberCardRecord = {
-      card,
+      card: normalizedCard,
       ownerEmail: normalizedEmail,
       savedAt: new Date().toISOString(),
     };
